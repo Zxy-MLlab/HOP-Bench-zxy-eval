@@ -4,6 +4,18 @@
 
 [下载全部 59 题](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/releases/download/zxy-eval-634a904e/HOP-Bench-zxy-eval-634a904e.zip) · [总包校验文件](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/releases/download/zxy-eval-634a904e/HOP-Bench-zxy-eval-634a904e.zip.sha256) · [按题下载](#单题下载) · [题目清单 CSV](tasks.csv)
 
+## 任务审核与改造 Skill
+
+[下载 hop-bench-task-refactor.zip](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/main/skills/hop-bench-task-refactor.zip) · [SHA-256 校验文件](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/main/skills/hop-bench-task-refactor.zip.sha256) · [查看源码](.agents/skills/hop-bench-task-refactor/) · [阅读使用说明](.agents/skills/hop-bench-task-refactor/SKILL.md)
+
+`hop-bench-task-refactor` 用于逐题检查原生机制触发、业务难度和不同 Harness 的表现差异。它还核对标准答案、执行图和评分规则。任务准确率按整题记 0 或 1，与轨迹完成度、顺序满足度、专注度各占 25%。
+
+仓库内的 Skill 位于 `.agents/skills/hop-bench-task-refactor/`。如需在其他项目中使用，将 Skill ZIP 解压到目标仓库的 `.agents/skills/` 下，保留完整的 `hop-bench-task-refactor/` 目录。题目总包与 Skill 包可分别下载。
+
+解压题目后，可在 Codex 中输入以下请求。
+
+> 使用 $hop-bench-task-refactor 静态审核 harbor_tasks/m01-fin-02-kindness-7，检查标准答案、执行图和评分规则，列出需要实测验证的事项。
+
 ## 题目分布
 
 | 模块 | 金融 | 医疗 | 安全 | 运维 | 合计 |
@@ -34,7 +46,7 @@ cd harbor_tasks/m01-fin-02-kindness-7
 
 本次打包取自 `zxy-eval` 的提交 `634a904e83151800053836a71e572d8d171f85d0`。总包保留完整的 `harbor_tasks/` 目录、文件内容和脚本执行权限。题目原有署名和数据来源说明均在包内。部分题目文档提及的外部评测记录和审计报告未随题包发布。
 
-克隆此仓库后，在根目录运行 `sha256sum -c SHA256SUMS` 即可校验总包和全部单题包。[校验清单](SHA256SUMS)列出了 60 个 ZIP 的 SHA-256。
+克隆此仓库后，在根目录运行 `sha256sum -c SHA256SUMS` 即可校验题目总包、59 个单题包和 Skill 包。[校验清单](SHA256SUMS)列出了 61 个 ZIP 的 SHA-256。
 
 ## 单题下载
 
