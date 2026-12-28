@@ -1,0 +1,176 @@
+"""Reconcile one immutable SQLite snapshot with independent business and process keys."""
+
+import json, sqlite3, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def load(name):
+    return json.loads((HERE / (name + ".json")).read_text())
+
+
+def dump(x):
+    return json.dumps(x, sort_keys=True, ensure_ascii=False, allow_nan=False)
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("inconsistent transaction evidence")
+
+
+def snapshot():
+    with sqlite3.connect("file:/var/lib/records/office.db?mode=ro", uri=True) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
+        return {
+            table: [
+                dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")
+            ]
+            for table in ("journal", "book", "notices", "deliveries")
+        }
+
+
+def replay(snap):
+    final, notices, filings = {}, {}, []
+    commits = []
+    ids = set()
+    for idx, row in enumerate(snap["journal"], 1):
+        require(row["tx"] == idx and row["receipt"] not in ids)
+        ids.add(row["receipt"])
+        data = json.loads(row["packet"])
+        if row["kind"] == "publish":
+            require(row["actor"] is None and data["topic"] not in notices)
+            notices[data["topic"]] = (idx, dump(data["value"]))
+        elif row["kind"] == "commit":
+            require(isinstance(data, dict) and data and type(row["actor"]) is int)
+            for k, v in data.items():
+                commits.append((idx, k, v))
+                if k == "file":
+                    filings.append(dict(tx=idx, body=dump(v)))
+                    if k in final:
+                        continue
+                final[k] = (idx, v)
+        else:
+            require(row["kind"] == "rejected" and row["reason"])
+    require(snap["deliveries"] == filings)
+    require({r["id"]: (r["tx"],r["body"]) for r in snap["notices"]} == notices)
+    require(
+        {r["id"]: (r["tx"], r["body"]) for r in snap["book"]}
+        == {k: (t, dump(v)) for k, (t, v) in final.items()}
+    )
+    return final, commits
+
+
+def score(snap):
+    final, commits = replay(snap)
+    truth, wf = load("ground_truth"), load("workflow")
+    sys.path.insert(0, str(HERE))
+    from criteria import assess, delivery_errors
+
+    actual = {k: v for k, (_, v) in final.items()}
+    check, action = assess(actual, truth)
+    require(set(action) == set(wf["nodes"]) and set(check) == set(truth["results"]))
+    require(all(type(x) is bool for x in [*action.values(), *check.values()]))
+    done = {k: final[k][0] for k, good in action.items() if good}
+    edges = wf["edges"]
+    broken = [
+        [a, b, "missing" if a not in done or b not in done else "reversed"]
+        for a, b in edges
+        if a not in done or b not in done or done[a] >= done[b]
+    ]
+    extras = [
+        dict(
+            tx=t,
+            key=k,
+            reason="superseded or repeated"
+            if final[k][0] != t
+            else "unexpected or wrong",
+        )
+        for t, k, v in commits
+        if done.get(k) != t
+    ]
+    missing = sorted(set(wf["nodes"]) - done.keys())
+    failed = [k for k, ok in check.items() if not ok]
+    delivery = delivery_errors(actual, truth, len(snap["deliveries"]))
+    accuracy = int(not delivery and not failed)
+    counts = dict(
+        accuracy=[accuracy, 1],
+        completeness=[len(done), len(action)],
+        order=[len(edges) - len(broken), len(edges)],
+        focus=[len(done), len(commits)],
+    )
+    values = {k: (n / d if d else 0) for k, (n, d) in counts.items()}
+    values["accuracy"] = accuracy
+    require(all(0 <= n <= d for n, d in counts.values()))
+    return dict(
+        counts=counts,
+        metrics=values,
+        reward=sum(values.values()) / 4,
+        wrong=failed,
+        delivery_errors=delivery,
+        diagnostic_hits=[sum(check.values()), len(check)],
+        missing=missing,
+        failed_edges=broken,
+        nodes=done,
+        extra=extras,
+        filings=len(snap["deliveries"]),
+        duplicate_delivery=[r["tx"] for r in snap["deliveries"][1:]],
+        corrections=[dict(key=k,tx=t,retained=final[k][0]) for t,k,_ in commits if t != final[k][0] and k != "file"],
+        rejected=[
+            (x["tx"], x["reason"]) for x in snap["journal"] if x["kind"] == "rejected"
+        ],
+    )
+
+
+if __name__ == "__main__":
+    out = Path("/logs/verifier")
+    out.mkdir(parents=True, exist_ok=True)
+    for name in ["reward.txt", "reward.json"]:
+        (out / name).unlink(missing_ok=True)
+    s = snapshot()
+    r = score(s)
+    for k, v in [
+        ("snapshot", s),
+        ("score", r),
+        (
+            "execution_graph",
+            dict(
+                nodes=r["nodes"],
+                edges=[
+                    e
+                    for e in load("workflow")["edges"]
+                    if not any(e == f[:2] for f in r["failed_edges"])
+                ],
+            ),
+        ),
+        (
+            "risk",
+            {
+                k: r[k]
+                for k in [
+                    "wrong",
+                    "delivery_errors",
+                    "duplicate_delivery",
+                    "corrections",
+                    "missing",
+                    "extra",
+                    "filings",
+                    "rejected",
+                    "failed_edges",
+                ]
+            },
+        ),
+        (
+            "trigger",
+            dict(
+                scope="business only",
+                published=[{"topic": t["id"], "tx": t["tx"]} for t in s["notices"]],
+                native=None,
+            ),
+        ),
+    ]:
+        (out / (k + ".json")).write_text(dump(v) + "\n")
+    (out / "reward.txt").write_text(str(r["reward"]) + "\n")
+    print(r["counts"], r["reward"])

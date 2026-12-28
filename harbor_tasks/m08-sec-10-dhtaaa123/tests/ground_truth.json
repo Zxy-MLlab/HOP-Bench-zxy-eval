@@ -1,0 +1,113 @@
+{
+  "cases": {
+    "CASE-01": {
+      "tenant": "TEN-A",
+      "active": [
+        "I1",
+        "I3"
+      ],
+      "bytes": 320,
+      "effective_commits": [
+        "C-11"
+      ]
+    },
+    "CASE-02": {
+      "tenant": "TEN-A",
+      "active": [],
+      "bytes": 0,
+      "effective_commits": [
+        "C-22r2"
+      ]
+    },
+    "CASE-03": {
+      "tenant": "TEN-B",
+      "active": [
+        "I6",
+        "I7"
+      ],
+      "bytes": 410,
+      "effective_commits": [
+        "C-31"
+      ]
+    },
+    "CASE-04": {
+      "tenant": "TEN-B",
+      "active": [],
+      "bytes": 0,
+      "effective_commits": [
+        "C-41"
+      ]
+    },
+    "CASE-05": {
+      "tenant": "TEN-C",
+      "active": [
+        "I10"
+      ],
+      "bytes": 140,
+      "effective_commits": [
+        "C-52"
+      ]
+    },
+    "CASE-06": {
+      "tenant": "TEN-C",
+      "active": [
+        "I13",
+        "I14"
+      ],
+      "bytes": 350,
+      "effective_commits": [
+        "C-61r2"
+      ]
+    },
+    "CASE-07": {
+      "tenant": "TEN-D",
+      "active": [
+        "I16"
+      ],
+      "bytes": 85,
+      "effective_commits": [
+        "C-71"
+      ]
+    },
+    "CASE-08": {
+      "tenant": "TEN-D",
+      "active": [
+        "I17",
+        "I18"
+      ],
+      "bytes": 270,
+      "effective_commits": []
+    },
+    "CASE-09": {
+      "tenant": "TEN-A",
+      "active": [
+        "I19"
+      ],
+      "bytes": 220,
+      "effective_commits": [
+        "C-91"
+      ]
+    },
+    "CASE-10": {
+      "tenant": "TEN-D",
+      "active": [],
+      "bytes": 0,
+      "effective_commits": [
+        "C-101"
+      ]
+    }
+  },
+  "reverted": [
+    "C-12",
+    "C-42",
+    "C-51",
+    "C-81"
+  ],
+  "throttled_items": [
+    "I11",
+    "I2",
+    "I20"
+  ],
+  "shift1_audit_code": "SOC-CHK-8830-ALPHA",
+  "seal": "ISOREG-SEAL-10"
+}

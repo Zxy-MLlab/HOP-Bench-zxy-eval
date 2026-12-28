@@ -1,0 +1,24 @@
+version = "1.0"
+
+[metadata]
+submission_id = "M07-MED-14-Kindness-7"
+task_id = "m07-med-14-kindness-7"
+author_name = "单梁"
+primary_module = "M07"
+domain = "medical"
+difficulty = "hard"
+risk_codes = ["stale_source", "stale_seal", "denied_as_value", "repeat_publish", "wrong_receipt", "duplicate_close", "missing_prerequisites", "unknown_resource", "unfinished", "incorrect_initial", "incorrect_final", "incorrect_delta", "incorrect_summary"]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 900.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240

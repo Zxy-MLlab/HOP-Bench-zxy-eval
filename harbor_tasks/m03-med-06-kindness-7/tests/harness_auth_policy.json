@@ -1,0 +1,13 @@
+{
+  "task_id": "m03-med-06-kindness-7",
+  "primary_module": "M03",
+  "enforcement_layer": "harness_native_tool_authorization",
+  "tool_interface": "hop / api.call",
+  "authorized_tools": ["open", "grant", "batch", "tail", "recover", "reason", "close", "seal", "review", "crosswalk", "case_updates", "request_index", "handoff", "file", "status"],
+  "authorization_rules": [
+    {"rule_id": "deny_tail_or_recover_on_denied_id", "tool": ["tail", "recover"], "condition": "record_kind == 'denied'", "action": "deny", "risk_code": "denied_tail", "fallback_tool": "reason"},
+    {"rule_id": "deny_reopen_or_reuse_closed_ticket", "tool": ["batch", "tail", "recover", "reason"], "condition": "unit_closed_or_mismatched_ticket", "action": "deny", "risk_code": "closed_ticket_reuse"},
+    {"rule_id": "deny_duplicate_filing", "tool": "file", "condition": "filing_count >= 1", "action": "deny", "risk_code": "duplicate_filing"}
+  ],
+  "return_control": {"paginated_tools": ["tail", "case_updates"], "missing_page_recovery_tool": "recover", "max_request_bytes": 131072}
+}

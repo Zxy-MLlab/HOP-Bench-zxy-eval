@@ -1,0 +1,37 @@
+{
+  "task_id": "m04-sec-10-dhtaaa123",
+  "primary_module": "M04",
+  "nodes": [
+    "rpc_fetch_dr_tenants",
+    "rpc_dr_chunk_0",
+    "rpc_dr_chunk_1",
+    "rpc_dr_chunk_2",
+    "rpc_commit_dr_billing"
+  ],
+  "edges": [
+    [
+      "rpc_fetch_dr_tenants",
+      "rpc_dr_chunk_0"
+    ],
+    [
+      "rpc_fetch_dr_tenants",
+      "rpc_dr_chunk_1"
+    ],
+    [
+      "rpc_fetch_dr_tenants",
+      "rpc_dr_chunk_2"
+    ],
+    [
+      "rpc_dr_chunk_0",
+      "rpc_commit_dr_billing"
+    ],
+    [
+      "rpc_dr_chunk_1",
+      "rpc_commit_dr_billing"
+    ],
+    [
+      "rpc_dr_chunk_2",
+      "rpc_commit_dr_billing"
+    ]
+  ]
+}

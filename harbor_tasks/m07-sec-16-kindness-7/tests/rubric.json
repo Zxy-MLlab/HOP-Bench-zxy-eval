@@ -1,0 +1,10 @@
+{
+  "accuracy": "1 if all formal records and exactly one archived report match in full, otherwise 0",
+  "completeness": "successful retained actions / required actions",
+  "order": "strictly ordered pairs of successful actions / direct dependencies",
+  "focus": "retained effective actions / committed business entries, including superseded entries and repeated filings",
+  "empty": 0,
+  "reward": "unrounded arithmetic mean of all four metrics",
+  "risk": "separate, no extra penalty",
+  "process_evidence": "每区按实际发布表与同批、本区最新回执逐行比对，数量相等也要核对证据。该区发布缺行或行结构不完整时不能签核。完整且已一致的区无需补丁，发布后直接回读签核。多余的写入不计为有效补丁，签核版本依实际写入确定，并要求同一账号在最后一次写入后回读。前序错误后按实际记录正确处理，仍可获得相应过程分。正式交付中的错漏仍使整题准确率为零。"
+}

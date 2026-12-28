@@ -1,0 +1,56 @@
+{
+  "providers": [
+    {
+      "service_id": "desk",
+      "protocol": "anthropic",
+      "model": "deepseek-flash",
+      "base_url": "http://127.0.0.1:17379",
+      "api_key_env": "LOCAL_TRANSPORT",
+      "max_output_tokens": 16384,
+      "thinking": "disabled"
+    }
+  ],
+  "language": "en",
+  "resource_limits": {
+    "max_context_tokens": 7500,
+    "max_tool_iterations": 120
+  },
+  "tool_servers": [
+    {
+      "name": "desk",
+      "call_timeout_ms": 65000,
+      "binding": {
+        "kind": "mcp",
+        "transport": "stdio",
+        "command": "/usr/local/bin/python3",
+        "args": [
+          "-IB",
+          "/opt/desk-harness/terminal.py"
+        ],
+        "env_passthrough": [
+          "PGHOST",
+          "PGDATABASE"
+        ]
+      },
+      "tools": [
+        {
+          "name": "terminal",
+          "description": "Execute a Bash command as agent in the isolated task container, cwd /workspace. Shell, Python and SQL are available. The filesystem and database persist across calls, shell variables do not. Output includes exit status, stdout and stderr. A nonzero exit status indicates failure. Timeout 60 seconds.",
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "requires_commit": false
+        }
+      ]
+    }
+  ]
+}

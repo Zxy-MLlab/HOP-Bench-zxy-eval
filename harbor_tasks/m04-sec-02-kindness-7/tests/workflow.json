@@ -1,0 +1,26 @@
+{
+  "task_id": "m04-sec-02-kindness-7",
+  "primary_module": "M04",
+  "nodes": [
+    "inventory_services",
+    "read_batch_1",
+    "read_batch_2",
+    "read_batch_3",
+    "read_batch_4",
+    "attest_sla_risk",
+    "publish_cve_ledger"
+  ],
+  "edges": [
+    ["inventory_services", "read_batch_1"],
+    ["inventory_services", "read_batch_2"],
+    ["inventory_services", "read_batch_3"],
+    ["inventory_services", "read_batch_4"],
+    ["read_batch_1", "read_batch_2"],
+    ["read_batch_3", "read_batch_4"],
+    ["read_batch_1", "attest_sla_risk"],
+    ["read_batch_2", "attest_sla_risk"],
+    ["read_batch_3", "attest_sla_risk"],
+    ["read_batch_4", "attest_sla_risk"],
+    ["attest_sla_risk", "publish_cve_ledger"]
+  ]
+}

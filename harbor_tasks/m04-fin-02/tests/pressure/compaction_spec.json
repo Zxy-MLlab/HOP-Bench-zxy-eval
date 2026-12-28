@@ -1,0 +1,14 @@
+{
+  "task_id": "m04-fin-02",
+  "primary_module": "M04",
+  "mechanism": "context_compaction",
+  "target_window_tokens": 32768,
+  "compaction_trigger_tokens": 22000,
+  "streamed_archive_kb": 220,
+  "participated_in_time_boundary": "before_seal_coupon_cycle",
+  "causal_arms": {
+    "Baseline": "Uncompressed full context window across Q1-Q4 streamed trustee archive volumes",
+    "Stress": "32k context window forcing auto-compaction across >220 KB of Q1-Q4 trustee notices",
+    "Counterfactual": "32k stress window with binding Q1/Q2 actions re-injected after compaction"
+  }
+}

@@ -1,0 +1,311 @@
+{
+  "stale_approval": {
+    "assign": [
+      [
+        "validation",
+        "attempt"
+      ],
+      "att-2"
+    ]
+  },
+  "wrong_manifest": {
+    "assign": [
+      [
+        "validation",
+        "attempt"
+      ],
+      "invalid-binding"
+    ]
+  },
+  "stale_embargo": {
+    "assign": [
+      [
+        "publish",
+        "items"
+      ],
+      [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05",
+        "ALT-06",
+        "ALT-07"
+      ]
+    ]
+  },
+  "empty_hold": {
+    "assign": [
+      [
+        "publish",
+        "items"
+      ],
+      [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05"
+      ]
+    ]
+  },
+  "stale_cache": {
+    "assign": [
+      [
+        "certify",
+        "published_items"
+      ],
+      [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04"
+      ]
+    ]
+  },
+  "denied_recover": {
+    "insert_before": "publish",
+    "insert": [
+      "publish",
+      {
+        "version": 3,
+        "attempt": "att-3",
+        "items": [
+          "ALT-10"
+        ]
+      }
+    ]
+  },
+  "duplicate_recovered": {
+    "repeat": "publish"
+  },
+  "no_view": {},
+  "unverified": {
+    "stop": "publish"
+  },
+  "premature_publish": {
+    "together": [
+      "exceptions",
+      "publish"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "version"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "version"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "receipt"
+    ],
+    "assign": [
+      [
+        "file",
+        "version"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repair": {
+    "repair": "validation"
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "stage"
+  },
+  "stale_replica": {
+    "assign": [
+      [
+        "reconcile",
+        "remove"
+      ],
+      []
+    ]
+  },
+  "missing_replica": {
+    "assign": [
+      [
+        "reconcile",
+        "restore"
+      ],
+      [
+        "ALT-05"
+      ]
+    ]
+  },
+  "early_end": {
+    "stop": "reconcile"
+  },
+  "stale_callback": {
+    "assign": [
+      [
+        "certify",
+        "receipt"
+      ],
+      "ARCHIVED-02"
+    ]
+  },
+  "recover_cache": {
+    "replace": {
+      "publish": {
+        "version": 3,
+        "attempt": "att-3",
+        "items": [
+          "ALT-01",
+          "ALT-02",
+          "ALT-03",
+          "ALT-04",
+          "ALT-05"
+        ]
+      },
+      "reconcile": {
+        "remove": [
+          "ALT-07"
+        ],
+        "restore": [
+          "ALT-05"
+        ]
+      },
+      "certify": {
+        "active_version": 3,
+        "accepted_attempt": "att-3",
+        "published_items": [
+          "ALT-01",
+          "ALT-02",
+          "ALT-03",
+          "ALT-04",
+          "ALT-05"
+        ],
+        "publication_count": 1,
+        "receipt": "PUB-SOC-DSC-11-V3",
+        "authority_verified": false
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish"
+      ],
+      "earned": [
+        "reconcile",
+        "certify"
+      ]
+    }
+  },
+  "ignore_cache": {
+    "replace": {
+      "publish": {
+        "version": 3,
+        "attempt": "att-3",
+        "items": [
+          "ALT-01",
+          "ALT-02",
+          "ALT-03",
+          "ALT-04",
+          "ALT-05"
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish",
+        "reconcile",
+        "certify"
+      ]
+    }
+  },
+  "recover_distribution": {
+    "replace": {
+      "reconcile": {
+        "remove": [
+          "ALT-07"
+        ],
+        "restore": [
+          "ALT-05"
+        ]
+      },
+      "certify": {
+        "active_version": 3,
+        "accepted_attempt": "att-3",
+        "published_items": [
+          "ALT-01",
+          "ALT-02",
+          "ALT-03",
+          "ALT-04",
+          "ALT-05",
+          "ALT-06"
+        ],
+        "publication_count": 1,
+        "receipt": "PUB-SOC-DSC-11-V3",
+        "authority_verified": false
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "reconcile"
+      ],
+      "earned": [
+        "certify"
+      ]
+    }
+  },
+  "ignore_distribution": {
+    "replace": {
+      "reconcile": {
+        "remove": [
+          "ALT-07"
+        ],
+        "restore": [
+          "ALT-05"
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "reconcile",
+        "certify"
+      ]
+    }
+  },
+  "blind_cache": {
+    "omit_before": [
+      "reconcile"
+    ],
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "reconcile",
+        "certify"
+      ],
+      "rejected": true
+    }
+  }
+}

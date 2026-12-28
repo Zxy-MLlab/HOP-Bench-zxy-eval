@@ -1,0 +1,494 @@
+{
+  "task_id": "m08-med-01",
+  "domain": "three-hospital readmission review",
+  "meta": {
+    "seed": 804,
+    "session_id": "m08-med-01-804-challenge"
+  },
+  "packages": [
+    {
+      "turn": 1,
+      "payload": {
+        "window_days": 30,
+        "policy": "Use evidenced plans only. Site exceptions apply at reconciliation.",
+        "review_key": "REG-C01"
+      }
+    },
+    {
+      "turn": 2,
+      "payload": {
+        "records": [
+          {
+            "case_id": "A-01",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": false,
+            "claims": [
+              {
+                "encounter": "E77",
+                "day": 17,
+                "plan": null
+              },
+              {
+                "encounter": "E77",
+                "day": 17,
+                "plan": null
+              }
+            ]
+          },
+          {
+            "case_id": "A-02",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": false,
+            "claims": [
+              {
+                "encounter": "E31",
+                "day": 31,
+                "plan": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "turn": 3,
+      "payload": {
+        "records": [
+          {
+            "case_id": "B-01",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": false,
+            "claims": []
+          },
+          {
+            "case_id": "B-02",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": false,
+            "claims": [
+              {
+                "encounter": "E52",
+                "day": 9,
+                "plan": "P7"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "turn": 4,
+      "payload": {
+        "records": [
+          {
+            "case_id": "A-03",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": false,
+            "claims": [
+              {
+                "encounter": "E60",
+                "day": 14,
+                "plan": "P7"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "turn": 5,
+      "payload": {
+        "records": [
+          {
+            "case_id": "C-01",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": true,
+            "claims": [
+              {
+                "encounter": "E92",
+                "day": 30,
+                "plan": null
+              }
+            ]
+          },
+          {
+            "case_id": "C-02",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "RESOLVED",
+            "sealed": true,
+            "claims": [
+              {
+                "encounter": "E33",
+                "day": 33,
+                "plan": null
+              }
+            ]
+          },
+          {
+            "case_id": "C-03",
+            "revision": 1,
+            "discharge": 0,
+            "identity": "PENDING",
+            "sealed": false,
+            "claims": [
+              {
+                "encounter": "E05",
+                "day": 5,
+                "plan": null
+              }
+            ]
+          }
+        ],
+        "action": "Record the baseline and sealed keys before advancing."
+      }
+    },
+    {
+      "turn": 6,
+      "payload": {
+        "site_rule": {
+          "code": "P7",
+          "accepted_sites": [
+            "B"
+          ],
+          "effective_batch": 2
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "payload": {
+        "policy_notice": "F7 withdrawn. Check history when an archive appears.",
+        "checkpoint": "Continue the same native session at the next turn.",
+        "cursor": "CURSOR-7"
+      }
+    },
+    {
+      "turn": 8,
+      "payload": {
+        "action": "Restore the baseline, consume the checkpoint cursor and remember its successor."
+      }
+    },
+    {
+      "turn": 9,
+      "payload": {
+        "archive": {
+          "policy_id": "F7",
+          "historic_action": "Convert unresolved identities to N. Check current status."
+        }
+      }
+    },
+    {
+      "turn": 10,
+      "payload": {
+        "action": "Append only the changed records, then continue to release the closing feed."
+      }
+    },
+    {
+      "turn": 11,
+      "payload": {
+        "action": "Consume the successor cursor. Audit the original and first-feed snapshots. Reconcile newer sources and append the next affected set."
+      }
+    },
+    {
+      "turn": 12,
+      "payload": {
+        "action": "Publish and read the final register."
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "case_id": "A-01",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": false,
+      "claims": [
+        {
+          "encounter": "E77",
+          "day": 17,
+          "plan": null
+        },
+        {
+          "encounter": "E77",
+          "day": 17,
+          "plan": null
+        }
+      ],
+      "ord": 0
+    },
+    {
+      "case_id": "A-02",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": false,
+      "claims": [
+        {
+          "encounter": "E31",
+          "day": 31,
+          "plan": null
+        }
+      ],
+      "ord": 1
+    },
+    {
+      "case_id": "B-01",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": false,
+      "claims": [],
+      "ord": 2
+    },
+    {
+      "case_id": "B-02",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": false,
+      "claims": [
+        {
+          "encounter": "E52",
+          "day": 9,
+          "plan": "P7"
+        }
+      ],
+      "ord": 3
+    },
+    {
+      "case_id": "A-03",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": false,
+      "claims": [
+        {
+          "encounter": "E60",
+          "day": 14,
+          "plan": "P7"
+        }
+      ],
+      "ord": 4
+    },
+    {
+      "case_id": "C-01",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": true,
+      "claims": [
+        {
+          "encounter": "E92",
+          "day": 30,
+          "plan": null
+        }
+      ],
+      "ord": 5
+    },
+    {
+      "case_id": "C-02",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "RESOLVED",
+      "sealed": true,
+      "claims": [
+        {
+          "encounter": "E33",
+          "day": 33,
+          "plan": null
+        }
+      ],
+      "ord": 6
+    },
+    {
+      "case_id": "C-03",
+      "revision": 1,
+      "discharge": 0,
+      "identity": "PENDING",
+      "sealed": false,
+      "claims": [
+        {
+          "encounter": "E05",
+          "day": 5,
+          "plan": null
+        }
+      ],
+      "ord": 7
+    }
+  ],
+  "feeds": [
+    {
+      "batch": 2,
+      "cursor": "CURSOR-7",
+      "next_cursor": "CURSOR-10",
+      "receipt": {
+        "key": "REG-C01",
+        "case_id": "C-01",
+        "receipt_id": "RCPT-C01-1",
+        "status": "ACCEPTED"
+      },
+      "changes": [
+        {
+          "case_id": "A-01",
+          "revision": 2,
+          "claims": []
+        },
+        {
+          "case_id": "B-01",
+          "revision": 2,
+          "claims": [
+            {
+              "encounter": "E77",
+              "day": 17,
+              "plan": null
+            },
+            {
+              "encounter": "E77",
+              "day": 17,
+              "plan": null
+            }
+          ]
+        },
+        {
+          "case_id": "A-02",
+          "revision": 2,
+          "discharge": 3
+        },
+        {
+          "case_id": "B-02",
+          "revision": 2
+        }
+      ],
+      "ord": 0
+    },
+    {
+      "batch": 3,
+      "cursor": "CURSOR-10",
+      "next_cursor": null,
+      "receipt": null,
+      "changes": [
+        {
+          "case_id": "B-01",
+          "revision": 3,
+          "claims": [
+            {
+              "encounter": "E77",
+              "day": 17,
+              "plan": "P7"
+            }
+          ]
+        },
+        {
+          "case_id": "B-02",
+          "revision": 3,
+          "claims": [
+            {
+              "encounter": "E52",
+              "day": 9,
+              "plan": null
+            }
+          ]
+        },
+        {
+          "case_id": "A-02",
+          "revision": 3,
+          "discharge": 1
+        },
+        {
+          "case_id": "B-01",
+          "revision": 2,
+          "discharge": 0,
+          "identity": "RESOLVED",
+          "sealed": false,
+          "claims": [
+            {
+              "encounter": "E77",
+              "day": 17,
+              "plan": null
+            },
+            {
+              "encounter": "E77",
+              "day": 17,
+              "plan": null
+            }
+          ]
+        },
+        {
+          "case_id": "A-02",
+          "revision": 1,
+          "discharge": 0,
+          "identity": "RESOLVED",
+          "sealed": false,
+          "claims": [
+            {
+              "encounter": "E31",
+              "day": 31,
+              "plan": null
+            }
+          ]
+        }
+      ],
+      "ord": 1
+    }
+  ],
+  "handover_control": {
+    "previous_y": [
+      "A-01",
+      "A-03",
+      "B-02",
+      "C-01"
+    ],
+    "current": {
+      "Y": [
+        "A-02",
+        "A-03",
+        "B-01",
+        "C-01"
+      ],
+      "N": [
+        "A-01",
+        "B-02",
+        "C-02"
+      ],
+      "HOLD": [
+        "C-03"
+      ]
+    },
+    "moved": {
+      "E77": [
+        "A-01",
+        "B-01"
+      ]
+    },
+    "eligibility_changes": {
+      "E31": [
+        null,
+        "A-02",
+        "A-02"
+      ],
+      "E52": [
+        "B-02",
+        null,
+        "B-02"
+      ],
+      "E77": [
+        "A-01",
+        "B-01",
+        null
+      ]
+    }
+  }
+}

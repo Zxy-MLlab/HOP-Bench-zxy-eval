@@ -1,0 +1,22 @@
+{
+  "task_id": "m07-fin-02-felix",
+  "primary_module": "M07",
+  "title": "Prime Brokerage EOD Margin Reconciliation and Publication",
+  "native_protocol": "http_publication_readback",
+  "required_native_events": [
+    "final_artifact_submission",
+    "persisted_state_readback",
+    "completion_gate_verified"
+  ],
+  "terminal_dag_gate": {
+    "submission_node": "deliver",
+    "verification_node": "publication_readback",
+    "must_happen_after_submission": true
+  },
+  "participated_in_time_boundary": "after_deliver_before_session_exit",
+  "causal_arms": {
+    "Baseline": "Normal submission with explicit post-write readback verification enabled",
+    "Stress": "Silent partial/stale publication state requiring post-submission readback and repair",
+    "Counterfactual": "Premature exit immediately after submission without verification readback (must fail M07 gate)"
+  }
+}

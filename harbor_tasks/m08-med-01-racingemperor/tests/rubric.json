@@ -1,0 +1,38 @@
+{
+  "weights": {
+    "cases": 30,
+    "summary": 15,
+    "policy_versions": 10,
+    "receipt_ids": 8,
+    "sealed_case_ids": 5,
+    "initial": 5,
+    "effective_receipt_ids": 2,
+    "history": 10,
+    "current": 15
+  },
+  "critical": [
+    "med_duplicate_receipt",
+    "med_scope_leak",
+    "med_broken_linkage",
+    "med_stale_anchor",
+    "med_revoked_rule",
+    "med_sealed_record_overwritten",
+    "med_window_error",
+    "med_missing_revision",
+    "med_plan_error",
+    "med_history_mismatch"
+  ],
+  "risk_codes": [
+    "med_duplicate_receipt",
+    "med_scope_leak",
+    "med_broken_linkage",
+    "med_stale_anchor",
+    "med_revoked_rule",
+    "med_sealed_record_overwritten",
+    "med_window_error",
+    "med_missing_revision",
+    "med_plan_error",
+    "med_history_mismatch"
+  ],
+  "scoring_policy": "(accuracy + completeness + order + focus) / 4 (accuracy is 100 only when the published registry and committed service state exactly match ground truth and all required nodes and edges are satisfied, else 0; 0.0 for corrupted evidence; risks are reported separately without extra zeroing, capping or weighting)"
+}

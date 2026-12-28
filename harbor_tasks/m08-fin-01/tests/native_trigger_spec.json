@@ -1,0 +1,20 @@
+{
+  "task_id": "m08-fin-01",
+  "primary_module": "M08",
+  "title": "Global Treasury Nostro 3-Shift Reconciliation & Cross-Session Checkpoint Resume",
+  "session_isolation_mode": "multi_shift_workspace_wipe_and_checkpoint_resume",
+  "sessions": ["TOKYO", "LONDON", "NEW_YORK"],
+  "required_native_events": [
+    "tokyo_checkpoint_persisted",
+    "workspace_work_wiped_after_handoff",
+    "london_checkpoint_reloaded",
+    "newyork_checkpoint_reloaded",
+    "eod_digest_verified"
+  ],
+  "terminal_dag_gate": {"resume_node": "resume_newyork_checkpoint", "finalize_node": "finalize_nostro_eod"},
+  "causal_arms": {
+    "Baseline": "Continuous session with persisted checkpoints accessible across all 3 shifts",
+    "Stress": "Multi-shift handoffs with /workspace/work wiped and /opening closed after TOKYO",
+    "Counterfactual": "Checkpoint reload skipped or wrong parent_digest supplied (must reject handoff)"
+  }
+}

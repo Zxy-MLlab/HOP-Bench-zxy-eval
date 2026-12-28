@@ -1,0 +1,19 @@
+{
+  "job": "CNV84",
+  "record_cutoff_utc": "2026-12-27T08:00:00Z",
+  "banks": [
+    "East",
+    "West",
+    "North",
+    "South"
+  ],
+  "share_classes": [
+    "ClassA",
+    "ClassB",
+    "ClassC"
+  ],
+  "account_count": 24,
+  "registry_file": "/workspace/public/input/account_registry.csv",
+  "extract_file": "/workspace/public/input/custody_ledger_extract.jsonl",
+  "extract_rule": "Among CONFIRMED entries with effective_at <= record_cutoff_utc (UTC ISO-8601), highest integer rev_seq governs per account. Live custody service readings always supersede extract rows."
+}

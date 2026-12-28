@@ -1,0 +1,34 @@
+{
+  "keys": {
+    "file": null,
+    "stage": null,
+    "validation": "revision",
+    "exceptions": "revision",
+    "publish": "revision",
+    "certify": "distribution",
+    "reconcile": "authority"
+  },
+  "release": {
+    "revision": [
+      "stage"
+    ],
+    "authority": [
+      "publish"
+    ],
+    "distribution": [
+      "reconcile"
+    ]
+  },
+  "once": [
+    "publish",
+    "reconcile"
+  ],
+  "gate": "revision",
+  "denied": [
+    "ALT-10"
+  ],
+  "handoff_topics": [
+    "revision",
+    "authority"
+  ]
+}

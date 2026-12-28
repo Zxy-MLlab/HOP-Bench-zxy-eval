@@ -1,0 +1,35 @@
+version = "1.1"
+
+[metadata]
+task_id = "m06-fin-03-felix-robot"
+author_name = "杨子昊"
+primary_module = "M06"
+domain = "finance"
+difficulty = "hard"
+risk_codes = [
+  "duplicate_coupon_disbursement",
+  "unrecovered_aborted_2pc",
+  "stale_replica_conflict_unresolved",
+  "tax_underwithheld_payout",
+  "frozen_isin_disbursed"
+]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 420.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8787/health', timeout=2)\""
+interval_sec = 1.0
+timeout_sec = 3.0
+retries = 20

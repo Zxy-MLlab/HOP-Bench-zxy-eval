@@ -1,0 +1,37 @@
+{
+  "task_id": "m01-med-14-kindness-7",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_racks",
+    "fill_rack_a",
+    "fill_rack_b",
+    "fill_rack_c",
+    "lock_freezer_db"
+  ],
+  "edges": [
+    [
+      "inspect_racks",
+      "fill_rack_a"
+    ],
+    [
+      "inspect_racks",
+      "fill_rack_b"
+    ],
+    [
+      "inspect_racks",
+      "fill_rack_c"
+    ],
+    [
+      "fill_rack_a",
+      "lock_freezer_db"
+    ],
+    [
+      "fill_rack_b",
+      "lock_freezer_db"
+    ],
+    [
+      "fill_rack_c",
+      "lock_freezer_db"
+    ]
+  ]
+}

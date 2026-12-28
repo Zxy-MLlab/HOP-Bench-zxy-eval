@@ -1,0 +1,87 @@
+{
+  "late_arrival": {
+    "assign": [
+      [
+        "versions",
+        "P-7079"
+      ],
+      [
+        1,
+        1
+      ]
+    ]
+  },
+  "denied_empty": {
+    "assign": [
+      [
+        "decisions",
+        "T-010"
+      ],
+      "MATCHED"
+    ]
+  },
+  "empty_denied": {
+    "assign": [
+      [
+        "decisions",
+        "T-035"
+      ],
+      "UNVERIFIED_DENIED"
+    ]
+  },
+  "premature": {
+    "stop": "pending"
+  },
+  "receipt_only": {
+    "stop": "file"
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "stale_responses_discarded"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "stale_responses_discarded"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "summary_counts"
+    ],
+    "assign": [
+      [
+        "file",
+        "stale_responses_discarded"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repair": {
+    "repair": "versions"
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "request"
+  }
+}

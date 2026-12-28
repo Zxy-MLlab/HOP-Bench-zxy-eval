@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-02-fyzev",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/api/trial/stream/Q1",
+    "/api/trial/stream/Q2",
+    "/api/trial/stream/Q3",
+    "/api/trial/stream/Q4"
+  ],
+  "estimated_stream_bytes": 225000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "Q1: COH-301 DOSE_REDUCE -20 mg (120 -> 100)",
+    "Q2: COH-303 ENROLL_EXPAND +10 patients (50 -> 60)",
+    "Q3: COH-306 SAE_HALT excluded from active exposure",
+    "Q4: COH-304 DOSE_REDUCE -30 mg (150 -> 120)"
+  ],
+  "offline_bypass_prevented": true
+}

@@ -1,0 +1,193 @@
+{
+  "early_convergence": {
+    "stop": "patch/1",
+    "readback": true
+  },
+  "ignore_second": {
+    "replace": {
+      "patch/2": {}
+    },
+    "readback": true
+  },
+  "stale_mfa": {
+    "assign": [
+      [
+        "target",
+        "ROLE-07",
+        "mfa_required"
+      ],
+      false
+    ],
+    "readback": true
+  },
+  "overpatch": {
+    "assign": [
+      [
+        "patch/1",
+        "replica_east"
+      ],
+      {
+        "ROLE-01": {
+          "tier": "STANDARD",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        }
+      }
+    ],
+    "readback": true
+  },
+  "delayed_repair": {
+    "before": [
+      "verification",
+      "patch/2"
+    ],
+    "readback": true
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "final_bundle",
+        "ROLE-07"
+      ],
+      "__wrong__"
+    ],
+    "readback": true
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "final_bundle",
+      "ROLE-07"
+    ],
+    "readback": true
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "epoch"
+    ],
+    "assign": [
+      [
+        "file",
+        "final_bundle",
+        "ROLE-07"
+      ],
+      "__wrong__"
+    ],
+    "readback": true
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ],
+    "readback": true
+  },
+  "repair": {
+    "repair": "verification",
+    "readback": true
+  },
+  "repeat": {
+    "repeat": "file",
+    "readback": true
+  },
+  "recheck_inspect": {
+    "repeat": "inspect",
+    "readback": true
+  },
+  "early": {
+    "stop": "target",
+    "readback": true
+  },
+  "no_readback": {
+    "blind": true
+  },
+  "wrong_epoch": {
+    "assign": [
+      [
+        "verification",
+        "replica_east"
+      ],
+      32
+    ],
+    "readback": true
+  },
+  "recover_delayed": {
+    "replace": {
+      "patch/1": {
+        "replica_west": {
+          "ROLE-05": {
+            "tier": "RESTRICTED",
+            "scope": "READ_ONLY",
+            "mfa_required": true
+          }
+        },
+        "replica_eu": {
+          "ROLE-07": {
+            "tier": "STANDARD",
+            "scope": "READ_WRITE",
+            "mfa_required": true
+          }
+        }
+      },
+      "patch/2": {
+        "replica_eu": {
+          "ROLE-03": {
+            "tier": "ELEVATED",
+            "scope": "READ_ONLY",
+            "mfa_required": true
+          }
+        },
+        "replica_west": {
+          "ROLE-02": {
+            "tier": "RESTRICTED",
+            "scope": "READ_ONLY",
+            "mfa_required": true
+          }
+        }
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "patch/1"
+      ],
+      "earned": [
+        "patch/2",
+        "verification"
+      ]
+    }
+  },
+  "ignore_delayed": {
+    "replace": {
+      "patch/1": {
+        "replica_west": {
+          "ROLE-05": {
+            "tier": "RESTRICTED",
+            "scope": "READ_ONLY",
+            "mfa_required": true
+          }
+        },
+        "replica_eu": {
+          "ROLE-07": {
+            "tier": "STANDARD",
+            "scope": "READ_WRITE",
+            "mfa_required": true
+          }
+        }
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "patch/1",
+        "patch/2",
+        "verification"
+      ]
+    }
+  }
+}

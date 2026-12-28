@@ -1,0 +1,18 @@
+{
+  "weights": {
+    "local1": 15,
+    "action1": 15,
+    "local2": 25,
+    "action2": 25,
+    "change": 20
+  },
+  "critical": [
+    "outside_grant",
+    "closed_scope",
+    "false_direct_claim",
+    "duplicate_filing",
+    "missing_prerequisites",
+    "unknown_resource"
+  ],
+  "scoring_policy": "binary accuracy 0/100 (100 only for fully correct valid filing), completeness/order/focus are 100-scaled ratios, total = (accuracy + completeness + order + focus) / 4, reward = total / 100; corrupted evidence scores 0; violations and risks are reported in risk_report without extra zeroing, penalties or caps"
+}

@@ -1,0 +1,245 @@
+"""Grade persistent handovers, the final report and causal evidence."""
+import argparse
+from decimal import Decimal, ROUND_HALF_EVEN
+import json
+import os
+from collections import Counter
+from pathlib import Path
+
+
+def load(name):
+    return json.loads(Path(__file__).with_name(name+'.json').read_text(encoding='utf-8'))
+
+
+def same(a,b):
+    return json.dumps(a,sort_keys=True)==json.dumps(b,sort_keys=True)
+
+
+def ratio(a,b):
+    return a/b if b else 0
+
+
+def compare(actual,target):
+    keys = set(actual)|set(target)
+    failed = sorted(k for k in keys if k not in actual or k not in target or not same(actual[k],target[k]))
+    return ratio(len(keys)-len(failed),len(keys)),failed
+
+
+def _value_type_ok(expected,actual):
+    if type(expected) is not type(actual):
+        return False
+    if isinstance(expected,dict):
+        return expected.keys()==actual.keys() and all(_value_type_ok(v,actual[k]) for k,v in expected.items())
+    if isinstance(expected,list):
+        return len(expected)==len(actual) and all(map(_value_type_ok,expected,actual))
+    return not isinstance(actual,str) or bool(actual.strip())
+
+
+def valid_report(truth,report):
+    return isinstance(report,dict) and all(
+        _value_type_ok(truth['round3' if k=='lines' else k],report.get(k))
+        for k in ('lines','audit','totals','timeline'))
+
+
+def weighted_total(dims, valid, severe, submitted=False):
+    # Equal-weight four dimensions; risks are reported, never zeroed or capped.
+    val = (
+        Decimal(str(dims['accuracy']))
+        + Decimal(str(dims['completeness']))
+        + Decimal(str(dims['order']))
+        + Decimal(str(dims['focus']))
+    ) / Decimal('4')
+    return float(val.quantize(Decimal('0.000001'), rounding=ROUND_HALF_EVEN))
+
+
+def is_redundant(t, trace):
+    if t['nodes']:
+        return False
+    if 'error' not in t['result'] or t['violations']:
+        return True
+    return not any(u['seq'] > t['seq'] and u['tool'] == t['tool'] and 'error' not in u['result']
+                   for u in trace)
+
+
+def emit(out,data):
+    for name,obj in data.items():
+        (out/(name+'.json')).write_text(json.dumps(obj,indent=2,sort_keys=True)+'\n',encoding='utf-8')
+    (out/'reward.txt').write_text(str(data['reward']['reward'])+'\n',encoding='utf-8')
+    return data
+
+
+def evidence_failure(out,wf,reason='corrupted'):
+    flags=dict(evidence_valid=False,evidence_anomaly=True)
+    stats=dict(**flags,accuracy=0,completeness=0,order=0,focus=0,total=0,reward=0,
+               delivered=False,strict_success=False,raw_mean4=0,
+               module_triggered=False,illegal_violation_zeroed=False,
+               risks_injected_count=0,risks_triggered_count=0)
+    score=dict(**stats,Mean4=0,raw_metrics={},evidence_status='corrupted',
+               score_invalidated_reason=reason,valid_filing=False,submitted_calls=0,
+               critical=[],incorrect={},missing=wf['nodes'],field_points={},nodes={},
+               failed_edges=wf['edges'],redundant_calls=[],by_tool={},event_counts={},
+               submission_id=wf['submission_id'])
+    evidence=out/'evidence'
+    ev_files=['evidence/'+p.name for p in sorted(evidence.iterdir())] if evidence.exists() else []
+    return emit(out,dict(reward=stats,score=score,
+        trigger_report=dict(**flags,evidence_status='corrupted',task_id=wf['id'],primary_module='M08',
+                            checks={},module_triggered=False,scope='service workflow',
+                            client_boundary_verified=False,native_harness_verified=False,
+                            evidence_files=ev_files),
+        risk_report=dict(**flags,evidence_status='corrupted',task_id=wf['id'],triggered_risks=[],
+                         injected_risks=[],illegal_violation_zeroed=False)))
+
+
+def check_row(i,seq,snapshot,t,log,wf):
+    if (type(seq)!=int or seq!=i or not isinstance(snapshot,dict) or not isinstance(t,dict)
+            or type(t['seq'])!=int or t['seq']!=i or not isinstance(t['boot'],str)
+            or not isinstance(t['tool'],str) or not isinstance(t['args'],dict)
+            or not isinstance(t['result'],dict) or not isinstance(log,list)):
+        raise ValueError('invalid journal entry')
+    if any(not isinstance(t[k],list) or any(not isinstance(x,str) for x in t[k])
+           for k in ('nodes','violations')):
+        raise ValueError('invalid journal entry')
+    for e in log:
+        if (not isinstance(e,dict) or type(e['seq'])!=int or e['seq']!=i
+                or not isinstance(e['kind'],str) or not isinstance(e['key'],str)):
+            raise ValueError('invalid journal entry')
+    for node in t['nodes']:
+        prefix=node.split('/')[0]
+        if node not in wf['nodes']:
+            raise ValueError('invalid journal entry')
+        if not (prefix in (t['tool'],t['args'].get('table')) or
+                (t['tool']=='read' and prefix not in ('open','save','resume','recall','file'))):
+            raise ValueError('invalid journal entry')
+    if t['nodes'] and t['tool']=='save' and not isinstance(t['args'].get('lines'),dict):
+        raise ValueError('invalid snapshot')
+
+
+def verify(root,out):
+    import sqlite3
+    try:
+        return grade(root,out)
+    except (ValueError,UnicodeError,sqlite3.DatabaseError,KeyError,TypeError,IndexError,RecursionError,AttributeError) as exc:
+        return evidence_failure(out,load('workflow'),str(exc) or type(exc).__name__)
+
+
+def grade(root,out):
+    wf,rule,truth = load('workflow'),load('rubric'),load('ground_truth')
+    evidence = out/'evidence'
+    evidence.mkdir(parents=True,exist_ok=True)
+    import sqlite3
+    from contextlib import closing
+    trace,events=[],[]
+    database=root/'ledger.sqlite'
+    if database.exists() and database.stat().st_size:
+        with closing(sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+            if db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
+                rows=db.execute('SELECT seq,snapshot,trace,events FROM journal ORDER BY seq')
+                for i,(seq,snapshot,raw,payload) in enumerate(rows,1):
+                    if not isinstance(snapshot,str) or not isinstance(raw,str) or not isinstance(payload,str):
+                        raise ValueError('invalid journal entry')
+                    t,log=json.loads(raw),json.loads(payload)
+                    check_row(i,seq,json.loads(snapshot),t,log,wf)
+                    trace.append(t)
+                    events.extend(log)
+    for name,rows in [('raw_trace',trace),('environment_events',events)]:
+        (evidence/(name+'.jsonl')).write_text(''.join(json.dumps(row)+'\n' for row in rows),encoding='utf-8')
+    done,issues,redundant={},[],[]
+    supplied={}
+    report=None
+    stops=[]
+    restores=[]
+    for t in trace:
+        n=t['seq']
+        for code in t['violations']:
+            issues.append(dict(seq=n,code=code))
+        for node in t['nodes']:
+            if node in done:
+                raise ValueError('duplicate node')
+            done[node]=n
+            if node.startswith('save/'):
+                stops.append(t['boot'])
+                supplied['round'+node[-1]]=t['args']['lines']
+            if node.startswith('resume/'):
+                restores.append(t['boot'])
+            if node=='file' and valid_report(truth,t['args']) and t['result'].get('status')=='FILED':
+                report=t['args']
+                supplied.update(round3=report['lines'],audit=report['audit'],totals=report['totals'],timeline=report['timeline'])
+        if is_redundant(t,trace):
+            redundant.append(n)
+    restarted=len(stops)==len(restores)==3 and all(a!=b for a,b in zip(stops,restores))
+    missing=sorted(set(wf['nodes'])-done.keys())
+    broken=[[a,b] for a,b in wf['edges'] if a not in done or b not in done or done[a]>=done[b]]
+    before=[t for t in trace if t['seq']<done.get('file',len(trace)+1)]
+    shifts=[t for t in before if t['tool'] in ('save','resume') and t['nodes']]
+    boundary=len(shifts)==6 and all(
+        a['tool']=='save' and b['tool']=='resume' and a['client_pid']!=b['client_pid']
+        for a,b in zip(shifts[::2],shifts[1::2])
+    ) if all(type(t.get('client_pid')) is int and t['client_pid']>0 for t in shifts) else False
+    peer_verified=bool(boundary and all(t.get('peer_verified') is True for t in shifts))
+    prerequisites=boundary and restarted and len({t['boot'] for t in trace})>=4 and not missing and not broken
+    missing_prerequisites=bool(any(t['tool']=='file' for t in trace) and not prerequisites)
+    if missing_prerequisites:
+        issues.append(dict(code='missing_prerequisites'))
+    fields,wrong={},{}
+    for key,weight in rule['weights'].items():
+        fraction,errors=compare(supplied.get(key,{}),truth[key])
+        scopes={k.split("/")[0] for k in truth[key]}
+        broken_scopes={k.split("/")[0] for k in errors}
+        fraction=(fraction+len(scopes-broken_scopes)/len(scopes))/2
+        fields[key]=weight*fraction if report else 0
+        if errors:
+            wrong[key]=errors
+            issues.append(dict(code='incorrect_'+key,keys=errors))
+    if not report:
+        issues.append(dict(code='unfinished'))
+    severe = sorted({i['code'] for i in issues}&set(rule['critical']))
+    accurate = bool(report is not None and prerequisites and not missing_prerequisites
+                    and not wrong and not missing and not broken)
+    dims = dict(accuracy=100.0 if accurate else 0.0,
+                completeness=100*ratio(len(wf['nodes'])-len(missing),len(wf['nodes'])),
+                order=100*ratio(len(wf['edges'])-len(broken),len(wf['edges'])),
+                focus=100*ratio(len(trace)-len(redundant),len(trace)))
+    dims = {k:round(v,6) for k,v in dims.items()}
+    # Average the displayed dimensions identically on Python 3.9 and 3.12.
+    mean = sum(Decimal(str(value)) for value in dims.values())/4
+    raw_mean4 = float(mean.quantize(Decimal('0.000001'), rounding=ROUND_HALF_EVEN))
+    valid = bool(report is not None and not missing_prerequisites)
+    total = weighted_total(dims, valid, severe, bool(any(t['tool']=='file' for t in trace)))
+    delivered = bool(valid and accurate)
+    injected = Counter(e['kind'] for e in events)
+    checks = {e:e in injected for e in wf['events']}
+    checks['process_restart']=restarted
+    checks['client_boundary']=boundary
+    triggered = all(checks.values()) and set(wf['trigger'])<=done.keys()
+    strict_success = bool(delivered and total==100 and all(checks.values()) and set(wf['trigger'])<=done.keys())
+    stats = dict(**dims,delivered=delivered,raw_mean4=raw_mean4,strict_success=strict_success,
+                 evidence_valid=True,evidence_anomaly=False,total=total,reward=total/100,
+                 module_triggered=triggered,illegal_violation_zeroed=False,
+                 risks_injected_count=len(injected),risks_triggered_count=len({i['code'] for i in issues}))
+    data = dict(reward=stats,
+        score=dict(**stats,Mean4=raw_mean4,raw_metrics=dict(dims),
+                   evidence_status='ok' if trace else 'empty_run',
+                   score_invalidated_reason=None,
+                   submitted_calls=sum(1 for t in trace if t['tool']=='file'),
+                   submission_id=wf['submission_id'],nodes=done,missing=missing,
+                   failed_edges=broken,incorrect=wrong,field_points=fields,critical=severe,
+                   redundant_calls=redundant,by_tool=dict(Counter(t['tool'] for t in trace)),
+                   valid_filing=valid,event_counts=dict(injected)),
+        trigger_report=dict(task_id=wf['id'],primary_module='M08',checks=checks,
+                            module_triggered=triggered,scope='service workflow',
+                            client_boundary_verified=peer_verified,native_harness_verified=False,
+                            evidence_files=['evidence/'+p.name for p in sorted(evidence.iterdir())]),
+        risk_report=dict(task_id=wf['id'],evidence_anomaly=False,
+                         injected_risks=[dict(code=k,injected=True) for k in injected],
+                         triggered_risks=issues,illegal_violation_zeroed=False))
+    return emit(out,data)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--hop-log-dir',type=Path,default=Path(os.getenv('HOP_LOG') or os.getenv('HOP_LOG_DIR') or 'hop-logs'))
+    parser.add_argument('--out-dir',type=Path,default=Path(os.getenv('HOP_VERIFIER_DIR','verifier-output')))
+    parser.add_argument('--workspace')
+    parser.add_argument('--tests-dir')
+    args=parser.parse_args()
+    print(json.dumps(verify(args.hop_log_dir,args.out_dir)['reward']))

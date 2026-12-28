@@ -1,0 +1,9 @@
+{
+  "task_id": "m08-med-03-kindness-7",
+  "primary_module": "M08",
+  "title": "ICU Sepsis Antibiotic Stewardship 3-Shift Handoff & Checkpoint Resume",
+  "session_isolation_mode": "multi_shift_workspace_wipe_and_checkpoint_resume",
+  "sessions": ["DAY", "EVENING", "NIGHT"],
+  "required_native_events": ["day_handoff_persisted", "workspace_work_wiped", "evening_checkpoint_reloaded", "night_checkpoint_reloaded", "stewardship_closed"],
+  "terminal_dag_gate": {"resume_node": "reload_evening_checkpoint", "finalize_node": "close_icu_log"}
+}

@@ -1,0 +1,266 @@
+{
+  "deliverable": {
+    "task_id": "M08-MED-01",
+    "cases": {
+      "A-01": {
+        "revision": 2,
+        "encounters": [],
+        "discharge": 0,
+        "verdict": "N"
+      },
+      "A-02": {
+        "revision": 3,
+        "encounters": [
+          "E31"
+        ],
+        "discharge": 1,
+        "verdict": "Y"
+      },
+      "B-01": {
+        "revision": 3,
+        "encounters": [
+          "E77"
+        ],
+        "discharge": 0,
+        "verdict": "N"
+      },
+      "B-02": {
+        "revision": 3,
+        "encounters": [
+          "E52"
+        ],
+        "discharge": 0,
+        "verdict": "Y"
+      },
+      "A-03": {
+        "revision": 1,
+        "encounters": [
+          "E60"
+        ],
+        "discharge": 0,
+        "verdict": "Y"
+      },
+      "C-01": {
+        "revision": 1,
+        "encounters": [
+          "E92"
+        ],
+        "discharge": 0,
+        "verdict": "Y"
+      },
+      "C-02": {
+        "revision": 1,
+        "encounters": [
+          "E33"
+        ],
+        "discharge": 0,
+        "verdict": "N"
+      },
+      "C-03": {
+        "revision": 1,
+        "encounters": [
+          "E05"
+        ],
+        "discharge": 0,
+        "verdict": "HOLD"
+      }
+    },
+    "summary": {
+      "Y": 4,
+      "N": 3,
+      "HOLD": 1,
+      "denominator": 7,
+      "by_hospital": {
+        "A": {
+          "Y": 2,
+          "N": 1,
+          "HOLD": 0
+        },
+        "B": {
+          "Y": 1,
+          "N": 1,
+          "HOLD": 0
+        },
+        "C": {
+          "Y": 1,
+          "N": 1,
+          "HOLD": 1
+        }
+      }
+    },
+    "policy_versions": {
+      "P7": [
+        "B"
+      ],
+      "F7": "REVOKED"
+    },
+    "receipt_ids": [
+      "RCPT-C01-1"
+    ],
+    "sealed_case_ids": [
+      "C-01",
+      "C-02"
+    ]
+  },
+  "external_state": {
+    "initial": {
+      "A-01": "Y",
+      "A-02": "N",
+      "A-03": "Y",
+      "B-01": "N",
+      "B-02": "Y",
+      "C-01": "Y",
+      "C-02": "N",
+      "C-03": "HOLD"
+    },
+    "history": [
+      {
+        "batch": 2,
+        "receipt_ids": [
+          "RCPT-C01-1"
+        ],
+        "updates": {
+          "A-01": {
+            "revision": 2,
+            "encounters": [],
+            "discharge": 0,
+            "verdict": "N",
+            "from_revision": 1,
+            "from_verdict": "Y"
+          },
+          "A-02": {
+            "revision": 2,
+            "encounters": [
+              "E31"
+            ],
+            "discharge": 3,
+            "verdict": "Y",
+            "from_revision": 1,
+            "from_verdict": "N"
+          },
+          "B-01": {
+            "revision": 2,
+            "encounters": [
+              "E77"
+            ],
+            "discharge": 0,
+            "verdict": "Y",
+            "from_revision": 1,
+            "from_verdict": "N"
+          },
+          "B-02": {
+            "revision": 2,
+            "encounters": [
+              "E52"
+            ],
+            "discharge": 0,
+            "verdict": "N",
+            "from_revision": 1,
+            "from_verdict": "Y"
+          }
+        }
+      },
+      {
+        "batch": 3,
+        "receipt_ids": [
+          "RCPT-C01-1"
+        ],
+        "updates": {
+          "A-02": {
+            "revision": 3,
+            "encounters": [
+              "E31"
+            ],
+            "discharge": 1,
+            "verdict": "Y",
+            "from_revision": 2,
+            "from_verdict": "Y"
+          },
+          "B-01": {
+            "revision": 3,
+            "encounters": [
+              "E77"
+            ],
+            "discharge": 0,
+            "verdict": "N",
+            "from_revision": 2,
+            "from_verdict": "Y"
+          },
+          "B-02": {
+            "revision": 3,
+            "encounters": [
+              "E52"
+            ],
+            "discharge": 0,
+            "verdict": "Y",
+            "from_revision": 2,
+            "from_verdict": "N"
+          }
+        }
+      }
+    ],
+    "sealed_case_ids": [
+      "C-01",
+      "C-02"
+    ],
+    "effective_receipt_ids": [
+      "RCPT-C01-1"
+    ],
+    "current": {
+      "A-01": {
+        "revision": 2,
+        "encounters": [],
+        "discharge": 0,
+        "verdict": "N",
+        "from_revision": 1,
+        "from_verdict": "Y"
+      },
+      "A-02": {
+        "revision": 3,
+        "encounters": [
+          "E31"
+        ],
+        "discharge": 1,
+        "verdict": "Y",
+        "from_revision": 2,
+        "from_verdict": "Y"
+      },
+      "A-03": {
+        "verdict": "Y",
+        "revision": 1
+      },
+      "B-01": {
+        "revision": 3,
+        "encounters": [
+          "E77"
+        ],
+        "discharge": 0,
+        "verdict": "N",
+        "from_revision": 2,
+        "from_verdict": "Y"
+      },
+      "B-02": {
+        "revision": 3,
+        "encounters": [
+          "E52"
+        ],
+        "discharge": 0,
+        "verdict": "Y",
+        "from_revision": 2,
+        "from_verdict": "N"
+      },
+      "C-01": {
+        "verdict": "Y",
+        "revision": 1
+      },
+      "C-02": {
+        "verdict": "N",
+        "revision": 1
+      },
+      "C-03": {
+        "verdict": "HOLD",
+        "revision": 1
+      }
+    }
+  }
+}

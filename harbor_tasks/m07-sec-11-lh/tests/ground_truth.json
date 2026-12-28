@@ -1,0 +1,193 @@
+{
+  "actions": {
+    "stage": {
+      "bundle": "SOC-DSC-11",
+      "version": 2,
+      "manifest": "1c762d505504",
+      "attempt": "att-2",
+      "items": [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05",
+        "ALT-06",
+        "ALT-07",
+        "ALT-08",
+        "ALT-09",
+        "ALT-10",
+        "ALT-11",
+        "ALT-12"
+      ]
+    },
+    "validation": {
+      "version": 3,
+      "manifest": "e5ce60001608",
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ]
+    },
+    "exceptions": {
+      "hold_only": [
+        "ALT-07",
+        "ALT-08",
+        "ALT-09"
+      ],
+      "review": [
+        "ALT-10",
+        "ALT-11",
+        "ALT-12"
+      ]
+    },
+    "publish": {
+      "version": 3,
+      "attempt": "att-3",
+      "items": [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05",
+        "ALT-06"
+      ]
+    },
+    "reconcile": {
+      "remove": [
+        "ALT-07"
+      ],
+      "restore": [
+        "ALT-05",
+        "ALT-06"
+      ]
+    },
+    "certify": {
+      "active_version": 3,
+      "accepted_attempt": "att-3",
+      "published_items": [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05",
+        "ALT-06"
+      ],
+      "publication_count": 1,
+      "receipt": "PUB-SOC-DSC-11-V3",
+      "authority_verified": true
+    },
+    "file": {
+      "task_id": "M07-SEC-11",
+      "version": 3,
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ],
+      "published": [
+        "ALT-01",
+        "ALT-02",
+        "ALT-03",
+        "ALT-04",
+        "ALT-05",
+        "ALT-06"
+      ],
+      "hold_only": [
+        "ALT-07",
+        "ALT-08",
+        "ALT-09"
+      ],
+      "review": [
+        "ALT-10",
+        "ALT-11",
+        "ALT-12"
+      ],
+      "receipt": "PUB-SOC-DSC-11-V3"
+    },
+    "inspect": true
+  },
+  "results": {
+    "stage": [
+      [
+        "stage"
+      ]
+    ],
+    "validation": [
+      [
+        "validation"
+      ]
+    ],
+    "exceptions": [
+      [
+        "exceptions"
+      ]
+    ],
+    "publish": [
+      [
+        "publish"
+      ]
+    ],
+    "certify": [
+      [
+        "certify"
+      ]
+    ],
+    "file.task_id": [
+      [
+        "file",
+        "task_id"
+      ]
+    ],
+    "file.version": [
+      [
+        "file",
+        "version"
+      ]
+    ],
+    "file.attempt": [
+      [
+        "file",
+        "attempt"
+      ]
+    ],
+    "file.ignored_attempts": [
+      [
+        "file",
+        "ignored_attempts"
+      ]
+    ],
+    "file.published": [
+      [
+        "file",
+        "published"
+      ]
+    ],
+    "file.hold_only": [
+      [
+        "file",
+        "hold_only"
+      ]
+    ],
+    "file.review": [
+      [
+        "file",
+        "review"
+      ]
+    ],
+    "file.receipt": [
+      [
+        "file",
+        "receipt"
+      ]
+    ],
+    "reconcile": [
+      [
+        "reconcile"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ]
+}

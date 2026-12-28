@@ -1,0 +1,31 @@
+version = "1.1"
+
+[metadata]
+task_id = "m06-fin-16-dhtaaa123"
+author_name = "dhtaaa123"
+primary_module = "M06"
+domain = "finance"
+difficulty = "hard"
+interaction = "three_turn"
+followup = "followup.md"
+close = "close.md"
+
+[agent]
+user = "agent"
+timeout_sec = 1200.0
+
+[verifier]
+user = "root"
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 1200.0
+cpus = 2
+memory_mb = 2048
+storage_mb = 4096
+
+[environment.healthcheck]
+command = "test -f /var/run/postgresql/ready && pg_isready -q -d desk -U agent"
+interval_sec = 1
+timeout_sec = 5
+retries = 45

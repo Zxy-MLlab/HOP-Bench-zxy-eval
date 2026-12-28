@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Self-check (empty, oracle, one_field_wrong) for m04-fin-08-kindness-7."""
+
+import importlib.util, json, socket, subprocess, sys, tempfile, time, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def load_verifier():
+    spec = importlib.util.spec_from_file_location("v", ROOT / "tests" / "verifier.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def start_srv(port, db, log_dir):
+    p = subprocess.Popen([sys.executable, "-I", str(ROOT / "environment" / "service" / "ledger_http.py"),
+                          "--host", "127.0.0.1", "--port", str(port), "--db", str(db), "--log-dir", str(log_dir)])
+    for _ in range(40):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
+            return p
+        except Exception:
+            time.sleep(0.1)
+    p.terminate()
+    raise RuntimeError("server failed")
+
+
+def main():
+    v = load_verifier()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        td = Path(td)
+        r0 = v.assess(ROOT / "tests", td / "logs", td / "db.sqlite", td / "ws")["score"]
+        assert r0["reward"] == 0.0 and r0["task_passed"] == 0, r0
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        td = Path(td); (td / "ws").mkdir(); port = free_port()
+        srv = start_srv(port, td / "db.sqlite", td / "logs")
+        try:
+            subprocess.run([sys.executable, "-I", str(ROOT / "solution" / "oracle.py"),
+                            "--base-url", f"http://127.0.0.1:{port}", "--workspace", str(td / "ws")], check=True)
+            r1 = v.assess(ROOT / "tests", td / "logs", td / "db.sqlite", td / "ws")["score"]
+            assert r1["reward"] == 1.0 and r1["task_passed"] == 1, r1
+            rp = td / "ws" / "tiered_fee_report.json"
+            d = json.loads(rp.read_text(encoding="utf-8"))
+            d["reconciled_values"]["FEE-01"] += 1
+            rp.write_text(json.dumps(d), encoding="utf-8")
+            r2 = v.assess(ROOT / "tests", td / "logs", td / "db.sqlite", td / "ws")["score"]
+            assert r2["task_passed"] == 0 and abs(r2["total"] - 75.0) < 0.01, r2
+            # missing_report -> task_passed=0, total=75.0
+            rp.unlink()
+            r3 = v.assess(ROOT / "tests", td / "logs", td / "db.sqlite", ws if "ws" in locals() else td / "ws")["score"]
+            assert r3["task_passed"] == 0 and abs(r3["total"] - 75.0) < 0.01, r3
+            # corrupt_log -> log_corrupted=True, reward=0.0
+            with (td / "logs" / "http_audit.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write("{corrupt_half_json\n")
+            r4 = v.assess(ROOT / "tests", td / "logs", td / "db.sqlite", ws if "ws" in locals() else td / "ws")["score"]
+            assert r4["log_corrupted"] is True and r4["reward"] == 0.0, r4
+        finally:
+            srv.terminate(); srv.wait(timeout=5)
+    print(f"SELF_CHECK PASSED: {ROOT.name}")
+
+
+if __name__ == "__main__":
+    main()

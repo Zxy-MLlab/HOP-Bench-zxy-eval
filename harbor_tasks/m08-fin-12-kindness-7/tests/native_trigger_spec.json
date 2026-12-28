@@ -1,0 +1,26 @@
+{
+  "task_id": "m08-fin-12-kindness-7",
+  "primary_module": "M08",
+  "title": "经销商质保金跨年释放与保函追溯",
+  "session_isolation_mode": "multi_session_checkpoint_resume",
+  "sessions": [
+    "year_1",
+    "year_2",
+    "year_3"
+  ],
+  "required_native_events": [
+    "session_checkpoint_persisted",
+    "workspace_ephemeral_reset",
+    "cross_session_memory_loaded"
+  ],
+  "terminal_dag_gate": {
+    "resume_node": "file",
+    "finalize_node": "guarantee_year/3"
+  },
+  "participated_in_time_boundary": "across_session_boundary_before_final_stage",
+  "causal_arms": {
+    "Baseline": "Single continuous session with full in-memory history intact",
+    "Stress": "Multi-session boundary with ephemeral workspace reset requiring persisted memory reconstruction",
+    "Counterfactual": "Session restart with persisted memory disabled (must drop cross-session recall)"
+  }
+}

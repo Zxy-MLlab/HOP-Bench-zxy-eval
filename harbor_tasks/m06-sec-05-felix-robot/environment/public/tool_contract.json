@@ -1,0 +1,168 @@
+{
+  "tools": [
+    {
+      "name": "list_csr_queue",
+      "description": "List CSRs awaiting issuance (up to 8 per page, pages 0..1).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page"
+        ]
+      }
+    },
+    {
+      "name": "inspect_csr_metadata",
+      "description": "Read SAN list, key algorithm/bits, csr_ver, and compromise status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id"
+        ]
+      }
+    },
+    {
+      "name": "verify_acme_dns_challenge",
+      "description": "Verify ACME DNS-01 domain ownership for a CSR.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id"
+        ]
+      }
+    },
+    {
+      "name": "hsm_sign_certificate",
+      "description": "Sign CSR with CA HSM under current csr_ver and publish to CT log.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          },
+          "csr_ver": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "csr_id",
+          "csr_ver"
+        ]
+      }
+    },
+    {
+      "name": "query_ca_serial_ledger",
+      "description": "Inspect CA serial issuance and CT-log publish state for a CSR.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id"
+        ]
+      }
+    },
+    {
+      "name": "retry_ct_publish",
+      "description": "Submit an already-signed certificate serial to the CT log without re-signing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id",
+          "serial"
+        ]
+      }
+    },
+    {
+      "name": "revoke_certificate",
+      "description": "Revoke an already-issued certificate serial.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id"
+        ]
+      }
+    },
+    {
+      "name": "reject_csr",
+      "description": "Reject an unissued non-compliant or compromised CSR.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "csr_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "csr_id",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "submit_pki_issuance_log",
+      "description": "Submit the completed PKI certificate issuance log.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "issued_csrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rejected_csrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ct_recovered_csrs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "issued_csrs",
+          "rejected_csrs",
+          "ct_recovered_csrs"
+        ]
+      }
+    }
+  ]
+}

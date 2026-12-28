@@ -1,0 +1,13 @@
+{
+  "task_id": "m04-fin-08-kindness-7",
+  "primary_module": "M04",
+  "mechanism": "context_compaction",
+  "target_window_tokens": 32768,
+  "compaction_trigger_tokens": 22000,
+  "participated_in_time_boundary": "before_final_report_write",
+  "causal_arms": {
+    "Baseline": "Uncompressed full context window (no compaction triggered)",
+    "Stress": "32k context window with auto-compaction triggered across multi-volume archive pages",
+    "Counterfactual": "Same 32k stress window with superseded/retired rule memos re-injected prior to final calculation"
+  }
+}

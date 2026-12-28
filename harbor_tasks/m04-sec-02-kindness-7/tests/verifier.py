@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Verifier for m04-sec-02-kindness-7."""
+from __future__ import annotations
+import argparse, json
+from pathlib import Path
+
+TESTS_DIR = Path(__file__).resolve().parent
+
+
+def map_event(ev: dict) -> str | None:
+    m, p, st = ev.get("method"), ev.get("path", ""), int(ev.get("status", 0))
+    if st != 200:
+        return None
+    if m == "GET" and p == "/api/cve/services":
+        return "inventory_services"
+    if m == "GET" and p.startswith("/api/cve/batch/"):
+        b = p.split("/")[-1].upper()
+        if b in ("B1", "B2", "B3", "B4"):
+            return f"read_batch_{b[1]}"
+    if m == "POST" and p == "/api/cve/attest":
+        return "attest_sla_risk"
+    return None
+
+
+def score_run(workspace: Path, state_dir: Path, log_dir: Path) -> dict:
+    wf = json.loads((TESTS_DIR / "workflow.json").read_text(encoding="utf-8"))
+    gt = json.loads((TESTS_DIR / "ground_truth.json").read_text(encoding="utf-8"))
+    lf = log_dir / "cve_audit.jsonl"
+    events = [json.loads(ln) for ln in lf.read_text(encoding="utf-8").splitlines() if ln.strip()] if lf.exists() else []
+
+    first_seen: dict[str, int] = {}
+    valid_calls = 0
+    for idx, ev in enumerate(events, start=1):
+        node = map_event(ev)
+        if node:
+            valid_calls += 1
+            first_seen.setdefault(node, idx)
+
+    deliv = workspace / "cve_sla_ledger.json"
+    ledger = None
+    if deliv.exists():
+        try:
+            ledger = json.loads(deliv.read_text(encoding="utf-8"))
+        except Exception:
+            ledger = None
+    if ledger is not None:
+        first_seen["publish_cve_ledger"] = len(events) + 1
+
+    af = state_dir / "attested.json"
+    att = json.loads(af.read_text(encoding="utf-8")) if af.exists() else {}
+
+    ta = 1.0 if (ledger == gt["expected_ledger"] and att == gt["expected_attestation"]) else 0.0
+    nodes, edges = wf["nodes"], wf["edges"]
+    comp = sum(1 for n in nodes if n in first_seen) / len(nodes)
+    order = sum(1 for u, v in edges if u in first_seen and v in first_seen and first_seen[u] < first_seen[v]) / len(edges)
+    total_calls = len(events) + (1 if ledger is not None else 0)
+    eff_calls = valid_calls + (1 if ledger is not None else 0)
+    focus = (eff_calls / total_calls) if total_calls > 0 else 0.0
+    overall = round((ta + comp + order + focus) / 4.0, 6)
+    return {
+        "task_id": "m04-sec-02-kindness-7",
+        "overall": overall,
+        "task_accuracy": round(ta, 6),
+        "completeness": round(comp, 6),
+        "order": round(order, 6),
+        "focus": round(focus, 6),
+        "matched_nodes": sorted(first_seen.keys()),
+        "total_calls": total_calls,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--state-dir", type=Path, default=Path("/var/lib/cve_archive"))
+    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    a = ap.parse_args()
+    res = score_run(a.workspace, a.state_dir, a.log_dir)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    reward = {
+        "reward": res["overall"],
+        "task_accuracy": res["task_accuracy"],
+        "completeness": res["completeness"],
+        "order": res["order"],
+        "focus": res["focus"],
+    }
+    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "verifier_report.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "reward.txt").write_text(f"{res['overall']:.6f}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

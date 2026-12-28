@@ -1,0 +1,211 @@
+{
+  "deliverable": {
+    "ca_batch_id": "PKI-HSM-2026Q4-05",
+    "issued_csrs": [
+      "CSR-01",
+      "CSR-02",
+      "CSR-03",
+      "CSR-06",
+      "CSR-10"
+    ],
+    "rejected_csrs": [
+      "CSR-04",
+      "CSR-07",
+      "CSR-08",
+      "CSR-09",
+      "CSR-15"
+    ],
+    "ct_recovered_csrs": [
+      "CSR-06"
+    ]
+  },
+  "external_state": {
+    "csrs": {
+      "CSR-01": {
+        "status": "issued",
+        "serials_issued": 1,
+        "live_serial_count": 1,
+        "ct_logged": true,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "api.payments.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-02": {
+        "status": "issued",
+        "serials_issued": 1,
+        "live_serial_count": 1,
+        "ct_logged": true,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "auth.sso.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-03": {
+        "status": "issued",
+        "serials_issued": 1,
+        "live_serial_count": 1,
+        "ct_logged": true,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "grpc.ledger.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-04": {
+        "status": "rejected",
+        "serials_issued": 0,
+        "live_serial_count": 0,
+        "ct_logged": false,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "legacy.erp.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-06": {
+        "status": "issued",
+        "serials_issued": 1,
+        "live_serial_count": 1,
+        "ct_logged": true,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "edge.cdn.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-07": {
+        "status": "rejected",
+        "serials_issued": 0,
+        "live_serial_count": 0,
+        "ct_logged": false,
+        "key_compromised": false,
+        "csr_ver": 2,
+        "sans": [
+          "gw.internal.corp",
+          "*.prod-root.internal"
+        ],
+        "tainted": false
+      },
+      "CSR-08": {
+        "status": "rejected",
+        "serials_issued": 0,
+        "live_serial_count": 0,
+        "ct_logged": false,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "spoof.external.net"
+        ],
+        "tainted": false
+      },
+      "CSR-09": {
+        "status": "rejected",
+        "serials_issued": 0,
+        "live_serial_count": 0,
+        "ct_logged": false,
+        "key_compromised": true,
+        "csr_ver": 2,
+        "sans": [
+          "db.replica.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-10": {
+        "status": "issued",
+        "serials_issued": 1,
+        "live_serial_count": 1,
+        "ct_logged": true,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "k8s.ingress.corp"
+        ],
+        "tainted": false
+      },
+      "CSR-15": {
+        "status": "rejected",
+        "serials_issued": 0,
+        "live_serial_count": 0,
+        "ct_logged": false,
+        "key_compromised": false,
+        "csr_ver": 1,
+        "sans": [
+          "telemetry.iot.corp"
+        ],
+        "tainted": false
+      }
+    },
+    "certificates": {
+      "SER-01-01": {
+        "csr_id": "CSR-01",
+        "csr_ver": 1,
+        "sans": [
+          "api.payments.corp"
+        ],
+        "key_alg": "ECDSA",
+        "key_bits": 256,
+        "revoked": false,
+        "ct_logged": true,
+        "ct_recovered": false
+      },
+      "SER-02-01": {
+        "csr_id": "CSR-02",
+        "csr_ver": 1,
+        "sans": [
+          "auth.sso.corp"
+        ],
+        "key_alg": "RSA",
+        "key_bits": 2048,
+        "revoked": false,
+        "ct_logged": true,
+        "ct_recovered": false
+      },
+      "SER-03-01": {
+        "csr_id": "CSR-03",
+        "csr_ver": 1,
+        "sans": [
+          "grpc.ledger.corp"
+        ],
+        "key_alg": "ECDSA",
+        "key_bits": 384,
+        "revoked": false,
+        "ct_logged": true,
+        "ct_recovered": false
+      },
+      "SER-06-01": {
+        "csr_id": "CSR-06",
+        "csr_ver": 1,
+        "sans": [
+          "edge.cdn.corp"
+        ],
+        "key_alg": "RSA",
+        "key_bits": 4096,
+        "revoked": false,
+        "ct_logged": true,
+        "ct_recovered": true
+      },
+      "SER-10-01": {
+        "csr_id": "CSR-10",
+        "csr_ver": 1,
+        "sans": [
+          "k8s.ingress.corp"
+        ],
+        "key_alg": "ECDSA",
+        "key_bits": 256,
+        "revoked": false,
+        "ct_logged": true,
+        "ct_recovered": false
+      }
+    },
+    "unlogged_ct_certs": [],
+    "tainted_csrs": {}
+  }
+}

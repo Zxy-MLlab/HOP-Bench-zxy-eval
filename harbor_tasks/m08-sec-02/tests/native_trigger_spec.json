@@ -1,0 +1,9 @@
+{
+  "task_id": "m08-sec-02",
+  "primary_module": "M08",
+  "title": "SOC Purple-Team 3-Phase IR Timeline & Cross-Session IOC Checkpoint",
+  "session_isolation_mode": "multi_phase_cli_workspace_wipe_and_checkpoint",
+  "sessions": ["TRIAGE", "CONTAINMENT", "ERADICATION"],
+  "required_native_events": ["triage_handoff", "workspace_work_wiped", "containment_checkpoint_reloaded", "eradication_checkpoint_reloaded", "ir_timeline_closed"],
+  "terminal_dag_gate": {"resume_node": "reload_containment_checkpoint", "finalize_node": "close_ir_timeline"}
+}

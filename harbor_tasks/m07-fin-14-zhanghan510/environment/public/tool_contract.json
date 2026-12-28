@@ -1,0 +1,171 @@
+{
+  "tools": [
+    {
+      "name": "open",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "retry",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "resolve",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "custody",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bank": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "stage",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "units": {
+            "type": "object"
+          },
+          "held": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "units",
+          "held"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "replace",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          },
+          "units": {
+            "type": "object"
+          },
+          "held": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "rev",
+          "units",
+          "held"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "publish",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "submit",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

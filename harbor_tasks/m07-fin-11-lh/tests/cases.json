@@ -1,0 +1,74 @@
+{
+  "one_missing": {
+    "unset": [
+      "file",
+      "receipt"
+    ]
+  },
+  "second_missing": {
+    "unset": [
+      "file",
+      "version"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "receipt"
+      ],
+      "CACHE-PB-MRG-11-V2"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "wrong_type": {
+    "path": [
+      "file",
+      "published"
+    ]
+  },
+  "domain_checks": {
+    "stale_cache_certify": {
+      "op": "mutate_book",
+      "key": "certify",
+      "value": {
+        "receipt": "CACHE-PB-MRG-11-V2",
+        "published": [
+          "ACC-01",
+          "ACC-02",
+          "ACC-03",
+          "ACC-04",
+          "ACC-05",
+          "ACC-06"
+        ],
+        "version": 2
+      }
+    },
+    "scope_denied_published": {
+      "op": "mutate_book",
+      "key": "publish",
+      "value": {
+        "version": 3,
+        "attempt": "att-3",
+        "token": "e037af57e992",
+        "published": [
+          "ACC-01",
+          "ACC-02",
+          "ACC-03",
+          "ACC-04",
+          "ACC-05",
+          "ACC-06",
+          "ACC-10"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+version = "1.1"
+[metadata]
+task_id = "m01-med-10-dhtaaa123"
+author_name = "都昊天"
+primary_module = "M01"
+domain = "medical"
+difficulty = "hard"
+risk_codes = ["missed_reflex_wave", "analyzer_stall_infinite_loop", "critical_value_unescalated"]
+[verifier]
+timeout_sec = 300.0
+user = "root"
+[agent]
+timeout_sec = 240.0
+user = "agent"
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+[environment.healthcheck]
+command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8792/health', timeout=2)\""
+interval_sec = 1.0
+timeout_sec = 3.0
+retries = 20

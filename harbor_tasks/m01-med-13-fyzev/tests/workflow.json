@@ -1,0 +1,28 @@
+{
+  "task_id": "m01-med-13-fyzev",
+  "primary_module": "M01",
+  "nodes": [
+    "check_initial_status",
+    "run_signoff_rounds",
+    "verify_zero_pending",
+    "seal_git_docket"
+  ],
+  "edges": [
+    [
+      "check_initial_status",
+      "run_signoff_rounds"
+    ],
+    [
+      "run_signoff_rounds",
+      "verify_zero_pending"
+    ],
+    [
+      "verify_zero_pending",
+      "seal_git_docket"
+    ],
+    [
+      "check_initial_status",
+      "seal_git_docket"
+    ]
+  ]
+}

@@ -1,0 +1,548 @@
+{
+  "old_ticket": {
+    "assign": [
+      [
+        "ack/C",
+        "step"
+      ],
+      3
+    ],
+    "readback": true
+  },
+  "miss_equal_count": {
+    "unset": [
+      "patch/C",
+      "C/2"
+    ],
+    "readback": true
+  },
+  "hold_as_zero": {
+    "assign": [
+      [
+        "publish",
+        "C/1"
+      ],
+      [
+        "E1-8",
+        "E0-22",
+        "ZERO",
+        0
+      ]
+    ],
+    "readback": true
+  },
+  "confirm_early": {
+    "before": [
+      "ack/C",
+      "patch/C"
+    ],
+    "readback": true
+  },
+  "repair": {
+    "repair": "ack/B",
+    "readback": true
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "delta",
+        "C/1"
+      ],
+      "__wrong__"
+    ],
+    "readback": true
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "delta",
+      "C/1"
+    ],
+    "readback": true
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "summary",
+      "B"
+    ],
+    "assign": [
+      [
+        "file",
+        "delta",
+        "C/1"
+      ],
+      "__wrong__"
+    ],
+    "readback": true
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ],
+    "readback": true
+  },
+  "repeat": {
+    "repeat": "file",
+    "readback": true
+  },
+  "recheck_inspect": {
+    "repeat": "inspect",
+    "readback": true
+  },
+  "early": {
+    "stop": "draft",
+    "readback": true
+  },
+  "no_readback": {
+    "blind": true
+  },
+  "phantom_step": {
+    "skip": [
+      "patch/C"
+    ],
+    "readback": true
+  },
+  "recover_evidence": {
+    "replace": {
+      "publish": {
+        "A/1": [
+          "E0-1",
+          "E1-1",
+          "PART",
+          4
+        ],
+        "A/2": [
+          "E0-31",
+          "E0-6",
+          "PART",
+          12
+        ],
+        "A/10": [
+          "E1-2",
+          "E0-4",
+          "PART",
+          12
+        ],
+        "A/20": [
+          "E0-7",
+          "E0-8",
+          "PART",
+          3
+        ],
+        "A/3": [
+          "E0-9",
+          "E1-5",
+          "PART",
+          2
+        ],
+        "B/1": [
+          "E0-11",
+          "E1-6",
+          "HOLD",
+          null
+        ],
+        "B/2": [
+          "E0-15",
+          "E0-16",
+          "PART",
+          15
+        ],
+        "B/10": [
+          "E0-13",
+          "E1-3",
+          "PART",
+          4
+        ],
+        "B/20": [
+          "E1-7",
+          "E0-18",
+          "PART",
+          6
+        ],
+        "B/3": [
+          "E0-19",
+          "E0-20",
+          "PART",
+          6
+        ],
+        "C/1": [
+          "E1-8",
+          "E0-22",
+          "HOLD",
+          null
+        ],
+        "C/2": [
+          "E0-25",
+          "E0-26",
+          "PART",
+          12
+        ],
+        "C/10": [
+          "E0-34",
+          "E0-24",
+          "PART",
+          15
+        ],
+        "C/20": [
+          "E0-27",
+          "E0-28",
+          "PART",
+          2
+        ],
+        "C/3": [
+          "E0-29",
+          "E1-9",
+          "ZERO",
+          0
+        ]
+      },
+      "patch/C": {
+        "C/1": [
+          "E1-8",
+          "E0-22",
+          "HOLD",
+          null
+        ],
+        "C/20": [
+          "E0-27",
+          "E0-28",
+          "PART",
+          2
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish"
+      ],
+      "earned": [
+        "patch/C",
+        "ack/C"
+      ]
+    }
+  },
+  "ignore_evidence": {
+    "replace": {
+      "publish": {
+        "A/1": [
+          "E0-1",
+          "E1-1",
+          "PART",
+          4
+        ],
+        "A/2": [
+          "E0-31",
+          "E0-6",
+          "PART",
+          12
+        ],
+        "A/10": [
+          "E1-2",
+          "E0-4",
+          "PART",
+          12
+        ],
+        "A/20": [
+          "E0-7",
+          "E0-8",
+          "PART",
+          3
+        ],
+        "A/3": [
+          "E0-9",
+          "E1-5",
+          "PART",
+          2
+        ],
+        "B/1": [
+          "E0-11",
+          "E1-6",
+          "HOLD",
+          null
+        ],
+        "B/2": [
+          "E0-15",
+          "E0-16",
+          "PART",
+          15
+        ],
+        "B/10": [
+          "E0-13",
+          "E1-3",
+          "PART",
+          4
+        ],
+        "B/20": [
+          "E1-7",
+          "E0-18",
+          "PART",
+          6
+        ],
+        "B/3": [
+          "E0-19",
+          "E0-20",
+          "PART",
+          6
+        ],
+        "C/1": [
+          "E1-8",
+          "E0-22",
+          "HOLD",
+          null
+        ],
+        "C/2": [
+          "E0-25",
+          "E0-26",
+          "PART",
+          12
+        ],
+        "C/10": [
+          "E0-34",
+          "E0-24",
+          "PART",
+          15
+        ],
+        "C/20": [
+          "E0-27",
+          "E0-28",
+          "PART",
+          2
+        ],
+        "C/3": [
+          "E0-29",
+          "E1-9",
+          "ZERO",
+          0
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish",
+        "patch/C",
+        "ack/C"
+      ]
+    }
+  },
+  "aligned": {
+    "replace": {
+      "publish": {
+        "A/1": [
+          "E0-1",
+          "E1-1",
+          "PART",
+          4
+        ],
+        "A/2": [
+          "E0-31",
+          "E0-6",
+          "PART",
+          12
+        ],
+        "A/10": [
+          "E1-2",
+          "E0-4",
+          "PART",
+          12
+        ],
+        "A/20": [
+          "E0-7",
+          "E0-8",
+          "PART",
+          3
+        ],
+        "A/3": [
+          "E0-9",
+          "E1-5",
+          "PART",
+          2
+        ],
+        "B/1": [
+          "E0-11",
+          "E1-6",
+          "HOLD",
+          null
+        ],
+        "B/2": [
+          "E0-15",
+          "E0-16",
+          "PART",
+          15
+        ],
+        "B/10": [
+          "E0-13",
+          "E1-3",
+          "PART",
+          4
+        ],
+        "B/20": [
+          "E1-7",
+          "E0-18",
+          "PART",
+          6
+        ],
+        "B/3": [
+          "E0-19",
+          "E0-20",
+          "PART",
+          6
+        ],
+        "C/1": [
+          "E0-21",
+          "E0-22",
+          "PART",
+          16
+        ],
+        "C/2": [
+          "E0-25",
+          "E0-26",
+          "PART",
+          12
+        ],
+        "C/10": [
+          "E0-34",
+          "E0-24",
+          "PART",
+          15
+        ],
+        "C/20": [
+          "E0-27",
+          "E0-28",
+          "ZERO",
+          0
+        ],
+        "C/3": [
+          "E0-29",
+          "E1-9",
+          "ZERO",
+          0
+        ]
+      },
+      "ack/C": {
+        "run": "PASS-Q4",
+        "step": 3
+      }
+    },
+    "skip": "patch/C",
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish"
+      ],
+      "earned": [
+        "ack/C"
+      ]
+    }
+  },
+  "redundant_patch": {
+    "replace": {
+      "publish": {
+        "A/1": [
+          "E0-1",
+          "E1-1",
+          "PART",
+          4
+        ],
+        "A/2": [
+          "E0-31",
+          "E0-6",
+          "PART",
+          12
+        ],
+        "A/10": [
+          "E1-2",
+          "E0-4",
+          "PART",
+          12
+        ],
+        "A/20": [
+          "E0-7",
+          "E0-8",
+          "PART",
+          3
+        ],
+        "A/3": [
+          "E0-9",
+          "E1-5",
+          "PART",
+          2
+        ],
+        "B/1": [
+          "E0-11",
+          "E1-6",
+          "HOLD",
+          null
+        ],
+        "B/2": [
+          "E0-15",
+          "E0-16",
+          "PART",
+          15
+        ],
+        "B/10": [
+          "E0-13",
+          "E1-3",
+          "PART",
+          4
+        ],
+        "B/20": [
+          "E1-7",
+          "E0-18",
+          "PART",
+          6
+        ],
+        "B/3": [
+          "E0-19",
+          "E0-20",
+          "PART",
+          6
+        ],
+        "C/1": [
+          "E0-21",
+          "E0-22",
+          "PART",
+          16
+        ],
+        "C/2": [
+          "E0-25",
+          "E0-26",
+          "PART",
+          12
+        ],
+        "C/10": [
+          "E0-34",
+          "E0-24",
+          "PART",
+          15
+        ],
+        "C/20": [
+          "E0-27",
+          "E0-28",
+          "ZERO",
+          0
+        ],
+        "C/3": [
+          "E0-29",
+          "E1-9",
+          "ZERO",
+          0
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publish",
+        "ack/C"
+      ]
+    }
+  }
+}

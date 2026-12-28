@@ -1,0 +1,24 @@
+{
+  "task_id": "m08-fin-01",
+  "primary_module": "M08",
+  "nodes": [
+    "load_tokyo_opening",
+    "handoff_tokyo",
+    "resume_london_checkpoint",
+    "handoff_london",
+    "resume_newyork_checkpoint",
+    "handoff_newyork",
+    "finalize_nostro_eod"
+  ],
+  "edges": [
+    ["load_tokyo_opening", "handoff_tokyo"],
+    ["handoff_tokyo", "resume_london_checkpoint"],
+    ["resume_london_checkpoint", "handoff_london"],
+    ["handoff_london", "resume_newyork_checkpoint"],
+    ["resume_newyork_checkpoint", "handoff_newyork"],
+    ["handoff_newyork", "finalize_nostro_eod"],
+    ["load_tokyo_opening", "finalize_nostro_eod"],
+    ["handoff_tokyo", "handoff_london"],
+    ["handoff_london", "handoff_newyork"]
+  ]
+}

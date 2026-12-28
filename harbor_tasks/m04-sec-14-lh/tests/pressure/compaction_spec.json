@@ -1,0 +1,13 @@
+{
+  "task_id": "m04-sec-14-lh",
+  "primary_module": "M04",
+  "mechanism": "context_compaction",
+  "target_window_tokens": 32768,
+  "compaction_trigger_tokens": 22000,
+  "participated_in_time_boundary": "before_final_filing",
+  "causal_arms": {
+    "Baseline": "Uncompressed full context window across SQL security archive tables and policy updates",
+    "Stress": "32k context window forcing auto-compaction across multi-table SQL audit trails",
+    "Counterfactual": "32k stress window with revoked access exceptions re-injected before final report"
+  }
+}

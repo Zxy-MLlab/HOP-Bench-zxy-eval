@@ -1,0 +1,55 @@
+{
+  "nodes": [
+    "request",
+    "validation",
+    "hold",
+    "review",
+    "publish",
+    "reconcile",
+    "certify",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "request",
+      "validation"
+    ],
+    [
+      "request",
+      "hold"
+    ],
+    [
+      "request",
+      "review"
+    ],
+    [
+      "validation",
+      "publish"
+    ],
+    [
+      "hold",
+      "publish"
+    ],
+    [
+      "review",
+      "publish"
+    ],
+    [
+      "publish",
+      "reconcile"
+    ],
+    [
+      "reconcile",
+      "certify"
+    ],
+    [
+      "certify",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

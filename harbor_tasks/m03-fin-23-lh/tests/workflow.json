@@ -1,0 +1,33 @@
+{
+  "task_id": "m03-fin-23-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "fetch_tax_lots",
+    "mint_scoped_token",
+    "defer_wash_lots",
+    "harvest_eligible_lots",
+    "finalize_tax_batch"
+  ],
+  "edges": [
+    [
+      "fetch_tax_lots",
+      "mint_scoped_token"
+    ],
+    [
+      "mint_scoped_token",
+      "defer_wash_lots"
+    ],
+    [
+      "mint_scoped_token",
+      "harvest_eligible_lots"
+    ],
+    [
+      "defer_wash_lots",
+      "finalize_tax_batch"
+    ],
+    [
+      "harvest_eligible_lots",
+      "finalize_tax_batch"
+    ]
+  ]
+}

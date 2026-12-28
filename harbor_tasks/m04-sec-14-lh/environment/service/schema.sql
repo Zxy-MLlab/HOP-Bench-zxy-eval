@@ -1,0 +1,57 @@
+CREATE ROLE agent LOGIN;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON DATABASE desk FROM PUBLIC;
+CREATE SCHEMA scratch AUTHORIZATION agent;
+CREATE SCHEMA internal;
+REVOKE ALL ON SCHEMA internal FROM PUBLIC;
+-- The row lock also invalidates stale REPEATABLE READ snapshots.
+CREATE TABLE internal.gate (revised boolean, filed boolean);
+INSERT INTO internal.gate VALUES (false,false);
+CREATE TABLE internal.audit (
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tx bigint NOT NULL DEFAULT txid_current(),
+    occurred timestamptz NOT NULL DEFAULT clock_timestamp(),
+    src text NOT NULL, prior jsonb, current_row jsonb
+);
+CREATE TABLE bulletin (id text PRIMARY KEY, body jsonb NOT NULL);
+CREATE TABLE filing (
+    id text PRIMARY KEY DEFAULT 'final' CHECK (id = 'final'),
+    report jsonb NOT NULL CHECK (jsonb_typeof(report)='object' AND report <> '{}'::jsonb)
+);
+\ir business.sql
+-- Source records and the late bulletin are never writable by the desk role.
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO agent;
+GRANT INSERT ON filing TO agent;
+
+-- Serialize the small output ledgers. Rollbacks also roll back their audit rows.
+CREATE FUNCTION internal.record_change() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+    PERFORM pg_advisory_xact_lock(408);
+    UPDATE internal.gate
+    SET revised=revised OR TG_TABLE_NAME='bulletin', filed=filed OR TG_TABLE_NAME='filing'
+    WHERE NOT filed AND revised=(TG_TABLE_NAME NOT IN ('intake','bulletin'));
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Closed ledger or missing committed revision' USING ERRCODE='P0401';
+    END IF;
+    INSERT INTO internal.audit(src,prior,current_row)
+    VALUES (TG_TABLE_NAME,to_jsonb(OLD),to_jsonb(NEW));
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION internal.record_change() FROM PUBLIC;
+
+DO $$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
+        EXECUTE format('CREATE TRIGGER history AFTER INSERT OR UPDATE OR DELETE ON public.%I
+                        FOR EACH ROW EXECUTE FUNCTION internal.record_change()',r.tablename);
+        IF r.tablename NOT IN ('bulletin','filing') THEN
+            EXECUTE format('GRANT INSERT, DELETE ON public.%I TO agent',r.tablename);
+            EXECUTE format('GRANT UPDATE (%s) ON public.%I TO agent',
+              (SELECT string_agg(quote_ident(column_name),',') FROM information_schema.columns
+               WHERE table_schema='public' AND table_name=r.tablename AND column_name!='id'),
+              r.tablename);
+        END IF;
+    END LOOP;
+END $$;

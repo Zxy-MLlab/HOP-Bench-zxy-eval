@@ -1,0 +1,57 @@
+{
+  "one_missing": {
+    "unset": [
+      "file",
+      "counts",
+      "S0"
+    ]
+  },
+  "second_missing": {
+    "unset": [
+      "file",
+      "sample_delta",
+      "S5"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "action",
+        "S4"
+      ],
+      "eligible"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "extra"
+      ],
+      1
+    ]
+  },
+  "wrong_type": {
+    "path": [
+      "file",
+      "counts",
+      "S0"
+    ]
+  },
+  "domain_checks": {
+    "unneeded_impact": {
+      "op": "add_unexpected_book",
+      "key": "impact/S2",
+      "value": {
+        "refs": [],
+        "action": "eligible"
+      }
+    },
+    "wrong_sample_notes": {
+      "op": "mutate_book",
+      "key": "exception_notes",
+      "value": {}
+    }
+  }
+}

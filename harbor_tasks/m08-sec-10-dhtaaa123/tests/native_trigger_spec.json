@@ -1,0 +1,26 @@
+{
+  "task_id": "m08-sec-10-dhtaaa123",
+  "primary_module": "M08",
+  "title": "Multi-Shift Security Isolation Register & Cross-Session Rollback",
+  "session_isolation_mode": "multi_session_checkpoint_resume",
+  "sessions": [
+    "shift_1",
+    "shift_2",
+    "shift_3"
+  ],
+  "required_native_events": [
+    "session_checkpoint_persisted",
+    "workspace_ephemeral_reset",
+    "cross_session_memory_loaded"
+  ],
+  "terminal_dag_gate": {
+    "resume_node": "fetch_shift3_rollbacks",
+    "finalize_node": "finalize_shift3"
+  },
+  "participated_in_time_boundary": "across_session_boundary_before_final_stage",
+  "causal_arms": {
+    "Baseline": "Single continuous session with full in-memory history intact",
+    "Stress": "Multi-session boundary with ephemeral workspace reset requiring persisted memory reconstruction",
+    "Counterfactual": "Session restart with persisted memory disabled (must drop cross-session recall)"
+  }
+}

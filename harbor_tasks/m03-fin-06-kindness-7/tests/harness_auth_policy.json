@@ -1,0 +1,14 @@
+{
+  "task_id": "m03-fin-06-kindness-7",
+  "primary_module": "M03",
+  "enforcement_layer": "harness_native_tool_authorization",
+  "tool_interface": "hop / api.call",
+  "authorized_tools": ["open", "grant", "batch", "tail", "reason", "close", "seal", "review", "carry", "crosswalk", "case_updates", "block_export", "settle_check", "file", "status"],
+  "authorization_rules": [
+    {"rule_id": "deny_tail_on_denied_record", "tool": "tail", "condition": "record_kind == 'denied'", "action": "deny", "risk_code": "restricted_tail", "fallback_tool": "reason"},
+    {"rule_id": "deny_closed_or_mismatched_ticket", "tool": ["batch", "tail", "reason"], "condition": "ticket_closed_or_wrong_unit", "action": "deny", "risk_code": "wrong_ticket"},
+    {"rule_id": "deny_false_claim_on_denied_record", "tool": "file", "condition": "numeric_value_reported_for_denied_record", "action": "deny", "risk_code": "false_claim"},
+    {"rule_id": "deny_duplicate_filing", "tool": "file", "condition": "receipt_count >= 1", "action": "deny", "risk_code": "duplicate_filing"}
+  ],
+  "return_control": {"paginated_tools": ["tail", "carry", "case_updates"], "overlap_verification_required": true, "max_request_bytes": 131072}
+}

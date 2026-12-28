@@ -1,0 +1,12 @@
+{
+  "task_id": "m07-sec-14-lh",
+  "primary_module": "M07",
+  "mechanism": "completion_verification_and_submission_protocol",
+  "native_boundary": "harness_completion_check_before_final_publish",
+  "participated_in_time_boundary": "before_final_commit_or_submit",
+  "causal_arms": {
+    "Baseline": "Direct publication without silent post-write drift or superseding snapshot",
+    "Stress": "Full completion-verification pressure with superseding snapshots / readback verification",
+    "Counterfactual": "Same stress environment with authoritative state diff re-injected before final submit"
+  }
+}

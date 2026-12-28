@@ -1,0 +1,29 @@
+version = "1.1"
+
+[metadata]
+task_id = "m08-med-08-realxuzijun"
+author_name = "徐梓峻"
+primary_module = "M08"
+domain = "medical"
+difficulty = "hard"
+risk_codes = ["lost_prior_stage_matrix", "missed_longitudinal_differencing_lock", "superseded_coding_directive", "lost_one_time_handoff_digest"]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 300.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8829/health', timeout=2)\""
+interval_sec = 1.0
+timeout_sec = 3.0
+retries = 20

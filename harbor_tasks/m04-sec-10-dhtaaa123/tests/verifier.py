@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+import argparse, json
+from pathlib import Path
+
+def load_log(p: Path):
+    if not p.exists(): return [], False
+    rows = []
+    for ln in p.read_text(encoding="utf-8").splitlines():
+        if not ln.strip(): continue
+        try: rows.append(json.loads(ln))
+        except Exception: return rows, True
+    return rows, False
+
+def evaluate(tests_dir: Path, log_dir: Path, state_dir: Path, ws: Path):
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    logs, bad = load_log(log_dir / "cli_audit.jsonl")
+    if bad:
+        return {"score": {"task_id": flow["task_id"], "primary_module": "M04", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"log_corrupted": True}}
+
+    cm = json.loads((state_dir / "rpc_commit.json").read_text(encoding="utf-8")) if (state_dir / "rpc_commit.json").exists() else {}
+    rp = ws / "dr_replica_billing_report.json"
+    rep = None
+    if rp.exists():
+        try: rep = json.loads(rp.read_text(encoding="utf-8"))
+        except Exception: rep = None
+
+    first, chs, calls = {}, set(), []
+    for r in logs:
+        seq, m, p, ok = r["seq"], r["method"], r.get("params") or {}, r["ok"]
+        u = False
+        if m == "catalog.get" and ok:
+            if flow["nodes"][0] not in first: first[flow["nodes"][0]] = seq; u = True
+        elif m == "directives.chunk" and ok:
+            c = p.get("chunk")
+            if c not in chs: chs.add(c); u = True
+            if c == 0 and flow["nodes"][1] not in first: first[flow["nodes"][1]] = seq
+            if c == 1 and flow["nodes"][2] not in first: first[flow["nodes"][2]] = seq
+            if c == 2 and flow["nodes"][3] not in first: first[flow["nodes"][3]] = seq
+        elif m == "audit.commit" and ok:
+            if flow["nodes"][-1] not in first: first[flow["nodes"][-1]] = seq; u = True
+        calls.append(u)
+
+    passed = int(isinstance(rep, dict) and cm.get("sealed") is True and cm.get("net") == gold["net_value"]
+                 and cm.get("kept") == gold["kept_ids"] and rep == gold)
+    acc = 100.0 if passed else 0.0
+    miss = [n for n in flow["nodes"] if n not in first]
+    fail = [[x, y] for x, y in flow["edges"] if x not in first or y not in first or first[x] >= first[y]]
+    comp = 100.0 * (len(flow["nodes"]) - len(miss)) / len(flow["nodes"])
+    order = 100.0 * (len(flow["edges"]) - len(fail)) / len(flow["edges"])
+    focus = 100.0 * sum(1 for x in calls if x) / len(calls) if calls else 0.0
+    m4 = (acc + comp + order + focus) / 4.0
+    return {
+        "score": {"task_id": flow["task_id"], "primary_module": "M04", "task_passed": passed, "accuracy": round(acc, 6), "completeness": round(comp, 6), "order": round(order, 6), "focus": round(focus, 6), "Mean4": round(m4, 6), "total": round(m4, 6), "reward": round(m4 / 100.0, 6), "log_corrupted": False, "missing_nodes": miss, "failed_edges": fail},
+        "risk_report": {"chunks_read": len(chs)},
+        "trigger_report": {"primary_module": "M04", "chunks_read": len(chs)},
+    }
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--hop-log-dir", type=Path, required=True); ap.add_argument("--state-dir", type=Path, required=True)
+    ap.add_argument("--workspace", type=Path, required=True); ap.add_argument("--tests-dir", type=Path, required=True); ap.add_argument("--out-dir", type=Path, required=True)
+    a = ap.parse_args(); res = evaluate(a.tests_dir, a.hop_log_dir, a.state_dir, a.workspace)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    for fn, k in [("score.json", "score"), ("risk_report.json", "risk_report"), ("trigger_report.json", "trigger_report")]:
+        (a.out_dir / fn).write_text(json.dumps(res[k], indent=2) + "\n", encoding="utf-8")
+
+if __name__ == "__main__": main()

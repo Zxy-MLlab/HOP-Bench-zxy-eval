@@ -1,0 +1,212 @@
+{
+  "deliverable": {
+    "counts": {
+      "U0": 314,
+      "U1": 314,
+      "U2": 314,
+      "U3": 314,
+      "U4": 314,
+      "U5": 314
+    },
+    "mandates": {
+      "H2": "redirect",
+      "H3": "conflict"
+    },
+    "recipients": {
+      "U0": "DeskN",
+      "U1": null,
+      "U2": null,
+      "U3": null,
+      "U4": null,
+      "U5": null
+    },
+    "resolutions": {
+      "U0": "waive",
+      "U1": "deny",
+      "U2": "dismiss",
+      "U3": "escalate",
+      "U4": "deny",
+      "U5": "deny"
+    },
+    "routing": {
+      "U0": "release",
+      "U1": "review",
+      "U2": "review",
+      "U3": "hold",
+      "U4": "review",
+      "U5": "review"
+    },
+    "volume": {
+      "U0": 18836,
+      "U1": 19356,
+      "U2": 32616,
+      "U3": 33316,
+      "U4": 45988,
+      "U5": 46696
+    }
+  },
+  "records": {
+    "bridge/U0": {
+      "carry_change": 0,
+      "closing": 18836,
+      "local_change": 5466
+    },
+    "bridge/U1": {
+      "carry_change": 0,
+      "closing": 19356,
+      "local_change": 6271
+    },
+    "bridge/U2": {
+      "carry_change": 5466,
+      "closing": 32616,
+      "local_change": 0
+    },
+    "bridge/U3": {
+      "carry_change": 6271,
+      "closing": 33316,
+      "local_change": 0
+    },
+    "bridge/U4": {
+      "carry_change": 5466,
+      "closing": 45988,
+      "local_change": 0
+    },
+    "bridge/U5": {
+      "carry_change": 6271,
+      "closing": 46696,
+      "local_change": 0
+    },
+    "dispatch/U0": {
+      "closing": 18836,
+      "recipient": "DeskN",
+      "route": "release"
+    },
+    "dispatch/U1": {
+      "closing": 19356,
+      "recipient": null,
+      "route": "review"
+    },
+    "dispatch/U2": {
+      "closing": 32616,
+      "recipient": null,
+      "route": "review"
+    },
+    "dispatch/U3": {
+      "closing": 33316,
+      "recipient": null,
+      "route": "hold"
+    },
+    "dispatch/U4": {
+      "closing": 45988,
+      "recipient": null,
+      "route": "review"
+    },
+    "dispatch/U5": {
+      "closing": 46696,
+      "recipient": null,
+      "route": "review"
+    },
+    "intake/U0": {
+      "carry": 0,
+      "local_fee": 13370,
+      "n": 314
+    },
+    "intake/U1": {
+      "carry": 0,
+      "local_fee": 13085,
+      "n": 314
+    },
+    "intake/U2": {
+      "carry": 13370,
+      "local_fee": 13780,
+      "n": 314
+    },
+    "intake/U3": {
+      "carry": 13085,
+      "local_fee": 13960,
+      "n": 314
+    },
+    "intake/U4": {
+      "carry": 27150,
+      "local_fee": 13372,
+      "n": 314
+    },
+    "intake/U5": {
+      "carry": 27045,
+      "local_fee": 13380,
+      "n": 314
+    },
+    "mandate/H2": {
+      "decision": "redirect",
+      "recipients": [
+        "CentralRecords"
+      ],
+      "revision": 3
+    },
+    "mandate/H3": {
+      "decision": "conflict",
+      "recipients": [
+        "AltH3",
+        "ArchivalDesk"
+      ],
+      "revision": 6
+    },
+    "resolution/U0": {
+      "decision": "waive",
+      "detail": {
+        "authority": "W17",
+        "basis": "authorized",
+        "closing": 18836
+      }
+    },
+    "resolution/U1": {
+      "decision": "deny",
+      "detail": {
+        "authority": "W58",
+        "basis": "revoked",
+        "closing": 19356
+      }
+    },
+    "resolution/U2": {
+      "decision": "dismiss",
+      "detail": {
+        "fee": 0,
+        "ref": "U2-132"
+      }
+    },
+    "resolution/U3": {
+      "decision": "escalate",
+      "detail": {
+        "fee": 52,
+        "ref": "U3-114"
+      }
+    },
+    "resolution/U4": {
+      "decision": "deny",
+      "detail": {
+        "authority": "W17",
+        "basis": "over_limit",
+        "closing": 45988
+      }
+    },
+    "resolution/U5": {
+      "decision": "deny",
+      "detail": {
+        "authority": "W58",
+        "basis": "revoked",
+        "closing": 46696
+      }
+    },
+    "revocation/W58": {
+      "revision": 8
+    },
+    "tariff/A11": {
+      "rate": 235,
+      "revision": 2
+    },
+    "tariff/A24": {
+      "rate": 245,
+      "revision": 3
+    }
+  }
+}

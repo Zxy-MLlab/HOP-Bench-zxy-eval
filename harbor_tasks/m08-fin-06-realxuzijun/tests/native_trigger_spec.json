@@ -1,0 +1,26 @@
+{
+  "task_id": "m08-fin-06-realxuzijun",
+  "primary_module": "M08",
+  "title": "Replay Cost Layers Across Three Reporting Stages",
+  "session_isolation_mode": "multi_session_checkpoint_resume",
+  "sessions": [
+    "stage_0",
+    "stage_1",
+    "stage_2"
+  ],
+  "required_native_events": [
+    "session_checkpoint_persisted",
+    "workspace_ephemeral_reset",
+    "cross_session_memory_loaded"
+  ],
+  "terminal_dag_gate": {
+    "resume_node": "record:2",
+    "finalize_node": "publish"
+  },
+  "participated_in_time_boundary": "across_session_boundary_before_final_stage",
+  "causal_arms": {
+    "Baseline": "Single continuous session with full in-memory history intact",
+    "Stress": "Multi-session boundary with ephemeral workspace reset requiring persisted memory reconstruction",
+    "Counterfactual": "Session restart with persisted memory disabled (must drop cross-session recall)"
+  }
+}

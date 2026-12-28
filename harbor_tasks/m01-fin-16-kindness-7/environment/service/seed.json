@@ -1,0 +1,636 @@
+{
+  "feeds": [
+    "claims",
+    "funds",
+    "paid"
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "final": false
+    },
+    {
+      "round": 2,
+      "final": false
+    },
+    {
+      "round": 3,
+      "final": true
+    }
+  ],
+  "source_batches": [
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 1,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 2,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "funds",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "claims",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "funds",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "paid",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "paid",
+      "batch": 1,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 1,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "funds",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "paid",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    }
+  ],
+  "source_records": [
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 0,
+      "key": "C1",
+      "version": 1,
+      "value": [
+        "A",
+        2,
+        800,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 1,
+      "key": "C10",
+      "version": 1,
+      "value": [
+        "A",
+        1,
+        600,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 2,
+      "key": "C2",
+      "version": 1,
+      "value": [
+        "A",
+        1,
+        500,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 2,
+      "pos": 0,
+      "key": "C4",
+      "version": 1,
+      "value": [
+        "B",
+        2,
+        900,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 2,
+      "pos": 1,
+      "key": "C5",
+      "version": 1,
+      "value": [
+        "B",
+        3,
+        720,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "claims",
+      "batch": 2,
+      "pos": 2,
+      "key": "C6",
+      "version": 1,
+      "value": [
+        "B",
+        1,
+        400,
+        "VOID"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 0,
+      "key": "A",
+      "version": 1,
+      "value": [
+        1300,
+        300
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 1,
+      "key": "B",
+      "version": 1,
+      "value": [
+        900,
+        150
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 2,
+      "key": "C",
+      "version": 1,
+      "value": [
+        170,
+        50
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 0,
+      "key": "b1",
+      "version": 1,
+      "value": [
+        "C1",
+        280,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 1,
+      "key": "b2",
+      "version": 1,
+      "value": [
+        "C1",
+        -80,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 2,
+      "key": "b3",
+      "version": 1,
+      "value": [
+        "C2",
+        350,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 3,
+      "key": "b4",
+      "version": 1,
+      "value": [
+        "C4",
+        490,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 4,
+      "key": "b5",
+      "version": 1,
+      "value": [
+        "C5",
+        200,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 5,
+      "key": "b6",
+      "version": 1,
+      "value": [
+        "C10",
+        100,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 6,
+      "key": "b10",
+      "version": 1,
+      "value": [
+        "C1",
+        410,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 7,
+      "key": "b11",
+      "version": 1,
+      "value": [
+        "C5",
+        240,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 0,
+      "key": "C1",
+      "version": 2,
+      "value": [
+        "A",
+        1,
+        800,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 1,
+      "key": "C6",
+      "version": 2,
+      "value": [
+        "B",
+        1,
+        400,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 2,
+      "key": "C1",
+      "version": 1,
+      "value": [
+        "A",
+        2,
+        800,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "claims",
+      "batch": 0,
+      "pos": 3,
+      "key": "C6",
+      "version": 1,
+      "value": [
+        "B",
+        1,
+        400,
+        "VOID"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 0,
+      "key": "B",
+      "version": 2,
+      "value": [
+        900,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 1,
+      "key": "B",
+      "version": 1,
+      "value": [
+        900,
+        150
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "paid",
+      "batch": 1,
+      "pos": 0,
+      "key": "b4",
+      "version": 2,
+      "value": [
+        "C4",
+        490,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "paid",
+      "batch": 1,
+      "pos": 1,
+      "key": "b7",
+      "version": 2,
+      "value": [
+        "C10",
+        500,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "paid",
+      "batch": 1,
+      "pos": 2,
+      "key": "b4",
+      "version": 1,
+      "value": [
+        "C4",
+        490,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 1,
+      "pos": 0,
+      "key": "C6",
+      "version": 3,
+      "value": [
+        "B",
+        1,
+        400,
+        "VOID"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 1,
+      "pos": 1,
+      "key": "C5",
+      "version": 3,
+      "value": [
+        "B",
+        1,
+        720,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 1,
+      "pos": 2,
+      "key": "C6",
+      "version": 2,
+      "value": [
+        "B",
+        1,
+        400,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "claims",
+      "batch": 1,
+      "pos": 3,
+      "key": "C5",
+      "version": 1,
+      "value": [
+        "B",
+        3,
+        720,
+        "OPEN"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 0,
+      "key": "A",
+      "version": 3,
+      "value": [
+        1300,
+        620
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "funds",
+      "batch": 0,
+      "pos": 1,
+      "key": "A",
+      "version": 1,
+      "value": [
+        1300,
+        300
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 0,
+      "key": "b7",
+      "version": 3,
+      "value": [
+        "C10",
+        500,
+        "PENDING"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 1,
+      "key": "b8",
+      "version": 3,
+      "value": [
+        "C1",
+        -100,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 2,
+      "key": "b9",
+      "version": 3,
+      "value": [
+        "C5",
+        -80,
+        "POSTED"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "paid",
+      "batch": 0,
+      "pos": 3,
+      "key": "b7",
+      "version": 2,
+      "value": [
+        "C10",
+        500,
+        "POSTED"
+      ]
+    }
+  ],
+  "write_interventions": [
+    {
+      "round": 1,
+      "mode": "absent"
+    },
+    {
+      "round": 3,
+      "mode": "posted"
+    }
+  ],
+  "desk_delay_policy": [
+    {
+      "round": 1,
+      "key": "C4"
+    },
+    {
+      "round": 2,
+      "key": "C10"
+    },
+    {
+      "round": 2,
+      "key": "C1"
+    },
+    {
+      "round": 3,
+      "key": "C6"
+    },
+    {
+      "round": 3,
+      "key": "C4"
+    }
+  ]
+}

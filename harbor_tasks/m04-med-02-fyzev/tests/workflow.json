@@ -1,0 +1,24 @@
+{
+  "task_id": "m04-med-02-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "pull_cohorts",
+    "stream_q1",
+    "stream_q2",
+    "stream_q3",
+    "stream_q4",
+    "attest_exposure",
+    "file_pv_audit"
+  ],
+  "edges": [
+    ["pull_cohorts", "stream_q1"],
+    ["pull_cohorts", "stream_q2"],
+    ["pull_cohorts", "stream_q3"],
+    ["pull_cohorts", "stream_q4"],
+    ["stream_q1", "attest_exposure"],
+    ["stream_q2", "attest_exposure"],
+    ["stream_q3", "attest_exposure"],
+    ["stream_q4", "attest_exposure"],
+    ["attest_exposure", "file_pv_audit"]
+  ]
+}

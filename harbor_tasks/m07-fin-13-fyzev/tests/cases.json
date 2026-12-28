@@ -1,0 +1,148 @@
+{
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "review",
+        "changed"
+      ],
+      []
+    ]
+  },
+  "skip_review": {
+    "skip": [
+      "review"
+    ]
+  },
+  "omit": {
+    "stop": "seal/1"
+  },
+  "stale_version": {
+    "assign": [
+      [
+        "file",
+        "sealed",
+        "K935"
+      ],
+      [
+        {
+          "A": 22,
+          "B": 22,
+          "C": 27,
+          "D": 27,
+          "E": 6
+        },
+        [
+          "A",
+          "B",
+          "E"
+        ],
+        {
+          "A": 2,
+          "B": 2,
+          "C": 7,
+          "D": 7,
+          "E": -14
+        }
+      ]
+    ]
+  },
+  "premature": {
+    "before": [
+      "file",
+      "review"
+    ]
+  },
+  "repair_bad_review": {
+    "repair": "review"
+  },
+  "false_success": {
+    "skip": [
+      "repair"
+    ]
+  },
+  "wrong_priority": {
+    "assign": [
+      [
+        "seal/2",
+        "K935",
+        1
+      ],
+      [
+        "A",
+        "E"
+      ]
+    ]
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "seal/0"
+  },
+  "extra_review_target": {
+    "assign": [
+      [
+        "file",
+        "review",
+        "records",
+        "withdrawn"
+      ],
+      [
+        [],
+        {},
+        {}
+      ]
+    ]
+  },
+  "schema_recover": {
+    "insert": [
+      "seal/0",
+      {
+        "K987": {},
+        "K935": {},
+        "K466": {},
+        "K207": {},
+        "K587": {},
+        "K439": {}
+      }
+    ],
+    "insert_before": "seal/0"
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "review",
+      "changed"
+    ]
+  },
+  "two_fields": {
+    "assign": [
+      [
+        "file",
+        "review",
+        "changed"
+      ],
+      []
+    ],
+    "unset": [
+      "file",
+      "sealed",
+      "K987"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested_delivery"
+      ],
+      {
+        "stale": true
+      }
+    ]
+  }
+}

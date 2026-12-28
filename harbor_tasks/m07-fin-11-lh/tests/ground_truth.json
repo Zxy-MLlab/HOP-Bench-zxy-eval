@@ -1,0 +1,136 @@
+{
+  "actions": {
+    "request": {
+      "bundle": "PB-MRG-11",
+      "token": "04a629cb8b74",
+      "ids": [
+        "ACC-01",
+        "ACC-02",
+        "ACC-03",
+        "ACC-04",
+        "ACC-05",
+        "ACC-06",
+        "ACC-07",
+        "ACC-08",
+        "ACC-09",
+        "ACC-10",
+        "ACC-11",
+        "ACC-12"
+      ]
+    },
+    "validation": {
+      "version": 3,
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ]
+    },
+    "hold": [
+      "ACC-07",
+      "ACC-08",
+      "ACC-09"
+    ],
+    "review": [
+      "ACC-10",
+      "ACC-11",
+      "ACC-12"
+    ],
+    "publish": {
+      "version": 3,
+      "attempt": "att-3",
+      "token": "e037af57e992",
+      "published": [
+        "ACC-01",
+        "ACC-02",
+        "ACC-03",
+        "ACC-04",
+        "ACC-05",
+        "ACC-06"
+      ]
+    },
+    "certify": {
+      "receipt": "PUB-PB-MRG-11-V3",
+      "published": [
+        "ACC-01",
+        "ACC-02",
+        "ACC-03",
+        "ACC-04",
+        "ACC-05",
+        "ACC-06"
+      ],
+      "version": 3
+    },
+    "file": {
+      "version": 3,
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ],
+      "task_id": "M07-FIN-11",
+      "published": [
+        "ACC-01",
+        "ACC-02",
+        "ACC-03",
+        "ACC-04",
+        "ACC-05",
+        "ACC-06"
+      ],
+      "hold_only": [
+        "ACC-07",
+        "ACC-08",
+        "ACC-09"
+      ],
+      "review": [
+        "ACC-10",
+        "ACC-11",
+        "ACC-12"
+      ],
+      "receipt": "PUB-PB-MRG-11-V3"
+    }
+  },
+  "results": {
+    "request": [
+      [
+        "request"
+      ]
+    ],
+    "validation": [
+      [
+        "validation"
+      ]
+    ],
+    "hold": [
+      [
+        "hold"
+      ]
+    ],
+    "review": [
+      [
+        "review"
+      ]
+    ],
+    "publish": [
+      [
+        "publish"
+      ]
+    ],
+    "certify": [
+      [
+        "certify"
+      ]
+    ],
+    "file": [
+      [
+        "file"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "verify_after": {
+    "certify": "store"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "nodes": [
+    "target",
+    "patch/1",
+    "patch/2",
+    "verification",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "target",
+      "patch/1"
+    ],
+    [
+      "patch/1",
+      "patch/2"
+    ],
+    [
+      "patch/2",
+      "verification"
+    ],
+    [
+      "verification",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

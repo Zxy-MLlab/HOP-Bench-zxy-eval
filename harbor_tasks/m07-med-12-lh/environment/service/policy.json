@@ -1,0 +1,29 @@
+{
+  "keys": {
+    "file": null,
+    "request": null,
+    "validation": "validated",
+    "hold": "validated",
+    "review": "validated",
+    "publish": "validated",
+    "reconcile": "store",
+    "certify": "reconciled"
+  },
+  "release": {
+    "validated": [
+      "request"
+    ],
+    "store": [
+      "publish"
+    ],
+    "reconciled": [
+      "reconcile"
+    ]
+  },
+  "once": [
+    "publish"
+  ],
+  "gated_topics": [
+    "validated"
+  ]
+}

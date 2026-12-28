@@ -1,0 +1,8 @@
+{
+  "shift_window": "BLOOD-XM-2026Q4-04",
+  "shift_cutoff": "2026-12-27T08:00:00Z",
+  "order_count": 16,
+  "unit_count": 38,
+  "expiry_rule": "A unit is expired iff expires_at < shift_cutoff (UTC ISO-8601).",
+  "cold_chain_rule": "A storage bay suffers a cold-chain excursion iff temperature_c is strictly outside [2.0, 6.0] for >= 3 consecutive readings in /workspace/public/input/cooler_temp_log.csv. Units stored in an excursion bay are compromised and may not be issued."
+}

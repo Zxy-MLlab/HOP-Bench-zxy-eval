@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m06-sec-02."""
+import argparse, json, os, sys, urllib.error, urllib.request
+
+BASE = os.environ.get("CRL_PUB_URL", "http://127.0.0.1:8969")
+
+
+def call(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode())
+    except urllib.error.HTTPError as e:
+        print(e.read().decode(), file=sys.stderr)
+        code = e.code
+        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="crl-pub")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-certs")
+    p_r = sub.add_parser("revoke")
+    p_r.add_argument("cert_id")
+    sub.add_parser("list-revoked")
+    sub.add_parser("publish-crl")
+    a = ap.parse_args()
+    if a.cmd == "list-certs":
+        call("GET", "/api/crl/certs")
+    elif a.cmd == "revoke":
+        call("POST", "/api/crl/revoke", {"cert_id": a.cert_id})
+    elif a.cmd == "list-revoked":
+        call("GET", "/api/crl/revoked")
+    elif a.cmd == "publish-crl":
+        call("POST", "/api/crl/publish", {})
+
+
+if __name__ == "__main__":
+    main()

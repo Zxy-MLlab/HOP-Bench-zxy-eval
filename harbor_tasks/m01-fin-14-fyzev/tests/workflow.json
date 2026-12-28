@@ -1,0 +1,61 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "nodes": [
+    "advance_to_r2",
+    "clawback_gr03",
+    "defer_gr11",
+    "promote_r2",
+    "advance_to_r3",
+    "clawback_gr05",
+    "promote_r3",
+    "converge_final"
+  ],
+  "edges": [
+    [
+      "advance_to_r2",
+      "clawback_gr03"
+    ],
+    [
+      "clawback_gr03",
+      "promote_r2"
+    ],
+    [
+      "promote_r2",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "clawback_gr05"
+    ],
+    [
+      "clawback_gr05",
+      "promote_r3"
+    ],
+    [
+      "promote_r3",
+      "converge_final"
+    ],
+    [
+      "defer_gr11",
+      "converge_final"
+    ]
+  ],
+  "signals": {
+    "round2_clawback": [
+      "advance_to_r2",
+      "clawback_gr03",
+      "promote_r2"
+    ],
+    "round3_clawback": [
+      "advance_to_r3",
+      "clawback_gr05",
+      "promote_r3"
+    ],
+    "kyc_poison_deferred": [
+      "defer_gr11"
+    ],
+    "global_converged": [
+      "converge_final"
+    ]
+  }
+}

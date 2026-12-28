@@ -1,0 +1,52 @@
+{
+  "task_id": "m07-sec-12-lh",
+  "primary_module": "M07",
+  "nodes": [
+    "read_manifest_v1",
+    "trigger_validate",
+    "drain_events",
+    "read_manifest_v3",
+    "check_policies",
+    "publish_bundle",
+    "verify_primary_clean",
+    "signoff_bundle"
+  ],
+  "edges": [
+    [
+      "read_manifest_v1",
+      "trigger_validate"
+    ],
+    [
+      "trigger_validate",
+      "drain_events"
+    ],
+    [
+      "drain_events",
+      "read_manifest_v3"
+    ],
+    [
+      "read_manifest_v3",
+      "check_policies"
+    ],
+    [
+      "check_policies",
+      "publish_bundle"
+    ],
+    [
+      "publish_bundle",
+      "verify_primary_clean"
+    ],
+    [
+      "verify_primary_clean",
+      "signoff_bundle"
+    ],
+    [
+      "drain_events",
+      "publish_bundle"
+    ],
+    [
+      "read_manifest_v3",
+      "publish_bundle"
+    ]
+  ]
+}
