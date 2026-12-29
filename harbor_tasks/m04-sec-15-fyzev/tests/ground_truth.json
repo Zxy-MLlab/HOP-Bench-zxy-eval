@@ -1,0 +1,54 @@
+{
+  "task_id": "m04-sec-15-fyzev",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/apigw_rate_ledger.json",
+  "expected_ledger": {
+    "task_id": "m04-sec-15-fyzev",
+    "active_gateways": [
+      "GW-01",
+      "GW-02",
+      "GW-03",
+      "GW-04",
+      "GW-05",
+      "GW-07",
+      "GW-08"
+    ],
+    "retired_gateways": [
+      "GW-06"
+    ],
+    "anomaly_score_by_gateway": {
+      "GW-01": 79,
+      "GW-02": 54,
+      "GW-03": 114,
+      "GW-04": 142,
+      "GW-05": 127,
+      "GW-07": 69,
+      "GW-08": 222
+    },
+    "total_anomaly_score": 807,
+    "ledger_seal": "APIGW-RLM-M04-15"
+  },
+  "expected_db": {
+    "checkpoints": {
+      "Q1": "APIGW-Q1-407",
+      "Q2": "APIGW-Q2-519",
+      "Q3": "APIGW-Q3-633",
+      "Q4": "APIGW-Q4-841"
+    },
+    "active_gateways": [
+      "GW-01",
+      "GW-02",
+      "GW-03",
+      "GW-04",
+      "GW-05",
+      "GW-07",
+      "GW-08"
+    ],
+    "retired_gateways": [
+      "GW-06"
+    ],
+    "total_anomaly_score": 807,
+    "seal_total": 807,
+    "ledger_seal": "APIGW-RLM-M04-15"
+  }
+}

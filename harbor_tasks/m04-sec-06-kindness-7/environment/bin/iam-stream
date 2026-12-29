@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m04-sec-06-kindness-7."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("IAM_STREAM_URL", "http://127.0.0.1:9050")
+
+
+def call(method: str, path: str, body: dict | None = None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        sys.exit(1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="iam-stream")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("describe-policy")
+    sub.add_parser("list-ous")
+    p_f = sub.add_parser("fetch-cycle")
+    p_f.add_argument("cycle")
+    p_a = sub.add_parser("ack-cycle")
+    p_a.add_argument("cycle")
+    p_a.add_argument("--mandate-id", required=True)
+    p_s = sub.add_parser("seal-hygiene")
+    p_s.add_argument("--total", type=int, required=True)
+    p_s.add_argument("--active", required=True)
+    args = ap.parse_args()
+    if args.cmd == "describe-policy":
+        call("GET", "/api/iam/policy")
+    elif args.cmd == "list-ous":
+        call("GET", "/api/iam/ous")
+    elif args.cmd == "fetch-cycle":
+        call("GET", f"/api/iam/cycle/{args.cycle}")
+    elif args.cmd == "ack-cycle":
+        call("POST", f"/api/iam/ack/{args.cycle}", {"mandate_id": args.mandate_id})
+    elif args.cmd == "seal-hygiene":
+        ous = [x.strip() for x in args.active.split(",") if x.strip()]
+        call("POST", "/api/iam/seal", {"total_hygiene_debt": args.total, "active_ous": ous})
+
+
+if __name__ == "__main__":
+    main()

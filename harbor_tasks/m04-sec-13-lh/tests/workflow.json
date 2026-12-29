@@ -1,0 +1,35 @@
+{
+  "task_id": "m04-sec-13-lh",
+  "primary_module": "M04",
+  "nodes": [
+    "fetch_policy",
+    "load_repos",
+    "stream_sp1",
+    "ack_sp1",
+    "stream_sp2",
+    "ack_sp2",
+    "stream_sp3",
+    "ack_sp3",
+    "stream_sp4",
+    "ack_sp4",
+    "verify_waivers",
+    "seal_audit",
+    "write_waiver_audit"
+  ],
+  "edges": [
+    ["fetch_policy", "load_repos"],
+    ["load_repos", "stream_sp1"],
+    ["stream_sp1", "ack_sp1"],
+    ["ack_sp1", "stream_sp2"],
+    ["stream_sp2", "ack_sp2"],
+    ["ack_sp2", "stream_sp3"],
+    ["stream_sp3", "ack_sp3"],
+    ["ack_sp3", "stream_sp4"],
+    ["stream_sp4", "ack_sp4"],
+    ["ack_sp1", "verify_waivers"],
+    ["ack_sp2", "verify_waivers"],
+    ["ack_sp4", "verify_waivers"],
+    ["verify_waivers", "seal_audit"],
+    ["seal_audit", "write_waiver_audit"]
+  ]
+}

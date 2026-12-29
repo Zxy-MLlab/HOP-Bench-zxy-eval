@@ -1,0 +1,22 @@
+{
+  "task_id": "m04-sec-10-dhtaaa123",
+  "primary_module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "native_harness_hook": "auto_compact_threshold_trigger",
+  "harness_configs": [
+    "codex.toml",
+    "gemini.json",
+    "hop.yaml",
+    "opencode.json"
+  ],
+  "l4_causal_controls": [
+    "baseline_full_context",
+    "stress_compaction_threshold_34k",
+    "counterfactual_expanded_window"
+  ],
+  "requires_participated_in_time": true,
+  "workflow_summary": {
+    "node_count": 5,
+    "edge_count": 6
+  }
+}

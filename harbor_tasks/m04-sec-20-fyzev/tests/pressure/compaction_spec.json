@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-20-fyzev",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "fw-stream stream-epoch E1",
+    "fw-stream stream-epoch E2",
+    "fw-stream stream-epoch E3",
+    "fw-stream stream-epoch E4"
+  ],
+  "estimated_stream_bytes": 338000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "E1: FW-03 PRUNE_SHADOW_RULES -5 shadow_rules (14 -> 9)",
+    "E2: FW-04 FLAG_ANY_ANY_HIT +2 any_any_hits (0 -> 2)",
+    "E3: FW-08 DECOMMISSION_FIREWALL excluded from active shadow risk",
+    "E4: FW-01 PROMOTE_ZONE_WEIGHT +3 zone_weight (6 -> 9)"
+  ],
+  "offline_bypass_prevented": true
+}

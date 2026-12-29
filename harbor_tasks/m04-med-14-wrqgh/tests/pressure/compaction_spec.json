@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-14-wrqgh",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/cli/cycle/S1",
+    "/cli/cycle/S2",
+    "/cli/cycle/S3",
+    "/cli/cycle/S4"
+  ],
+  "estimated_stream_bytes": 338000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "S1: RPM-03 SPO2_CLUSTER_SPIKE +6 red_alerts (11 -> 17)",
+    "S2: RPM-06 ENROLLMENT_SYNC_ADD +28 enrolled_patients (160 -> 188)",
+    "S3: RPM-08 GATEWAY_OUTAGE_PAUSE excluded from active audit",
+    "S4: RPM-02 CUFF_ARTIFACT_DISMISS -4 red_alerts (13 -> 9, qualifies for SLA credit)"
+  ],
+  "offline_bypass_prevented": true
+}

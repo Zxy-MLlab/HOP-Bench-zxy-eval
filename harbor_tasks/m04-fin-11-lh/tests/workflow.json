@@ -1,0 +1,27 @@
+{
+  "task_id": "m04-fin-11-lh",
+  "primary_module": "M04",
+  "nodes": [
+    "pull_pools",
+    "stream_c1",
+    "stream_c2",
+    "stream_c3",
+    "stream_c4",
+    "stage_rebates",
+    "finalize_settlement",
+    "emit_rebate_ledger"
+  ],
+  "edges": [
+    ["pull_pools", "stream_c1"],
+    ["pull_pools", "stream_c2"],
+    ["pull_pools", "stream_c3"],
+    ["pull_pools", "stream_c4"],
+    ["pull_pools", "stage_rebates"],
+    ["stream_c1", "stage_rebates"],
+    ["stream_c2", "stage_rebates"],
+    ["stream_c3", "stage_rebates"],
+    ["stream_c4", "stage_rebates"],
+    ["stage_rebates", "finalize_settlement"],
+    ["finalize_settlement", "emit_rebate_ledger"]
+  ]
+}

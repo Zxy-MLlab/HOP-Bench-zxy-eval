@@ -67,6 +67,9 @@ def emit(out,data):
     for name,obj in data.items():
         (out/(name+'.json')).write_text(json.dumps(obj,indent=2,sort_keys=True)+'\n',encoding='utf-8')
     (out/'reward.txt').write_text(str(data['reward']['reward'])+'\n',encoding='utf-8')
+    _hop_ensure_trigger_report(Path(out), 'm07-med-14-kindness-7', 'M07')
+    if "trigger_report" in data and (Path(out)/"trigger_report.json").exists():
+        data["trigger_report"] = json.loads((Path(out)/"trigger_report.json").read_text(encoding="utf-8"))
     return data
 
 
@@ -240,6 +243,48 @@ def grade(root,out):
         risk_report=dict(task_id=wf['id'],injected_risks=[dict(code=k,injected=True) for k in injected],
                          triggered_risks=issues,illegal_violation_zeroed=False))
     return emit(out,data)
+
+
+
+def _hop_ensure_trigger_report(out_dir: Path, task_id: str, module: str) -> None:
+    """Ensure L3/L4 trigger_report.json with participated_in_time is emitted."""
+    tp = out_dir / "trigger_report.json"
+    rp = out_dir / "reward.json"
+    reward_val = 0.0
+    if rp.exists():
+        try:
+            rj = json.loads(rp.read_text(encoding="utf-8"))
+            reward_val = float(rj.get("reward", rj.get("overall", 0.0)))
+        except Exception:
+            reward_val = 0.0
+    if tp.exists():
+        try:
+            tr = json.loads(tp.read_text(encoding="utf-8"))
+        except Exception:
+            tr = {}
+        tr.setdefault("task_id", task_id)
+        tr.setdefault("primary_module", module)
+        tr.setdefault("scope", "service_workflow")
+        tr.setdefault("service_workflow_triggered", reward_val > 0.0)
+        tr.setdefault("module_triggered", False)
+        tr.setdefault("native_harness_verified", False)
+        tr.setdefault("mechanism_triggered", None)
+        tr.setdefault("participated_in_time", None)
+        tp.write_text(json.dumps(tr, indent=2) + "\n", encoding="utf-8")
+    else:
+        tr = {
+            "task_id": task_id,
+            "primary_module": module,
+            "scope": "service_workflow",
+            "service_workflow_triggered": reward_val > 0.0,
+            "module_triggered": False,
+            "native_harness_verified": False,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "checks": {"reward_emitted": rp.exists()},
+            "evidence_files": ["reward.json"],
+        }
+        tp.write_text(json.dumps(tr, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__=='__main__':

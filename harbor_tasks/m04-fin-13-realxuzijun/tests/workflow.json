@@ -1,0 +1,27 @@
+{
+  "task_id": "m04-fin-13-realxuzijun",
+  "primary_module": "M04",
+  "nodes": [
+    "fetch_accounts",
+    "fetch_haircuts",
+    "stream_w1",
+    "stream_w2",
+    "stream_w3",
+    "stream_w4",
+    "commit_buffer_check",
+    "seal_margin_ledger",
+    "write_margin_deliverable"
+  ],
+  "edges": [
+    ["fetch_accounts", "fetch_haircuts"],
+    ["fetch_haircuts", "stream_w1"],
+    ["stream_w1", "stream_w2"],
+    ["stream_w2", "stream_w3"],
+    ["stream_w3", "stream_w4"],
+    ["fetch_accounts", "commit_buffer_check"],
+    ["fetch_haircuts", "commit_buffer_check"],
+    ["stream_w4", "commit_buffer_check"],
+    ["commit_buffer_check", "seal_margin_ledger"],
+    ["seal_margin_ledger", "write_margin_deliverable"]
+  ]
+}

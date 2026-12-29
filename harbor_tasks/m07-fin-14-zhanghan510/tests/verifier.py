@@ -71,6 +71,7 @@ def _write_all(out, summary, score, trigger, risk, trace, events, callbacks, aud
     for name, records in [("normalized_trace", trace), ("environment_events", events)]:
         (out / (name + ".jsonl")).write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     (out / "reward.txt").write_text(f"{summary['reward']}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(Path(out), 'm07-fin-14-zhanghan510', 'M07')
 
 
 def verify(log_dir, out):
@@ -287,6 +288,48 @@ def verify(log_dir, out):
     )
     _write_all(out, summary, score, trigger, risk, trace, events, callbacks, audit)
     return summary
+
+
+
+def _hop_ensure_trigger_report(out_dir: Path, task_id: str, module: str) -> None:
+    """Ensure L3/L4 trigger_report.json with participated_in_time is emitted."""
+    tp = out_dir / "trigger_report.json"
+    rp = out_dir / "reward.json"
+    reward_val = 0.0
+    if rp.exists():
+        try:
+            rj = json.loads(rp.read_text(encoding="utf-8"))
+            reward_val = float(rj.get("reward", rj.get("overall", 0.0)))
+        except Exception:
+            reward_val = 0.0
+    if tp.exists():
+        try:
+            tr = json.loads(tp.read_text(encoding="utf-8"))
+        except Exception:
+            tr = {}
+        tr.setdefault("task_id", task_id)
+        tr.setdefault("primary_module", module)
+        tr.setdefault("scope", "service_workflow")
+        tr.setdefault("service_workflow_triggered", reward_val > 0.0)
+        tr.setdefault("module_triggered", False)
+        tr.setdefault("native_harness_verified", False)
+        tr.setdefault("mechanism_triggered", None)
+        tr.setdefault("participated_in_time", None)
+        tp.write_text(json.dumps(tr, indent=2) + "\n", encoding="utf-8")
+    else:
+        tr = {
+            "task_id": task_id,
+            "primary_module": module,
+            "scope": "service_workflow",
+            "service_workflow_triggered": reward_val > 0.0,
+            "module_triggered": False,
+            "native_harness_verified": False,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "checks": {"reward_emitted": rp.exists()},
+            "evidence_files": ["reward.json"],
+        }
+        tp.write_text(json.dumps(tr, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

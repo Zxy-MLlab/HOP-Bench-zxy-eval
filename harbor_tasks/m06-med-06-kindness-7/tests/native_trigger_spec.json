@@ -1,0 +1,22 @@
+{
+  "task_id": "m06-med-06-kindness-7",
+  "primary_module": "M06",
+  "mechanism": "dual_mode_runtime_fault_recovery",
+  "native_harness_hook": "transient_503_retry_and_504_reconciliation",
+  "harness_configs": [
+    "codex.toml",
+    "gemini.json",
+    "hop.yaml",
+    "opencode.json"
+  ],
+  "l4_causal_controls": [
+    "baseline_no_faults",
+    "stress_dual_503_504_faults",
+    "counterfactual_idempotent_reconcile"
+  ],
+  "requires_participated_in_time": true,
+  "workflow_summary": {
+    "node_count": 11,
+    "edge_count": 15
+  }
+}

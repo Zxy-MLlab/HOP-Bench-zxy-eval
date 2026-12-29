@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-10-dhtaaa123",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/cli/quarter/Q1",
+    "/cli/quarter/Q2",
+    "/cli/quarter/Q3",
+    "/cli/quarter/Q4"
+  ],
+  "estimated_stream_bytes": 330000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "Q1: DC-102 RO_MEMBRANE_DRIFT +95 mEU/mL (180 -> 275, exceeds 250 action level)",
+    "Q2: DC-104 STATION_EXPANSION +6 stations (20 -> 26)",
+    "Q3: DC-107 WATER_LOOP_QUARANTINE excluded from active centers",
+    "Q4: DC-105 DISINFECTION_RESET -40 mEU/mL (210 -> 170)"
+  ],
+  "offline_bypass_prevented": true
+}

@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-13-lh",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "img-stream stream-sprint SP1",
+    "img-stream stream-sprint SP2",
+    "img-stream stream-sprint SP3",
+    "img-stream stream-sprint SP4"
+  ],
+  "estimated_stream_bytes": 334000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "SP1: IMG-03 EXTEND_WAIVER +6 waiver_days (12 -> 18)",
+    "SP2: IMG-05 PATCH_CRITICAL -2 critical_cves (6 -> 4)",
+    "SP3: IMG-07 ARCHIVE_REPO excluded from active waiver exposure",
+    "SP4: IMG-01 ADD_UNPATCHED_LAYER +2 unpatched_layers (3 -> 5)"
+  ],
+  "offline_bypass_prevented": true
+}

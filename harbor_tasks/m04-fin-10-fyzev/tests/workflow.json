@@ -1,0 +1,26 @@
+{
+  "task_id": "m04-fin-10-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "init_catalog",
+    "fetch_fx_fixes",
+    "stream_b1",
+    "stream_b2",
+    "stream_b3",
+    "stream_b4",
+    "seal_resets",
+    "publish_note_schedule"
+  ],
+  "edges": [
+    ["init_catalog", "fetch_fx_fixes"],
+    ["fetch_fx_fixes", "stream_b1"],
+    ["fetch_fx_fixes", "stream_b2"],
+    ["fetch_fx_fixes", "stream_b3"],
+    ["fetch_fx_fixes", "stream_b4"],
+    ["stream_b1", "seal_resets"],
+    ["stream_b2", "seal_resets"],
+    ["stream_b3", "seal_resets"],
+    ["stream_b4", "seal_resets"],
+    ["seal_resets", "publish_note_schedule"]
+  ]
+}

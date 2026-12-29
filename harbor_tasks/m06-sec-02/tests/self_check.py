@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
 """6-case local self-check for m06-sec-02."""
 from __future__ import annotations
+
+# Ensure environment/bin and environment/cli scripts are executable on Linux
+def _hop_chmod_bins():
+    import os
+    from pathlib import Path as _P
+    _base = _P(__file__).resolve().parent.parent / 'environment'
+    for _sub in ('bin', 'cli'):
+        _d = _base / _sub
+        if _d.is_dir():
+            for _f in _d.iterdir():
+                if _f.is_file():
+                    try: os.chmod(_f, 0o755)
+                    except OSError: pass
+_hop_chmod_bins()
 import json, os, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 

@@ -1,0 +1,61 @@
+{
+  "task_id": "m04-sec-20-fyzev",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/firewall_shadow_ledger.json",
+  "expected_ledger": {
+    "task_id": "m04-sec-20-fyzev",
+    "active_firewalls": [
+      "FW-01",
+      "FW-02",
+      "FW-03",
+      "FW-04",
+      "FW-05",
+      "FW-06",
+      "FW-07"
+    ],
+    "decommissioned_firewalls": [
+      "FW-08"
+    ],
+    "shadow_risk_by_firewall": {
+      "FW-01": 127,
+      "FW-02": 112,
+      "FW-03": 73,
+      "FW-04": 112,
+      "FW-05": 154,
+      "FW-06": 108,
+      "FW-07": 82
+    },
+    "total_shadow_risk": 768,
+    "ledger_seal": "FW-SHD-M04-20"
+  },
+  "expected_verifications": {
+    "E1": "FW-E1-193",
+    "E2": "FW-E2-347",
+    "E3": "FW-E3-582",
+    "E4": "FW-E4-764"
+  },
+  "expected_eval": {
+    "evaluated": true,
+    "total_shadow_risk": 768
+  },
+  "expected_gate": {
+    "gate_passed": true,
+    "active_firewalls": [
+      "FW-01",
+      "FW-02",
+      "FW-03",
+      "FW-04",
+      "FW-05",
+      "FW-06",
+      "FW-07"
+    ],
+    "decommissioned_firewalls": [
+      "FW-08"
+    ]
+  },
+  "expected_seal": {
+    "sealed": true,
+    "total_shadow_risk": 768,
+    "ledger_seal": "FW-SHD-M04-20"
+  }
+}

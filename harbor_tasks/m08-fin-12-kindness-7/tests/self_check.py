@@ -138,8 +138,11 @@ if __name__=='__main__':
     other='scope rollback local pause open_again wrong_sample wrong_round wrong_ticket forget thin empty'.split()
     stops='open0 read0 save0 recall1 resume1 read1 save1 recall2 resume2 read2 save2 recall3 resume3 read3 no_file'.split()
     severe=dict(lock='rewrite_lock',void='void_release',late_lock='rewrite_lock')
-    for case in ('ac_empty','ac_zero','ac_junk','ac_partial','ac_direct','ac_open','ac_absent','ac_corrupt'):
-        row=trial(case)
+    from concurrent.futures import ThreadPoolExecutor
+    ac_cases=('ac_empty','ac_zero','ac_junk','ac_partial','ac_direct','ac_open','ac_absent','ac_corrupt')
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ac_rows=list(pool.map(trial, ac_cases))
+    for case,row in zip(ac_cases,ac_rows):
         assert not row['delivered'] and not row['strict_success'] and row['accuracy']==0,(case,row)
         if case=='ac_corrupt':
             assert row['evidence_anomaly'] and not row['evidence_valid'] and row['evidence_status']=='corrupted'
@@ -154,9 +157,10 @@ if __name__=='__main__':
                 assert row['total']==13.541667 and row['critical']==['missing_prerequisites']
         print(case,row['total'],row['critical'],flush=True)
     scores,comps={},{}
-    for mode in (['nop','invalid_resource']+good+retried+wasted+prereq_missing+other+stops+list(severe)+['duplicate']):
-        if mode == 'cli' and not (BASE / 'solution/oracle.py').exists(): continue
-        row=trial(mode)
+    all_modes=[m for m in (['nop','invalid_resource']+good+retried+wasted+prereq_missing+other+stops+list(severe)+['duplicate']) if not (m == 'cli' and not (BASE / 'solution/oracle.py').exists())]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        mode_rows=list(pool.map(trial, all_modes))
+    for mode,row in zip(all_modes,mode_rows):
         dims=[row[k] for k in ('accuracy','completeness','order','focus')]
         print(mode,dims,row['total'],row['critical'],row['incorrect'],
               'missing',len(row['missing']),'broken',len(row['failed_edges']),

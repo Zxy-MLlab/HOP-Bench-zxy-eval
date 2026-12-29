@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-11-lh",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/api/ssi/cohorts/C1",
+    "/api/ssi/cohorts/C2",
+    "/api/ssi/cohorts/C3",
+    "/api/ssi/cohorts/C4"
+  ],
+  "estimated_stream_bytes": 330000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "C1: SURG-02 LATE_CULTURE_CONFIRMED +4 observed_ssi (9 -> 13)",
+    "C2: SURG-05 CASE_VOLUME_REVISED +35 procedures (410 -> 445)",
+    "C3: SURG-07 WARD_DIVERSION_SUSPEND excluded from active rollup",
+    "C4: SURG-03 DUPLICATE_CASE_RETRACT -2 observed_ssi (8 -> 6)"
+  ],
+  "offline_bypass_prevented": true
+}

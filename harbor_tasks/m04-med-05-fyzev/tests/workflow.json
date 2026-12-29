@@ -1,0 +1,31 @@
+{
+  "task_id": "m04-med-05-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "cli_freezers",
+    "cli_stability_table",
+    "cli_excursion_policy",
+    "stream_w1",
+    "stream_w2",
+    "stream_w3",
+    "stream_w4",
+    "cli_certify",
+    "deliver_biobank_audit"
+  ],
+  "edges": [
+    ["cli_freezers", "cli_stability_table"],
+    ["cli_freezers", "cli_excursion_policy"],
+    ["cli_stability_table", "cli_excursion_policy"],
+    ["cli_freezers", "stream_w1"],
+    ["cli_stability_table", "stream_w1"],
+    ["cli_excursion_policy", "stream_w1"],
+    ["stream_w1", "stream_w2"],
+    ["stream_w2", "stream_w3"],
+    ["stream_w3", "stream_w4"],
+    ["cli_freezers", "cli_certify"],
+    ["cli_stability_table", "cli_certify"],
+    ["cli_excursion_policy", "cli_certify"],
+    ["stream_w4", "cli_certify"],
+    ["cli_certify", "deliver_biobank_audit"]
+  ]
+}

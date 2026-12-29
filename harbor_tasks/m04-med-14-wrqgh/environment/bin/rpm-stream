@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for rpm-stream (m04-med-14-wrqgh)."""
+from __future__ import annotations
+import argparse, json, os, sys, urllib.error, urllib.request
+
+
+def call(method: str, path: str, body: dict | None = None) -> None:
+    base = os.environ.get("RPM_STREAM_URL", "http://127.0.0.1:9046").rstrip("/")
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        base + path, data=data, method=method, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"))
+        sys.exit(1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="rpm-stream")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init-audit")
+    sub.add_parser("cohorts")
+    sub.add_parser("triage-rates")
+    sub.add_parser("sla-policy")
+
+    p_cyc = sub.add_parser("cycle")
+    p_cyc.add_argument("cycle_id")
+
+    p_stg = sub.add_parser("stage-escalations")
+    p_stg.add_argument("--audit-id", required=True)
+    p_stg.add_argument("--active", required=True)
+    p_stg.add_argument("--total-patients", type=int, required=True)
+
+    p_fin = sub.add_parser("finalize-audit")
+    p_fin.add_argument("--stage-ref", required=True)
+    p_fin.add_argument("--total-net-escalation-usd", type=int, required=True)
+
+    a = ap.parse_args()
+    if a.cmd == "init-audit":
+        call("POST", "/cli/init-audit", {})
+    elif a.cmd == "cohorts":
+        call("GET", "/cli/cohorts")
+    elif a.cmd == "triage-rates":
+        call("GET", "/cli/triage-rates")
+    elif a.cmd == "sla-policy":
+        call("GET", "/cli/sla-policy")
+    elif a.cmd == "cycle":
+        call("GET", f"/cli/cycle/{a.cycle_id}")
+    elif a.cmd == "stage-escalations":
+        active = [x.strip() for x in a.active.split(",") if x.strip()]
+        call("POST", "/cli/stage-escalations", {
+            "audit_id": a.audit_id,
+            "active_cohorts": active,
+            "total_enrolled_patients": a.total_patients,
+        })
+    elif a.cmd == "finalize-audit":
+        call("POST", "/cli/finalize-audit", {
+            "stage_ref": a.stage_ref,
+            "total_net_escalation_usd": a.total_net_escalation_usd,
+        })
+
+
+if __name__ == "__main__":
+    main()

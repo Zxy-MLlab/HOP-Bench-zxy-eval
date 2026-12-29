@@ -17,7 +17,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, ws: Path):
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
     logs, bad = read_logs(log_dir / "http_audit.jsonl")
     if bad:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M03", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"log_corrupted": True}}
+        return {"score": {"task_id": flow["task_id"], "primary_module": "M03", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"participated_in_time": None, "mechanism_triggered": None, "log_corrupted": True}}
 
     rep_p = ws / "wire_settlement_summary.json"
     rep = None

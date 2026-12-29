@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-13-fyzev",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/api/rad/windows/W1",
+    "/api/rad/windows/W2",
+    "/api/rad/windows/W3",
+    "/api/rad/windows/W4"
+  ],
+  "estimated_stream_bytes": 335000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "W1: RAD-02 PHANTOM_DRIFT_SURGE +5 excess_dlp_events (11 -> 16)",
+    "W2: RAD-05 EXAM_LOG_BACKFILL +42 exam_count (260 -> 302)",
+    "W3: RAD-07 SUITE_CALIBRATION_LOCKOUT excluded from active ACR registry",
+    "W4: RAD-03 ARTIFACT_FALSE_POSITIVE -3 excess_dlp_events (9 -> 6)"
+  ],
+  "offline_bypass_prevented": true
+}

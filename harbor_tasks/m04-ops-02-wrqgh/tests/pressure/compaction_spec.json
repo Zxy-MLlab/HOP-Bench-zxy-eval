@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-ops-02-wrqgh",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/cli/window/W1",
+    "/cli/window/W2",
+    "/cli/window/W3",
+    "/cli/window/W4"
+  ],
+  "estimated_stream_bytes": 334000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "W1: POOL-02 GPU_SURGE_BACKFILL +140 node_hours (180 -> 320)",
+    "W2: POOL-05 HPA_THRASH_RECOUNT +19 autoscale_events (42 -> 61)",
+    "W3: POOL-07 CLUSTER_DECOMMISSIONED excluded from active FinOps rollup",
+    "W4: POOL-04 SPOT_CREDIT_REBATE -60 node_hours (500 -> 440)"
+  ],
+  "offline_bypass_prevented": true
+}

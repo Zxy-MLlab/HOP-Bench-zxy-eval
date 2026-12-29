@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-16-kindness-7",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "hsm-stream stream-cycle C1",
+    "hsm-stream stream-cycle C2",
+    "hsm-stream stream-cycle C3",
+    "hsm-stream stream-cycle C4"
+  ],
+  "estimated_stream_bytes": 336000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "C1: HSM-03 ROTATE_PRUNE_KEYS -4 active_keys (16 -> 12)",
+    "C2: HSM-05 MARK_EXPORTABLE +1 exportable_keys (2 -> 3)",
+    "C3: HSM-08 ZEROIZE_PARTITION excluded from active quota units",
+    "C4: HSM-02 UPGRADE_TIER +2 tier_multiplier (8 -> 10)"
+  ],
+  "offline_bypass_prevented": true
+}

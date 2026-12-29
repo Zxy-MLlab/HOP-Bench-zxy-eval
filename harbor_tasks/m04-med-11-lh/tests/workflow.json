@@ -1,0 +1,31 @@
+{
+  "task_id": "m04-med-11-lh",
+  "primary_module": "M04",
+  "nodes": [
+    "init_surveillance_window",
+    "fetch_departments",
+    "fetch_risk_weights",
+    "stream_c1",
+    "stream_c2",
+    "stream_c3",
+    "stream_c4",
+    "stage_sir_rollup",
+    "commit_nhsn_filing",
+    "publish_ssi_ledger"
+  ],
+  "edges": [
+    ["init_surveillance_window", "fetch_departments"],
+    ["init_surveillance_window", "fetch_risk_weights"],
+    ["fetch_departments", "stream_c1"],
+    ["fetch_departments", "stream_c2"],
+    ["fetch_departments", "stream_c3"],
+    ["fetch_departments", "stream_c4"],
+    ["fetch_risk_weights", "stage_sir_rollup"],
+    ["stream_c1", "stage_sir_rollup"],
+    ["stream_c2", "stage_sir_rollup"],
+    ["stream_c3", "stage_sir_rollup"],
+    ["stream_c4", "stage_sir_rollup"],
+    ["stage_sir_rollup", "commit_nhsn_filing"],
+    ["commit_nhsn_filing", "publish_ssi_ledger"]
+  ]
+}

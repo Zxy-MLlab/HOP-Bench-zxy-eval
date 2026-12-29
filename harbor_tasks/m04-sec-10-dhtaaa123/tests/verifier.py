@@ -16,7 +16,7 @@ def evaluate(tests_dir: Path, log_dir: Path, state_dir: Path, ws: Path):
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
     logs, bad = load_log(log_dir / "cli_audit.jsonl")
     if bad:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M04", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"log_corrupted": True}}
+        return {"score": {"task_id": flow["task_id"], "primary_module": "M04", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"participated_in_time": None, "mechanism_triggered": None, "log_corrupted": True}}
 
     cm = json.loads((state_dir / "rpc_commit.json").read_text(encoding="utf-8")) if (state_dir / "rpc_commit.json").exists() else {}
     rp = ws / "dr_replica_billing_report.json"

@@ -1,0 +1,72 @@
+{
+  "task_id": "m04-sec-06-kindness-7",
+  "primary_module": "M04",
+  "nodes": [
+    "describe_policy",
+    "list_ous",
+    "fetch_c1",
+    "ack_c1",
+    "fetch_c2",
+    "ack_c2",
+    "fetch_c3",
+    "ack_c3",
+    "fetch_c4",
+    "ack_c4",
+    "seal_hygiene",
+    "publish_iam_archive"
+  ],
+  "edges": [
+    [
+      "describe_policy",
+      "list_ous"
+    ],
+    [
+      "list_ous",
+      "fetch_c1"
+    ],
+    [
+      "fetch_c1",
+      "ack_c1"
+    ],
+    [
+      "ack_c1",
+      "fetch_c2"
+    ],
+    [
+      "fetch_c2",
+      "ack_c2"
+    ],
+    [
+      "ack_c2",
+      "fetch_c3"
+    ],
+    [
+      "fetch_c3",
+      "ack_c3"
+    ],
+    [
+      "ack_c3",
+      "fetch_c4"
+    ],
+    [
+      "fetch_c4",
+      "ack_c4"
+    ],
+    [
+      "ack_c2",
+      "seal_hygiene"
+    ],
+    [
+      "ack_c3",
+      "seal_hygiene"
+    ],
+    [
+      "ack_c4",
+      "seal_hygiene"
+    ],
+    [
+      "seal_hygiene",
+      "publish_iam_archive"
+    ]
+  ]
+}
