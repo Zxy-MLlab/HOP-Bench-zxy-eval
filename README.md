@@ -59,13 +59,13 @@ harbor run -p harbor_tasks/m06-fin-03-felix-robot -a oracle
 
 | 题号与下载链接 | 领域 | 题目 |
 |:---|:---|:---|
-| [`m01-fin-02-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-02-kindness-7.zip) | 金融 | Close three incoming-transfer investigations — M01 SQLITE_CLI Runbook |
-| [`m01-fin-02-renpeng`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-02-renpeng.zip) | 金融 | Close the cross-bank refund investigation |
-| [`m01-fin-04-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-04-kindness-7.zip) | 金融 | Close refund investigations |
+| [`m01-fin-02-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-02-kindness-7.zip) | 金融 | Incoming Wire Transfer Investigations & Correspondent Hold-Release Closing |
+| [`m01-fin-02-renpeng`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-02-renpeng.zip) | 金融 | Cross-Bank Card Refund Investigation & Chargeback Representment Netting |
+| [`m01-fin-04-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-04-kindness-7.zip) | 金融 | Multi-Cutoff Merchant Refund Pool & Dispute Offset Closing |
 | [`m01-fin-06-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-06-kindness-7.zip) | 金融 | Branch FX Settlement Closing & Multi-Wave Clearing Loop |
-| [`m01-fin-07-fyzev`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-07-fyzev.zip) | 金融 | Reopen and settle a carbon quota return — M01 GIT_CLI Runbook |
+| [`m01-fin-07-fyzev`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-07-fyzev.zip) | 金融 | Carbon Quota Return Reopening & Vintage Registry Settlement (Git Workflow) |
 | [`m01-fin-08-realxuzijun`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-08-realxuzijun.zip) | 金融 | 跨期零售发票日结、跨日红冲结转与结算放行 |
-| [`m01-fin-13-dhtaaa123`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-13-dhtaaa123.zip) | 金融 | Close the yield-curve alert register |
+| [`m01-fin-13-dhtaaa123`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-13-dhtaaa123.zip) | 金融 | Treasury Yield-Curve Alert Register & Multi-Tenor Spread Convergence |
 | [`m01-fin-14-fyzev`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-14-fyzev.zip) | 金融 | Matching Grants Cutoff Allocation & Multi-Round Convergence |
 | [`m01-fin-15-fyzev`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-15-fyzev.zip) | 金融 | Cross-Border Liquidity Pool Cutoff Allocation & Multi-Round Convergence |
 | [`m01-fin-16-kindness-7`](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/hop-bench-170-verified-c37ebe27/packages/m01-fin-16-kindness-7.zip) | 金融 | 商户退款冲抵与跨日释放 |
