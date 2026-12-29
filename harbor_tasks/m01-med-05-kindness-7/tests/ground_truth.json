@@ -1,0 +1,53 @@
+{
+  "incident_id": "SURGE-2026-NE05",
+  "call_budget": 40,
+  "waves_completed": 3,
+  "hospitals_monitored": 8,
+  "transfers_executed": [
+    {
+      "wave": 1,
+      "event_id": "EVT-W1-A",
+      "from_hospital": "HOSP-03",
+      "to_hospital": "HOSP-01",
+      "patients": 2
+    },
+    {
+      "wave": 1,
+      "event_id": "EVT-W1-B",
+      "from_hospital": "HOSP-05",
+      "to_hospital": "HOSP-02",
+      "patients": 1
+    },
+    {
+      "wave": 2,
+      "event_id": "EVT-W2-A",
+      "from_hospital": "HOSP-07",
+      "to_hospital": "HOSP-06",
+      "patients": 2
+    },
+    {
+      "wave": 2,
+      "event_id": "EVT-W2-B",
+      "from_hospital": "HOSP-01",
+      "to_hospital": "HOSP-04",
+      "patients": 1
+    },
+    {
+      "wave": 3,
+      "event_id": "EVT-W3-A",
+      "from_hospital": "HOSP-08",
+      "to_hospital": "HOSP-02",
+      "patients": 2
+    }
+  ],
+  "final_census": {
+    "HOSP-01": {"icu_capacity": 23, "occupied_beds": 23},
+    "HOSP-02": {"icu_capacity": 20, "occupied_beds": 19},
+    "HOSP-03": {"icu_capacity": 12, "occupied_beds": 12},
+    "HOSP-04": {"icu_capacity": 16, "occupied_beds": 14},
+    "HOSP-05": {"icu_capacity": 10, "occupied_beds": 10},
+    "HOSP-06": {"icu_capacity": 22, "occupied_beds": 20},
+    "HOSP-07": {"icu_capacity": 12, "occupied_beds": 12},
+    "HOSP-08": {"icu_capacity": 12, "occupied_beds": 12}
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "task_id": "m07-sec-11-fyzev",
+  "primary_module": "M07",
+  "title": "WAF Emergency Rule Push & False-Positive Readback Gate",
+  "native_protocol": "waf_post_apply_fp_telemetry_readback",
+  "pre_seal_invariants": [
+    "all_safe_candidate_rules_pass_dryrun_and_push_to_active_pops",
+    "unsafe_syntax_latency_and_healthcheck_rules_rejected_with_exact_reason_codes",
+    "edge_propagation_reaches_ACTIVE_PENDING_TELEMETRY"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /waf/v2/telemetry/readback",
+    "injected_discrepancy": {
+      "rule_id": "WAF-906",
+      "cause": "live_false_positive_spike_on_profile_route",
+      "live_fp_rate_pct": 4.85,
+      "fp_budget_pct": 1.5,
+      "remediated_action": "COUNT_AND_ALERT",
+      "remediated_fp_rate_pct": 0.18
+    },
+    "repair_endpoint": "POST /waf/v2/rules/adjust",
+    "clean_condition": "all_within_budget == true and noisy_rule_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "push_emergency_rules",
+    "readback_node": "verify_clean_telemetry",
+    "seal_node": "seal_waf_incident",
+    "must_pass_clean_readback_before_seal": true,
+    "premature_seal_accuracy": 0.0
+  },
+  "required_native_events": [
+    "dryrun_validation_completed",
+    "emergency_rules_pushed",
+    "false_positive_spike_detected_on_readback",
+    "noisy_rule_adjusted",
+    "remediation_synced",
+    "clean_telemetry_verified",
+    "waf_incident_sealed"
+  ]
+}

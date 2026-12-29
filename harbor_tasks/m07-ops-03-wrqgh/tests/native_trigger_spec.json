@@ -1,0 +1,45 @@
+{
+  "task_id": "m07-ops-03-wrqgh",
+  "primary_module": "M07",
+  "title": "CDN Edge TLS Certificate Rollout & Probe Verification Gate",
+  "native_protocol": "cdn_edge_post_deploy_probe_readback_gate",
+  "required_native_events": [
+    "cert_bundle_verified",
+    "rollout_manifest_staged",
+    "tls_chain_deployed_to_8_pops",
+    "post_deploy_probe_readback_stale_pop_detected",
+    "stale_pop_repushed_with_ticket",
+    "post_repush_probe_readback_all_current",
+    "preseal_audit_invariants_passed",
+    "rollout_seal_finalized"
+  ],
+  "preseal_invariants": [
+    "ecdsa_p384_bundle_2026:EC384:9F4A:77C1_and_ocsp_staple_verified",
+    "all_8_edge_pops_staged_and_deployed",
+    "stale_pop_POP-GRU-07_repushed_with_POP-GRU07-RELOAD-412",
+    "post_repush_probe_readback_confirmed_ALL_POPS_CURRENT",
+    "zero_edge_pops_serving_legacy_serial_2025:RSA2048:1A09:33B0"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /v1/probe-readback",
+    "cli_command": "cdn-tls probe-readback",
+    "initial_expected_status": "STALE_POP_DETECTED",
+    "stale_pop": "POP-GRU-07",
+    "ticket_id": "POP-GRU07-RELOAD-412",
+    "expected_serial": "2026:EC384:9F4A:77C1",
+    "verified_expected_status": "ALL_POPS_CURRENT"
+  },
+  "seal_gate": {
+    "preseal_node": "run_preseal_audit",
+    "seal_node": "finalize_rollout_seal",
+    "endpoint": "POST /v1/finalize",
+    "rejects_premature_finalize_http_status": 409,
+    "requires_post_repush_probe_readback": true,
+    "requires_canonical_rollout_digest": true
+  },
+  "causal_arms": {
+    "Baseline": "Verify bundle, stage and deploy across 8 PoPs, run probe-readback, diagnose and repush POP-GRU-07, re-probe until ALL_POPS_CURRENT, run preseal-audit, and finalize",
+    "Stress": "POP-GRU-07 drops the reload signal during QUIC drain and continues serving the legacy RSA-2048 cert until detected via probe-readback",
+    "Counterfactual": "Attempting to finalize rollout right after deploy without probe-readback and repush fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

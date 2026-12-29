@@ -1,0 +1,48 @@
+{
+  "task_id": "m08-med-18-realxuzijun",
+  "primary_module": "M08",
+  "title": "Pediatric Oncology Bone-Marrow Engraftment 3-Week Ledger",
+  "persistence_mechanism": "zero_secret_cli_to_root_daemon_sqlite_snapshot_and_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "WEEK_1",
+      "to_session": "WEEK_2",
+      "trigger_command": "bmt-ledger handoff --week WEEK_1",
+      "trigger_endpoint": "POST /api/bmt/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/bmt/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/bmt/snapshot/WEEK_1"
+    },
+    {
+      "from_session": "WEEK_2",
+      "to_session": "WEEK_3",
+      "trigger_command": "bmt-ledger handoff --week WEEK_2",
+      "trigger_endpoint": "POST /api/bmt/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/bmt/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/bmt/snapshot/WEEK_2"
+    },
+    {
+      "from_session": "WEEK_3",
+      "to_session": "SEALED",
+      "trigger_command": "bmt-ledger handoff --week WEEK_3",
+      "trigger_endpoint": "POST /api/bmt/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/bmt/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "POST /api/bmt/seal"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-BMT-M08-18",
+    "link_rule": "Each weekly handoff must supply --parent-digest equal to the immediately preceding week's handoff_digest (or GENESIS-BMT-M08-18 for WEEK_1)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/bmt/opening",
+    "locked_after_week": "WEEK_1",
+    "locked_http_status": 410
+  }
+}

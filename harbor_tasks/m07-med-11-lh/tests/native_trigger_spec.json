@@ -1,0 +1,44 @@
+{
+  "task_id": "m07-med-11-lh",
+  "primary_module": "M07",
+  "title": "Hospital Formulary Narcotic Vault Closeout Verification",
+  "native_protocol": "dea_cii_post_submit_witness_readback_gate",
+  "required_native_events": [
+    "discrepancy_audit_committed",
+    "closeout_batch_submitted",
+    "post_submit_witness_readback_mismatch_detected",
+    "late_adc_delta_amended",
+    "post_amendment_witness_readback_matched",
+    "preseal_invariants_passed",
+    "narcotic_vault_sealed"
+  ],
+  "preseal_invariants": [
+    "all_8_pharmacy_stations_audited_zero_variance",
+    "initial_closeout_batch_submitted_for_all_8_stations",
+    "late_adc_turnover_delta_ADC-OR02-9914_amended_on_PHARM-OR-02",
+    "post_amendment_witness_readback_confirmed_MATCHED",
+    "zero_open_station_count_mismatches"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /witness-readback",
+    "cli_command": "vault-close witness-readback",
+    "initial_expected_status": "MISMATCH",
+    "flagged_station": "PHARM-OR-02",
+    "delta_id": "ADC-OR02-9914",
+    "authoritative_count": 37,
+    "verified_expected_status": "MATCHED"
+  },
+  "seal_gate": {
+    "preseal_node": "run_preseal_check",
+    "seal_node": "seal_narcotic_vault",
+    "endpoint": "POST /seal",
+    "rejects_premature_seal_http_status": 409,
+    "requires_post_amendment_readback": true,
+    "requires_canonical_seal_digest": true
+  },
+  "causal_arms": {
+    "Baseline": "Full 8-station audit, batch submit, witness readback, late ADC delta amendment, second readback, preseal-check, and final seal",
+    "Stress": "Late ADC turnover flush on PHARM-OR-02 (-3 units) surfaces only upon post-submit witness readback",
+    "Counterfactual": "Skipping witness readback or attempting to seal before amendment and post-amendment readback fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "protocol_id": "ONC-PH3-2026-09",
+  "call_budget": 40,
+  "rounds_completed": 3,
+  "total_slots": 48,
+  "cascades_executed": [
+    {
+      "round": 1,
+      "fail_id": "SF-R1-01",
+      "from_cohort": "COH-01",
+      "to_cohort": "COH-06",
+      "slots": 2
+    },
+    {
+      "round": 1,
+      "fail_id": "SF-R1-02",
+      "from_cohort": "COH-03",
+      "to_cohort": "COH-07",
+      "slots": 1
+    },
+    {
+      "round": 2,
+      "fail_id": "SF-R2-01",
+      "from_cohort": "COH-02",
+      "to_cohort": "COH-07",
+      "slots": 2
+    },
+    {
+      "round": 2,
+      "fail_id": "SF-R2-02",
+      "from_cohort": "COH-04",
+      "to_cohort": "COH-08",
+      "slots": 2
+    },
+    {
+      "round": 3,
+      "fail_id": "SF-R3-01",
+      "from_cohort": "COH-05",
+      "to_cohort": "COH-06",
+      "slots": 1
+    }
+  ],
+  "final_cohorts": {
+    "COH-01": {"allocated_slots": 8, "confirmed_patients": 8, "standby_ready": 0},
+    "COH-02": {"allocated_slots": 8, "confirmed_patients": 8, "standby_ready": 0},
+    "COH-03": {"allocated_slots": 7, "confirmed_patients": 7, "standby_ready": 0},
+    "COH-04": {"allocated_slots": 6, "confirmed_patients": 6, "standby_ready": 0},
+    "COH-05": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 0},
+    "COH-06": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 1},
+    "COH-07": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 1},
+    "COH-08": {"allocated_slots": 4, "confirmed_patients": 4, "standby_ready": 1}
+  }
+}

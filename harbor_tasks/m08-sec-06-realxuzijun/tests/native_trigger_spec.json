@@ -1,0 +1,48 @@
+{
+  "task_id": "m08-sec-06-realxuzijun",
+  "primary_module": "M08",
+  "title": "Cloud IAM Key-Compromise 3-Window Rotation Continuity",
+  "persistence_mechanism": "zero_secret_cli_to_root_daemon_sqlite_window_checkpoint_and_sha256_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "W1_REVOKE",
+      "to_session": "W2_REISSUE",
+      "trigger_command": "iam-rollover rollover --window W1_REVOKE",
+      "trigger_endpoint": "POST /api/iam/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/iam/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/iam/checkpoint/W1_REVOKE"
+    },
+    {
+      "from_session": "W2_REISSUE",
+      "to_session": "W3_ATTEST",
+      "trigger_command": "iam-rollover rollover --window W2_REISSUE",
+      "trigger_endpoint": "POST /api/iam/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/iam/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/iam/checkpoint/W2_REISSUE"
+    },
+    {
+      "from_session": "W3_ATTEST",
+      "to_session": "FINALIZED",
+      "trigger_command": "iam-rollover rollover --window W3_ATTEST",
+      "trigger_endpoint": "POST /api/iam/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/iam/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/iam/checkpoint/W3_ATTEST"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-IAM-ROTATION-M08-06",
+    "link_rule": "Each rotation window commit must supply --parent-digest matching the immediately preceding window's rollover_digest (or genesis_digest for W1_REVOKE)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/iam/opening",
+    "locked_after_window": "W1_REVOKE",
+    "locked_http_status": 410
+  }
+}

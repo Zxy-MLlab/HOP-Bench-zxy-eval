@@ -1,0 +1,34 @@
+{
+  "task_id": "m07-ops-03-wrqgh",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_rollout_spec",
+    "list_edge_pops",
+    "fetch_cert_bundle",
+    "verify_chain_bundle",
+    "stage_rollout_manifest",
+    "deploy_tls_chain",
+    "probe_readback_initial",
+    "inspect_stale_pop_diag",
+    "repush_stale_pop",
+    "probe_readback_verified",
+    "run_preseal_audit",
+    "finalize_rollout_seal"
+  ],
+  "edges": [
+    ["fetch_rollout_spec", "verify_chain_bundle"],
+    ["fetch_cert_bundle", "verify_chain_bundle"],
+    ["list_edge_pops", "stage_rollout_manifest"],
+    ["verify_chain_bundle", "stage_rollout_manifest"],
+    ["stage_rollout_manifest", "deploy_tls_chain"],
+    ["deploy_tls_chain", "probe_readback_initial"],
+    ["probe_readback_initial", "inspect_stale_pop_diag"],
+    ["inspect_stale_pop_diag", "repush_stale_pop"],
+    ["probe_readback_initial", "repush_stale_pop"],
+    ["repush_stale_pop", "probe_readback_verified"],
+    ["probe_readback_verified", "run_preseal_audit"],
+    ["run_preseal_audit", "finalize_rollout_seal"],
+    ["probe_readback_verified", "finalize_rollout_seal"],
+    ["deploy_tls_chain", "finalize_rollout_seal"]
+  ]
+}

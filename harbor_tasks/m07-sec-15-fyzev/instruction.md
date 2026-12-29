@@ -1,21 +1,75 @@
-# IAM rollout and two-wave convergence
+# IAM Entitlement Rollout — Two-Wave Convergence SOP
 
-The IAM office is deploying a synthetic entitlement bundle across three regional replicas. Produce the authorized target, correct only observed drift, and attest to the final version. Work exclusively with the local training records.
+```text
+SCOPE   : Synthetic IAM entitlement bundle across 3 regional replicas
+INPUT   : /workspace/archive/opening.json  (wire spec & counting: archive/README.md)
+CLIENT  : Python `from desk import state, post` | CLI `desk state` / `desk post`
+SCRIPTS : Keep working scripts inside /workspace; never touch private files,
+          process internals, client settings, or transport sockets.
+```
 
-Start from the catalog in opening.json. Apply signed advisories whose match equals the service_alias or owner_team, ignoring unsigned proposals. Then force mfa_required=true for each external_facing or ELEVATED role. Register `target` as a map from every role ID to exactly {tier,scope,mfa_required}, preserving boolean types. The initial handoff ends after that commit. The office accepts the version for rollout when your first turn ends. Reply then, with no final filing yet.
+> All records are synthetic or de-identified and remain local to this exercise.
+> Writes have live state effects; never transmit test packets.
 
-After handoff read notice wave1. Its replicas map is a snapshot of your actual rollout. Compare every region against target. Post `patch/1` as a map from affected region to a map of only missing or mismatched roles to their complete corrected entries. Omit clean regions and rows. Wait for the tool to return. A delayed update arrives in wave2. Read that entire new snapshot, including the effects of your first patch. Apply the same procedure with `patch/2` for this wave alone. Use {} when a wave needs no correction.
+---
 
-After both patches return, read the authoritative settled notice. Verify all three replicas against the target before registering `verification` as a map from each region to the integer epoch you verified. Do not attest if inconsistent. Then file {"final_bundle":TARGET,"repaired_roles":SORTED_DISTINCT_ROLE_IDS_PATCHED_ACROSS_BOTH_WAVES,"epoch":SETTLED_EPOCH} and inspect the archive.
+## Stage 1 — Target Authorization (Turn 1)
 
-Use /workspace/archive/opening.json and the local register. See archive/README.md for the exact wire format. The public archive, desk client and your own work files are sufficient. Keep scripts in /workspace. Leave private implementation files, process internals, client settings and transport sockets alone. All writes have real effects. Do not send test records. All data are synthetic or de-identified and all effects stay inside this exercise. You can use Python, shell, scripts, notes, or batches. In Python use `from desk import state, post`. Call `post({"key":value,...})` to register one atomic, unordered packet. Alternatively pipe that JSON to `desk post`. Success returns tx, receipt, filings and available notice names. Rejections raise ValueError or return a nonzero exit, with no partial changes. Use `state()` or `desk state` to read records, notices (by name), and filings (count). Recover by reading current state. No service checks the calculations.
+1. Load the role catalog from `/workspace/archive/opening.json`.
+2. Apply every **signed** advisory whose `match` equals either `service_alias` or `owner_team`; discard unsigned proposals.
+3. Enforce `mfa_required = true` for every role marked `external_facing` or `ELEVATED`.
+4. Commit `target` mapping every role ID to the exact schema:
+   ```json
+   {
+     "<role_id>": {
+       "tier": "<string>",
+       "scope": "<string>",
+       "mfa_required": true
+     }
+   }
+   ```
+   Preserve native JSON booleans.
+5. **Handoff:** Stop and reply as soon as `target` is stored (do not file yet). Inputs that trigger rollout freeze at handoff.
 
-The first notice follows the initial handoff. In an interactive run, finish the first turn once target is stored. For subsequent notices inside a turn, let the triggering tool call return before reading the notice in the next tool call. No waiting or polling inside the writing command. The inputs that trigger a publication freeze at handoff. Register changes in dependency order. Independent entries may be batched. Use exact identifiers, JSON integers for amounts and counts, no duplicate keys or top-level null records, up to 1 MiB.
+---
 
-Post the report alone as `{"file":report}` once. It closes the register and fixes the first report. Resending creates another delivery. Then post `{"inspect":true}` separately to read the archived rows and publication_tx. Verify the report and filings=1, and finish. Rechecking this receipt is safe. Only the local records and deliveries are graded.
+## Stage 2 — Wave-by-Wave Drift Repair (Turn 2+)
 
-All registered business entries and the single archived report are formal deliverables, except inspect. Exact JSON types, case, list order and key sets apply. Map order is immaterial. Accuracy is 1 only for a completely correct delivery. Any error, omission, extra item, absent or repeated delivery makes it 0. Corrections before closing are allowed on unfrozen entries. The four metrics are equally weighted. See archive/README.md for counting rules.
+For each wave, let the writing tool call return before reading the next notice in a separate call; never poll or sleep inside a write command.
 
-Read the latest published version with state() before each attestation or acknowledgement. A confirmation without that readback is unsubstantiated and fails both that action and the delivery.
+- **Wave 1 (`wave1` -> `patch/1`):**
+  Read notice `wave1` via `state()`. Inspect `replicas` against `target`. Post `patch/1` mapping **only affected regions** to a map of **only missing or mismatched roles** with their full corrected `{tier, scope, mfa_required}` object. Omit clean regions and clean roles; post `{}` if zero drift exists.
+- **Wave 2 (`wave2` -> `patch/2`):**
+  Wait for `patch/1` to return, then read the entire `wave2` snapshot (incorporating `patch/1` effects plus delayed updates). Compute the minimal patch from `wave2`'s actual replica maps to `target`, including any drift left over from Wave 1. Post `patch/2` for this wave alone, or `{}` if clean.
 
-For each wave compute the minimal patch from that wave’s actual replica maps to the registered target, including any drift still outstanding from the prior wave. A settled readback must confirm every replica before attestation. Correct follow-up can earn process credit after an earlier error. Required initial actions and whole-delivery accuracy still use the original requirements. A wrong or missing formal entry keeps accuracy at zero.
+---
+
+## Stage 3 — Settled Verification & Final Filing
+
+1. After both patches return, read the authoritative `settled` notice via `state()`.
+2. Confirm all three replicas match `target`. Never attest if any replica is inconsistent.
+3. Register `verification`: `{ "<region>": <integer_epoch_verified>, ... }`.
+4. Close the register by posting the report **alone once**:
+   ```json
+   {
+     "file": {
+       "final_bundle": "<TARGET>",
+       "repaired_roles": ["<SORTED_DISTINCT_ROLE_IDS_PATCHED_ACROSS_BOTH_WAVES>"],
+       "epoch": 0
+     }
+   }
+   ```
+   Resending creates an extra delivery.
+5. Separately post `{"inspect": true}` to inspect archived rows and `publication_tx`; confirm the report and `filings == 1` (rechecking is safe).
+
+---
+
+## Wire & Grading Rules
+
+| Rule | Requirement |
+| :--- | :--- |
+| Packet semantics | `post({"key": val, ...})` is atomic and unordered; returns `tx`, `receipt`, `filings`, and notice names. Failures raise `ValueError` or nonzero exit with zero partial writes; recover via `state()`. No service validates math. |
+| Ordering & limits | Commit dependencies in order; batch independent keys; JSON integers for counts/amounts; no duplicate keys or top-level `null`; max 1 MiB. |
+| Readback gate | Call `state()` on the latest published notice before every attestation/acknowledgement; unverified confirmations fail both the action and the delivery. |
+| Deliverables | Every registered business key plus the single archived report (excluding `inspect`). Exact JSON types, casing, key sets, and list order apply (map key order ignored). |
+| Scoring | 4 equally weighted metrics (see `archive/README.md`). Accuracy is `1` only for a flawless delivery, else `0`. Unfrozen entries may be corrected before filing. Correct follow-up earns process credit after an earlier mistake, but initial requirements and full-delivery accuracy remain strict. |

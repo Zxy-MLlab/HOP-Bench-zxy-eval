@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+python3 /opt/icu_surge/surge_service.py \
+  --host 127.0.0.1 \
+  --port 9007 \
+  --db /var/lib/icu_surge/icu_surge.db \
+  --log-dir /var/log/hop \
+  >/var/log/hop/surge_service.stdout.log 2>&1 &
+
+for _ in $(seq 1 40); do
+  if curl -sf http://127.0.0.1:9007/health >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.25
+done
+
+exec "$@"

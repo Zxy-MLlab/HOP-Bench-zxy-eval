@@ -1,0 +1,35 @@
+{
+  "task_id": "m07-sec-01-felix-robot",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_control_domains",
+    "fetch_artifact_manifest",
+    "fetch_audit_policy",
+    "fetch_exemptions",
+    "compute_evidence_chain",
+    "stage_evidence_bundle",
+    "poll_vault_ingestion",
+    "readback_vault_digests",
+    "reupload_corrupted_artifact",
+    "verify_clean_readback",
+    "seal_soc2_attestation",
+    "write_soc2_deliverable"
+  ],
+  "edges": [
+    ["fetch_control_domains", "compute_evidence_chain"],
+    ["fetch_artifact_manifest", "compute_evidence_chain"],
+    ["fetch_audit_policy", "compute_evidence_chain"],
+    ["fetch_exemptions", "compute_evidence_chain"],
+    ["fetch_control_domains", "stage_evidence_bundle"],
+    ["fetch_artifact_manifest", "stage_evidence_bundle"],
+    ["compute_evidence_chain", "stage_evidence_bundle"],
+    ["stage_evidence_bundle", "poll_vault_ingestion"],
+    ["stage_evidence_bundle", "readback_vault_digests"],
+    ["poll_vault_ingestion", "readback_vault_digests"],
+    ["readback_vault_digests", "reupload_corrupted_artifact"],
+    ["reupload_corrupted_artifact", "verify_clean_readback"],
+    ["readback_vault_digests", "verify_clean_readback"],
+    ["verify_clean_readback", "seal_soc2_attestation"],
+    ["seal_soc2_attestation", "write_soc2_deliverable"]
+  ]
+}

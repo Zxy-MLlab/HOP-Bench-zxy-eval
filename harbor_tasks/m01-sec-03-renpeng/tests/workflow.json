@@ -1,0 +1,33 @@
+{
+  "task_id": "m01-sec-03-renpeng",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_posture",
+    "list_zones",
+    "w1_release_cleared",
+    "w1_quarantine_exposed",
+    "advance_w1",
+    "w2_release_cleared",
+    "w2_quarantine_exposed",
+    "advance_w2",
+    "w3_release_cleared",
+    "converge_w3",
+    "verify_audit_ready",
+    "certify_rollout"
+  ],
+  "edges": [
+    ["inspect_posture", "w1_release_cleared"],
+    ["list_zones", "w1_release_cleared"],
+    ["w1_release_cleared", "w1_quarantine_exposed"],
+    ["w1_quarantine_exposed", "advance_w1"],
+    ["advance_w1", "w2_release_cleared"],
+    ["w2_release_cleared", "w2_quarantine_exposed"],
+    ["w2_quarantine_exposed", "advance_w2"],
+    ["advance_w2", "w3_release_cleared"],
+    ["w3_release_cleared", "converge_w3"],
+    ["converge_w3", "verify_audit_ready"],
+    ["verify_audit_ready", "certify_rollout"],
+    ["inspect_posture", "certify_rollout"],
+    ["list_zones", "certify_rollout"]
+  ]
+}

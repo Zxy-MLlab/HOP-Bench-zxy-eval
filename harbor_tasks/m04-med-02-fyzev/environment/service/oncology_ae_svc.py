@@ -42,9 +42,9 @@ def make_h(st: OncoStore):
                 notes = [
                     {"tag": "SITE_MONITOR", "quarter": q, "seq": i,
                      "detail": f"[{q} CRA Visit #{i:03d}] Routine source-data verification at trial site #{i % 12}; lab panels within normal reference range; zero protocol amendment or dose modification triggered."}
-                    for i in range(1, 141)
+                    for i in range(1, 241)
                 ]
-                notes.insert(65 + QS.index(q) * 5, S.RULINGS[q])
+                notes.insert(115 + QS.index(q) * 5, S.RULINGS[q])
                 self.reply(200, {"quarter": q, "records": notes}); return
             self.reply(404, {"error": "not_found"})
         def do_POST(self):

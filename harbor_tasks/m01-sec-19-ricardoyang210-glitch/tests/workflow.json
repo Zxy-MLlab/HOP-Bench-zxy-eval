@@ -1,0 +1,36 @@
+{
+  "task_id": "m01-sec-19-ricardoyang210-glitch",
+  "primary_module": "M01",
+  "nodes": [
+    "fetch_manifest",
+    "list_repos",
+    "w1_pin_patches",
+    "w1_reallocate_runners",
+    "advance_w1",
+    "w2_pin_patches",
+    "w2_reallocate_runners",
+    "advance_w2",
+    "w3_pin_patch",
+    "w3_reallocate_runners",
+    "advance_w3_converge",
+    "check_convergence_gate",
+    "release_wave"
+  ],
+  "edges": [
+    ["fetch_manifest", "w1_pin_patches"],
+    ["list_repos", "w1_pin_patches"],
+    ["list_repos", "w1_reallocate_runners"],
+    ["w1_pin_patches", "w1_reallocate_runners"],
+    ["w1_reallocate_runners", "advance_w1"],
+    ["advance_w1", "w2_pin_patches"],
+    ["w2_pin_patches", "w2_reallocate_runners"],
+    ["w2_reallocate_runners", "advance_w2"],
+    ["advance_w2", "w3_pin_patch"],
+    ["w3_pin_patch", "w3_reallocate_runners"],
+    ["w3_reallocate_runners", "advance_w3_converge"],
+    ["advance_w3_converge", "check_convergence_gate"],
+    ["check_convergence_gate", "release_wave"],
+    ["fetch_manifest", "release_wave"],
+    ["advance_w1", "advance_w2"]
+  ]
+}

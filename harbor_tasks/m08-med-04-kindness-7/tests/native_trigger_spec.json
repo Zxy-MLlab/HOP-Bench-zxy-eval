@@ -1,0 +1,45 @@
+{
+  "task_id": "m08-med-04-kindness-7",
+  "primary_module": "M08",
+  "title": "Organ Transplant Cold-Ischemia 3-Team Handoff",
+  "persistence_mechanism": "sqlite_checkpoint_and_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "PROCUREMENT",
+      "to_session": "COLD_TRANSPORT",
+      "trigger_endpoint": "POST /api/transplant/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/transplant/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/transplant/checkpoint/PROCUREMENT"
+    },
+    {
+      "from_session": "COLD_TRANSPORT",
+      "to_session": "IMPLANT",
+      "trigger_endpoint": "POST /api/transplant/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/transplant/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/transplant/checkpoint/COLD_TRANSPORT"
+    },
+    {
+      "from_session": "IMPLANT",
+      "to_session": "FINALIZED",
+      "trigger_endpoint": "POST /api/transplant/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/transplant/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "POST /api/transplant/finalize"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-TRANSPLANT-M08-04",
+    "link_rule": "Each team handoff must supply parent_digest equal to the immediately preceding team's handoff_digest (or genesis_digest for PROCUREMENT)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/transplant/opening",
+    "locked_after_team": "PROCUREMENT",
+    "locked_http_status": 410
+  }
+}

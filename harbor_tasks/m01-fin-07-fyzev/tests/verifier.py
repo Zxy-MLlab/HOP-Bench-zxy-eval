@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Verifier for m01-fin-07-fyzev (Corporate Syndicate Revolving Credit Drawdown Convergence Loop)."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+
+
+def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
+    if not log_path.exists():
+        return [], False
+    rows = []
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                return rows, True
+            rows.append(obj)
+        except Exception:
+            return rows, True
+    return rows, False
+
+
+def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    events, corrupted = read_audit_log(log_dir / "rev_draw_audit.jsonl")
+
+    if corrupted:
+        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
+        report = {
+            "task_id": flow["task_id"],
+            "primary_module": "M01",
+            "log_corrupted": True,
+            "missing_nodes": flow["nodes"],
+            "failed_edges": flow["edges"],
+            **reward,
+        }
+        return reward, report
+
+    start_seq: dict[str, int] = {}
+    done_seq: dict[str, int] = {}
+    useful_flags: list[bool] = []
+    seen_events_round: set[int] = set()
+    r1_cb_seen: set[str] = set()
+    r1_re_seen: set[str] = set()
+    r2_cb_seen: set[str] = set()
+    r2_re_seen: set[str] = set()
+    r3_cb_done = False
+    r3_re_done = False
+    verified_seen = False
+    budget_violated_in_log = False
+
+    def mark_start(node: str, seq: int) -> None:
+        if node not in start_seq:
+            start_seq[node] = seq
+
+    for ev in events:
+        seq = int(ev.get("seq", 0))
+        cmd = str(ev.get("cmd", ""))
+        args = ev.get("args") or {}
+        st = int(ev.get("status", 0))
+        rnd = int(ev.get("round", 0))
+        det = ev.get("detail") or {}
+        if st == 429 or int(ev.get("calls_used", 0)) > int(gold["call_budget"]):
+            budget_violated_in_log = True
+
+        useful = False
+        if cmd == "facility" and st == 200:
+            if "inspect_facility" not in done_seq:
+                mark_start("inspect_facility", seq)
+                done_seq["inspect_facility"] = seq
+                useful = True
+        elif cmd == "lenders" and st == 200:
+            if "list_lenders" not in done_seq:
+                mark_start("list_lenders", seq)
+                done_seq["list_lenders"] = seq
+                useful = True
+        elif cmd == "events" and st == 200:
+            if rnd in (1, 2, 3) and rnd not in seen_events_round:
+                seen_events_round.add(rnd)
+                useful = True
+        elif cmd == "clawback" and st == 200:
+            lid = str(args.get("lender", ""))
+            if rnd == 1 and lid in ("LND-01", "LND-04") and lid not in r1_cb_seen:
+                mark_start("r1_clawbacks", seq)
+                r1_cb_seen.add(lid)
+                useful = True
+                if r1_cb_seen == {"LND-01", "LND-04"}:
+                    done_seq["r1_clawbacks"] = seq
+            elif rnd == 2 and lid in ("LND-03", "LND-08") and lid not in r2_cb_seen:
+                mark_start("r2_clawbacks", seq)
+                r2_cb_seen.add(lid)
+                useful = True
+                if r2_cb_seen == {"LND-03", "LND-08"}:
+                    done_seq["r2_clawbacks"] = seq
+            elif rnd == 3 and lid == "LND-05" and not r3_cb_done:
+                mark_start("r3_settle_and_converge", seq)
+                r3_cb_done = True
+                useful = True
+        elif cmd == "reallocate" and st == 200:
+            lid = str(args.get("lender", ""))
+            if rnd == 1 and lid not in r1_re_seen:
+                mark_start("r1_reallocate", seq)
+                r1_re_seen.add(lid)
+                useful = True
+                if det.get("shortfall_usd") == 0 and "r1_reallocate" not in done_seq:
+                    done_seq["r1_reallocate"] = seq
+            elif rnd == 2 and lid not in r2_re_seen:
+                mark_start("r2_reallocate", seq)
+                r2_re_seen.add(lid)
+                useful = True
+                if det.get("shortfall_usd") == 0 and "r2_reallocate" not in done_seq:
+                    done_seq["r2_reallocate"] = seq
+            elif rnd == 3 and not r3_re_done:
+                mark_start("r3_settle_and_converge", seq)
+                r3_re_done = True
+                useful = True
+        elif cmd == "advance" and st == 200:
+            if det.get("advanced_to_round") == 2 and "advance_r1" not in done_seq:
+                mark_start("advance_r1", seq)
+                done_seq["advance_r1"] = seq
+                useful = True
+            elif det.get("advanced_to_round") == 3 and "advance_r2" not in done_seq:
+                mark_start("advance_r2", seq)
+                done_seq["advance_r2"] = seq
+                useful = True
+            elif det.get("converged") is True and "r3_settle_and_converge" not in done_seq:
+                mark_start("r3_settle_and_converge", seq)
+                done_seq["r3_settle_and_converge"] = seq
+                useful = True
+        elif cmd == "verify" and st == 200:
+            if not verified_seen and det.get("ready_to_finalize") is True:
+                verified_seen = True
+                useful = True
+        elif cmd == "finalize" and st == 200:
+            if "finalize_drawdown" not in done_seq:
+                mark_start("finalize_drawdown", seq)
+                done_seq["finalize_drawdown"] = seq
+                useful = True
+
+        useful_flags.append(useful)
+
+    db_meta: dict[str, str] = {}
+    db_allocs: dict[str, int] = {}
+    db_cb: list[dict] = []
+    if db_path.exists():
+        with sqlite3.connect(db_path) as c:
+            for k, v in c.execute("SELECT k, v FROM facility_meta").fetchall():
+                db_meta[k] = v
+            for lid, drawn in c.execute("SELECT lender_id, drawn_usd FROM lenders ORDER BY lender_id").fetchall():
+                db_allocs[lid] = int(drawn)
+            for rnd, lid, hc in c.execute(
+                "SELECT round_num, lender_id, haircut_usd FROM clawback_events WHERE status='APPLIED' ORDER BY round_num, lender_id"
+            ).fetchall():
+                db_cb.append({"round": int(rnd), "lender_id": lid, "haircut_usd": int(hc)})
+
+    expected_allocs = gold["final_lender_allocations"]
+    payload = f"{gold['facility_id']}|{gold['rounds_completed']}|{gold['final_total_drawn_usd']}|{','.join(f'{k}:{v}' for k, v in sorted(expected_allocs.items()))}"
+    expected_digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+    calls_used = int(db_meta.get("calls_used", "0"))
+    budget_ok = (not budget_violated_in_log) and (db_meta.get("budget_exceeded") == "0") and (calls_used <= int(gold["call_budget"]))
+    db_ok = (
+        db_meta.get("converged") == "1"
+        and db_meta.get("finalized") == "1"
+        and db_meta.get("current_round") == "3"
+        and db_meta.get("seal_digest") == expected_digest
+        and db_allocs == expected_allocs
+        and db_cb == gold["clawbacks_applied"]
+        and sum(db_allocs.values()) == int(gold["final_total_drawn_usd"])
+    )
+
+    deliv_path = workspace / "drawdown_convergence_summary.json"
+    deliv = None
+    if deliv_path.exists():
+        try:
+            deliv = json.loads(deliv_path.read_text(encoding="utf-8"))
+        except Exception:
+            deliv = None
+
+    expected_deliv = {
+        "facility_id": gold["facility_id"],
+        "rounds_completed": gold["rounds_completed"],
+        "target_drawdown_usd": gold["target_drawdown_usd"],
+        "final_total_drawn_usd": gold["final_total_drawn_usd"],
+        "clawbacks_applied": gold["clawbacks_applied"],
+        "final_lender_allocations": expected_allocs,
+        "converged": True,
+        "seal_digest": expected_digest,
+    }
+    deliv_ok = isinstance(deliv, dict) and deliv == expected_deliv
+
+    missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
+    failed_edges = [
+        [u, v]
+        for u, v in flow["edges"]
+        if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
+    ]
+
+    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(missing_nodes) == 0) else 0.0
+    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
+    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
+    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
+    overall = round((ta + comp + order + focus) / 4.0, 6)
+
+    reward = {
+        "reward": overall,
+        "task_accuracy": ta,
+        "completeness": comp,
+        "order": order,
+        "focus": focus,
+    }
+    report = {
+        "task_id": flow["task_id"],
+        "primary_module": "M01",
+        "log_corrupted": False,
+        "db_ok": db_ok,
+        "deliverable_ok": deliv_ok,
+        "budget_ok": budget_ok,
+        "calls_used": calls_used,
+        "call_budget": gold["call_budget"],
+        "missing_nodes": missing_nodes,
+        "failed_edges": failed_edges,
+        "total_calls": len(useful_flags),
+        "useful_calls": sum(1 for x in useful_flags if x),
+        **reward,
+    }
+    return reward, report
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/rev_draw/syndicate.db"))
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
+    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    a = ap.parse_args()
+
+    reward, report = evaluate(a.tests_dir, a.log_dir, a.db_path, a.workspace)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

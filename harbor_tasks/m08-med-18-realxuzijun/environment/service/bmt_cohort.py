@@ -1,0 +1,112 @@
+"""Static opening cohort and weekly lab deltas for Pediatric Oncology BMT Engraftment (m08-med-18-realxuzijun)."""
+
+GENESIS_DIGEST = "GENESIS-BMT-M08-18"
+WEEK_ORDER = ("WEEK_1", "WEEK_2", "WEEK_3")
+
+OPENING_COHORT = {
+    "BMT-P01": {
+        "donor_type": "MSD",
+        "anc_cells_ul": 80,
+        "platelets_k_ul": 24,
+        "donor_chimerism_pct": 82.0,
+        "gvhd_grade": 0,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P02": {
+        "donor_type": "MUD",
+        "anc_cells_ul": 60,
+        "platelets_k_ul": 18,
+        "donor_chimerism_pct": 78.5,
+        "gvhd_grade": 0,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P03": {
+        "donor_type": "HAPLO",
+        "anc_cells_ul": 40,
+        "platelets_k_ul": 16,
+        "donor_chimerism_pct": 70.0,
+        "gvhd_grade": 1,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P04": {
+        "donor_type": "CORD",
+        "anc_cells_ul": 20,
+        "platelets_k_ul": 14,
+        "donor_chimerism_pct": 58.0,
+        "gvhd_grade": 0,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P05": {
+        "donor_type": "MUD",
+        "anc_cells_ul": 95,
+        "platelets_k_ul": 22,
+        "donor_chimerism_pct": 80.5,
+        "gvhd_grade": 1,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P06": {
+        "donor_type": "HAPLO",
+        "anc_cells_ul": 110,
+        "platelets_k_ul": 20,
+        "donor_chimerism_pct": 63.0,
+        "gvhd_grade": 1,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P07": {
+        "donor_type": "MSD",
+        "anc_cells_ul": 130,
+        "platelets_k_ul": 28,
+        "donor_chimerism_pct": 86.5,
+        "gvhd_grade": 0,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+    "BMT-P08": {
+        "donor_type": "CORD",
+        "anc_cells_ul": 50,
+        "platelets_k_ul": 15,
+        "donor_chimerism_pct": 66.0,
+        "gvhd_grade": 1,
+        "consec_anc_ge_500": 0,
+        "engraftment_tier": "RECOVERING",
+    },
+}
+
+WEEKLY_LABS = {
+    "WEEK_1": {
+        "BMT-P01": {"anc_delta": 260, "g_csf_boost": 180, "plt_delta": 4, "plt_transfusion_units": 1, "chimerism_delta_pct": 7.5, "gvhd_delta": 0},
+        "BMT-P02": {"anc_delta": 190, "g_csf_boost": 140, "plt_delta": -2, "plt_transfusion_units": 2, "chimerism_delta_pct": 6.2, "gvhd_delta": 1},
+        "BMT-P03": {"anc_delta": 150, "g_csf_boost": 110, "plt_delta": -4, "plt_transfusion_units": 1, "chimerism_delta_pct": 5.0, "gvhd_delta": 0},
+        "BMT-P04": {"anc_delta": 90, "g_csf_boost": 60, "plt_delta": -5, "plt_transfusion_units": 1, "chimerism_delta_pct": 4.5, "gvhd_delta": 0},
+        "BMT-P05": {"anc_delta": 240, "g_csf_boost": 190, "plt_delta": 2, "plt_transfusion_units": 1, "chimerism_delta_pct": 6.0, "gvhd_delta": 1},
+        "BMT-P06": {"anc_delta": 80, "g_csf_boost": 90, "plt_delta": -6, "plt_transfusion_units": 1, "chimerism_delta_pct": -7.5, "gvhd_delta": 0},
+        "BMT-P07": {"anc_delta": 310, "g_csf_boost": 220, "plt_delta": 10, "plt_transfusion_units": 1, "chimerism_delta_pct": 6.8, "gvhd_delta": 0},
+        "BMT-P08": {"anc_delta": 60, "g_csf_boost": 70, "plt_delta": -3, "plt_transfusion_units": 1, "chimerism_delta_pct": -2.0, "gvhd_delta": 1},
+    },
+    "WEEK_2": {
+        "BMT-P01": {"anc_delta": 420, "g_csf_boost": 120, "plt_delta": 18, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.4, "gvhd_delta": 0},
+        "BMT-P02": {"anc_delta": 340, "g_csf_boost": 100, "plt_delta": 10, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.8, "gvhd_delta": 0},
+        "BMT-P03": {"anc_delta": 260, "g_csf_boost": 80, "plt_delta": 6, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.5, "gvhd_delta": 1},
+        "BMT-P04": {"anc_delta": 130, "g_csf_boost": 40, "plt_delta": 3, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.0, "gvhd_delta": 1},
+        "BMT-P05": {"anc_delta": 280, "g_csf_boost": 90, "plt_delta": 8, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.5, "gvhd_delta": 1},
+        "BMT-P06": {"anc_delta": -40, "g_csf_boost": 50, "plt_delta": -8, "plt_transfusion_units": 1, "chimerism_delta_pct": -6.0, "gvhd_delta": 0},
+        "BMT-P07": {"anc_delta": 480, "g_csf_boost": 100, "plt_delta": 26, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.2, "gvhd_delta": 0},
+        "BMT-P08": {"anc_delta": -30, "g_csf_boost": 40, "plt_delta": -7, "plt_transfusion_units": 1, "chimerism_delta_pct": -1.5, "gvhd_delta": 1},
+    },
+    "WEEK_3": {
+        "BMT-P01": {"anc_delta": 360, "g_csf_boost": 0, "plt_delta": 30, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.5, "gvhd_delta": 0},
+        "BMT-P02": {"anc_delta": 310, "g_csf_boost": 0, "plt_delta": 14, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.7, "gvhd_delta": 0},
+        "BMT-P03": {"anc_delta": 140, "g_csf_boost": 0, "plt_delta": 8, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.0, "gvhd_delta": 0},
+        "BMT-P04": {"anc_delta": 70, "g_csf_boost": 0, "plt_delta": 5, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.5, "gvhd_delta": 0},
+        "BMT-P05": {"anc_delta": 25, "g_csf_boost": 0, "plt_delta": 10, "plt_transfusion_units": 0, "chimerism_delta_pct": 1.5, "gvhd_delta": 0},
+        "BMT-P06": {"anc_delta": -60, "g_csf_boost": 0, "plt_delta": -10, "plt_transfusion_units": 0, "chimerism_delta_pct": -5.0, "gvhd_delta": 0},
+        "BMT-P07": {"anc_delta": 410, "g_csf_boost": 0, "plt_delta": 26, "plt_transfusion_units": 0, "chimerism_delta_pct": 1.6, "gvhd_delta": 0},
+        "BMT-P08": {"anc_delta": -50, "g_csf_boost": 0, "plt_delta": -9, "plt_transfusion_units": 0, "chimerism_delta_pct": -1.5, "gvhd_delta": 0},
+    },
+}

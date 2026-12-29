@@ -1,0 +1,34 @@
+{
+  "task_id": "m01-sec-03-kindness-7",
+  "primary_module": "M01",
+  "nodes": [
+    "fetch_policy",
+    "list_gateways",
+    "w1_clawback",
+    "w1_boost",
+    "advance_w1",
+    "w2_clawback",
+    "w2_boost",
+    "advance_w2",
+    "w3_rebalance",
+    "converge_w3",
+    "commit_policy"
+  ],
+  "edges": [
+    ["fetch_policy", "w1_clawback"],
+    ["list_gateways", "w1_clawback"],
+    ["list_gateways", "w1_boost"],
+    ["w1_clawback", "w1_boost"],
+    ["w1_boost", "advance_w1"],
+    ["advance_w1", "w2_clawback"],
+    ["w2_clawback", "w2_boost"],
+    ["w2_boost", "advance_w2"],
+    ["advance_w2", "w3_rebalance"],
+    ["w3_rebalance", "converge_w3"],
+    ["converge_w3", "commit_policy"],
+    ["fetch_policy", "commit_policy"],
+    ["list_gateways", "commit_policy"],
+    ["advance_w1", "commit_policy"],
+    ["advance_w2", "commit_policy"]
+  ]
+}

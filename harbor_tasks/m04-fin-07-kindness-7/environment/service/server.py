@@ -62,7 +62,12 @@ class MultiHopProseService:
         if page not in self.pages: return HTTPStatus.BAD_REQUEST, {"error": "invalid_page"}, {}
         if page in (2, 7, 8, 9, 10, 12):
             append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": f"multihop_page_{page}", "target": f"page={page}", "detail": {"entries": len(self.pages[page])}})
-        return HTTPStatus.OK, {"page": page, "total_pages": 12, "entries": self.pages[page]}, {}
+        filler = [
+            f"[Routine GL Verification P{page:02d}-{i:03d}] Automated trial-balance tick-mark confirmed across sub-ledger batch #{(page * 31 + i) % 97}; intercompany suspense account cleared with zero variance and no accrual reversal or cost-center reallocation."
+            for i in range(1, 96)
+        ]
+        entries = filler[:48] + list(self.pages[page]) + filler[48:]
+        return HTTPStatus.OK, {"page": page, "total_pages": 12, "entries": entries}, {}
 
     def submit(self, body: dict[str, Any]):
         eid = str(body.get("entity_id", "")).strip()

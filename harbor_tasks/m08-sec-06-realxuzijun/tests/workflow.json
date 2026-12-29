@@ -1,0 +1,33 @@
+{
+  "task_id": "m08-sec-06-realxuzijun",
+  "primary_module": "M08",
+  "nodes": [
+    "load_compromise_baseline",
+    "fetch_w1_plan",
+    "commit_w1_revoke",
+    "reload_w1_checkpoint",
+    "fetch_w2_plan",
+    "commit_w2_reissue",
+    "reload_w2_checkpoint",
+    "fetch_w3_plan",
+    "commit_w3_attest",
+    "reload_w3_checkpoint",
+    "finalize_iam_audit"
+  ],
+  "edges": [
+    ["load_compromise_baseline", "commit_w1_revoke"],
+    ["fetch_w1_plan", "commit_w1_revoke"],
+    ["commit_w1_revoke", "reload_w1_checkpoint"],
+    ["reload_w1_checkpoint", "commit_w2_reissue"],
+    ["fetch_w2_plan", "commit_w2_reissue"],
+    ["commit_w2_reissue", "reload_w2_checkpoint"],
+    ["reload_w2_checkpoint", "commit_w3_attest"],
+    ["fetch_w3_plan", "commit_w3_attest"],
+    ["commit_w3_attest", "reload_w3_checkpoint"],
+    ["reload_w3_checkpoint", "finalize_iam_audit"],
+    ["commit_w1_revoke", "commit_w2_reissue"],
+    ["commit_w2_reissue", "commit_w3_attest"],
+    ["load_compromise_baseline", "finalize_iam_audit"],
+    ["reload_w1_checkpoint", "finalize_iam_audit"]
+  ]
+}

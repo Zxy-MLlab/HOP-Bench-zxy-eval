@@ -1,0 +1,33 @@
+{
+  "task_id": "m01-sec-01",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_fabric",
+    "list_prefixes",
+    "r1_reclaim_excess",
+    "r1_assign_scrubbing",
+    "advance_r1",
+    "r2_reclaim_excess",
+    "r2_assign_scrubbing",
+    "advance_r2",
+    "r3_reclaim_and_assign",
+    "converge_r3",
+    "seal_mitigation"
+  ],
+  "edges": [
+    ["inspect_fabric", "r1_reclaim_excess"],
+    ["list_prefixes", "r1_reclaim_excess"],
+    ["list_prefixes", "r1_assign_scrubbing"],
+    ["r1_reclaim_excess", "r1_assign_scrubbing"],
+    ["r1_assign_scrubbing", "advance_r1"],
+    ["advance_r1", "r2_reclaim_excess"],
+    ["r2_reclaim_excess", "r2_assign_scrubbing"],
+    ["r2_assign_scrubbing", "advance_r2"],
+    ["advance_r2", "r3_reclaim_and_assign"],
+    ["r3_reclaim_and_assign", "converge_r3"],
+    ["converge_r3", "seal_mitigation"],
+    ["inspect_fabric", "seal_mitigation"],
+    ["list_prefixes", "seal_mitigation"],
+    ["advance_r1", "seal_mitigation"]
+  ]
+}

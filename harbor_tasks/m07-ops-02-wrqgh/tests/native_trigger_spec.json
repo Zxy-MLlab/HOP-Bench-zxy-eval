@@ -1,0 +1,44 @@
+{
+  "task_id": "m07-ops-02-wrqgh",
+  "primary_module": "M07",
+  "title": "Multi-AZ Database Failover Readiness & Replica Lag Gate",
+  "native_protocol": "multiaz_post_promotion_replica_readback_gate",
+  "required_native_events": [
+    "pre_promotion_lag_catchup_completed",
+    "pre_promotion_lag_gate_validated",
+    "cross_az_promotion_submitted",
+    "post_promotion_readback_drift_detected",
+    "drifted_replica_resynced",
+    "post_resync_readback_converged",
+    "signoff_gate_invariants_passed",
+    "maintenance_window_signed_off"
+  ],
+  "preseal_invariants": [
+    "initial_lagging_shards_SHARD-PAY-03_and_SHARD-LED-06_caught_up_before_promote",
+    "all_8_shards_promoted_to_us-east-1b",
+    "post_promotion_drift_on_SHARD-INV-05_resynced_to_lsn_6646800",
+    "post_resync_readback_confirmed_CONVERGED",
+    "all_8_shards_within_250ms_lag_cap_and_zero_wal_bytes_behind"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /api/failover/readback",
+    "initial_expected_status": "DRIFT_DETECTED",
+    "drifted_shard": "SHARD-INV-05",
+    "trace_id": "LAG-INV05-7741",
+    "target_lsn": 6646800,
+    "verified_expected_status": "CONVERGED"
+  },
+  "seal_gate": {
+    "preseal_node": "verify_signoff_gate",
+    "seal_node": "close_maintenance_signoff",
+    "endpoint": "POST /api/failover/signoff",
+    "rejects_premature_signoff_http_status": 409,
+    "requires_post_resync_readback": true,
+    "requires_canonical_signoff_digest": true
+  },
+  "causal_arms": {
+    "Baseline": "Catch up lagging shards, validate lag gate, promote all 8 shards, run readback, resync SHARD-INV-05, confirm CONVERGED readback, pass gate-check, and sign off",
+    "Stress": "SHARD-INV-05 experiences a post-promotion WAL receiver stall (840ms lag / 14800 bytes behind) visible only via post-promotion readback",
+    "Counterfactual": "Attempting to close maintenance immediately after promotion without readback and resync fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

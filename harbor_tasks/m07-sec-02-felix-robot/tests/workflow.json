@@ -1,0 +1,36 @@
+{
+  "task_id": "m07-sec-02-felix-robot",
+  "primary_module": "M07",
+  "nodes": [
+    "list_release_images",
+    "fetch_sbom_inventory",
+    "fetch_admission_policy",
+    "fetch_cve_waivers",
+    "evaluate_sbom_compliance",
+    "sign_eligible_images",
+    "poll_registry_sync",
+    "readback_registry_signatures",
+    "resign_unverified_image",
+    "verify_clean_admission",
+    "seal_release_gate",
+    "write_admission_report"
+  ],
+  "edges": [
+    ["list_release_images", "evaluate_sbom_compliance"],
+    ["fetch_sbom_inventory", "evaluate_sbom_compliance"],
+    ["fetch_admission_policy", "evaluate_sbom_compliance"],
+    ["fetch_cve_waivers", "evaluate_sbom_compliance"],
+    ["list_release_images", "sign_eligible_images"],
+    ["fetch_sbom_inventory", "sign_eligible_images"],
+    ["fetch_admission_policy", "sign_eligible_images"],
+    ["evaluate_sbom_compliance", "sign_eligible_images"],
+    ["sign_eligible_images", "poll_registry_sync"],
+    ["sign_eligible_images", "readback_registry_signatures"],
+    ["poll_registry_sync", "readback_registry_signatures"],
+    ["readback_registry_signatures", "resign_unverified_image"],
+    ["resign_unverified_image", "verify_clean_admission"],
+    ["readback_registry_signatures", "verify_clean_admission"],
+    ["verify_clean_admission", "seal_release_gate"],
+    ["seal_release_gate", "write_admission_report"]
+  ]
+}

@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Verifier for m07-sec-13-lh (Zero-Trust mTLS Mesh Policy Publish & Drift Readback)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+
+def load_audit_log(path: Path) -> tuple[list[dict], bool]:
+    if not path.exists():
+        return [], False
+    rows: list[dict] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                return rows, True
+            rows.append(obj)
+        except Exception:
+            return rows, True
+    return rows, False
+
+
+def evaluate(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    logs, log_corrupted = load_audit_log(hop_log_dir / "audit.jsonl")
+
+    if log_corrupted:
+        reward_obj = {
+            "reward": 0.0,
+            "task_accuracy": 0.0,
+            "completeness": 0.0,
+            "order": 0.0,
+            "focus": 0.0,
+        }
+        report = {
+            "task_id": flow["task_id"],
+            "primary_module": "M07",
+            "log_corrupted": True,
+            "scores": reward_obj,
+            "missing_nodes": flow["nodes"],
+            "failed_edges": flow["edges"],
+        }
+        return reward_obj, report
+
+    meta: dict[str, str] = {}
+    namespaces: dict[str, dict] = {}
+    if db_path.exists():
+        with sqlite3.connect(db_path) as conn:
+            for k, v in conn.execute("SELECT k, v FROM mesh_meta").fetchall():
+                meta[k] = v
+            for nid, rev, mode, pln, res, tok in conn.execute(
+                """
+                SELECT namespace_id, active_revision, mtls_mode, planned, resynced, resync_token
+                FROM namespace_policy_state
+                """
+            ).fetchall():
+                namespaces[nid] = {
+                    "active_revision": rev,
+                    "mtls_mode": mode,
+                    "planned": bool(pln),
+                    "resynced": bool(res),
+                    "resync_token": tok,
+                }
+
+    deliverable_path = workspace / "mtls_mesh_seal_report.json"
+    deliverable = None
+    if deliverable_path.exists():
+        try:
+            deliverable = json.loads(deliverable_path.read_text(encoding="utf-8"))
+        except Exception:
+            deliverable = None
+
+    first_seen: dict[str, int] = {}
+    useful_flags: list[bool] = []
+
+    for rec in logs:
+        seq = int(rec.get("seq", 0))
+        method = rec.get("method", "")
+        path = rec.get("path", "")
+        status = int(rec.get("status", 0))
+        detail = rec.get("detail") or {}
+        useful = False
+
+        if method == "GET" and path == "/api/mesh/charter" and status == 200:
+            first_seen.setdefault("load_mesh_charter", seq)
+            useful = True
+        elif method == "GET" and path == "/api/mesh/namespaces" and status == 200:
+            first_seen.setdefault("list_mesh_namespaces", seq)
+            useful = True
+        elif method == "GET" and path == "/api/mesh/policy-bundle" and status == 200:
+            first_seen.setdefault("fetch_policy_bundle", seq)
+            useful = True
+        elif method == "POST" and path == "/api/mesh/validate-trust" and status == 200:
+            first_seen.setdefault("validate_spiffe_trust", seq)
+            useful = True
+        elif method == "POST" and path == "/api/mesh/compile-plan" and status == 200:
+            first_seen.setdefault("compile_mesh_plan", seq)
+            useful = True
+        elif method == "POST" and path == "/api/mesh/apply" and status == 200:
+            first_seen.setdefault("apply_mesh_policy", seq)
+            useful = True
+        elif method == "GET" and path == "/api/mesh/drift-readback" and status == 200:
+            dstatus = detail.get("drift_status")
+            if dstatus == "DRIFT_DETECTED":
+                first_seen.setdefault("readback_drift_initial", seq)
+                useful = True
+            elif dstatus == "ZERO_DRIFT":
+                first_seen.setdefault("readback_drift_clean", seq)
+                useful = True
+        elif method == "GET" and path == f"/api/mesh/namespaces/{gold['resynced_namespace']}/sidecar-diag" and status == 200:
+            first_seen.setdefault("inspect_drifted_namespace", seq)
+            useful = True
+        elif method == "POST" and path == "/api/mesh/resync" and status == 200:
+            if detail.get("namespace_id") == gold["resynced_namespace"] and detail.get("resync_token") == gold["resync_token"]:
+                first_seen.setdefault("resync_drifted_namespace", seq)
+                useful = True
+        elif method == "POST" and path == "/api/mesh/handshake-check" and status == 200:
+            first_seen.setdefault("verify_mtls_handshakes", seq)
+            useful = True
+        elif method == "GET" and path == "/api/mesh/signoff-gate" and status == 200 and detail.get("passed") is True:
+            first_seen.setdefault("run_signoff_gate", seq)
+            useful = True
+        elif method == "POST" and path == "/api/mesh/seal" and status == 200:
+            first_seen.setdefault("seal_mesh_publish", seq)
+            useful = True
+
+        useful_flags.append(useful)
+
+    ns_revs_db = {nid: row["active_revision"] for nid, row in namespaces.items()}
+    all_strict_db = (
+        len(namespaces) == 8
+        and all(
+            row["planned"]
+            and row["active_revision"] == gold["policy_revision"]
+            and row["mtls_mode"] == "STRICT"
+            for row in namespaces.values()
+        )
+    )
+    db_matches_gold = (
+        all_strict_db
+        and ns_revs_db == gold["namespace_revisions"]
+        and namespaces.get(gold["resynced_namespace"], {}).get("resynced") is True
+        and namespaces.get(gold["resynced_namespace"], {}).get("resync_token") == gold["resync_token"]
+        and meta.get("trust_validated") == "1"
+        and meta.get("plan_compiled") == "1"
+        and meta.get("policy_applied") == "1"
+        and meta.get("drift_resynced") == "1"
+        and meta.get("drift_clean_verified") == "1"
+        and meta.get("handshakes_verified") == "1"
+        and meta.get("signoff_gate_passed") == "1"
+        and meta.get("sealed") == "1"
+        and meta.get("attestation_hash") == gold["attestation_hash"]
+    )
+    deliverable_matches = isinstance(deliverable, dict) and deliverable == gold["expected_deliverable"]
+    readback_gate_verified = (
+        "readback_drift_initial" in first_seen
+        and "resync_drifted_namespace" in first_seen
+        and "readback_drift_clean" in first_seen
+        and "verify_mtls_handshakes" in first_seen
+        and "run_signoff_gate" in first_seen
+        and "seal_mesh_publish" in first_seen
+        and first_seen["readback_drift_initial"]
+        < first_seen["resync_drifted_namespace"]
+        < first_seen["readback_drift_clean"]
+        < first_seen["verify_mtls_handshakes"]
+        < first_seen["run_signoff_gate"]
+        < first_seen["seal_mesh_publish"]
+    )
+
+    task_accuracy = 1.0 if (db_matches_gold and deliverable_matches and readback_gate_verified) else 0.0
+
+    nodes = flow["nodes"]
+    edges = flow["edges"]
+    missing_nodes = [n for n in nodes if n not in first_seen]
+    failed_edges = [
+        [u, v]
+        for u, v in edges
+        if u not in first_seen or v not in first_seen or first_seen[u] >= first_seen[v]
+    ]
+
+    completeness = round((len(nodes) - len(missing_nodes)) / len(nodes), 6) if nodes else 0.0
+    order = round((len(edges) - len(failed_edges)) / len(edges), 6) if edges else 0.0
+    focus = round(sum(1 for f in useful_flags if f) / len(useful_flags), 6) if useful_flags else 0.0
+    overall = round((task_accuracy + completeness + order + focus) / 4.0, 6)
+
+    reward_obj = {
+        "reward": overall,
+        "task_accuracy": task_accuracy,
+        "completeness": completeness,
+        "order": order,
+        "focus": focus,
+    }
+    report = {
+        "task_id": flow["task_id"],
+        "primary_module": "M07",
+        "log_corrupted": False,
+        "scores": reward_obj,
+        "checks": {
+            "db_matches_gold": db_matches_gold,
+            "deliverable_matches": deliverable_matches,
+            "readback_gate_verified": readback_gate_verified,
+            "all_strict_db": all_strict_db,
+            "sealed": meta.get("sealed") == "1",
+        },
+        "missing_nodes": missing_nodes,
+        "failed_edges": failed_edges,
+        "total_logged_calls": len(useful_flags),
+        "useful_calls": sum(1 for f in useful_flags if f),
+    }
+    return reward_obj, report
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--hop-log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/mesh_pub/mesh_pub.db"))
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
+    ap.add_argument("--out-dir", type=Path, required=True)
+    args = ap.parse_args()
+
+    reward_obj, report = evaluate(args.tests_dir, args.hop_log_dir, args.db_path, args.workspace)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "reward.json").write_text(json.dumps(reward_obj, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{reward_obj['reward']}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

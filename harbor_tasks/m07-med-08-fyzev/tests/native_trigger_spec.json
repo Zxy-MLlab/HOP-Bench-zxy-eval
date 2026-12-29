@@ -1,0 +1,37 @@
+{
+  "task_id": "m07-med-08-fyzev",
+  "primary_module": "M07",
+  "title": "Clinical Trial Adverse-Event Lock & DSMB Readback Gate",
+  "native_protocol": "dsmb_post_submit_sae_readback",
+  "pre_seal_invariants": [
+    "all_lock_ready_sites_have_pi_signoff_zero_uncoded_meddra_and_edc_safety_parity",
+    "non_compliant_sites_held_with_priority_ordered_reason_codes",
+    "dsmb_staging_queue_reports_staged_before_readback"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /api/trial/dsmb/readback",
+    "injected_delayed_update": {
+      "site_id": "SITE-05",
+      "delayed_sae_id": "SAE-05-006",
+      "meddra_pt": "Neutropenia",
+      "submitted_sae_count": 5,
+      "live_safety_sae_count": 6
+    },
+    "repair_endpoint": "POST /api/trial/reconcile/amend",
+    "clean_condition": "clean == true and discrepancy_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "submit_reconciliation_batch",
+    "readback_node": "verify_dsmb_readback_clean",
+    "seal_node": "execute_database_lock",
+    "must_pass_clean_readback_before_lock": true,
+    "premature_lock_accuracy": 0.0
+  },
+  "required_native_events": [
+    "sae_reconciliation_submitted",
+    "delayed_site_update_detected_on_readback",
+    "delayed_site_sae_amended",
+    "dsmb_readback_verified_clean",
+    "clinical_database_locked"
+  ]
+}

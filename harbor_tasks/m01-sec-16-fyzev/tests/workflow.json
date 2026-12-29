@@ -1,0 +1,35 @@
+{
+  "task_id": "m01-sec-16-fyzev",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_shift",
+    "list_pods",
+    "w1_dismiss_fps",
+    "w1_reassign_capacity",
+    "advance_w1",
+    "w2_dismiss_fps",
+    "w2_reassign_capacity",
+    "advance_w2",
+    "w3_dismiss_fp",
+    "w3_reassign_capacity",
+    "advance_w3_converge",
+    "close_shift"
+  ],
+  "edges": [
+    ["inspect_shift", "w1_dismiss_fps"],
+    ["list_pods", "w1_dismiss_fps"],
+    ["list_pods", "w1_reassign_capacity"],
+    ["w1_dismiss_fps", "w1_reassign_capacity"],
+    ["w1_reassign_capacity", "advance_w1"],
+    ["advance_w1", "w2_dismiss_fps"],
+    ["w2_dismiss_fps", "w2_reassign_capacity"],
+    ["w2_reassign_capacity", "advance_w2"],
+    ["advance_w2", "w3_dismiss_fp"],
+    ["w3_dismiss_fp", "w3_reassign_capacity"],
+    ["w3_reassign_capacity", "advance_w3_converge"],
+    ["advance_w3_converge", "close_shift"],
+    ["inspect_shift", "close_shift"],
+    ["advance_w1", "advance_w2"],
+    ["advance_w2", "advance_w3_converge"]
+  ]
+}

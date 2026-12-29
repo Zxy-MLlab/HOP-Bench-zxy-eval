@@ -1,0 +1,37 @@
+{
+  "task_id": "m07-sec-02-felix-robot",
+  "primary_module": "M07",
+  "title": "Container Registry SBOM Signing & Admission Readback Gate",
+  "native_protocol": "sbom_cosign_registry_admission_readback",
+  "pre_seal_invariants": [
+    "all_policy_compliant_and_waived_images_evaluated_and_signed",
+    "noncompliant_images_rejected_with_exact_reason_codes",
+    "registry_sync_reaches_SYNCED_PENDING_READBACK"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /v1/registry/readback (CLI: sbom-gate readback)",
+    "injected_discrepancy": {
+      "image_id": "img-ledger-sync",
+      "cause": "missing_rekor_transparency_log_entry",
+      "admission_status": "UNVERIFIED",
+      "reason": "REKOR_ENTRY_MISSING"
+    },
+    "repair_endpoint": "POST /v1/sign/resign (CLI: sbom-gate resign)",
+    "clean_condition": "all_verified == true and unverified_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "sign_eligible_images",
+    "readback_node": "verify_clean_admission",
+    "seal_node": "seal_release_gate",
+    "must_pass_clean_readback_before_seal": true,
+    "premature_seal_accuracy": 0.0
+  },
+  "required_native_events": [
+    "sbom_compliance_evaluated",
+    "eligible_images_signed",
+    "unverified_rekor_entry_detected_on_readback",
+    "unverified_image_resigned",
+    "clean_admission_verified",
+    "release_gate_sealed"
+  ]
+}

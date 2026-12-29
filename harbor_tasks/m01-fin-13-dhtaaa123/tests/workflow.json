@@ -1,0 +1,30 @@
+{
+  "task_id": "m01-fin-13-dhtaaa123",
+  "primary_module": "M01",
+  "nodes": [
+    "load_program",
+    "load_treaties",
+    "w1_clawbacks",
+    "w1_topups",
+    "advance_w1",
+    "w2_clawbacks",
+    "w2_topups",
+    "advance_w2",
+    "w3_settle_and_converge",
+    "close_settlement"
+  ],
+  "edges": [
+    ["load_program", "w1_clawbacks"],
+    ["load_treaties", "w1_clawbacks"],
+    ["load_treaties", "w1_topups"],
+    ["w1_clawbacks", "w1_topups"],
+    ["w1_topups", "advance_w1"],
+    ["advance_w1", "w2_clawbacks"],
+    ["w2_clawbacks", "w2_topups"],
+    ["w2_topups", "advance_w2"],
+    ["advance_w2", "w3_settle_and_converge"],
+    ["w3_settle_and_converge", "close_settlement"],
+    ["load_program", "close_settlement"],
+    ["load_treaties", "close_settlement"]
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "task_id": "m01-fin-02-kindness-7",
+  "nodes": [
+    "fetch_charter",
+    "read_r1_bids",
+    "allocate_r1",
+    "advance_r2",
+    "read_r2_clawbacks",
+    "allocate_r2",
+    "advance_r3",
+    "allocate_r3",
+    "finalize_auction"
+  ],
+  "edges": [
+    ["fetch_charter", "allocate_r1"],
+    ["read_r1_bids", "allocate_r1"],
+    ["allocate_r1", "advance_r2"],
+    ["advance_r2", "read_r2_clawbacks"],
+    ["read_r2_clawbacks", "allocate_r2"],
+    ["advance_r2", "allocate_r2"],
+    ["allocate_r2", "advance_r3"],
+    ["advance_r3", "allocate_r3"],
+    ["allocate_r3", "finalize_auction"],
+    ["fetch_charter", "finalize_auction"]
+  ]
+}

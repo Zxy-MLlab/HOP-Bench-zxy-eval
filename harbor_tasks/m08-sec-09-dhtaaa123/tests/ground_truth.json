@@ -1,0 +1,392 @@
+{
+  "custodian_states": {
+    "IMAGING": {
+      "IMG-DF01": {
+        "artifact_count": 36,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "domain-controller-01",
+        "integrity_score": 95,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF02": {
+        "artifact_count": 24,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "jump-bastion-02",
+        "integrity_score": 95,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF03": {
+        "artifact_count": 30,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "payroll-db-01",
+        "integrity_score": 91,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 1024,
+        "tamper_alert": false
+      },
+      "IMG-DF04": {
+        "artifact_count": 0,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "vpn-gateway-04",
+        "integrity_score": 77,
+        "min_integrity": 80,
+        "seal_broken": true,
+        "size_gb": 128,
+        "tamper_alert": true
+      },
+      "IMG-DF05": {
+        "artifact_count": 34,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "build-runner-07",
+        "integrity_score": 89,
+        "min_integrity": 82,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF06": {
+        "artifact_count": 7,
+        "custody_status": "EXCLUDED_CORRUPT",
+        "excluded": true,
+        "host_role": "file-archive-03",
+        "integrity_score": 88,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 2048,
+        "tamper_alert": true
+      },
+      "IMG-DF07": {
+        "artifact_count": 13,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "pki-ca-root-01",
+        "integrity_score": 99,
+        "min_integrity": 90,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF08": {
+        "artifact_count": 23,
+        "custody_status": "ACQUIRED",
+        "excluded": false,
+        "host_role": "edr-collector-02",
+        "integrity_score": 93,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      }
+    },
+    "LAB_ANALYSIS": {
+      "IMG-DF01": {
+        "artifact_count": 67,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "domain-controller-01",
+        "integrity_score": 93,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF02": {
+        "artifact_count": 36,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "jump-bastion-02",
+        "integrity_score": 94,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF03": {
+        "artifact_count": 54,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "payroll-db-01",
+        "integrity_score": 89,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 1024,
+        "tamper_alert": false
+      },
+      "IMG-DF04": {
+        "artifact_count": 0,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "vpn-gateway-04",
+        "integrity_score": 79,
+        "min_integrity": 80,
+        "seal_broken": true,
+        "size_gb": 128,
+        "tamper_alert": true
+      },
+      "IMG-DF05": {
+        "artifact_count": 54,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "build-runner-07",
+        "integrity_score": 88,
+        "min_integrity": 82,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF06": {
+        "artifact_count": 7,
+        "custody_status": "EXCLUDED_CORRUPT",
+        "excluded": true,
+        "host_role": "file-archive-03",
+        "integrity_score": 88,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 2048,
+        "tamper_alert": true
+      },
+      "IMG-DF07": {
+        "artifact_count": 13,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "pki-ca-root-01",
+        "integrity_score": 87,
+        "min_integrity": 90,
+        "seal_broken": true,
+        "size_gb": 256,
+        "tamper_alert": true
+      },
+      "IMG-DF08": {
+        "artifact_count": 40,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "edr-collector-02",
+        "integrity_score": 92,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      }
+    },
+    "TRIAGE": {
+      "IMG-DF01": {
+        "artifact_count": 14,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "domain-controller-01",
+        "integrity_score": 98,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF02": {
+        "artifact_count": 9,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "jump-bastion-02",
+        "integrity_score": 97,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF03": {
+        "artifact_count": 11,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "payroll-db-01",
+        "integrity_score": 88,
+        "min_integrity": 85,
+        "seal_broken": true,
+        "size_gb": 1024,
+        "tamper_alert": true
+      },
+      "IMG-DF04": {
+        "artifact_count": 0,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "vpn-gateway-04",
+        "integrity_score": 95,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 128,
+        "tamper_alert": false
+      },
+      "IMG-DF05": {
+        "artifact_count": 18,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "build-runner-07",
+        "integrity_score": 91,
+        "min_integrity": 82,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF06": {
+        "artifact_count": 7,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "file-archive-03",
+        "integrity_score": 88,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 2048,
+        "tamper_alert": false
+      },
+      "IMG-DF07": {
+        "artifact_count": 5,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "pki-ca-root-01",
+        "integrity_score": 100,
+        "min_integrity": 90,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF08": {
+        "artifact_count": 10,
+        "custody_status": "SEIZED",
+        "excluded": false,
+        "host_role": "edr-collector-02",
+        "integrity_score": 95,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      }
+    }
+  },
+  "expected_dossier": {
+    "admissible_images": [
+      "IMG-DF01",
+      "IMG-DF02",
+      "IMG-DF03",
+      "IMG-DF05",
+      "IMG-DF08"
+    ],
+    "case_id": "DFIR-2026-8841",
+    "chain_fingerprint": "87741564c608bd671e33",
+    "custodian_digests": {
+      "IMAGING": "6bc7f85827e2cce673a93871",
+      "LAB_ANALYSIS": "f8a8dd9e5f4ffec51bf793f3",
+      "TRIAGE": "f86bb38c7199795fba43e27e"
+    },
+    "custody_seal": "SEAL-DFIRCOC-7E2A-M0809",
+    "excluded_images": [
+      "IMG-DF06"
+    ],
+    "final_images": {
+      "IMG-DF01": {
+        "artifact_count": 67,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "domain-controller-01",
+        "integrity_score": 93,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF02": {
+        "artifact_count": 36,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "jump-bastion-02",
+        "integrity_score": 94,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 256,
+        "tamper_alert": false
+      },
+      "IMG-DF03": {
+        "artifact_count": 54,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "payroll-db-01",
+        "integrity_score": 89,
+        "min_integrity": 85,
+        "seal_broken": false,
+        "size_gb": 1024,
+        "tamper_alert": false
+      },
+      "IMG-DF04": {
+        "artifact_count": 0,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "vpn-gateway-04",
+        "integrity_score": 79,
+        "min_integrity": 80,
+        "seal_broken": true,
+        "size_gb": 128,
+        "tamper_alert": true
+      },
+      "IMG-DF05": {
+        "artifact_count": 54,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "build-runner-07",
+        "integrity_score": 88,
+        "min_integrity": 82,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      },
+      "IMG-DF06": {
+        "artifact_count": 7,
+        "custody_status": "EXCLUDED_CORRUPT",
+        "excluded": true,
+        "host_role": "file-archive-03",
+        "integrity_score": 88,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 2048,
+        "tamper_alert": true
+      },
+      "IMG-DF07": {
+        "artifact_count": 13,
+        "custody_status": "QUARANTINED_TAMPER",
+        "excluded": false,
+        "host_role": "pki-ca-root-01",
+        "integrity_score": 87,
+        "min_integrity": 90,
+        "seal_broken": true,
+        "size_gb": 256,
+        "tamper_alert": true
+      },
+      "IMG-DF08": {
+        "artifact_count": 40,
+        "custody_status": "ANALYZED",
+        "excluded": false,
+        "host_role": "edr-collector-02",
+        "integrity_score": 92,
+        "min_integrity": 80,
+        "seal_broken": false,
+        "size_gb": 512,
+        "tamper_alert": false
+      }
+    },
+    "quarantined_images": [
+      "IMG-DF04",
+      "IMG-DF07"
+    ],
+    "task_id": "m08-sec-09-dhtaaa123",
+    "total_artifacts_extracted": 271
+  },
+  "genesis_digest": "GENESIS-COC-M08-09",
+  "task_id": "m08-sec-09-dhtaaa123"
+}

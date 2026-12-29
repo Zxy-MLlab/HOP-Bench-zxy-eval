@@ -1,0 +1,45 @@
+{
+  "task_id": "m08-sec-03-kindness-7",
+  "primary_module": "M08",
+  "title": "Multi-Region Ransomware Containment 3-Wave Rollover",
+  "persistence_mechanism": "http_sqlite_wave_checkpoint_and_sha256_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "ISOLATE",
+      "to_session": "ERADICATE",
+      "trigger_endpoint": "POST /api/wave/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/wave/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/wave/checkpoint/ISOLATE"
+    },
+    {
+      "from_session": "ERADICATE",
+      "to_session": "RECOVER",
+      "trigger_endpoint": "POST /api/wave/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/wave/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/wave/checkpoint/ERADICATE"
+    },
+    {
+      "from_session": "RECOVER",
+      "to_session": "SEALED",
+      "trigger_endpoint": "POST /api/wave/rollover",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/wave/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/wave/checkpoint/RECOVER"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-RANSOM-WAVE-M08-03",
+    "link_rule": "Each wave rollover must supply parent_digest matching the immediately preceding wave's rollover_digest (or genesis_digest for ISOLATE)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/wave/opening",
+    "locked_after_wave": "ISOLATE",
+    "locked_http_status": 403
+  }
+}

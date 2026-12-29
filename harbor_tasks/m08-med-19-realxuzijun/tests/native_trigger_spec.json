@@ -1,0 +1,45 @@
+{
+  "task_id": "m08-med-19-realxuzijun",
+  "primary_module": "M08",
+  "title": "Surgical Pathology Specimen Cold-Chain 3-Station Continuity",
+  "persistence_mechanism": "http_sqlite_custody_checkpoint_and_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "GROSSING",
+      "to_session": "EMBEDDING",
+      "trigger_endpoint": "POST /api/path/transfer",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/path/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/path/custody/GROSSING"
+    },
+    {
+      "from_session": "EMBEDDING",
+      "to_session": "MICROSCOPY",
+      "trigger_endpoint": "POST /api/path/transfer",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/path/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/path/custody/EMBEDDING"
+    },
+    {
+      "from_session": "MICROSCOPY",
+      "to_session": "SIGNOUT",
+      "trigger_endpoint": "POST /api/path/transfer",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/path/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "POST /api/path/signout"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-PATH-M08-19",
+    "link_rule": "Each station transfer must pass parent_digest equal to the prior station's transfer_digest (or GENESIS-PATH-M08-19 for GROSSING)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/path/opening",
+    "locked_after_station": "GROSSING",
+    "locked_http_status": 403
+  }
+}

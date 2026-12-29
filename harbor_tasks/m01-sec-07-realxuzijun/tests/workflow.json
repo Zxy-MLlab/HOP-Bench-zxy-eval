@@ -1,0 +1,34 @@
+{
+  "task_id": "m01-sec-07-realxuzijun",
+  "primary_module": "M01",
+  "nodes": [
+    "fetch_policy",
+    "list_clusters",
+    "r1_quarantine_sidecars",
+    "r1_rebalance_quotas",
+    "advance_r1",
+    "r2_quarantine_sidecars",
+    "r2_rebalance_quotas",
+    "advance_r2",
+    "r3_quarantine_sidecar",
+    "r3_rebalance_quota",
+    "advance_r3_converge",
+    "seal_revocation"
+  ],
+  "edges": [
+    ["fetch_policy", "r1_quarantine_sidecars"],
+    ["list_clusters", "r1_quarantine_sidecars"],
+    ["list_clusters", "r1_rebalance_quotas"],
+    ["r1_quarantine_sidecars", "r1_rebalance_quotas"],
+    ["r1_rebalance_quotas", "advance_r1"],
+    ["advance_r1", "r2_quarantine_sidecars"],
+    ["r2_quarantine_sidecars", "r2_rebalance_quotas"],
+    ["r2_rebalance_quotas", "advance_r2"],
+    ["advance_r2", "r3_quarantine_sidecar"],
+    ["r3_quarantine_sidecar", "r3_rebalance_quota"],
+    ["r3_rebalance_quota", "advance_r3_converge"],
+    ["advance_r3_converge", "seal_revocation"],
+    ["fetch_policy", "seal_revocation"],
+    ["advance_r1", "advance_r2"]
+  ]
+}

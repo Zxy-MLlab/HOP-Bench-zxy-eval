@@ -1,0 +1,30 @@
+{
+  "task_id": "m03-sec-17-kindness-7",
+  "primary_module": "M03",
+  "nodes": [
+    "fetch_firewall_policy",
+    "list_keys",
+    "inspect_operational_policies",
+    "inspect_hsm_policies",
+    "stage_key_material",
+    "rotate_operational_keys",
+    "preserve_hsm_roots",
+    "verify_checksums",
+    "close_rotation_cycle"
+  ],
+  "edges": [
+    ["fetch_firewall_policy", "list_keys"],
+    ["list_keys", "inspect_operational_policies"],
+    ["list_keys", "inspect_hsm_policies"],
+    ["inspect_operational_policies", "stage_key_material"],
+    ["stage_key_material", "rotate_operational_keys"],
+    ["fetch_firewall_policy", "preserve_hsm_roots"],
+    ["inspect_hsm_policies", "preserve_hsm_roots"],
+    ["rotate_operational_keys", "verify_checksums"],
+    ["preserve_hsm_roots", "verify_checksums"],
+    ["verify_checksums", "close_rotation_cycle"],
+    ["rotate_operational_keys", "close_rotation_cycle"],
+    ["preserve_hsm_roots", "close_rotation_cycle"],
+    ["list_keys", "close_rotation_cycle"]
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "task_id": "m01-med-09-realxuzijun",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_protocol",
+    "list_cohorts",
+    "r1_record_screen_fails",
+    "r1_cascade_slots",
+    "advance_r1",
+    "r2_record_screen_fails",
+    "r2_cascade_slots",
+    "advance_r2",
+    "r3_screen_and_cascade",
+    "advance_r3_converge",
+    "lock_enrollment"
+  ],
+  "edges": [
+    ["inspect_protocol", "r1_record_screen_fails"],
+    ["list_cohorts", "r1_record_screen_fails"],
+    ["list_cohorts", "r1_cascade_slots"],
+    ["r1_record_screen_fails", "r1_cascade_slots"],
+    ["r1_cascade_slots", "advance_r1"],
+    ["advance_r1", "r2_record_screen_fails"],
+    ["r2_record_screen_fails", "r2_cascade_slots"],
+    ["r2_cascade_slots", "advance_r2"],
+    ["advance_r2", "r3_screen_and_cascade"],
+    ["r3_screen_and_cascade", "advance_r3_converge"],
+    ["advance_r3_converge", "lock_enrollment"],
+    ["inspect_protocol", "lock_enrollment"],
+    ["list_cohorts", "lock_enrollment"]
+  ]
+}

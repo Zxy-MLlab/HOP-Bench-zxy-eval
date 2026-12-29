@@ -1,0 +1,33 @@
+{
+  "task_id": "m08-fin-05-kindness-7",
+  "primary_module": "M08",
+  "title": "Multi-Session Derivatives Margin Call Rollover",
+  "session_isolation_mode": "multi_session_workspace_wipe_and_digest_chain",
+  "sessions": ["ASIA", "LONDON", "NY"],
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock_endpoint": "/opening",
+  "opening_locked_after_session": "ASIA",
+  "parent_digest_chain": {
+    "ASIA": null,
+    "LONDON": "ASIA.digest",
+    "NY": "LONDON.digest",
+    "FINALIZE": "NY.digest"
+  },
+  "required_native_events": [
+    "asia_checkpoint_persisted",
+    "workspace_work_wiped_on_handoff",
+    "opening_endpoint_locked",
+    "london_checkpoint_reloaded",
+    "ny_checkpoint_reloaded",
+    "rollover_digest_verified"
+  ],
+  "terminal_dag_gate": {
+    "resume_node": "resume_ny_checkpoint",
+    "finalize_node": "finalize_rollover"
+  },
+  "causal_arms": {
+    "Baseline": "Continuous multi-session rollover with persisted SQLite checkpoints reloaded across ASIA -> LONDON -> NY",
+    "Stress": "Each session handoff wipes /workspace/work/ and permanently locks /opening after ASIA",
+    "Counterfactual": "Missing or mismatched parent_digest or skipped session handoff rejected with HTTP 403/409"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "task_id": "m07-sec-15-wrqgh",
+  "primary_module": "M07",
+  "title": "SIEM Detection Rule Deployment & Replay Verification Gate",
+  "native_protocol": "siem_post_deploy_replay_alert_readback_gate",
+  "required_native_events": [
+    "sigma_rule_pack_linted",
+    "eight_detection_rules_staged_and_deployed",
+    "synthetic_attack_replay_suite_executed",
+    "post_deploy_alert_readback_detected_failed_rule",
+    "failed_rule_patched_for_sysmon15_schema",
+    "post_patch_alert_readback_confirmed_all_rules_triggered",
+    "release_invariants_passed",
+    "siem_release_sealed"
+  ],
+  "preseal_invariants": [
+    "sigma_pack_v4.12.0_linted_against_REPLAY-CORPUS-2026-04B",
+    "all_8_detection_rules_staged_and_deployed",
+    "failed_rule_DET-EDR-05_patched_with_PATCH-EDR05-SYSMON15-908",
+    "post_patch_alert_readback_returned_ALL_RULES_TRIGGERED",
+    "every_detection_rule_fired_exact_expected_alert_count"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /siem/v1/alert-readback",
+    "initial_expected_status": "RULE_REPLAY_FAILURE",
+    "failed_rule_id": "DET-EDR-05",
+    "patch_id": "PATCH-EDR05-SYSMON15-908",
+    "query_fingerprint": "sha256:edr05-sysmon15-fixed-441b",
+    "verified_expected_status": "ALL_RULES_TRIGGERED"
+  },
+  "seal_gate": {
+    "preseal_node": "check_release_invariants",
+    "seal_node": "seal_siem_release",
+    "endpoint": "POST /siem/v1/seal-release",
+    "rejects_premature_seal_http_status": 409,
+    "requires_post_patch_alert_readback": true,
+    "requires_canonical_release_digest": true
+  },
+  "causal_arms": {
+    "Baseline": "Lint pack, stage and deploy 8 rules, run replay suite, read back alerts, inspect trace and patch DET-EDR-05, re-verify ALL_RULES_TRIGGERED, check invariants, and seal release",
+    "Stress": "DET-EDR-05 references legacy TargetImage instead of target_process_path under Sysmon v15 normalization and fires 0 alerts until detected via alert-readback",
+    "Counterfactual": "Attempting release-invariants or seal-release right after deploy/replay without patching DET-EDR-05 and re-verifying alert-readback fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

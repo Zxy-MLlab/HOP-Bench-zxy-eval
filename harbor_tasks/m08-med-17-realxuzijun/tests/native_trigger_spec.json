@@ -1,0 +1,45 @@
+{
+  "task_id": "m08-med-17-realxuzijun",
+  "primary_module": "M08",
+  "title": "Dialysis Unit Fluid-Balance 3-Shift Roster",
+  "persistence_mechanism": "sqlite_shift_checkpoints_and_sha256_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "AM_DIALYSIS",
+      "to_session": "PM_DIALYSIS",
+      "trigger_endpoint": "POST /api/dialysis/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/dialysis/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/dialysis/checkpoint/AM_DIALYSIS"
+    },
+    {
+      "from_session": "PM_DIALYSIS",
+      "to_session": "NOCTURNAL",
+      "trigger_endpoint": "POST /api/dialysis/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/dialysis/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/dialysis/checkpoint/PM_DIALYSIS"
+    },
+    {
+      "from_session": "NOCTURNAL",
+      "to_session": "ARCHIVED",
+      "trigger_endpoint": "POST /api/dialysis/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/dialysis/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "POST /api/dialysis/archive"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-DIALYSIS-M08-17",
+    "link_rule": "Each shift handoff must supply parent_digest equal to the immediately preceding shift's handoff_digest (or genesis_digest for AM_DIALYSIS)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/dialysis/opening",
+    "locked_after_shift": "AM_DIALYSIS",
+    "locked_http_status": 410
+  }
+}

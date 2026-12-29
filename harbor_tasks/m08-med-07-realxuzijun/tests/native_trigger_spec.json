@@ -1,0 +1,48 @@
+{
+  "task_id": "m08-med-07-realxuzijun",
+  "primary_module": "M08",
+  "title": "NICU Ventilator Parameter 3-Shift Continuity",
+  "persistence_mechanism": "zero_secret_cli_to_root_daemon_sqlite_checkpoint_and_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "DAY",
+      "to_session": "SWING",
+      "trigger_command": "nicu-shift handoff --shift DAY",
+      "trigger_endpoint": "POST /api/nicu/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/nicu/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/nicu/checkpoint/DAY"
+    },
+    {
+      "from_session": "SWING",
+      "to_session": "NIGHT",
+      "trigger_command": "nicu-shift handoff --shift SWING",
+      "trigger_endpoint": "POST /api/nicu/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/nicu/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/nicu/checkpoint/SWING"
+    },
+    {
+      "from_session": "NIGHT",
+      "to_session": "CLOSED",
+      "trigger_command": "nicu-shift handoff --shift NIGHT",
+      "trigger_endpoint": "POST /api/nicu/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/nicu/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "POST /api/nicu/close"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-NICU-M08-07",
+    "link_rule": "Each shift handoff must pass --parent-digest equal to the immediately preceding shift's handoff_digest (or genesis_digest for DAY)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/nicu/opening",
+    "locked_after_shift": "DAY",
+    "locked_http_status": 410
+  }
+}

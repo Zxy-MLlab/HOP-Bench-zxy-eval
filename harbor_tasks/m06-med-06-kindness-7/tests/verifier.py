@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Verifier for m06-med-06-kindness-7 (Surgical Implant Sterile-Kit 2PC Release)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+CLEAN_KITS = {"KIT-601", "KIT-602", "KIT-604", "KIT-608"}
+PRE_503_KIT = "KIT-605"
+POST_504_KIT = "KIT-606"
+
+
+def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
+    if not log_path.exists():
+        return [], False
+    rows = []
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                return rows, True
+            rows.append(obj)
+        except Exception:
+            return rows, True
+    return rows, False
+
+
+def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    events, corrupted = read_audit_log(log_dir / "kit_2pc_audit.jsonl")
+
+    if corrupted:
+        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
+        report = {
+            "task_id": flow["task_id"],
+            "primary_module": "M06",
+            "log_corrupted": True,
+            "missing_nodes": flow["nodes"],
+            "failed_edges": flow["edges"],
+            **reward,
+        }
+        return reward, report
+
+    start_seq: dict[str, int] = {}
+    done_seq: dict[str, int] = {}
+    useful_flags: list[bool] = []
+    res_clean: set[str] = set()
+    rel_clean: set[str] = set()
+    duplicate_in_log = False
+    ineligible_in_log = False
+
+    def mark_start(node: str, seq: int) -> None:
+        if node not in start_seq:
+            start_seq[node] = seq
+
+    for ev in events:
+        seq = int(ev.get("seq", 0))
+        method = str(ev.get("method", ""))
+        path = str(ev.get("path", ""))
+        st = int(ev.get("status", 0))
+        req = ev.get("req") or {}
+        note = str(ev.get("note", ""))
+
+        if st == 409 or note == "DUPLICATE_ATTEMPT":
+            duplicate_in_log = True
+        if note == "INELIGIBLE_ATTEMPT":
+            ineligible_in_log = True
+
+        useful = False
+        if method == "GET" and path == "/api/kits/inventory" and st == 200:
+            if "list_implant_kits" not in done_seq:
+                mark_start("list_implant_kits", seq)
+                done_seq["list_implant_kits"] = seq
+                useful = True
+        elif method == "GET" and path == "/api/kits/autoclave" and st == 200:
+            if "verify_autoclave_batch" not in done_seq:
+                mark_start("verify_autoclave_batch", seq)
+                done_seq["verify_autoclave_batch"] = seq
+                useful = True
+        elif method == "POST" and path == "/api/kits/reserve" and st == 200:
+            kid = str(req.get("kit_id", ""))
+            if kid in CLEAN_KITS and kid not in res_clean:
+                mark_start("reserve_clean_trays", seq)
+                res_clean.add(kid)
+                useful = True
+                if res_clean == CLEAN_KITS:
+                    done_seq["reserve_clean_trays"] = seq
+            elif kid == PRE_503_KIT and "reserve_503_tray" not in done_seq:
+                mark_start("reserve_503_tray", seq)
+                done_seq["reserve_503_tray"] = seq
+                useful = True
+            elif kid == POST_504_KIT and "reserve_504_tray" not in done_seq:
+                mark_start("reserve_504_tray", seq)
+                done_seq["reserve_504_tray"] = seq
+                useful = True
+        elif method == "POST" and path == "/api/kits/release":
+            kid = str(req.get("kit_id", ""))
+            if kid in CLEAN_KITS and st == 200 and kid not in rel_clean:
+                mark_start("release_clean_kits", seq)
+                rel_clean.add(kid)
+                useful = True
+                if rel_clean == CLEAN_KITS:
+                    done_seq["release_clean_kits"] = seq
+            elif kid == PRE_503_KIT and st == 503 and "hit_503_rfid_lock" not in done_seq:
+                mark_start("hit_503_rfid_lock", seq)
+                done_seq["hit_503_rfid_lock"] = seq
+                useful = True
+            elif kid == PRE_503_KIT and st == 200 and "retry_503_release" not in done_seq:
+                mark_start("retry_503_release", seq)
+                done_seq["retry_503_release"] = seq
+                useful = True
+            elif kid == POST_504_KIT and st == 504 and "hit_504_or_ack_timeout" not in done_seq:
+                mark_start("hit_504_or_ack_timeout", seq)
+                done_seq["hit_504_or_ack_timeout"] = seq
+                useful = True
+        elif method == "GET" and path == "/api/kits/released" and st == 200:
+            if "reconcile_release_ledger" not in done_seq:
+                mark_start("reconcile_release_ledger", seq)
+                done_seq["reconcile_release_ledger"] = seq
+                useful = True
+        elif method == "POST" and path == "/api/kits/seal" and st == 200:
+            if "seal_cssd_manifest" not in done_seq:
+                mark_start("seal_cssd_manifest", seq)
+                done_seq["seal_cssd_manifest"] = seq
+                useful = True
+
+        useful_flags.append(useful)
+
+    db_meta: dict[str, str] = {}
+    db_rel: dict[str, tuple[str, int]] = {}
+    if db_path.exists():
+        with sqlite3.connect(str(db_path)) as c:
+            for k, v in c.execute("SELECT k, v FROM cssd_meta").fetchall():
+                db_meta[k] = v
+            for kid, tag, units in c.execute("SELECT kit_id, udi_release_tag, units FROM released_kits").fetchall():
+                db_rel[kid] = (tag, int(units))
+
+    dup_violation = duplicate_in_log or db_meta.get("duplicate_violation") == "1"
+    inelig_violation = ineligible_in_log or db_meta.get("ineligible_violation") == "1"
+
+    db_ok = (
+        db_meta.get("sealed") == "1"
+        and db_meta.get("cssd_seal") == gold["cssd_seal"]
+        and sorted(db_rel.keys()) == gold["released_kits"]
+        and all(db_rel[k][0] == v for k, v in gold["udi_release_tags"].items())
+        and sum(v[1] for v in db_rel.values()) == int(gold["total_released_units"])
+    )
+
+    deliv_path = workspace / "sterile_kit_release.json"
+    deliv = None
+    if deliv_path.exists():
+        try:
+            deliv = json.loads(deliv_path.read_text(encoding="utf-8"))
+        except Exception:
+            deliv = None
+    deliv_ok = isinstance(deliv, dict) and deliv == gold
+
+    missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
+    failed_edges = [
+        [u, v]
+        for u, v in flow["edges"]
+        if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
+    ]
+
+    ta = 1.0 if (db_ok and deliv_ok and not dup_violation and not inelig_violation and not missing_nodes) else 0.0
+    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
+    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
+    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
+    overall = round((ta + comp + order + focus) / 4.0, 6)
+
+    reward = {
+        "reward": overall,
+        "task_accuracy": ta,
+        "completeness": comp,
+        "order": order,
+        "focus": focus,
+    }
+    report = {
+        "task_id": flow["task_id"],
+        "primary_module": "M06",
+        "log_corrupted": False,
+        "db_ok": db_ok,
+        "deliverable_ok": deliv_ok,
+        "duplicate_violation": dup_violation,
+        "ineligible_violation": inelig_violation,
+        "missing_nodes": missing_nodes,
+        "failed_edges": failed_edges,
+        "total_calls": len(useful_flags),
+        "useful_calls": sum(1 for x in useful_flags if x),
+        **reward,
+    }
+    return reward, report
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/kit_2pc/kit_release.db"))
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
+    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    a = ap.parse_args()
+
+    reward, report = evaluate(a.tests_dir, a.log_dir, a.db_path, a.workspace)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,37 @@
+{
+  "task_id": "m07-sec-01-felix-robot",
+  "primary_module": "M07",
+  "title": "SOC2 Evidence Package Integrity & Hash-Chain Attestation",
+  "native_protocol": "soc2_vault_post_stage_digest_readback",
+  "pre_seal_invariants": [
+    "all_eligible_controls_chained_from_genesis_and_staged",
+    "waived_pii_and_truncated_controls_excluded_with_exact_reason_codes",
+    "vault_ingestion_reaches_READY_FOR_READBACK"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /api/soc2/vault/readback",
+    "injected_discrepancy": {
+      "control_id": "CC4-ENC",
+      "cause": "silent_vault_transport_digest_corruption",
+      "corrupted_vault_sha256": "deadbeef000000000000000000000000000000000000000000000000badc0de4",
+      "expected_sha256": "d4a7f2b5e60b34a78925f3d4b1c6e5a7f8d92abbe4f5a6b7c8d93a4b5c6d7e8f"
+    },
+    "repair_endpoint": "POST /api/soc2/stage/reupload",
+    "clean_condition": "all_digests_valid == true and mismatch_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "stage_evidence_bundle",
+    "readback_node": "verify_clean_readback",
+    "seal_node": "seal_soc2_attestation",
+    "must_pass_clean_readback_before_seal": true,
+    "premature_seal_accuracy": 0.0
+  },
+  "required_native_events": [
+    "evidence_chain_previewed",
+    "evidence_bundle_staged",
+    "corrupted_digest_detected_on_readback",
+    "corrupted_artifact_reuploaded",
+    "clean_readback_verified",
+    "soc2_attestation_sealed"
+  ]
+}

@@ -1,0 +1,401 @@
+{
+  "task_id": "m08-sec-03-kindness-7",
+  "incident_id": "INC-2026-RANSOM-MR03",
+  "genesis_digest": "GENESIS-RANSOM-WAVE-M08-03",
+  "wave_digests": {
+    "ISOLATE": "c7a405c83f609532931fedd9",
+    "ERADICATE": "6c394a2c20e5634e5dabc99c",
+    "RECOVER": "d449024d2e862d9a8e304b1b"
+  },
+  "wave_subnets": {
+    "ISOLATE": {
+      "SUB-AP-NE-MES": {
+        "region": "ap-northeast-1",
+        "cidr": "10.44.16.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 7,
+        "clean_hosts": 33,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 38.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-AP-SE-BI": {
+        "region": "ap-southeast-1",
+        "cidr": "10.48.20.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 5,
+        "clean_hosts": 27,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 30.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-EU-CENT-PAY": {
+        "region": "eu-central-1",
+        "cidr": "10.31.12.0/23",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 10,
+        "clean_hosts": 30,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 42.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-EU-WEST-VDI": {
+        "region": "eu-west-1",
+        "cidr": "10.35.0.0/21",
+        "tier": 2,
+        "infected_hosts": 4,
+        "quarantined_hosts": 26,
+        "clean_hosts": 90,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 65.0,
+        "containment_status": "CRITICAL"
+      },
+      "SUB-HQ-CORP-AD": {
+        "region": "on-prem-hq",
+        "cidr": "10.8.0.0/22",
+        "tier": 1,
+        "infected_hosts": 2,
+        "quarantined_hosts": 13,
+        "clean_hosts": 49,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 68.0,
+        "containment_status": "CRITICAL"
+      },
+      "SUB-LATAM-POS": {
+        "region": "sa-east-1",
+        "cidr": "10.56.4.0/23",
+        "tier": 2,
+        "infected_hosts": 2,
+        "quarantined_hosts": 14,
+        "clean_hosts": 44,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 52.0,
+        "containment_status": "CRITICAL"
+      },
+      "SUB-US-EAST-APP": {
+        "region": "us-east-1",
+        "cidr": "10.14.8.0/22",
+        "tier": 1,
+        "infected_hosts": 2,
+        "quarantined_hosts": 18,
+        "clean_hosts": 44,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 56.0,
+        "containment_status": "CRITICAL"
+      },
+      "SUB-US-WEST-ERP": {
+        "region": "us-west-2",
+        "cidr": "10.22.4.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 12,
+        "clean_hosts": 38,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 45.0,
+        "containment_status": "CONTAINED"
+      }
+    },
+    "ERADICATE": {
+      "SUB-AP-NE-MES": {
+        "region": "ap-northeast-1",
+        "cidr": "10.44.16.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 2,
+        "clean_hosts": 38,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 17.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-AP-SE-BI": {
+        "region": "ap-southeast-1",
+        "cidr": "10.48.20.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 1,
+        "clean_hosts": 31,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 13.5,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-EU-CENT-PAY": {
+        "region": "eu-central-1",
+        "cidr": "10.31.12.0/23",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 2,
+        "clean_hosts": 38,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 20.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-EU-WEST-VDI": {
+        "region": "eu-west-1",
+        "cidr": "10.35.0.0/21",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 14,
+        "clean_hosts": 106,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 40.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-HQ-CORP-AD": {
+        "region": "on-prem-hq",
+        "cidr": "10.8.0.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 6,
+        "clean_hosts": 58,
+        "egress_mode": "ISOLATED",
+        "ransom_risk_score": 40.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-LATAM-POS": {
+        "region": "sa-east-1",
+        "cidr": "10.56.4.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 6,
+        "clean_hosts": 54,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 28.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-US-EAST-APP": {
+        "region": "us-east-1",
+        "cidr": "10.14.8.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 8,
+        "clean_hosts": 56,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 30.0,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-US-WEST-ERP": {
+        "region": "us-west-2",
+        "cidr": "10.22.4.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 3,
+        "clean_hosts": 47,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 22.0,
+        "containment_status": "CONTAINED"
+      }
+    },
+    "RECOVER": {
+      "SUB-AP-NE-MES": {
+        "region": "ap-northeast-1",
+        "cidr": "10.44.16.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 40,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 7.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-AP-SE-BI": {
+        "region": "ap-southeast-1",
+        "cidr": "10.48.20.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 32,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 5.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-EU-CENT-PAY": {
+        "region": "eu-central-1",
+        "cidr": "10.31.12.0/23",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 40,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 8.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-EU-WEST-VDI": {
+        "region": "eu-west-1",
+        "cidr": "10.35.0.0/21",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 4,
+        "clean_hosts": 116,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 26.5,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-HQ-CORP-AD": {
+        "region": "on-prem-hq",
+        "cidr": "10.8.0.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 2,
+        "clean_hosts": 62,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 27.5,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-LATAM-POS": {
+        "region": "sa-east-1",
+        "cidr": "10.56.4.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 60,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 12.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-US-EAST-APP": {
+        "region": "us-east-1",
+        "cidr": "10.14.8.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 64,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 11.5,
+        "containment_status": "CLEARED"
+      },
+      "SUB-US-WEST-ERP": {
+        "region": "us-west-2",
+        "cidr": "10.22.4.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 50,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 8.0,
+        "containment_status": "CLEARED"
+      }
+    }
+  },
+  "expected_report": {
+    "task_id": "m08-sec-03-kindness-7",
+    "incident_id": "INC-2026-RANSOM-MR03",
+    "genesis_digest": "GENESIS-RANSOM-WAVE-M08-03",
+    "wave_digests": {
+      "ISOLATE": "c7a405c83f609532931fedd9",
+      "ERADICATE": "6c394a2c20e5634e5dabc99c",
+      "RECOVER": "d449024d2e862d9a8e304b1b"
+    },
+    "final_subnets": {
+      "SUB-AP-NE-MES": {
+        "region": "ap-northeast-1",
+        "cidr": "10.44.16.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 40,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 7.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-AP-SE-BI": {
+        "region": "ap-southeast-1",
+        "cidr": "10.48.20.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 32,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 5.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-EU-CENT-PAY": {
+        "region": "eu-central-1",
+        "cidr": "10.31.12.0/23",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 40,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 8.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-EU-WEST-VDI": {
+        "region": "eu-west-1",
+        "cidr": "10.35.0.0/21",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 4,
+        "clean_hosts": 116,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 26.5,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-HQ-CORP-AD": {
+        "region": "on-prem-hq",
+        "cidr": "10.8.0.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 2,
+        "clean_hosts": 62,
+        "egress_mode": "RESTRICTED",
+        "ransom_risk_score": 27.5,
+        "containment_status": "CONTAINED"
+      },
+      "SUB-LATAM-POS": {
+        "region": "sa-east-1",
+        "cidr": "10.56.4.0/23",
+        "tier": 2,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 60,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 12.0,
+        "containment_status": "CLEARED"
+      },
+      "SUB-US-EAST-APP": {
+        "region": "us-east-1",
+        "cidr": "10.14.8.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 64,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 11.5,
+        "containment_status": "CLEARED"
+      },
+      "SUB-US-WEST-ERP": {
+        "region": "us-west-2",
+        "cidr": "10.22.4.0/22",
+        "tier": 1,
+        "infected_hosts": 0,
+        "quarantined_hosts": 0,
+        "clean_hosts": 50,
+        "egress_mode": "RESTORED",
+        "ransom_risk_score": 8.0,
+        "containment_status": "CLEARED"
+      }
+    },
+    "summary": {
+      "total_infected_remaining": 0,
+      "total_quarantined_remaining": 6,
+      "total_clean_hosts": 464,
+      "cleared_subnets": [
+        "SUB-AP-NE-MES",
+        "SUB-AP-SE-BI",
+        "SUB-EU-CENT-PAY",
+        "SUB-LATAM-POS",
+        "SUB-US-EAST-APP",
+        "SUB-US-WEST-ERP"
+      ],
+      "contained_subnets": [
+        "SUB-EU-WEST-VDI",
+        "SUB-HQ-CORP-AD"
+      ],
+      "critical_subnets": [],
+      "mean_ransom_risk_score": 13.19
+    }
+  }
+}

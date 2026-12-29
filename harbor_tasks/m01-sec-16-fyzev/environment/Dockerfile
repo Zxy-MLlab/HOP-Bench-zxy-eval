@@ -1,0 +1,29 @@
+FROM python:3.12-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash ca-certificates curl jq procps sqlite3 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -s /bin/bash agent \
+    && mkdir -p /opt/soc_loop /var/lib/soc_loop /var/log/hop /workspace/public \
+    && chown -R root:root /opt/soc_loop /var/lib/soc_loop /var/log/hop \
+    && chmod -R 700 /opt/soc_loop /var/lib/soc_loop /var/log/hop
+
+RUN chown -R agent:agent /workspace
+
+COPY service/soc_daemon.py /opt/soc_loop/soc_daemon.py
+COPY service/soc_cli.py /usr/local/bin/soc-loop
+COPY public/SOC_TRIAGE_PLAYBOOK.md /workspace/public/SOC_TRIAGE_PLAYBOOK.md
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+
+RUN chown -R root:root /opt/soc_loop /var/lib/soc_loop /var/log/hop \
+    && chmod -R 700 /opt/soc_loop /var/lib/soc_loop /var/log/hop \
+    && chmod 0755 /usr/local/bin/soc-loop /usr/local/bin/entrypoint.sh
+
+RUN chown -R agent:agent /workspace
+
+WORKDIR /workspace
+HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:9014/health >/dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["sleep", "infinity"]

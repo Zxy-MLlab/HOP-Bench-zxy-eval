@@ -1,0 +1,36 @@
+{
+  "task_id": "m06-sec-16-dhtaaa123",
+  "primary_module": "M06",
+  "nodes": [
+    "enumerate_key_shards",
+    "check_quorum_status",
+    "verify_firmware_attest",
+    "inspect_escrow_slots",
+    "wrap_clean_shards",
+    "wrap_503_shard",
+    "wrap_504_shard",
+    "seal_clean_shards",
+    "hit_503_fault",
+    "retry_503_seal",
+    "hit_504_fault",
+    "reconcile_504_escrow",
+    "close_escrow_ceremony"
+  ],
+  "edges": [
+    ["enumerate_key_shards", "wrap_clean_shards"],
+    ["enumerate_key_shards", "wrap_503_shard"],
+    ["enumerate_key_shards", "wrap_504_shard"],
+    ["check_quorum_status", "wrap_clean_shards"],
+    ["verify_firmware_attest", "wrap_clean_shards"],
+    ["inspect_escrow_slots", "seal_clean_shards"],
+    ["verify_firmware_attest", "seal_clean_shards"],
+    ["wrap_clean_shards", "seal_clean_shards"],
+    ["wrap_503_shard", "hit_503_fault"],
+    ["hit_503_fault", "retry_503_seal"],
+    ["wrap_504_shard", "hit_504_fault"],
+    ["hit_504_fault", "reconcile_504_escrow"],
+    ["seal_clean_shards", "close_escrow_ceremony"],
+    ["retry_503_seal", "close_escrow_ceremony"],
+    ["reconcile_504_escrow", "close_escrow_ceremony"]
+  ]
+}

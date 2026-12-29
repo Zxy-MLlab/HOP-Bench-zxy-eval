@@ -1,0 +1,31 @@
+{
+  "task_id": "m08-med-17-realxuzijun",
+  "primary_module": "M08",
+  "nodes": [
+    "load_roster_opening",
+    "fetch_am_prescriptions",
+    "commit_am_roster",
+    "reload_am_checkpoint",
+    "fetch_pm_prescriptions",
+    "commit_pm_roster",
+    "reload_pm_checkpoint",
+    "fetch_nocturnal_prescriptions",
+    "commit_nocturnal_roster",
+    "archive_dialysis_day"
+  ],
+  "edges": [
+    ["load_roster_opening", "commit_am_roster"],
+    ["fetch_am_prescriptions", "commit_am_roster"],
+    ["commit_am_roster", "reload_am_checkpoint"],
+    ["reload_am_checkpoint", "commit_pm_roster"],
+    ["fetch_pm_prescriptions", "commit_pm_roster"],
+    ["commit_pm_roster", "reload_pm_checkpoint"],
+    ["reload_pm_checkpoint", "commit_nocturnal_roster"],
+    ["fetch_nocturnal_prescriptions", "commit_nocturnal_roster"],
+    ["commit_nocturnal_roster", "archive_dialysis_day"],
+    ["commit_am_roster", "commit_pm_roster"],
+    ["commit_pm_roster", "commit_nocturnal_roster"],
+    ["reload_am_checkpoint", "fetch_pm_prescriptions"],
+    ["reload_pm_checkpoint", "fetch_nocturnal_prescriptions"]
+  ]
+}

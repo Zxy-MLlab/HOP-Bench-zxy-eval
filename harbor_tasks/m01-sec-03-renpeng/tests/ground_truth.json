@@ -1,0 +1,30 @@
+{
+  "rollout_id": "ZT-SEG-2026-615",
+  "waves_completed": 3,
+  "max_slots": 4,
+  "active_quarantine_slots": 2,
+  "zone_count": 8,
+  "call_budget": 40,
+  "actions_executed": [
+    {"wave": 1, "action": "release", "zone_id": "ZONE-02"},
+    {"wave": 1, "action": "release", "zone_id": "ZONE-04"},
+    {"wave": 1, "action": "quarantine", "zone_id": "ZONE-03"},
+    {"wave": 1, "action": "quarantine", "zone_id": "ZONE-05"},
+    {"wave": 2, "action": "release", "zone_id": "ZONE-06"},
+    {"wave": 2, "action": "release", "zone_id": "ZONE-07"},
+    {"wave": 2, "action": "quarantine", "zone_id": "ZONE-01"},
+    {"wave": 2, "action": "quarantine", "zone_id": "ZONE-08"},
+    {"wave": 3, "action": "release", "zone_id": "ZONE-03"},
+    {"wave": 3, "action": "release", "zone_id": "ZONE-05"}
+  ],
+  "final_zones": {
+    "ZONE-01": {"name": "Payments-Core", "state": "QUARANTINED", "scrub_status": "ACTIVE"},
+    "ZONE-02": {"name": "CI-Build-Runners", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-03": {"name": "Legacy-ERP-Bridge", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-04": {"name": "HR-Directory-Sync", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-05": {"name": "Staging-K8s-Mesh", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-06": {"name": "Analytics-Lakehouse", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-07": {"name": "Partner-SFTP-DMZ", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
+    "ZONE-08": {"name": "IAM-Token-Broker", "state": "QUARANTINED", "scrub_status": "ACTIVE"}
+  }
+}

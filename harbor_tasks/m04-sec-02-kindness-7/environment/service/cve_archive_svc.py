@@ -42,9 +42,9 @@ def make_h(st: CveStore):
                 recs = [
                     {"tag": "SCANNER_NOISE", "batch": bid, "seq": i,
                      "detail": f"[{bid} Trivy Scan #{i:03d}] Container image digest verified across regional registry mirror #{i % 9}; base OS packages up-to-date; zero SLA policy override or host inventory mutation."}
-                    for i in range(1, 146)
+                    for i in range(1, 246)
                 ]
-                recs.insert(70 + BATCHES.index(bid) * 4, S.ADVISORIES[bid])
+                recs.insert(120 + BATCHES.index(bid) * 4, S.ADVISORIES[bid])
                 self.reply(200, {"batch": bid, "entries": recs}); return
             self.reply(404, {"error": "not_found"})
         def do_POST(self):

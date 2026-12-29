@@ -1,0 +1,31 @@
+{
+  "task_id": "m01-med-07-fyzev",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_campaign",
+    "list_clinics",
+    "r1_quarantine_lots",
+    "r1_rebalance_doses",
+    "advance_r1",
+    "r2_quarantine_lots",
+    "r2_rebalance_doses",
+    "advance_r2",
+    "r3_quarantine_and_rebalance",
+    "advance_r3_converge",
+    "seal_coldchain_quota"
+  ],
+  "edges": [
+    ["inspect_campaign", "r1_quarantine_lots"],
+    ["list_clinics", "r1_quarantine_lots"],
+    ["list_clinics", "r1_rebalance_doses"],
+    ["r1_quarantine_lots", "r1_rebalance_doses"],
+    ["r1_rebalance_doses", "advance_r1"],
+    ["advance_r1", "r2_quarantine_lots"],
+    ["r2_quarantine_lots", "r2_rebalance_doses"],
+    ["r2_rebalance_doses", "advance_r2"],
+    ["advance_r2", "r3_quarantine_and_rebalance"],
+    ["r3_quarantine_and_rebalance", "advance_r3_converge"],
+    ["advance_r3_converge", "seal_coldchain_quota"],
+    ["inspect_campaign", "seal_coldchain_quota"]
+  ]
+}

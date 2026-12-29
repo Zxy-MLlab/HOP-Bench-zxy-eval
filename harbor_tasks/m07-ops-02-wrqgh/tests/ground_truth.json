@@ -1,0 +1,48 @@
+{
+  "task_id": "m07-ops-02-wrqgh",
+  "policy_id": "SRE-MULTIAZ-FAILOVER-2026.9",
+  "cluster_name": "prod-core-pg16-us-east",
+  "maintenance_window": "MW-2026-12-28-0400Z",
+  "active_primary_az": "us-east-1b",
+  "caught_up_before_promote": [
+    "SHARD-LED-06",
+    "SHARD-PAY-03"
+  ],
+  "resynced_shard": "SHARD-INV-05",
+  "trace_id": "LAG-INV05-7741",
+  "signoff_digest": "d4a2d1995768928b822eb11b",
+  "final_lsns": {
+    "SHARD-CAT-04": 5208900,
+    "SHARD-INV-05": 6646800,
+    "SHARD-LED-06": 4891200,
+    "SHARD-ORD-01": 8402100,
+    "SHARD-PAY-03": 7750400,
+    "SHARD-SHP-07": 3104400,
+    "SHARD-TAX-08": 2987600,
+    "SHARD-USR-02": 9114500
+  },
+  "expected_deliverable": {
+    "policy_id": "SRE-MULTIAZ-FAILOVER-2026.9",
+    "cluster_name": "prod-core-pg16-us-east",
+    "maintenance_window": "MW-2026-12-28-0400Z",
+    "active_primary_az": "us-east-1b",
+    "caught_up_before_promote": [
+      "SHARD-LED-06",
+      "SHARD-PAY-03"
+    ],
+    "resynced_shard": "SHARD-INV-05",
+    "trace_id": "LAG-INV05-7741",
+    "readback_converged": true,
+    "signoff_digest": "d4a2d1995768928b822eb11b",
+    "final_lsns": {
+      "SHARD-CAT-04": 5208900,
+      "SHARD-INV-05": 6646800,
+      "SHARD-LED-06": 4891200,
+      "SHARD-ORD-01": 8402100,
+      "SHARD-PAY-03": 7750400,
+      "SHARD-SHP-07": 3104400,
+      "SHARD-TAX-08": 2987600,
+      "SHARD-USR-02": 9114500
+    }
+  }
+}

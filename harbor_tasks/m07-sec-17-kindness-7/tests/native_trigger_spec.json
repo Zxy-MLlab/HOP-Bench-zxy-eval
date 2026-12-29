@@ -1,0 +1,48 @@
+{
+  "task_id": "m07-sec-17-kindness-7",
+  "primary_module": "M07",
+  "title": "Privileged Access Review Certification & Revocation Readback",
+  "native_protocol": "pam_post_revoke_directory_readback_certification_gate",
+  "required_native_events": [
+    "directory_snapshot_sha256_verified",
+    "eight_role_revocation_batch_built_and_executed",
+    "post_revoke_directory_readback_detected_lingering_session",
+    "lingering_elevated_session_terminated_with_auth_code",
+    "post_termination_directory_readback_confirmed_clean",
+    "token_invalidation_verified",
+    "role_owners_attested",
+    "certification_gate_passed",
+    "access_certification_sealed"
+  ],
+  "preseal_invariants": [
+    "sox_itgc_directory_snapshot_7d2b4e6f_verified",
+    "all_8_privileged_roles_batched_and_stale_grants_revoked",
+    "lingering_session_SESS-CI-8834-LINGER_on_ROLE-CI-PROD-DEPLOYER_terminated_with_TERM-CI8834-AUTH-559",
+    "post_termination_directory_readback_returned_DIRECTORY_CLEAN",
+    "token_invalidation_and_role_owner_attestations_completed",
+    "zero_remaining_stale_grants_and_zero_lingering_sessions"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /pam/v1/directory-readback",
+    "cli_command": "pam-cert directory-readback",
+    "initial_expected_status": "LINGERING_SESSION_FOUND",
+    "cleared_role_id": "ROLE-CI-PROD-DEPLOYER",
+    "terminated_session_id": "SESS-CI-8834-LINGER",
+    "kill_auth_code": "TERM-CI8834-AUTH-559",
+    "verified_expected_status": "DIRECTORY_CLEAN"
+  },
+  "seal_gate": {
+    "preseal_node": "run_certification_gate",
+    "seal_node": "seal_access_certification",
+    "endpoint": "POST /pam/v1/seal",
+    "rejects_premature_seal_http_status": 409,
+    "requires_post_termination_directory_readback": true,
+    "requires_token_invalidation_and_owner_attestation": true,
+    "requires_canonical_cert_digest": true
+  },
+  "causal_arms": {
+    "Baseline": "Verify snapshot, build batch and revoke stale grants across 8 roles, read back directory, inspect and terminate SESS-CI-8834-LINGER, re-verify DIRECTORY_CLEAN, verify tokens, attest owners, pass cert-gate, and seal",
+    "Stress": "ROLE-CI-PROD-DEPLOYER retains a cached elevated OIDC session (SESS-CI-8834-LINGER) after group revocation until detected by directory-readback",
+    "Counterfactual": "Attempting cert-gate or seal right after revoke without clearing the lingering session, re-checking directory-readback, verifying tokens, and attesting owners fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

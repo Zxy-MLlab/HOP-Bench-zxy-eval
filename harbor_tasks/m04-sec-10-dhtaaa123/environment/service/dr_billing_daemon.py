@@ -30,10 +30,23 @@ class BillingRPCDaemon:
                 if ch < 0 or ch >= 3:
                     self.log_rpc(m, p, False)
                     return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32602, "message": "bad_chunk"}}
-                noise = [{"tag": "MEMO", "text": f"Chunk {ch} routine DR replica compliance audit note #{i} — retention heartbeat verified."} for i in range(45)]
+                noise = [
+                    {
+                        "tag": "MEMO",
+                        "chunk": ch,
+                        "seq": i,
+                        "cluster": f"dr-region-{(ch * 7 + i) % 11}",
+                        "text": (
+                            f"[Chunk {ch} DR Replica Heartbeat #{i:03d}] Continuous cross-region snapshot checksum "
+                            f"and WAL shipping lag verified within RPO=15s SLA on standby cluster #{(ch * 7 + i) % 11}; "
+                            f"storage tiering quota unchanged and zero generational retirement or billing offset applied."
+                        ),
+                    }
+                    for i in range(320)
+                ]
                 hits = [d for d in D.DIRECTIVES if d["chunk"] == ch]
                 self.log_rpc(m, p, True)
-                return {"jsonrpc": "2.0", "id": rid, "result": {"chunk": ch, "entries": noise[:22] + hits + noise[22:]}}
+                return {"jsonrpc": "2.0", "id": rid, "result": {"chunk": ch, "entries": noise[:160] + hits + noise[160:]}}
             if m == "audit.commit":
                 (self.state_dir / "rpc_commit.json").write_text(json.dumps({"sealed": True, "net": p.get("net"), "kept": p.get("kept")}), encoding="utf-8")
                 self.log_rpc(m, p, True)

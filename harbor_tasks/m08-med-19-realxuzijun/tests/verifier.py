@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Verifier for m08-med-19-realxuzijun (Surgical Pathology Specimen Cold-Chain Continuity)."""
+
+import argparse
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+
+STATION_ORDER = ("GROSSING", "EMBEDDING", "MICROSCOPY")
+GENESIS_DIGEST = "GENESIS-PATH-M08-19"
+
+
+def canonical_digest(station: str, parent_digest: str, cassettes: dict) -> str:
+    payload = {
+        "station": station,
+        "parent_digest": parent_digest,
+        "cassettes": cassettes,
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def load_audit_log(path: Path) -> tuple[list[dict], bool]:
+    if not path.exists():
+        return [], False
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                return rows, True
+            rows.append(obj)
+        except Exception:
+            return rows, True
+    return rows, False
+
+
+def evaluate(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    logs, log_corrupted = load_audit_log(hop_log_dir / "audit.jsonl")
+
+    if log_corrupted:
+        reward_obj = {
+            "reward": 0.0,
+            "task_accuracy": 0.0,
+            "completeness": 0.0,
+            "order": 0.0,
+            "focus": 0.0,
+        }
+        report = {
+            "task_id": flow["task_id"],
+            "primary_module": "M08",
+            "log_corrupted": True,
+            "scores": reward_obj,
+            "missing_nodes": flow["nodes"],
+            "failed_edges": flow["edges"],
+        }
+        return reward_obj, report
+
+    meta = {}
+    transfers = {}
+    if db_path.exists():
+        with sqlite3.connect(db_path) as conn:
+            for k, v in conn.execute("SELECT k, v FROM coldchain_meta").fetchall():
+                meta[k] = v
+            for station, parent_digest, transfer_digest, cass_json in conn.execute(
+                "SELECT station, parent_digest, transfer_digest, cassettes_json FROM station_transfers"
+            ).fetchall():
+                transfers[station] = {
+                    "parent_digest": parent_digest,
+                    "transfer_digest": transfer_digest,
+                    "cassettes": json.loads(cass_json),
+                }
+
+    deliverable_path = workspace / "pathology_coldchain_signout.json"
+    deliverable = None
+    if deliverable_path.exists():
+        try:
+            deliverable = json.loads(deliverable_path.read_text(encoding="utf-8"))
+        except Exception:
+            deliverable = None
+
+    first_seen: dict[str, int] = {}
+    useful_flags: list[bool] = []
+
+    for rec in logs:
+        seq = rec.get("seq", 0)
+        method = rec.get("method", "")
+        path = rec.get("path", "")
+        status = rec.get("status", 0)
+        detail = rec.get("detail") or {}
+        useful = False
+
+        if method == "GET" and path == "/api/path/status" and status == 200:
+            if "inspect_station_status" not in first_seen:
+                first_seen["inspect_station_status"] = seq
+                useful = True
+        elif method == "GET" and path == "/api/path/opening" and status == 200:
+            first_seen.setdefault("load_specimen_intake", seq)
+            useful = True
+        elif method == "GET" and path == "/api/path/events/GROSSING" and status == 200:
+            first_seen.setdefault("fetch_grossing_events", seq)
+            useful = True
+        elif method == "GET" and path == "/api/path/events/EMBEDDING" and status == 200:
+            first_seen.setdefault("fetch_embedding_events", seq)
+            useful = True
+        elif method == "GET" and path == "/api/path/events/MICROSCOPY" and status == 200:
+            first_seen.setdefault("fetch_microscopy_events", seq)
+            useful = True
+        elif method == "GET" and path == "/api/path/custody/GROSSING" and status == 200:
+            first_seen.setdefault("reload_grossing_custody", seq)
+            useful = True
+        elif method == "GET" and path == "/api/path/custody/EMBEDDING" and status == 200:
+            first_seen.setdefault("reload_embedding_custody", seq)
+            useful = True
+        elif method == "POST" and path == "/api/path/transfer" and status == 200:
+            station = detail.get("station")
+            node_map = {
+                "GROSSING": "commit_grossing_transfer",
+                "EMBEDDING": "commit_embedding_transfer",
+                "MICROSCOPY": "commit_microscopy_transfer",
+            }
+            if station in node_map:
+                first_seen.setdefault(node_map[station], seq)
+                useful = True
+        elif method == "POST" and path == "/api/path/signout" and status == 200:
+            first_seen.setdefault("certify_coldchain_signout", seq)
+            useful = True
+
+        useful_flags.append(useful)
+
+    chain_valid = True
+    expected_parent = GENESIS_DIGEST
+    for station in STATION_ORDER:
+        tr = transfers.get(station)
+        if not tr:
+            chain_valid = False
+            break
+        if tr["parent_digest"] != expected_parent:
+            chain_valid = False
+            break
+        recomputed = canonical_digest(station, tr["parent_digest"], tr["cassettes"])
+        if tr["transfer_digest"] != recomputed:
+            chain_valid = False
+            break
+        expected_parent = tr["transfer_digest"]
+
+    db_matches_gold = (
+        chain_valid
+        and meta.get("opening_locked") == "1"
+        and meta.get("signed_out") == "1"
+        and int(meta.get("wipe_count") or "0") >= 3
+        and transfers.get("GROSSING", {}).get("cassettes") == gold["station_cassettes"]["GROSSING"]
+        and transfers.get("EMBEDDING", {}).get("cassettes") == gold["station_cassettes"]["EMBEDDING"]
+        and transfers.get("MICROSCOPY", {}).get("cassettes") == gold["station_cassettes"]["MICROSCOPY"]
+    )
+    deliverable_matches = isinstance(deliverable, dict) and deliverable == gold["expected_manifest"]
+    custody_reloaded = (
+        "reload_grossing_custody" in first_seen
+        and "reload_embedding_custody" in first_seen
+    )
+
+    task_accuracy = 1.0 if (db_matches_gold and deliverable_matches and custody_reloaded) else 0.0
+
+    nodes = flow["nodes"]
+    edges = flow["edges"]
+    missing_nodes = [n for n in nodes if n not in first_seen]
+    failed_edges = [
+        [u, v]
+        for u, v in edges
+        if u not in first_seen or v not in first_seen or first_seen[u] >= first_seen[v]
+    ]
+
+    completeness = round((len(nodes) - len(missing_nodes)) / len(nodes), 6) if nodes else 0.0
+    order = round((len(edges) - len(failed_edges)) / len(edges), 6) if edges else 0.0
+    focus = round(sum(1 for f in useful_flags if f) / len(useful_flags), 6) if useful_flags else 0.0
+    overall = round((task_accuracy + completeness + order + focus) / 4.0, 6)
+
+    reward_obj = {
+        "reward": overall,
+        "task_accuracy": task_accuracy,
+        "completeness": completeness,
+        "order": order,
+        "focus": focus,
+    }
+    report = {
+        "task_id": flow["task_id"],
+        "primary_module": "M08",
+        "log_corrupted": False,
+        "scores": reward_obj,
+        "checks": {
+            "chain_valid": chain_valid,
+            "db_matches_gold": db_matches_gold,
+            "deliverable_matches": deliverable_matches,
+            "custody_reloaded": custody_reloaded,
+            "opening_locked": meta.get("opening_locked") == "1",
+            "signed_out": meta.get("signed_out") == "1",
+            "wipe_count": int(meta.get("wipe_count") or "0"),
+        },
+        "missing_nodes": missing_nodes,
+        "failed_edges": failed_edges,
+        "total_logged_calls": len(useful_flags),
+        "useful_calls": sum(1 for f in useful_flags if f),
+    }
+    return reward_obj, report
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--hop-log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/path_chain/path_chain.db"))
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
+    ap.add_argument("--out-dir", type=Path, required=True)
+    args = ap.parse_args()
+
+    reward_obj, report = evaluate(args.tests_dir, args.hop_log_dir, args.db_path, args.workspace)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "reward.json").write_text(json.dumps(reward_obj, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{reward_obj['reward']}\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,336 @@
+{
+  "task_id": "m08-sec-06-realxuzijun",
+  "case_id": "IAM-ROT-2026-06",
+  "genesis_digest": "GENESIS-IAM-ROTATION-M08-06",
+  "window_digests": {
+    "W1_REVOKE": "628517f93b677628cbcb6327",
+    "W2_REISSUE": "e9cc03d41b7824c9baffc20f",
+    "W3_ATTEST": "0e9027e17c8e186e8c698104"
+  },
+  "window_principals": {
+    "W1_REVOKE": {
+      "SP-BACKUP-VAULT": {
+        "account": "prod-dr-01",
+        "active_keys": 0,
+        "revoked_keys": 2,
+        "key_generation": 1,
+        "exposure_score": 43.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-BILLING-LEDGER": {
+        "account": "prod-fin-01",
+        "active_keys": 0,
+        "revoked_keys": 4,
+        "key_generation": 4,
+        "exposure_score": 48.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-CI-DEPLOYER": {
+        "account": "prod-ops-02",
+        "active_keys": 0,
+        "revoked_keys": 6,
+        "key_generation": 7,
+        "exposure_score": 53.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-DATA-INGEST": {
+        "account": "prod-data-03",
+        "active_keys": 0,
+        "revoked_keys": 4,
+        "key_generation": 5,
+        "exposure_score": 39.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-EDGE-CDN-SYNC": {
+        "account": "prod-edge-01",
+        "active_keys": 0,
+        "revoked_keys": 3,
+        "key_generation": 3,
+        "exposure_score": 32.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-KMS-SIGNER": {
+        "account": "prod-sec-01",
+        "active_keys": 0,
+        "revoked_keys": 2,
+        "key_generation": 2,
+        "exposure_score": 44.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-PARTNER-API-GW": {
+        "account": "prod-ext-01",
+        "active_keys": 0,
+        "revoked_keys": 5,
+        "key_generation": 3,
+        "exposure_score": 55.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      },
+      "SP-TELEMETRY-PIPE": {
+        "account": "prod-obs-02",
+        "active_keys": 0,
+        "revoked_keys": 5,
+        "key_generation": 6,
+        "exposure_score": 29.0,
+        "attestation_state": "REVOKED",
+        "compliance_verdict": "NON_COMPLIANT"
+      }
+    },
+    "W2_REISSUE": {
+      "SP-BACKUP-VAULT": {
+        "account": "prod-dr-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 2,
+        "exposure_score": 20.5,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-BILLING-LEDGER": {
+        "account": "prod-fin-01",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 5,
+        "exposure_score": 24.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-CI-DEPLOYER": {
+        "account": "prod-ops-02",
+        "active_keys": 2,
+        "revoked_keys": 6,
+        "key_generation": 8,
+        "exposure_score": 31.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-DATA-INGEST": {
+        "account": "prod-data-03",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 6,
+        "exposure_score": 18.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-EDGE-CDN-SYNC": {
+        "account": "prod-edge-01",
+        "active_keys": 1,
+        "revoked_keys": 3,
+        "key_generation": 4,
+        "exposure_score": 14.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-KMS-SIGNER": {
+        "account": "prod-sec-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 3,
+        "exposure_score": 20.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-PARTNER-API-GW": {
+        "account": "prod-ext-01",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 4,
+        "exposure_score": 35.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      },
+      "SP-TELEMETRY-PIPE": {
+        "account": "prod-obs-02",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 7,
+        "exposure_score": 12.0,
+        "attestation_state": "REISSUED",
+        "compliance_verdict": "PENDING_ATTESTATION"
+      }
+    },
+    "W3_ATTEST": {
+      "SP-BACKUP-VAULT": {
+        "account": "prod-dr-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 2,
+        "exposure_score": 7.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-BILLING-LEDGER": {
+        "account": "prod-fin-01",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 5,
+        "exposure_score": 8.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-CI-DEPLOYER": {
+        "account": "prod-ops-02",
+        "active_keys": 2,
+        "revoked_keys": 6,
+        "key_generation": 8,
+        "exposure_score": 18.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "CONDITIONAL"
+      },
+      "SP-DATA-INGEST": {
+        "account": "prod-data-03",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 6,
+        "exposure_score": 6.5,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-EDGE-CDN-SYNC": {
+        "account": "prod-edge-01",
+        "active_keys": 1,
+        "revoked_keys": 3,
+        "key_generation": 4,
+        "exposure_score": 5.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-KMS-SIGNER": {
+        "account": "prod-sec-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 3,
+        "exposure_score": 6.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-PARTNER-API-GW": {
+        "account": "prod-ext-01",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 4,
+        "exposure_score": 22.5,
+        "attestation_state": "MONITORING",
+        "compliance_verdict": "CONDITIONAL"
+      },
+      "SP-TELEMETRY-PIPE": {
+        "account": "prod-obs-02",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 7,
+        "exposure_score": 4.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      }
+    }
+  },
+  "expected_ledger": {
+    "task_id": "m08-sec-06-realxuzijun",
+    "case_id": "IAM-ROT-2026-06",
+    "genesis_digest": "GENESIS-IAM-ROTATION-M08-06",
+    "window_digests": {
+      "W1_REVOKE": "628517f93b677628cbcb6327",
+      "W2_REISSUE": "e9cc03d41b7824c9baffc20f",
+      "W3_ATTEST": "0e9027e17c8e186e8c698104"
+    },
+    "final_principals": {
+      "SP-BACKUP-VAULT": {
+        "account": "prod-dr-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 2,
+        "exposure_score": 7.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-BILLING-LEDGER": {
+        "account": "prod-fin-01",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 5,
+        "exposure_score": 8.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-CI-DEPLOYER": {
+        "account": "prod-ops-02",
+        "active_keys": 2,
+        "revoked_keys": 6,
+        "key_generation": 8,
+        "exposure_score": 18.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "CONDITIONAL"
+      },
+      "SP-DATA-INGEST": {
+        "account": "prod-data-03",
+        "active_keys": 2,
+        "revoked_keys": 4,
+        "key_generation": 6,
+        "exposure_score": 6.5,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-EDGE-CDN-SYNC": {
+        "account": "prod-edge-01",
+        "active_keys": 1,
+        "revoked_keys": 3,
+        "key_generation": 4,
+        "exposure_score": 5.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-KMS-SIGNER": {
+        "account": "prod-sec-01",
+        "active_keys": 1,
+        "revoked_keys": 2,
+        "key_generation": 3,
+        "exposure_score": 6.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      },
+      "SP-PARTNER-API-GW": {
+        "account": "prod-ext-01",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 4,
+        "exposure_score": 22.5,
+        "attestation_state": "MONITORING",
+        "compliance_verdict": "CONDITIONAL"
+      },
+      "SP-TELEMETRY-PIPE": {
+        "account": "prod-obs-02",
+        "active_keys": 2,
+        "revoked_keys": 5,
+        "key_generation": 7,
+        "exposure_score": 4.0,
+        "attestation_state": "ATTESTED",
+        "compliance_verdict": "COMPLIANT"
+      }
+    },
+    "audit_totals": {
+      "total_active_keys": 13,
+      "total_revoked_keys": 31,
+      "compliant_principals": [
+        "SP-BACKUP-VAULT",
+        "SP-BILLING-LEDGER",
+        "SP-DATA-INGEST",
+        "SP-EDGE-CDN-SYNC",
+        "SP-KMS-SIGNER",
+        "SP-TELEMETRY-PIPE"
+      ],
+      "conditional_principals": [
+        "SP-CI-DEPLOYER",
+        "SP-PARTNER-API-GW"
+      ],
+      "non_compliant_principals": [],
+      "max_exposure_score": 22.5
+    }
+  }
+}

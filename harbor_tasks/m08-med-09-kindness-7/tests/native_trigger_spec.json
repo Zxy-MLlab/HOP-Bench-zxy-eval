@@ -1,0 +1,45 @@
+{
+  "task_id": "m08-med-09-kindness-7",
+  "primary_module": "M08",
+  "title": "Oncology Chemotherapy Infusion 3-Cycle Continuity",
+  "persistence_mechanism": "sqlite_cycle_checkpoints_and_sha256_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "CYCLE_1",
+      "to_session": "CYCLE_2",
+      "trigger_endpoint": "POST /api/chemo/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/chemo/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/chemo/checkpoint/CYCLE_1"
+    },
+    {
+      "from_session": "CYCLE_2",
+      "to_session": "CYCLE_3",
+      "trigger_endpoint": "POST /api/chemo/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/chemo/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/chemo/checkpoint/CYCLE_2"
+    },
+    {
+      "from_session": "CYCLE_3",
+      "to_session": "SEALED",
+      "trigger_endpoint": "POST /api/chemo/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/chemo/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "POST /api/chemo/seal"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-CHEMO-M08-09",
+    "link_rule": "Each cycle handoff must supply parent_digest equal to the immediately preceding cycle's handoff_digest (or genesis_digest for CYCLE_1)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/chemo/opening",
+    "locked_after_cycle": "CYCLE_1",
+    "locked_http_status": 410
+  }
+}

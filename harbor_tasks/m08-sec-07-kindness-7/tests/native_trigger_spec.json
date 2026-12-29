@@ -1,0 +1,47 @@
+{
+  "task_id": "m08-sec-07-kindness-7",
+  "primary_module": "M08",
+  "title": "Zero-Day Patch Fleet 3-Ring Canary Rollout",
+  "persistence_mechanism": "sqlite_ring_checkpoint_and_sha256_parent_digest_chain",
+  "session_boundaries": [
+    {
+      "from_session": "CANARY",
+      "to_session": "REGIONAL",
+      "trigger_endpoint": "POST /api/patch/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/patch/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/patch/checkpoint/CANARY"
+    },
+    {
+      "from_session": "REGIONAL",
+      "to_session": "GLOBAL",
+      "trigger_endpoint": "POST /api/patch/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/patch/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/patch/checkpoint/REGIONAL"
+    },
+    {
+      "from_session": "GLOBAL",
+      "to_session": "FINALIZED",
+      "trigger_endpoint": "POST /api/patch/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/patch/opening",
+      "opening_lock_status": 410,
+      "resume_endpoint": "GET /api/patch/checkpoint/GLOBAL"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-PATCHRING-M08-07",
+    "hash_algorithm": "sha256",
+    "digest_length_hex": 24,
+    "link_rule": "Each ring handoff must carry parent_digest matching the immediately preceding ring's handoff_digest (or genesis_digest for CANARY)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/patch/opening",
+    "locked_after_ring": "CANARY",
+    "locked_http_status": 410
+  }
+}

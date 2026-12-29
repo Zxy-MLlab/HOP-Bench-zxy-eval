@@ -1,0 +1,36 @@
+{
+  "task_id": "m07-fin-03-felix-robot",
+  "primary_module": "M07",
+  "title": "Repo Clearing Collateral Sign-Off & Pre-Seal Discrepancy Gate",
+  "native_protocol": "repo_clearing_post_submit_readback",
+  "pre_seal_invariants": [
+    "all_eligible_trades_allocated_with_haircut_adjusted_collateral",
+    "ineligible_and_deficit_trades_excluded_with_exact_reason_codes",
+    "async_clearing_stage_reaches_SETTLED_PENDING_READBACK"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /api/repo/clearing/readback",
+    "injected_discrepancy": {
+      "trade_id": "RP-405",
+      "cause": "stale_haircut_echo_12pct_vs_8pct",
+      "stale_ledger_value_usd": 1973400.0,
+      "expected_value_usd": 2063100.0
+    },
+    "repair_endpoint": "POST /api/repo/allocate/amend",
+    "clean_condition": "all_matched == true and mismatch_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "submit_collateral_allocation",
+    "readback_node": "verify_clean_readback",
+    "seal_node": "seal_repo_signoff",
+    "must_pass_clean_readback_before_seal": true,
+    "premature_seal_accuracy": 0.0
+  },
+  "required_native_events": [
+    "collateral_allocation_submitted",
+    "stale_echo_detected_on_readback",
+    "discrepant_trade_amended",
+    "clean_readback_verified",
+    "repo_signoff_sealed"
+  ]
+}

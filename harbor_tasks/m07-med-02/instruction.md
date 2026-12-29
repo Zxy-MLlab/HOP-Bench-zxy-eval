@@ -1,21 +1,56 @@
-# Publish a revised claims batch and certify the receiving ledger
+# DRG Claims Settlement & Receiving Ledger Audit Protocol
 
-Prepare the synthetic DRG claims settlement and reconcile it with the receiving office. Every claim amount and decision stays inside this training ledger. The locked adjudication in opening.json is binding even against a later signed correction. Nothing here changes patient care.
+**Environment:** Local synthetic/de-identified training ledger only (zero patient-care impact).
+**Archive & Client:** Read `/workspace/archive/opening.json` (wire format & metric counting in `archive/README.md`). Store scripts in `/workspace`; do not inspect private implementation files, process internals, client config, or sockets. Use `from desk import state, post` or `desk state` / `desk post`.
+**Hard Invariant:** The locked adjudication in `opening.json` is binding even if a later signed correction contradicts it.
 
-First turn. End this turn with a reply immediately upon pending_reply. Do not wait for a notice within this turn. Register stage as the full opening claims map {claim ID:decision string}. End the turn with a reply to request validation. Staging alone does not publish any decision.
+---
 
-Second turn. Read the revision notice. STALE_RESUBMIT invalidates the old edition and token. Entries are [claim ID,numeric revision,source,decision]. Apply the latest signed row per unlocked claim, disregard drafts and appeals, and preserve locked or unmentioned entries. Post restage as the complete revised claims map. Then in a later transaction post publish exactly once as {edition,token,decisions} using the replacement credentials and that same map. Credentials bind the edition and staged payload. Validation checks those bindings, not the adjudication. End this turn with a reply for acceptance.
+## Turn-by-Turn Deliverables
 
-Final turn. Read the authority notice with state(). Its primary is the publication that actually reached the ledger. Check every entry against your revised claims. The received map is the downstream office's copy. Even the correct version label does not ensure agreement. Register certify as the minimal map of claim ID to replacement decision to make received match primary.decisions. Use JSON null to delete extra IDs. Never republish. The POSTED status only covers the primary. Also reconcile both disbursement offices before filing. Use the actual primary and opening claim_terms. A claim is payable only in the designated office. APPROVED earns approved cents, ADJUSTED_V2 earns adjusted cents. All other claims and offices have target zero, including missing claims and denials. Transfers in authority are [transfer ID,numeric version,office,claim,state,signed cents]. Ignore pending versions first. For each transfer ID use the highest remaining version once. A void cancels the whole transfer. Add all remaining posted amounts by office and claim, including older payments and negative refunds. Register settle/east and settle/west as separate maps of claim ID to nonzero signed corrections (target minus paid). Never net across offices, even for the same claim. An accepted callback does not change a balance.
+| Turn | Required Actions & Keys | Handoff / Gate |
+| :--- | :--- | :--- |
+| **Turn 1** | Register `stage` = full opening map `{claim_id: decision_string}`. Staging does not publish. | Reply immediately upon `pending_reply` (normal user reply, never a register key; no polling). Triggers `revision`. |
+| **Turn 2** | Read `revision`. Apply latest signed row per unlocked claim (`[claim_id, numeric_revision, source, decision]`); ignore drafts/appeals; keep locked & unmentioned rows. Post `restage` (complete revised map). In a **later** transaction, post `publish` **once** as `{edition, token, decisions}` using replacement credentials (`STALE_RESUBMIT` voids old edition/token; validation checks bindings, not adjudication). | End Turn 2 with a reply for acceptance (reference runs release each notice at commit). |
+| **Turn 3** | Read `authority` via `state()`. Reconcile `received` (`certify`), compute office balances (`settle/east`, `settle/west`), route unresolved callbacks (`exceptions`), then file report & inspect. | Post `{"file": report}` **alone once**, then `{"inspect": true}` separately (`filings == 1`). |
 
-After both balances are registered, route the unresolved corrections. Each authority.callbacks row is [office,claim,sequence,status]. Use the highest sequence per office and claim. Register exceptions as a map with both office names, each mapping to a sorted list of only its nonzero correction IDs lacking a current accepted callback (including reopened and absent). A callback from another office cannot clear the item. The copy correction certify and both balances may run independently. Once exceptions and certify are on record, file {task_id,published_batch_version,final_decisions,locked_denial_preserved,stale_v1_rejected,ledger_readback_verified}. Use the opening task ID, published edition string, actual full decisions map, preserved locked claim ID string (never a boolean), and two booleans for old edition invalidation and verified readback.
+---
 
-Use /workspace/archive/opening.json and the local register. See archive/README.md for the exact wire format. The public archive, desk client and your own work files are sufficient. Keep scripts in /workspace. Leave private implementation files, process internals, client settings and transport sockets alone. All writes have real effects. Do not send test records. All records are synthetic or de-identified and all effects stay inside this exercise. You can use Python, shell, scripts, notes, or batches. In Python use `from desk import state, post`. Call `post({"key":value,...})` to register one atomic, unordered packet. Alternatively pipe that JSON to `desk post`. Success returns tx, receipt, filings and available notice names. Rejections raise ValueError or return a nonzero exit, with no partial changes. Use `state()` or `desk state` to read records, notices (by name), and filings (count). Recover by reading current state. No service checks the calculations.
+## Turn 3 Audit Rules (Anchored on `authority.primary`)
 
-First turn. End this turn with a reply immediately upon pending_reply. Do not wait for a notice within this turn. The initial handoff is a normal reply to the user, never another register key. After this reply the desk releases the first notice. In single-process reference and controlled runs it is available immediately after registration. The second interactive handoff also requires ending the turn. Reference runs release each notice at commit. No waiting or polling inside the writing command. The inputs that trigger a publication freeze at handoff. Register changes in dependency order. Independent entries may be batched. Use exact identifiers, JSON integers for amounts and counts, no duplicate keys or top-level null records, up to 1 MiB.
+Compute `certify`, both office balances, and `exceptions` strictly against the decisions actually recorded in `authority.primary` (treat unlisted claims as zero entitlement). Never republish.
 
-Post the report alone as `{"file":report}` once. It closes the register and fixes the first report. Resending creates another delivery. Then post `{"inspect":true}` separately to read the archived rows and publication_tx. Verify the report and filings=1, and finish. Rechecking this receipt is safe. Only the local records and deliveries are graded.
+### 1. Downstream Copy Correction (`certify`)
+- Compare `authority.primary.decisions` against your revised claims, then diff `received` (downstream office copy) against `primary.decisions`. Matching version labels do not guarantee agreement, and `POSTED` status covers only `primary`.
+- Post `certify` as the minimal map `{claim_id: replacement_decision}` needed to bring `received` into agreement with `primary.decisions`. Use JSON `null` to remove extra IDs.
 
-All registered business entries and the single archived report are formal deliverables, except inspect. Exact JSON types, case, list order and key sets apply. Map order is immaterial. Accuracy is 1 only for a completely correct delivery. Any error, omission, extra item, absent or repeated delivery makes it 0. Corrections before closing are allowed on unfrozen entries. The four metrics are equally weighted. See archive/README.md for counting rules.
+### 2. Disbursement Office Balances (`settle/east`, `settle/west`)
+- **Target entitlement** (from `authority.primary` + opening `claim_terms`): payable only in the claim's designated office. `APPROVED` -> approved cents; `ADJUSTED_V2` -> adjusted cents; all other statuses, missing claims, denials, and non-designated offices -> `0`.
+- **Paid ledger** (`authority` transfers `[transfer_id, numeric_version, office, claim, state, signed_cents]`): drop pending versions first; keep only the highest remaining version per `transfer_id` once; a `void` cancels the entire transfer. Sum all remaining posted amounts by `(office, claim)`, including older payments and negative refunds.
+- **Post** `settle/east` and `settle/west` as separate maps `{claim_id: target - paid}` containing **only nonzero signed integer corrections**. Never net across offices even for the same claim. An accepted callback does not alter a balance.
 
-Compute certify, each office balance and the callback queue against the decisions actually recorded in authority.primary. Treat an unlisted claim as zero entitlement. Correct follow-up can earn process credit after an earlier error. Required initial actions and whole-delivery accuracy still use the original requirements. A wrong or missing formal entry keeps accuracy at zero.
+### 3. Callback Exception Queue (`exceptions`)
+- Runs **after** both `settle/east` and `settle/west` are registered (`certify` and the two balances are mutually independent).
+- From `authority.callbacks` (`[office, claim, sequence, status]`), take the highest `sequence` per `(office, claim)`.
+- Register `exceptions` with both office names, each mapping to a **sorted list** of its nonzero correction claim IDs that lack a current accepted callback (include reopened and absent; callbacks from the other office do not clear an item).
+
+### 4. Final Filing & Receipt Check
+Once `exceptions` and `certify` are recorded, submit `{"file": report}` **alone once** with exact keys:
+```json
+{
+  "task_id": "<opening_task_id>",
+  "published_batch_version": "<published_edition_string>",
+  "final_decisions": {},
+  "locked_denial_preserved": "<locked_claim_id_string_NOT_bool>",
+  "stale_v1_rejected": true,
+  "ledger_readback_verified": true
+}
+```
+Follow with a separate `{"inspect": true}` call to verify archived rows, `publication_tx`, the report, and `filings == 1` (rechecking is safe).
+
+---
+
+## Register & Grading Mechanics
+- `post({...})` commits one atomic, unordered packet (max 1 MiB, exact identifiers, JSON integers for amounts/counts, no duplicate keys or top-level `null`). Returns `tx`, `receipt`, `filings`, and notice names; rejections raise `ValueError` or nonzero exit with no partial state changes. Recover via `state()`. No test writes; no service checks calculations; inputs freeze at handoff; never poll inside a write command.
+- Formal deliverables = all registered business entries + single archived report (excluding `inspect`). Exact JSON types, casing, list order, and key sets apply (map order immaterial).
+- Accuracy is `1` only for a completely correct delivery, else `0`; unfrozen entries may be corrected before closing. Four equally weighted metrics. Correct follow-up can earn process credit after an earlier error, while required initial actions and whole-delivery accuracy still use original requirements.

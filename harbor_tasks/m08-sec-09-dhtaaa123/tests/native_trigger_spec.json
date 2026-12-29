@@ -1,0 +1,48 @@
+{
+  "task_id": "m08-sec-09-dhtaaa123",
+  "primary_module": "M08",
+  "title": "Forensic Chain-of-Custody 3-Custodian Evidence Handoff",
+  "persistence_mechanism": "zero_secret_cli_root_daemon_sqlite_checkpoint_and_sha256_parent_digest_chain",
+  "cli_binary": "/usr/local/bin/forensic-coc",
+  "session_boundaries": [
+    {
+      "from_session": "TRIAGE",
+      "to_session": "IMAGING",
+      "trigger_command": "forensic-coc handoff --custodian TRIAGE",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /opening",
+      "opening_lock_status": 403,
+      "resume_command": "forensic-coc checkpoint --custodian TRIAGE"
+    },
+    {
+      "from_session": "IMAGING",
+      "to_session": "LAB_ANALYSIS",
+      "trigger_command": "forensic-coc handoff --custodian IMAGING",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /opening",
+      "opening_lock_status": 403,
+      "resume_command": "forensic-coc checkpoint --custodian IMAGING"
+    },
+    {
+      "from_session": "LAB_ANALYSIS",
+      "to_session": "FINALIZED",
+      "trigger_command": "forensic-coc handoff --custodian LAB_ANALYSIS",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /opening",
+      "opening_lock_status": 403,
+      "resume_command": "forensic-coc checkpoint --custodian LAB_ANALYSIS"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-COC-M08-09",
+    "hash_algorithm": "sha256",
+    "digest_length_hex": 24,
+    "link_rule": "Each custodian handoff must provide parent_digest equal to the immediately preceding custodian's handoff_digest (or genesis_digest for TRIAGE)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/opening",
+    "locked_after_custodian": "TRIAGE",
+    "locked_http_status": 403
+  }
+}

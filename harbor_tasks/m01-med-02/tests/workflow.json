@@ -1,0 +1,31 @@
+{
+  "task_id": "m01-med-02",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_match_run",
+    "list_centers",
+    "r1_record_declines",
+    "r1_cascade_offers",
+    "advance_r1",
+    "r2_record_declines",
+    "r2_cascade_offers",
+    "advance_r2",
+    "r3_cascade_and_converge",
+    "lock_allocation"
+  ],
+  "edges": [
+    ["inspect_match_run", "r1_record_declines"],
+    ["list_centers", "r1_record_declines"],
+    ["list_centers", "r1_cascade_offers"],
+    ["r1_record_declines", "r1_cascade_offers"],
+    ["r1_cascade_offers", "advance_r1"],
+    ["advance_r1", "r2_record_declines"],
+    ["r2_record_declines", "r2_cascade_offers"],
+    ["r2_cascade_offers", "advance_r2"],
+    ["advance_r2", "r3_cascade_and_converge"],
+    ["r3_cascade_and_converge", "lock_allocation"],
+    ["inspect_match_run", "lock_allocation"],
+    ["list_centers", "lock_allocation"],
+    ["advance_r1", "lock_allocation"]
+  ]
+}

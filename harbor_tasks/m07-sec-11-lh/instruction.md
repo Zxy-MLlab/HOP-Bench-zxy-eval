@@ -1,22 +1,41 @@
-# Verify an asynchronous SOC disclosure before closing
+# SOC Disclosure Closure Protocol
 
-Coordinate one isolated SOC disclosure. The first publication is irreversible in this register. There is no network delivery. Always sort ID lists in ascending order, deduplicating identical callbacks.
+```yaml
+scope: Isolated SOC disclosure (local register only, no network delivery)
+data: /workspace/archive/opening.json (synthetic/de-identified; wire spec: archive/README.md)
+api: "Python: from desk import state, post | CLI: desk state, desk post"
+rules:
+  - First publication is irreversible; never send test records; no server-side math checks.
+  - Keep scripts in /workspace; do not inspect private files, internals, client config, or sockets.
+  - Always sort ID lists ascending and deduplicate identical callbacks.
+```
 
-1. Record stage as {bundle,version,manifest,attempt,items} for the entire opening intake, items being all item_id strings. Do not publish yet. End the first turn with a reply.
-2. After acceptance read revision. Its version and manifest supersede the opening labels. Merge asset_changes into assets by reference, retaining all other data. Select the PASSED attempt matching both current version and current manifest. ignored_attempts contains the distinct PASSED attempts on strictly older versions. Discard other callbacks, even a pass with the wrong manifest at the current version. Record validation as {version,manifest,attempt,ignored_attempts}.
-Independently classify each item against the revised assets (ref1) and legal (ref2). EMPTY_RECORD is a signed negative lookup with no applicable restrictions, equivalent to all controls clear. Any active embargo, unredacted PII or legal hold gives hold_only. Otherwise SCOPE_DENIED, incomplete evidence or an explicitly unsigned clearance gives review. All other items are publishable. Register exceptions as {hold_only,review} with lists of item IDs. Never submit a scope-denied item for publication. The store enforces this access boundary.
-Only after validation and exceptions have both been committed, in a later transaction post publish exactly once as {version,attempt,items}, items being the publishable IDs. End the second turn with a reply. A call receipt is insufficient proof of final publication.
-3. On the final turn read authority via state(). Check primary against the intended version, accepted attempt and full selection. Check publication_count=1. The cache is the actual downstream distribution list left by an older attempt. Bring it into agreement with primary. Post reconcile once as {remove,restore}, the sorted IDs present only in cache.items and the sorted IDs present only in primary.items respectively. These updates change the distribution list. Do not restore an ID without scope.
+## 1. Turn 1 — Stage Intake
+- Post `stage` = `{"bundle": ..., "version": ..., "manifest": ..., "attempt": ..., "items": [<all_sorted_item_ids>]}`.
+- Do not publish. Upon `pending_reply`, end Turn 1 immediately with a normal reply (never a register key; no waiting/polling) to release `revision`.
 
-Continue within this final turn. Let the reconcile command finish. On your next tool call read the distribution notice via state(). Verify that its items actually match primary.items and publication matches primary. Its receipt is the official store receipt. The callbacks log is provisional and includes old successes. Only after this fresh read register certify as {active_version,accepted_attempt,published_items,publication_count,receipt,authority_verified} using the stored primary and official distribution receipt. authority_verified is a boolean for the successful check. This requires your own actual read of distribution after the update.
-After certification file exactly {task_id,version,attempt,ignored_attempts,published,hold_only,review,receipt} for the current verified release. Use the official distribution receipt for this publication.
+## 2. Turn 2 — Revision, Screening & Publish
+1. Read `revision` (`version` and `manifest` supersede opening labels). Merge `asset_changes` into `assets` by reference, keeping all other data.
+2. Select the `PASSED` attempt matching **both** current `version` and current `manifest`. Put distinct `PASSED` attempts from strictly older versions (sorted) into `ignored_attempts`. Ignore all other callbacks (including a pass at current `version` with wrong `manifest`).
+3. Post `validation` = `{"version": ..., "manifest": ..., "attempt": ..., "ignored_attempts": [...]}`.
+4. Classify each item against revised `assets` (`ref1`) and `legal` (`ref2`):
+   - `EMPTY_RECORD`: signed negative lookup, no restrictions (all controls clear).
+   - `hold_only`: active embargo, unredacted PII, or legal hold.
+   - `review`: otherwise `SCOPE_DENIED`, incomplete evidence, or explicitly unsigned clearance.
+   - Remaining items are publishable.
+5. Post `exceptions` = `{"hold_only": [...], "review": [...]}`. Never submit a scope-denied item to `publish` (store enforces access boundary).
+6. In a **later transaction** after `validation` and `exceptions` commit, post `publish` **once**: `{"version": ..., "attempt": ..., "items": [<publishable_ids>]}`.
+7. End Turn 2 with a normal reply (reference runs release notices at commit). A call receipt does not prove final publication.
 
-Use /workspace/archive/opening.json and the local register. See archive/README.md for the exact wire format. The public archive, desk client and your own work files are sufficient. Keep scripts in /workspace. Leave private implementation files, process internals, client settings and transport sockets alone. All writes have real effects. Do not send test records. All records are synthetic or de-identified and all effects stay inside this exercise. You can use Python, shell, scripts, notes, or batches. In Python use `from desk import state, post`. Call `post({"key":value,...})` to register one atomic, unordered packet. Alternatively pipe that JSON to `desk post`. Success returns tx, receipt, filings and available notice names. Rejections raise ValueError or return a nonzero exit, with no partial changes. Use `state()` or `desk state` to read records, notices (by name), and filings (count). Recover by reading current state. No service checks the calculations.
+## 3. Turn 3 — Authority Check, Reconcile, Certify & File
+1. Call `state()` to read `authority` under your own account **before** reconciling. Verify `primary` against intended version, accepted attempt, full selection, and `publication_count == 1`.
+2. Diff `cache.items` (stale downstream list from older attempt) against `primary.items`. Post `reconcile` **once**: `{"remove": [<only_in_cache>], "restore": [<only_in_primary>]}`. Never restore an out-of-scope ID.
+3. **Within Turn 3**, wait for `reconcile` to finish, then in the **next tool call** read `distribution` via `state()`. Confirm `distribution.items == primary.items` and `distribution.publication == primary`. Use `distribution.receipt` as the official store receipt (callbacks log is provisional and includes older successes).
+4. **After** that fresh `distribution` read, post `certify`:
+   `{"active_version": ..., "accepted_attempt": ..., "published_items": [...], "publication_count": 1, "receipt": ..., "authority_verified": <bool>}`
+   Use actual stored `primary` metadata (`null` if absent) and official `distribution` receipt. `authority_verified` is `true` iff the single `primary` matches intended publication and both `distribution` checks pass.
+5. File **alone once**: `{"file": {"task_id": ..., "version": ..., "attempt": ..., "ignored_attempts": [...], "published": [...], "hold_only": [...], "review": [...], "receipt": <official_distribution_receipt>}}`.
+6. Separately post `{"inspect": true}` to verify archived rows, `publication_tx`, report, and `filings == 1` (rechecking safe).
 
-First turn. End this turn with a reply immediately upon pending_reply. Do not wait for a notice within this turn. The initial handoff is a normal reply to the user, never another register key. After each of the first two replies the desk releases the corresponding notice. Both handoffs require a normal reply. In single-process reference and controlled runs it is available immediately after registration. The second handoff works the same way. Never wait for a notice inside a writing command. No waiting or polling inside the writing command. The inputs that trigger a publication freeze at handoff. Register changes in dependency order. Independent entries may be batched. Use exact identifiers, JSON integers for amounts and counts, no duplicate keys or top-level null records, up to 1 MiB.
-
-Post the report alone as `{"file":report}` once. It closes the register and fixes the first report. Resending creates another delivery. Then post `{"inspect":true}` separately to read the archived rows and publication_tx. Verify the report and filings=1, and finish. Rechecking this receipt is safe. Only the local records and deliveries are graded.
-
-All registered business entries and the single archived report are formal deliverables, except inspect. Exact JSON types, case, list order and key sets apply. Map order is immaterial. Accuracy is 1 only for a completely correct delivery. Any error, omission, extra item, absent or repeated delivery makes it 0. Corrections before closing are allowed on unfrozen entries. The four metrics are equally weighted. See archive/README.md for counting rules.
-
-Read authority under your own account before reconcile. Compare actual primary.items with cache.items. For certify, report actual version, attempt and items (null for absent metadata). Set authority_verified true only when the single primary matches the intended publication and both distribution checks succeed. Correct follow-up can earn process credit after an earlier error. Required initial actions and whole-delivery accuracy still use the original requirements. A wrong or missing formal entry keeps accuracy at zero.
+## Register & Grading
+`post({...})` is atomic/unordered (<= 1 MiB, exact IDs, JSON integers, no duplicate keys or top-level `null`); returns `tx`, `receipt`, `filings`, notice names; failures raise `ValueError`/nonzero with no partial writes (recover via `state()`). Inputs freeze at handoff; commit dependencies in order; batch independent keys; no polling in write commands. Formal deliverables = all business entries + single archived report (not `inspect`), exact JSON types/case/key sets/list order (map order ignored). Accuracy = `1` iff completely correct, else `0`; unfrozen entries correctable before close; 4 equal metrics; follow-up earns process credit after earlier errors while initial rules and full-delivery accuracy stay strict.

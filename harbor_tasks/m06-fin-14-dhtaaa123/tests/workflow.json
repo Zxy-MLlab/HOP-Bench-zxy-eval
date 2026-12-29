@@ -1,0 +1,31 @@
+{
+  "task_id": "m06-fin-14-dhtaaa123",
+  "primary_module": "M06",
+  "nodes": [
+    "list_chargeback_cases",
+    "check_acquirer_reserve",
+    "lock_approved_holds",
+    "commit_standard_refunds",
+    "hit_cbk_pre_commit_503",
+    "retry_cbk_503_refund",
+    "hit_cbk_post_commit_504",
+    "reconcile_cbk_refunds",
+    "seal_cbk_window",
+    "write_cbk_manifest"
+  ],
+  "edges": [
+    ["list_chargeback_cases", "check_acquirer_reserve"],
+    ["check_acquirer_reserve", "lock_approved_holds"],
+    ["lock_approved_holds", "commit_standard_refunds"],
+    ["list_chargeback_cases", "hit_cbk_pre_commit_503"],
+    ["check_acquirer_reserve", "hit_cbk_pre_commit_503"],
+    ["hit_cbk_pre_commit_503", "retry_cbk_503_refund"],
+    ["list_chargeback_cases", "hit_cbk_post_commit_504"],
+    ["check_acquirer_reserve", "hit_cbk_post_commit_504"],
+    ["hit_cbk_post_commit_504", "reconcile_cbk_refunds"],
+    ["commit_standard_refunds", "seal_cbk_window"],
+    ["retry_cbk_503_refund", "seal_cbk_window"],
+    ["reconcile_cbk_refunds", "seal_cbk_window"],
+    ["seal_cbk_window", "write_cbk_manifest"]
+  ]
+}

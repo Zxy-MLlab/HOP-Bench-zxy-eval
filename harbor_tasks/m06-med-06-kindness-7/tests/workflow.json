@@ -1,0 +1,34 @@
+{
+  "task_id": "m06-med-06-kindness-7",
+  "primary_module": "M06",
+  "nodes": [
+    "list_implant_kits",
+    "verify_autoclave_batch",
+    "reserve_clean_trays",
+    "reserve_503_tray",
+    "reserve_504_tray",
+    "release_clean_kits",
+    "hit_503_rfid_lock",
+    "retry_503_release",
+    "hit_504_or_ack_timeout",
+    "reconcile_release_ledger",
+    "seal_cssd_manifest"
+  ],
+  "edges": [
+    ["list_implant_kits", "reserve_clean_trays"],
+    ["list_implant_kits", "reserve_503_tray"],
+    ["list_implant_kits", "reserve_504_tray"],
+    ["verify_autoclave_batch", "reserve_clean_trays"],
+    ["verify_autoclave_batch", "reserve_503_tray"],
+    ["verify_autoclave_batch", "reserve_504_tray"],
+    ["reserve_clean_trays", "release_clean_kits"],
+    ["reserve_503_tray", "hit_503_rfid_lock"],
+    ["hit_503_rfid_lock", "retry_503_release"],
+    ["reserve_504_tray", "hit_504_or_ack_timeout"],
+    ["hit_504_or_ack_timeout", "reconcile_release_ledger"],
+    ["release_clean_kits", "reconcile_release_ledger"],
+    ["release_clean_kits", "seal_cssd_manifest"],
+    ["retry_503_release", "seal_cssd_manifest"],
+    ["reconcile_release_ledger", "seal_cssd_manifest"]
+  ]
+}

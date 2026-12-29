@@ -91,7 +91,12 @@ def make_handler(store: Store):
                     pg = int(parse_qs(p.query).get("page", ["0"])[0])
                     if pg not in store.pages:
                         self.send_json(400, {"error": "invalid_page"}); return
-                    self.send_json(200, {"page": pg, "total_pages": 12, "entries": store.pages[pg]}); return
+                    filler = [
+                        f"[Routine Fee Schedule Attestation P{pg:02d}-{i:03d}] Standard billing-tier invoice register reconciled against ERP voucher #{(pg * 29 + i) % 89}; net service fee unchanged and no retroactive rebate, tier cap, or spillover adjustment issued."
+                        for i in range(1, 96)
+                    ]
+                    entries = filler[:48] + list(store.pages[pg]) + filler[48:]
+                    self.send_json(200, {"page": pg, "total_pages": 12, "entries": entries}); return
                 if p.path == "/api/reconcile/summary":
                     with store.conn() as c:
                         rows = {r["entity_id"]: r["final_value"] for r in c.execute("SELECT entity_id, final_value FROM submissions").fetchall()}

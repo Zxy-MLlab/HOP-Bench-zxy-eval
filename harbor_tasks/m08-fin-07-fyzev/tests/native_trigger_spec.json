@@ -1,0 +1,34 @@
+{
+  "task_id": "m08-fin-07-fyzev",
+  "primary_module": "M08",
+  "title": "Cross-Shift Clearinghouse Liquidity Sweep",
+  "session_isolation_mode": "multi_window_cli_workspace_wipe_and_digest_chain",
+  "sessions": ["MORNING", "MIDDAY", "EOD"],
+  "cli_entrypoint": "/usr/local/bin/liq-sweep",
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock_endpoint": "/opening",
+  "opening_locked_after_session": "MORNING",
+  "parent_digest_chain": {
+    "MORNING": null,
+    "MIDDAY": "MORNING.digest",
+    "EOD": "MIDDAY.digest",
+    "CLOSE": "EOD.digest"
+  },
+  "required_native_events": [
+    "morning_checkpoint_persisted",
+    "workspace_work_wiped_on_handoff",
+    "opening_endpoint_locked",
+    "midday_checkpoint_reloaded",
+    "eod_checkpoint_reloaded",
+    "clearing_digest_verified"
+  ],
+  "terminal_dag_gate": {
+    "resume_node": "resume_eod_checkpoint",
+    "finalize_node": "close_clearing_cycle"
+  },
+  "causal_arms": {
+    "Baseline": "Continuous multi-window sweep via liq-sweep CLI with persisted SQLite checkpoints reloaded across MORNING -> MIDDAY -> EOD",
+    "Stress": "Each clearing window handoff wipes /workspace/work/ and permanently locks /opening after MORNING",
+    "Counterfactual": "Missing or mismatched parent_digest or skipped window handoff rejected with HTTP 403/409"
+  }
+}

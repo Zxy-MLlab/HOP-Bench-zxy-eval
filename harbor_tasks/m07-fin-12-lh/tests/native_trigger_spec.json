@@ -1,0 +1,39 @@
+{
+  "task_id": "m07-fin-12-lh",
+  "primary_module": "M07",
+  "title": "ETF Creation/Redemption Basket Certification Gate",
+  "native_protocol": "etf_custodian_parity_readback",
+  "pre_seal_invariants": [
+    "constituent_plus_cash_nav_within_15bps_of_published_inav",
+    "halted_and_breached_baskets_rejected_with_exact_reason_codes",
+    "custodian_batch_acknowledgment_received_prior_to_readback"
+  ],
+  "post_submit_readback_check": {
+    "cli_command": "etf-cert readback",
+    "endpoint": "GET /api/etf/custodian/readback",
+    "injected_drift": {
+      "basket_id": "BSK-106",
+      "cause": "custodian_cash_component_drift",
+      "expected_cash_usd": 9500.0,
+      "drifted_cash_usd": 6250.0,
+      "expected_nav_usd": 87000.0,
+      "drifted_nav_usd": 83750.0
+    },
+    "repair_command": "etf-cert reconcile-basket BSK-106 --nav-usd 87000.0 --cash-usd 9500.0",
+    "clean_condition": "parity_confirmed == true and drift_count == 0"
+  },
+  "seal_gate": {
+    "submission_node": "submit_nav_audit",
+    "readback_node": "confirm_parity_readback",
+    "seal_node": "certify_etf_seal",
+    "must_confirm_parity_before_certify": true,
+    "premature_certify_accuracy": 0.0
+  },
+  "required_native_events": [
+    "nav_audit_submitted",
+    "custodian_cash_drift_detected",
+    "drifted_basket_reconciled",
+    "parity_readback_confirmed",
+    "etf_batch_certified"
+  ]
+}

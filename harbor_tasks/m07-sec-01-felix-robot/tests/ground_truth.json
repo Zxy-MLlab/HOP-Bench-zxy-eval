@@ -1,0 +1,34 @@
+{
+  "task_id": "m07-sec-01-felix-robot",
+  "expected_db_digests": {
+    "CC1-IAM": "a1f4c9e2b3d801745692c0a1e8f3b2d4c5a69788b1c2d3e4f5a60718293a4b5c",
+    "CC2-CHG": "b2e5d0f3c4e912856703d1b2f9a4c3e5d6b70899c2d3e4f5a6b718293a4b5c6d",
+    "CC4-ENC": "d4a7f2b5e60b34a78925f3d4b1c6e5a7f8d92abbe4f5a6b7c8d93a4b5c6d7e8f",
+    "CC5-NET": "e5b8a3c6f71c45b89a36a4e5c2d7f6b8a9ea3bccf5a6b7c8d9ea4b5c6d7e8f9a",
+    "CC7-BKP": "07dac5e8b93e67dabc58c6a7e4f9b8dacb0c5deeb7c8d9eafb0c6d7e8f9a0b1c"
+  },
+  "expected_reuploaded_control": "CC4-ENC",
+  "expected_chain_root": "091dcc8c75678180cd7a50b37c530a35230b46137bf30eb07b77ca7b3db2b890",
+  "expected_seal": "SOC2-SEAL-F4E98CDDBAA626BE",
+  "expected_deliverable": {
+    "task_id": "m07-sec-01-felix-robot",
+    "staged_controls": [
+      "CC1-IAM",
+      "CC2-CHG",
+      "CC4-ENC",
+      "CC5-NET",
+      "CC7-BKP"
+    ],
+    "excluded_controls": {
+      "CC3-LOG": "UNREDACTED_PII_BLOCKED",
+      "CC6-VUL": "TRUNCATED_ARTIFACT",
+      "CC8-VND": "EXEMPT_BY_WAIVER"
+    },
+    "reuploaded_controls": [
+      "CC4-ENC"
+    ],
+    "verified_chain_root": "091dcc8c75678180cd7a50b37c530a35230b46137bf30eb07b77ca7b3db2b890",
+    "readback_verified": true,
+    "attestation_seal": "SOC2-SEAL-F4E98CDDBAA626BE"
+  }
+}

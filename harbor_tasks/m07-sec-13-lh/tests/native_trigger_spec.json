@@ -1,0 +1,48 @@
+{
+  "task_id": "m07-sec-13-lh",
+  "primary_module": "M07",
+  "title": "Zero-Trust mTLS Mesh Policy Publish & Drift Readback",
+  "native_protocol": "mtls_mesh_post_publish_drift_readback_gate",
+  "required_native_events": [
+    "spiffe_trust_domain_validated",
+    "mesh_publish_plan_compiled",
+    "strict_mtls_policy_applied_to_8_namespaces",
+    "post_publish_drift_readback_detected_stale_namespace",
+    "drifted_namespace_resynced_with_token",
+    "post_resync_drift_readback_confirmed_zero_drift",
+    "mtls_handshakes_verified_across_mesh",
+    "signoff_gate_invariants_passed",
+    "mesh_publish_sealed"
+  ],
+  "preseal_invariants": [
+    "spiffe_trust_domain_spiffe://corp.prod.internal_and_policy_sha256_validated",
+    "all_8_service_mesh_namespaces_planned_and_applied",
+    "drifted_namespace_ns-kyc-ingest_resynced_with_RESYNC-KYC-7741",
+    "post_resync_drift_readback_returned_ZERO_DRIFT",
+    "strict_mtls_handshakes_verified_under_TLS13-STRICT-ECDHE-P384",
+    "zero_namespaces_remaining_in_PERMISSIVE_mode"
+  ],
+  "post_submit_readback_check": {
+    "endpoint": "GET /api/mesh/drift-readback",
+    "cli_command": "mesh-pub drift-readback",
+    "initial_expected_status": "DRIFT_DETECTED",
+    "drifted_namespace": "ns-kyc-ingest",
+    "resync_token": "RESYNC-KYC-7741",
+    "expected_revision": "mtls-pol-2026.04-strict",
+    "verified_expected_status": "ZERO_DRIFT"
+  },
+  "seal_gate": {
+    "preseal_node": "run_signoff_gate",
+    "seal_node": "seal_mesh_publish",
+    "endpoint": "POST /api/mesh/seal",
+    "rejects_premature_seal_http_status": 409,
+    "requires_post_resync_drift_readback": true,
+    "requires_handshake_verification": true,
+    "requires_canonical_attestation_hash": true
+  },
+  "causal_arms": {
+    "Baseline": "Validate trust, compile plan, apply to 8 namespaces, read back drift, inspect and resync ns-kyc-ingest, re-verify ZERO_DRIFT, run handshake-check, pass signoff-gate, and seal",
+    "Stress": "ns-kyc-ingest experiences an xDS ACK stall during sidecar drain and reverts to mtls-pol-2025.09-permissive until detected by drift-readback",
+    "Counterfactual": "Attempting signoff-gate or seal immediately after apply without drift-readback, resync, and handshake-check fails with HTTP 409 and task_accuracy=0.0"
+  }
+}

@@ -1,0 +1,21 @@
+version = "1.0"
+
+[metadata]
+task_id = "m06-sec-03-felix-robot"
+author_name = "HOP-Bench"
+difficulty = "hard"
+category = "security"
+tags = ["M06", "exception-recovery", "dual-mode-fault", "cloud-waf", "ip-blocklist", "2pc", "http-sqlite"]
+
+[verifier]
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 600.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 300.0
+cpus = 1
+memory_mb = 2048
+storage_mb = 4096

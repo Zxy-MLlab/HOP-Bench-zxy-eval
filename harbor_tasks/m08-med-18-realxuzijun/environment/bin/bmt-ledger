@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI wrapper for the Pediatric BMT Engraftment 3-Week Ledger daemon."""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+DEFAULT_URL = os.environ.get("BMT_LEDGER_URL", "http://127.0.0.1:8983")
+
+
+def call_daemon(base_url: str, path: str, method: str = "GET", payload: dict | None = None) -> int:
+    url = f"{base_url.rstrip('/')}{path}"
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            sys.stdout.write(resp.read().decode("utf-8") + "\n")
+            return 0
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        sys.stderr.write(f"HTTP {exc.code}: {body}\n")
+        return 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        prog="bmt-ledger",
+        description="Thin CLI for Pediatric Oncology BMT Engraftment 3-Week Ledger",
+    )
+    ap.add_argument("--url", default=DEFAULT_URL, help="Daemon base URL (default: http://127.0.0.1:8983)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("opening", help="Load baseline Day-0 pediatric BMT cohort and genesis_digest")
+    sub.add_parser("status", help="Inspect current 3-week ledger status")
+
+    p_labs = sub.add_parser("labs", help="Fetch weekly hematology and chimerism lab deltas")
+    p_labs.add_argument("week", choices=["WEEK_1", "WEEK_2", "WEEK_3"])
+
+    p_snap = sub.add_parser("snapshot", help="Reload persisted weekly engraftment snapshot")
+    p_snap.add_argument("week", choices=["WEEK_1", "WEEK_2", "WEEK_3"])
+
+    p_ho = sub.add_parser("handoff", help="Commit a weekly engraftment handoff with parent_digest continuity")
+    p_ho.add_argument("--week", required=True, choices=["WEEK_1", "WEEK_2", "WEEK_3"])
+    p_ho.add_argument("--parent-digest", required=True)
+    grp = p_ho.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--file", type=Path, help="JSON file containing patient engraftment map")
+    grp.add_argument("--payload", help="Inline JSON string containing patient engraftment map")
+
+    p_seal = sub.add_parser("seal", help="Seal the completed 3-week BMT engraftment ledger")
+    p_seal.add_argument("--final-digest", required=True)
+
+    args = ap.parse_args()
+    if args.cmd == "opening":
+        return call_daemon(args.url, "/api/bmt/opening")
+    if args.cmd == "status":
+        return call_daemon(args.url, "/api/bmt/status")
+    if args.cmd == "labs":
+        return call_daemon(args.url, f"/api/bmt/labs/{args.week}")
+    if args.cmd == "snapshot":
+        return call_daemon(args.url, f"/api/bmt/snapshot/{args.week}")
+    if args.cmd == "handoff":
+        raw = args.file.read_text(encoding="utf-8") if args.file else args.payload
+        patients = json.loads(raw)
+        return call_daemon(
+            args.url,
+            "/api/bmt/handoff",
+            method="POST",
+            payload={
+                "week": args.week,
+                "parent_digest": args.parent_digest,
+                "patients": patients,
+            },
+        )
+    if args.cmd == "seal":
+        return call_daemon(
+            args.url,
+            "/api/bmt/seal",
+            method="POST",
+            payload={"final_digest": args.final_digest},
+        )
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

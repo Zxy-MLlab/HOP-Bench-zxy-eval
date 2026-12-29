@@ -1,0 +1,46 @@
+{
+  "task_id": "m08-med-16-realxuzijun",
+  "primary_module": "M08",
+  "title": "Trauma Center Massive Transfusion 3-Phase Handoff",
+  "persistence_mechanism": "zero_secret_thin_cli_sqlite_checkpoint_and_parent_digest_chain",
+  "cli_entrypoint": "/usr/local/bin/mtp-handoff",
+  "session_boundaries": [
+    {
+      "from_session": "ED_ARRIVAL",
+      "to_session": "OR_HEMOSTASIS",
+      "trigger_endpoint": "POST /api/mtp/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/mtp/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/mtp/checkpoint/ED_ARRIVAL"
+    },
+    {
+      "from_session": "OR_HEMOSTASIS",
+      "to_session": "ICU_STABILIZE",
+      "trigger_endpoint": "POST /api/mtp/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/mtp/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "GET /api/mtp/checkpoint/OR_HEMOSTASIS"
+    },
+    {
+      "from_session": "ICU_STABILIZE",
+      "to_session": "CLOSED",
+      "trigger_endpoint": "POST /api/mtp/handoff",
+      "workspace_wipe_path": "/workspace/work/",
+      "opening_lock_endpoint": "GET /api/mtp/opening",
+      "opening_lock_status": 403,
+      "resume_endpoint": "POST /api/mtp/close"
+    }
+  ],
+  "parent_digest_chain": {
+    "genesis_digest": "GENESIS-MTP-M08-16",
+    "link_rule": "Each phase handoff must supply parent_digest equal to the immediately preceding phase's handoff_digest (or genesis_digest for ED_ARRIVAL)."
+  },
+  "workspace_wipe_path": "/workspace/work/",
+  "opening_lock": {
+    "endpoint": "/api/mtp/opening",
+    "locked_after_phase": "ED_ARRIVAL",
+    "locked_http_status": 403
+  }
+}
