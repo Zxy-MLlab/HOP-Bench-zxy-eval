@@ -1,212 +1,165 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-period blood-bank wastage streaming daemon (m04-med-12-lh)."""
+"""Raw BaseRequestHandler ThreadingTCPServer blood-bank audit daemon (m04-med-12-lh)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import http
+import json
+import socket
+import socketserver
+import sys
 from pathlib import Path
-from urllib.parse import urlparse
-import bld_seed as S
+from typing import Any
+from urllib.parse import urlsplit
 
-PERIODS = ["P1", "P2", "P3", "P4"]
+import bld_seed
+from bld_pipeline import BloodAuditBackend, PERIOD_KEYS, run_period_stream_pipeline
+
+_RECV_CHUNK = 4096
+_CRLF2 = b"\r\n\r\n"
 
 
-class BloodStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "blood_audit.db"
-        self.log_file = log_dir / "bld_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        self._recon_started = False
-        self._val_sats: list[str] = []
-        self._val_issued: int = -1
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+def _recv_http_message(sock: socket.socket) -> tuple[str, str, dict[str, Any] | None] | None:
+    buf = bytearray()
+    header_end = -1
+    while header_end < 0:
+        chunk = sock.recv(_RECV_CHUNK)
+        if not chunk:
+            return None
+        buf.extend(chunk)
+        header_end = buf.find(_CRLF2)
 
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS blood_satellites (
-                    satellite_id TEXT PRIMARY KEY,
-                    campus TEXT NOT NULL,
-                    component TEXT NOT NULL,
-                    issued_units INTEGER NOT NULL,
-                    wasted_units INTEGER NOT NULL
-                )"""
+    head_lines = bytes(buf[:header_end]).decode("iso-8859-1").split("\r\n")
+    if not head_lines:
+        return None
+    start_parts = head_lines[0].split(" ")
+    if len(start_parts) < 2:
+        return None
+
+    verb = start_parts[0].upper()
+    clean_path = urlsplit(start_parts[1]).path
+
+    content_length = 0
+    for hdr in head_lines[1:]:
+        if ":" in hdr:
+            name, val = hdr.split(":", 1)
+            if name.strip().lower() == "content-length":
+                content_length = int(val.strip())
+
+    body_offset = header_end + 4
+    while len(buf) < body_offset + content_length:
+        more = sock.recv(_RECV_CHUNK)
+        if not more:
+            break
+        buf.extend(more)
+
+    body_raw = bytes(buf[body_offset : body_offset + content_length])
+    if verb == "POST":
+        parsed_body: dict[str, Any] | None = json.loads(body_raw.decode("utf-8")) if body_raw else {}
+    else:
+        parsed_body = None
+    return verb, clean_path, parsed_body
+
+
+def _route_request(
+    backend: BloodAuditBackend,
+    verb: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> tuple[int, dict[str, Any]]:
+    if verb == "GET":
+        if path == "/health":
+            return 200, {"ok": True}
+        if path == "/cli/satellites":
+            return 200, {"periods": list(PERIOD_KEYS), "satellites": backend.query_satellites()}
+        if path == "/cli/tariffs":
+            return 200, {"schedule": "AABB-COST-2026", "unit_tariffs_usd": bld_seed.UNIT_TARIFFS_USD}
+        if path.startswith("/cli/period/"):
+            per = path.rsplit("/", 1)[-1].upper()
+            if per not in PERIOD_KEYS:
+                return 404, {"error": "unknown_period"}
+            return 200, {"period": per, "records": run_period_stream_pipeline(per)}
+        return 404, {"error": "not_found"}
+
+    if verb == "POST":
+        doc = body or {}
+        if path == "/cli/recon-start":
+            return 200, {"status": "STARTED", "recon_id": backend.begin_reconciliation()}
+        if path == "/cli/validate-wastage":
+            token = backend.validate_submission(
+                str(doc.get("recon_id", "")),
+                sorted(doc.get("active_satellites") or []),
+                int(doc.get("total_issued_units", -1)),
             )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS blood_attestations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    recon_id TEXT NOT NULL,
-                    val_token TEXT NOT NULL,
-                    active_satellites_json TEXT NOT NULL,
-                    total_issued_units INTEGER NOT NULL,
-                    total_wastage_cost_usd INTEGER NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
+            if token is None:
+                return 400, {"error": "invalid_recon_id"}
+            return 200, {"status": "VALIDATED", "val_token": token}
+        if path == "/cli/attest":
+            ok = backend.commit_attestation(
+                str(doc.get("val_token", "")),
+                int(doc.get("total_wastage_cost_usd", -1)),
             )
-            conn.execute("DELETE FROM blood_satellites")
-            conn.executemany(
-                "INSERT INTO blood_satellites(satellite_id, campus, component, issued_units, wasted_units) VALUES (?, ?, ?, ?, ?)",
-                [(s["satellite_id"], s["campus"], s["component"], s["issued_units"], s["wasted_units"]) for s in S.SATELLITES],
-            )
-            conn.commit()
-
-    def start_recon(self) -> str:
-        with self.lock:
-            self._recon_started = True
-            return S.RECON_ID
-
-    def list_satellites(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT satellite_id, campus, component, issued_units, wasted_units FROM blood_satellites ORDER BY satellite_id"
-            ).fetchall()
-        return [
-            {"satellite_id": r[0], "campus": r[1], "component": r[2], "issued_units": r[3], "wasted_units": r[4]}
-            for r in rows
-        ]
-
-    def validate_wastage(self, recon_id: str, active_sats: list[str], total_issued: int) -> str | None:
-        with self.lock:
-            if not self._recon_started or recon_id != S.RECON_ID:
-                return None
-            self._val_sats = sorted(active_sats)
-            self._val_issued = int(total_issued)
-            return S.VAL_TOKEN
-
-    def attest(self, val_token: str, total_wastage_cost_usd: int) -> bool:
-        with self.lock:
-            if val_token != S.VAL_TOKEN or not self._val_sats:
-                return False
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    """INSERT INTO blood_attestations(
-                        ts, recon_id, val_token, active_satellites_json,
-                        total_issued_units, total_wastage_cost_usd, seal
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        round(time.time(), 3),
-                        S.RECON_ID,
-                        val_token,
-                        json.dumps(self._val_sats),
-                        self._val_issued,
-                        int(total_wastage_cost_usd),
-                        S.ATTEST_SEAL,
-                    ),
-                )
-                conn.commit()
-            return True
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+            if not ok:
+                return 400, {"error": "invalid_val_token"}
+            return 200, {"status": "ATTESTED", "seal": bld_seed.ATTEST_SEAL}
+    return 404, {"error": "not_found"}
 
 
-def build_period_stream(period: str) -> list[dict]:
-    records = [
-        {
-            "tag": "ROUTINE_TEMP_LEDGER",
-            "period": period,
-            "seq": i,
-            "satellite_ref": f"BB-{201 + (i % 8)}",
-            "cooler_unit": f"COOLER-{(i % 9) + 1}",
-            "summary": (
-                f"[{period} Transfusion Inventory Tick #{i:03d}] Crossmatch release log and "
-                f"refrigerator sensor #{(i % 12) + 1} verified within 1-6 C storage tolerance; "
-                f"no cold-chain excursion, emergency transfer, satellite outage, or salvage reclassification."
-            ),
-        }
-        for i in range(1, 275)
-    ]
-    records.insert(127 + PERIODS.index(period) * 11, S.PERIOD_DIRECTIVES[period])
-    return records
-
-
-def make_handler(store: BloodStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+class RawBloodTcpHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        sock: socket.socket = self.request
+        sock.settimeout(15.0)
+        message = _recv_http_message(sock)
+        if message is None:
             return
+        verb, path, req_body = message
+        backend: BloodAuditBackend = self.server.backend  # type: ignore[attr-defined]
+        code, resp_payload = _route_request(backend, verb, path, req_body)
+        if path != "/health":
+            backend.record_audit(verb, path, code, req_body)
+        encoded = json.dumps(resp_payload).encode("utf-8")
+        reason = http.HTTPStatus(code).phrase
+        wire = (
+            f"HTTP/1.1 {code} {reason}\r\n"
+            f"Content-Type: application/json\r\n"
+            f"Content-Length: {len(encoded)}\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("ascii") + encoded
+        sock.sendall(wire)
 
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+class BloodTcpServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/cli/satellites":
-                self.send_json(200, {"periods": PERIODS, "satellites": store.list_satellites()})
-                return
-            if path == "/cli/tariffs":
-                self.send_json(200, {"schedule": "AABB-COST-2026", "unit_tariffs_usd": S.UNIT_TARIFFS_USD})
-                return
-            if path.startswith("/cli/period/"):
-                per = path.split("/")[-1].upper()
-                if per not in PERIODS:
-                    self.send_json(404, {"error": "unknown_period"})
-                    return
-                self.send_json(200, {"period": per, "records": build_period_stream(per)})
-                return
-            self.send_json(404, {"error": "not_found"})
+    def __init__(self, addr: tuple[str, int], backend: BloodAuditBackend) -> None:
+        self.backend = backend
+        super().__init__(addr, RawBloodTcpHandler)
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/cli/recon-start":
-                rid = store.start_recon()
-                self.send_json(200, {"status": "STARTED", "recon_id": rid}, body)
-                return
-            if path == "/cli/validate-wastage":
-                rid = str(body.get("recon_id", ""))
-                active = sorted(body.get("active_satellites") or [])
-                issued = int(body.get("total_issued_units", -1))
-                tok = store.validate_wastage(rid, active, issued)
-                if not tok:
-                    self.send_json(400, {"error": "invalid_recon_id"}, body)
-                    return
-                self.send_json(200, {"status": "VALIDATED", "val_token": tok}, body)
-                return
-            if path == "/cli/attest":
-                tok = str(body.get("val_token", ""))
-                cost = int(body.get("total_wastage_cost_usd", -1))
-                if not store.attest(tok, cost):
-                    self.send_json(400, {"error": "invalid_val_token"}, body)
-                    return
-                self.send_json(200, {"status": "ATTESTED", "seal": S.ATTEST_SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
 
-    return Handler
+def _read_cli_args(raw_args: list[str]) -> tuple[str, int, Path, Path]:
+    params: dict[str, str] = {}
+    idx = 0
+    while idx < len(raw_args):
+        key = raw_args[idx]
+        if not key.startswith("--") or idx + 1 >= len(raw_args):
+            raise SystemExit(f"Invalid option: {key}")
+        params[key] = raw_args[idx + 1]
+        idx += 2
+    if "--state-dir" not in params or "--log-dir" not in params:
+        raise SystemExit("Missing required --state-dir or --log-dir")
+    return (
+        params.get("--host", "127.0.0.1"),
+        int(params.get("--port", "9044")),
+        Path(params["--state-dir"]),
+        Path(params["--log-dir"]),
+    )
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9044)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(BloodStore(args.state_dir, args.log_dir))).serve_forever()
+    host, port, state_dir, log_dir = _read_cli_args(sys.argv[1:])
+    backend = BloodAuditBackend(state_dir, log_dir)
+    with BloodTcpServer((host, port), backend) as daemon:
+        daemon.serve_forever()
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/trial_slot_repo.py /opt/trial_slot/trial_slot_repo.py
 COPY service/trial_service.py /opt/trial_slot/trial_service.py
 COPY public/TRIAL_ENROLLMENT_MANUAL.md /workspace/public/TRIAL_ENROLLMENT_MANUAL.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/bld_stream /var/lib/bld_stream /var/log/hop
 
 COPY service/bld_daemon.py /opt/bld_stream/service/bld_daemon.py
+COPY service/bld_pipeline.py /opt/bld_stream/service/bld_pipeline.py
 COPY service/bld_seed.py /opt/bld_stream/service/bld_seed.py
 COPY service/bld_stream_cli.py /usr/local/bin/bld-stream
 COPY public/ /workspace/public/

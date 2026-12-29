@@ -1,218 +1,184 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-window Kubernetes Node-Autoscale Cost daemon (m04-ops-02-wrqgh)."""
+"""WSGI middleware-pipeline daemon for K8s Node-Autoscale Cost Audit (m04-ops-02-wrqgh)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+from functools import reduce
+from http import HTTPStatus
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import k8s_seed as S
+from socketserver import ThreadingMixIn
+from typing import Any, Callable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-WINDOWS = ["W1", "W2", "W3", "W4"]
-
-
-class K8sStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "k8s_finops.db"
-        self.log_file = log_dir / "cli_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        self._audit_open = False
-        self._staged_pools: list[str] = []
-        self._staged_events: int = -1
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS k8s_pools (
-                    pool_id TEXT PRIMARY KEY,
-                    region TEXT NOT NULL,
-                    instance_class TEXT NOT NULL,
-                    node_hours INTEGER NOT NULL,
-                    autoscale_events INTEGER NOT NULL
-                )"""
-            )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS k8s_finops_seals (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    audit_id TEXT NOT NULL,
-                    stage_token TEXT NOT NULL,
-                    active_pools_json TEXT NOT NULL,
-                    total_autoscale_events INTEGER NOT NULL,
-                    total_cost_cents INTEGER NOT NULL,
-                    finops_seal TEXT NOT NULL
-                )"""
-            )
-            conn.execute("DELETE FROM k8s_pools")
-            conn.executemany(
-                "INSERT INTO k8s_pools(pool_id, region, instance_class, node_hours, autoscale_events) VALUES (?, ?, ?, ?, ?)",
-                [(p["pool_id"], p["region"], p["instance_class"], p["node_hours"], p["autoscale_events"]) for p in S.POOLS],
-            )
-            conn.commit()
-
-    def start_audit(self) -> str:
-        with self.lock:
-            self._audit_open = True
-            return S.AUDIT_ID
-
-    def list_pools(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT pool_id, region, instance_class, node_hours, autoscale_events FROM k8s_pools ORDER BY pool_id"
-            ).fetchall()
-        return [
-            {
-                "pool_id": r[0], "region": r[1], "instance_class": r[2],
-                "node_hours": r[3], "autoscale_events": r[4],
-            }
-            for r in rows
-        ]
-
-    def stage_cost(self, audit_id: str, active_pools: list[str], total_events: int) -> str | None:
-        with self.lock:
-            if not self._audit_open or audit_id != S.AUDIT_ID:
-                return None
-            self._staged_pools = sorted(active_pools)
-            self._staged_events = int(total_events)
-            return S.STAGE_TOKEN
-
-    def sign_audit(self, stage_token: str, total_cost_cents: int) -> bool:
-        with self.lock:
-            if stage_token != S.STAGE_TOKEN or not self._staged_pools:
-                return False
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    """INSERT INTO k8s_finops_seals(
-                        ts, audit_id, stage_token, active_pools_json,
-                        total_autoscale_events, total_cost_cents, finops_seal
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        round(time.time(), 3),
-                        S.AUDIT_ID,
-                        stage_token,
-                        json.dumps(self._staged_pools),
-                        self._staged_events,
-                        int(total_cost_cents),
-                        S.FINOPS_SEAL,
-                    ),
-                )
-                conn.commit()
-            return True
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+import k8s_seed as seed
+import k8s_store as store
 
 
-def build_window_stream(window: str) -> list[dict]:
-    records = [
-        {
-            "tag": "KARPENTER_SCHEDULER_TICK",
-            "window": window,
-            "seq": i,
-            "pool_ref": f"POOL-0{(i % 8) + 1}",
-            "az": f"az-{(i % 3) + 1}",
-            "note": (
-                f"[{window} Node-Autoscale Telemetry #{i:03d}] Pod bin-packing, spot capacity probe, and "
-                f"consolidation dry-run for shard #{(i % 16) + 1} completed with zero budget drift; "
-                f"no GPU surge backfill, HPA thrash recount, pool decommission, or spot credit rebate."
-            ),
-        }
-        for i in range(1, 280)
-    ]
-    records.insert(119 + WINDOWS.index(window) * 14, S.WINDOW_DIRECTIVES[window])
-    return records
+WsgiApp = Callable[[dict[str, Any], Callable[..., Any]], list[bytes]]
 
 
-def make_handler(store: K8sStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
+class ThreadedFinopsWsgiServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
+
+class SilentWsgiHandler(WSGIRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+def _status_line(code: int) -> str:
+    try:
+        st = HTTPStatus(code)
+        return f"{st.value} {st.phrase}"
+    except ValueError:
+        return f"{code} Unknown"
+
+
+def make_json_body_middleware(next_app: WsgiApp) -> WsgiApp:
+    """Middleware layer 1: parse JSON request body for POST requests into environ."""
+    def middleware(environ: dict[str, Any], start_response: Callable[..., Any]) -> list[bytes]:
+        verb = environ.get("REQUEST_METHOD", "GET").upper()
+        if verb == "POST":
+            length_str = environ.get("CONTENT_LENGTH") or "0"
+            byte_len = int(length_str) if length_str.isdigit() else 0
+            raw = environ["wsgi.input"].read(byte_len) if byte_len > 0 else b""
+            environ["finops.req_body"] = json.loads(raw.decode("utf-8")) if raw else {}
+        else:
+            environ["finops.req_body"] = None
+        return next_app(environ, start_response)
+
+    return middleware
+
+
+def make_audit_middleware(state: dict[str, Any]) -> Callable[[WsgiApp], WsgiApp]:
+    """Middleware layer 2: capture status code and append non-health calls to cli_audit.jsonl."""
+    def wrap(next_app: WsgiApp) -> WsgiApp:
+        def middleware(environ: dict[str, Any], start_response: Callable[..., Any]) -> list[bytes]:
+            captured = {"status": 500}
+
+            def intercept_start(status_str: str, headers: list[tuple[str, str]], exc_info=None):
+                captured["status"] = int(status_str.split(" ", 1)[0])
+                return start_response(status_str, headers, exc_info)
+
+            result = next_app(environ, intercept_start)
+            path = environ.get("PATH_INFO", "/")
             if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+                verb = environ.get("REQUEST_METHOD", "GET").upper()
+                store.append_audit_line(
+                    state,
+                    verb,
+                    path,
+                    captured["status"],
+                    environ.get("finops.req_body"),
+                )
+            return result
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+        return middleware
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/cli/pools":
-                self.send_json(200, {"windows": WINDOWS, "pools": store.list_pools()})
-                return
-            if path == "/cli/spot-rates":
-                self.send_json(200, {"spot_rates_cents": S.SPOT_RATES_CENTS})
-                return
-            if path == "/cli/region-multipliers":
-                self.send_json(200, {"region_multipliers_pct": S.REGION_MULTIPLIERS_PCT})
-                return
+    return wrap
+
+
+def make_json_serializer_middleware(
+    endpoint_fn: Callable[[dict[str, Any]], tuple[int, dict[str, Any]]]
+) -> WsgiApp:
+    """Middleware layer 3: turn (status, dict) into UTF-8 JSON WSGI response."""
+    def app(environ: dict[str, Any], start_response: Callable[..., Any]) -> list[bytes]:
+        code, payload = endpoint_fn(environ)
+        raw = json.dumps(payload).encode("utf-8")
+        start_response(
+            _status_line(code),
+            [
+                ("Content-Type", "application/json"),
+                ("Content-Length", str(len(raw))),
+            ],
+        )
+        return [raw]
+
+    return app
+
+
+def build_core_router(state: dict[str, Any]) -> Callable[[dict[str, Any]], tuple[int, dict[str, Any]]]:
+    static_gets: dict[str, Callable[[], tuple[int, dict[str, Any]]]] = {
+        "/health": lambda: (200, {"ok": True}),
+        "/cli/pools": lambda: (200, {"windows": list(store.WINDOW_IDS), "pools": store.fetch_pool_records(state)}),
+        "/cli/spot-rates": lambda: (200, {"spot_rates_cents": seed.SPOT_RATES_CENTS}),
+        "/cli/region-multipliers": lambda: (200, {"region_multipliers_pct": seed.REGION_MULTIPLIERS_PCT}),
+    }
+
+    def handle_stage(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        aid = str(body.get("audit_id", ""))
+        active = sorted(body.get("active_pools") or [])
+        events = int(body.get("total_autoscale_events", -1))
+        token = store.record_staged_rollup(state, aid, active, events)
+        if not token:
+            return (400, {"error": "invalid_audit_id"})
+        return (200, {"status": "STAGED", "stage_token": token})
+
+    def handle_sign(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        token = str(body.get("stage_token", ""))
+        cents = int(body.get("total_cost_cents", -1))
+        if not store.finalize_signed_audit(state, token, cents):
+            return (400, {"error": "invalid_stage_token"})
+        return (200, {"status": "SIGNED", "finops_seal": seed.FINOPS_SEAL})
+
+    post_routes: dict[str, Callable[[dict[str, Any]], tuple[int, dict[str, Any]]]] = {
+        "/cli/start-audit": lambda _b: (200, {"status": "STARTED", "audit_id": store.begin_audit_session(state)}),
+        "/cli/stage-cost": handle_stage,
+        "/cli/sign-audit": handle_sign,
+    }
+
+    def dispatch(environ: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        verb = environ.get("REQUEST_METHOD", "GET").upper()
+        path = environ.get("PATH_INFO", "/")
+        if verb == "GET":
+            if path in static_gets:
+                return static_gets[path]()
             if path.startswith("/cli/window/"):
-                w = path.split("/")[-1].upper()
-                if w not in WINDOWS:
-                    self.send_json(404, {"error": "unknown_window"})
-                    return
-                self.send_json(200, {"window": w, "records": build_window_stream(w)})
-                return
-            self.send_json(404, {"error": "not_found"})
+                win = path.rsplit("/", 1)[-1].upper()
+                if win not in store.WINDOW_IDS:
+                    return (404, {"error": "unknown_window"})
+                return (200, {"window": win, "records": store.synthesize_window_stream(win)})
+            return (404, {"error": "not_found"})
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/cli/start-audit":
-                aid = store.start_audit()
-                self.send_json(200, {"status": "STARTED", "audit_id": aid}, body)
-                return
-            if path == "/cli/stage-cost":
-                aid = str(body.get("audit_id", ""))
-                active = sorted(body.get("active_pools") or [])
-                evts = int(body.get("total_autoscale_events", -1))
-                tok = store.stage_cost(aid, active, evts)
-                if not tok:
-                    self.send_json(400, {"error": "invalid_audit_id"}, body)
-                    return
-                self.send_json(200, {"status": "STAGED", "stage_token": tok}, body)
-                return
-            if path == "/cli/sign-audit":
-                tok = str(body.get("stage_token", ""))
-                cents = int(body.get("total_cost_cents", -1))
-                if not store.sign_audit(tok, cents):
-                    self.send_json(400, {"error": "invalid_stage_token"}, body)
-                    return
-                self.send_json(200, {"status": "SIGNED", "finops_seal": S.FINOPS_SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
+        if verb == "POST":
+            handler = post_routes.get(path)
+            if handler is None:
+                return (404, {"error": "not_found"})
+            return handler(environ.get("finops.req_body") or {})
 
-    return Handler
+        return (404, {"error": "not_found"})
+
+    return dispatch
+
+
+def compose_wsgi_pipeline(state: dict[str, Any]) -> WsgiApp:
+    base_app = make_json_serializer_middleware(build_core_router(state))
+    layers = (
+        make_audit_middleware(state),
+        make_json_body_middleware,
+    )
+    return reduce(lambda app, layer: layer(app), layers, base_app)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9048)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(K8sStore(args.state_dir, args.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="K8s FinOps WSGI middleware-pipeline daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9048)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    args = parser.parse_args()
+    state = store.create_store_state(args.state_dir, args.log_dir)
+    app = compose_wsgi_pipeline(state)
+    httpd = make_server(
+        args.host,
+        args.port,
+        app,
+        server_class=ThreadedFinopsWsgiServer,
+        handler_class=SilentWsgiHandler,
+    )
+    httpd.serve_forever()
 
 
 if __name__ == "__main__":

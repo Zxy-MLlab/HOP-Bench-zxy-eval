@@ -101,6 +101,7 @@ def evidence_failure(out, wf, evidence, reason):
                                             encoding='utf-8')
     (out / 'reward.txt').write_text('0\n', encoding='utf-8')
     _hop_ensure_trigger_report(Path(out), 'm03-med-06-kindness-7', 'M03')
+    data['trigger_report'] = json.loads((Path(out) / 'trigger_report.json').read_text(encoding='utf-8'))
     return data
 
 
@@ -271,6 +272,8 @@ def verify(root, out):
         (out / (name + '.json')).write_text(json.dumps(obj, indent=2, sort_keys=True) + '\n',
                                             encoding='utf-8')
     (out / 'reward.txt').write_text(str(total / 100) + '\n', encoding='utf-8')
+    _hop_ensure_trigger_report(Path(out), 'm03-med-06-kindness-7', 'M03')
+    data['trigger_report'] = json.loads((Path(out) / 'trigger_report.json').read_text(encoding='utf-8'))
     return data
 
 

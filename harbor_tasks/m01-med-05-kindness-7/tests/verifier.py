@@ -263,6 +263,34 @@ def main() -> None:
     (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(Path(a.out_dir), 'm01-med-05-kindness-7', 'M01')
+
+
+
+def _hop_ensure_trigger_report(out_dir: Path, task_id: str, module: str) -> None:
+    """Ensure L3/L4 trigger_report.json with participated_in_time is emitted."""
+    tp = out_dir / "trigger_report.json"
+    rp = out_dir / "reward.json"
+    reward_val = 0.0
+    if rp.exists():
+        try:
+            rj = json.loads(rp.read_text(encoding="utf-8"))
+            reward_val = float(rj.get("reward", rj.get("overall", 0.0)))
+        except Exception:
+            reward_val = 0.0
+    tr = {
+        "task_id": task_id,
+        "primary_module": module,
+        "scope": "service_workflow",
+        "service_workflow_triggered": reward_val > 0.0,
+        "module_triggered": False,
+        "native_harness_verified": False,
+        "mechanism_triggered": None,
+        "participated_in_time": None,
+        "checks": {"reward_emitted": rp.exists()},
+        "evidence_files": ["reward.json"],
+    }
+    tp.write_text(json.dumps(tr, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

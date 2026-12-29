@@ -12,6 +12,7 @@ RUN mkdir -p /opt/bmt_ledger/service /var/lib/bmt_ledger /var/log/hop /workspace
     && chmod -R 700 /opt/bmt_ledger /var/lib/bmt_ledger /var/log/hop
 
 COPY service/bmt_cohort.py /opt/bmt_ledger/service/bmt_cohort.py
+COPY service/bmt_engine.py /opt/bmt_ledger/service/bmt_engine.py
 COPY service/bmt_daemon.py /opt/bmt_ledger/service/bmt_daemon.py
 COPY bin/bmt-ledger /usr/local/bin/bmt-ledger
 COPY public/BMT_ENGRAFTMENT_PROTOCOL.md /workspace/public/BMT_ENGRAFTMENT_PROTOCOL.md

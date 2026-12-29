@@ -1,356 +1,313 @@
 #!/usr/bin/env python3
-"""Root HTTP + SQLite daemon for Cloud IAM Key-Compromise 3-Window Rotation Continuity (m08-sec-06-realxuzijun)."""
+"""WSGI middleware pipeline daemon for Cloud IAM 3-Window Rotation Continuity (m08-sec-06-realxuzijun)."""
+from __future__ import annotations
 
 import argparse
-import hashlib
+import functools
+import http
 import json
-import shutil
 import sqlite3
 import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from socketserver import ThreadingMixIn
+from typing import Any, Callable, Iterable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 from iam_principals import CASE_ID, GENESIS_DIGEST, OPENING_PRINCIPALS, WINDOW_ORDER, WINDOW_PLANS
+import iam_store as store
 
-DB_LOCK = threading.Lock()
-
-
-def canonical_window_digest(window: str, parent_digest: str, principals: dict) -> str:
-    payload = {
-        "window": window,
-        "parent_digest": parent_digest,
-        "principals": principals,
-    }
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()[:24]
+WSGIApp = Callable[[dict[str, Any], Callable[[str, list[tuple[str, str]]], Any]], Iterable[bytes]]
 
 
-def init_db(db_path: Path) -> None:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS iam_meta (
-                k TEXT PRIMARY KEY,
-                v TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS window_rollovers (
-                window TEXT PRIMARY KEY,
-                parent_digest TEXT NOT NULL,
-                rollover_digest TEXT NOT NULL,
-                principals_json TEXT NOT NULL,
-                committed_at REAL NOT NULL
-            )
-            """
-        )
-        conn.execute("INSERT OR IGNORE INTO iam_meta (k, v) VALUES ('opening_locked', '0')")
-        conn.execute("INSERT OR IGNORE INTO iam_meta (k, v) VALUES ('finalized', '0')")
-        conn.execute("INSERT OR IGNORE INTO iam_meta (k, v) VALUES ('wipe_count', '0')")
-        conn.commit()
+class ThreadedIamServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 
-def wipe_workspace_work(workspace: Path) -> int:
-    work_dir = workspace / "work"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    removed = 0
-    for child in list(work_dir.iterdir()):
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
-        removed += 1
-    return removed
+class SilentIamHandler(WSGIRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
 
 
-class IamState:
-    def __init__(self, db_path: Path, log_dir: Path, workspace: Path):
-        self.db_path = db_path
-        self.log_dir = log_dir
-        self.workspace = workspace
-        self.audit_path = log_dir / "audit.jsonl"
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        init_db(self.db_path)
-        self._seq = self._load_seq()
-
-    def _load_seq(self) -> int:
-        if not self.audit_path.exists():
-            return 0
-        return sum(1 for ln in self.audit_path.read_text(encoding="utf-8").splitlines() if ln.strip())
-
-    def log_event(self, method: str, path: str, status: int, detail: dict | None = None) -> None:
-        self._seq += 1
-        rec = {
-            "seq": self._seq,
-            "ts": round(time.time(), 3),
-            "method": method,
-            "path": path,
-            "status": status,
-            "detail": detail or {},
-        }
-        with self.audit_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
-
-    def get_meta(self, conn: sqlite3.Connection, key: str) -> str:
-        row = conn.execute("SELECT v FROM iam_meta WHERE k = ?", (key,)).fetchone()
-        return row[0] if row else ""
-
-    def set_meta(self, conn: sqlite3.Connection, key: str, val: str) -> None:
-        conn.execute(
-            "INSERT INTO iam_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
-            (key, val),
-        )
-
-    def get_rollovers(self, conn: sqlite3.Connection) -> dict:
-        rows = conn.execute(
-            "SELECT window, parent_digest, rollover_digest, principals_json FROM window_rollovers"
-        ).fetchall()
-        out = {}
-        for window, parent_digest, rollover_digest, principals_json in rows:
-            out[window] = {
-                "window": window,
-                "parent_digest": parent_digest,
-                "rollover_digest": rollover_digest,
-                "principals": json.loads(principals_json),
-            }
-        return out
-
-
-def make_handler(state: IamState):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            return
-
-        def _send(self, status: int, body: dict, log_path: str | None = None, detail: dict | None = None):
-            raw = json.dumps(body, indent=2).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-            if log_path is not None:
-                state.log_event(self.command, log_path, status, detail)
-
-        def _read_json(self) -> dict | None:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length) if length > 0 else b""
-            try:
-                data = json.loads(raw.decode("utf-8"))
-                return data if isinstance(data, dict) else None
-            except Exception:
-                return None
-
-        def do_GET(self):
-            path = urlparse(self.path).path
-            if path == "/health":
-                self._send(200, {"status": "ok", "service": "iam_rollover"})
-                return
-
-            with DB_LOCK, sqlite3.connect(state.db_path) as conn:
-                if path == "/api/iam/status":
-                    rollovers = state.get_rollovers(conn)
-                    self._send(
-                        200,
-                        {
-                            "case_id": CASE_ID,
-                            "opening_locked": state.get_meta(conn, "opening_locked") == "1",
-                            "finalized": state.get_meta(conn, "finalized") == "1",
-                            "wipe_count": int(state.get_meta(conn, "wipe_count") or "0"),
-                            "committed_windows": [w for w in WINDOW_ORDER if w in rollovers],
-                        },
-                        log_path=path,
-                    )
-                    return
-
-                if path == "/api/iam/opening":
-                    if state.get_meta(conn, "opening_locked") == "1":
-                        self._send(
-                            410,
-                            {"error": "baseline_locked_after_w1_revoke"},
-                            log_path=path,
-                        )
-                        return
-                    self._send(
-                        200,
-                        {
-                            "case_id": CASE_ID,
-                            "genesis_digest": GENESIS_DIGEST,
-                            "window_order": list(WINDOW_ORDER),
-                            "principals": OPENING_PRINCIPALS,
-                        },
-                        log_path=path,
-                    )
-                    return
-
-                if path.startswith("/api/iam/plan/"):
-                    window = path.split("/")[-1]
-                    if window not in WINDOW_PLANS:
-                        self._send(404, {"error": f"unknown_window:{window}"}, log_path=path)
-                        return
-                    self._send(
-                        200,
-                        {"window": window, "plan": WINDOW_PLANS[window]},
-                        log_path=path,
-                        detail={"window": window},
-                    )
-                    return
-
-                if path.startswith("/api/iam/checkpoint/"):
-                    window = path.split("/")[-1]
-                    rollovers = state.get_rollovers(conn)
-                    if window not in rollovers:
-                        self._send(404, {"error": f"checkpoint_not_found:{window}"}, log_path=path)
-                        return
-                    self._send(200, rollovers[window], log_path=path, detail={"window": window})
-                    return
-
-                self._send(404, {"error": "not_found"}, log_path=path)
-
-        def do_POST(self):
-            path = urlparse(self.path).path
-            body = self._read_json()
-            if body is None:
-                self._send(400, {"error": "invalid_json"}, log_path=path)
-                return
-
-            with DB_LOCK, sqlite3.connect(state.db_path) as conn:
-                if path == "/api/iam/rollover":
-                    window = body.get("window")
-                    parent_digest = body.get("parent_digest")
-                    principals = body.get("principals")
-
-                    if window not in WINDOW_ORDER:
-                        self._send(400, {"error": "invalid_window"}, log_path=path, detail={"window": window})
-                        return
-
-                    rollovers = state.get_rollovers(conn)
-                    if window in rollovers:
-                        self._send(409, {"error": f"window_already_committed:{window}"}, log_path=path, detail={"window": window})
-                        return
-
-                    expected_idx = len(rollovers)
-                    if WINDOW_ORDER[expected_idx] != window:
-                        self._send(
-                            409,
-                            {"error": "out_of_order_window", "expected_window": WINDOW_ORDER[expected_idx]},
-                            log_path=path,
-                            detail={"window": window, "expected_window": WINDOW_ORDER[expected_idx]},
-                        )
-                        return
-
-                    expected_parent = GENESIS_DIGEST if expected_idx == 0 else rollovers[WINDOW_ORDER[expected_idx - 1]]["rollover_digest"]
-                    if parent_digest != expected_parent:
-                        self._send(
-                            409,
-                            {"error": "parent_digest_mismatch"},
-                            log_path=path,
-                            detail={"window": window, "reason": "parent_digest_mismatch"},
-                        )
-                        return
-
-                    if not isinstance(principals, dict) or set(principals.keys()) != set(OPENING_PRINCIPALS.keys()):
-                        self._send(400, {"error": "principals_incomplete"}, log_path=path, detail={"window": window})
-                        return
-
-                    normalized = {}
-                    for pid in sorted(OPENING_PRINCIPALS.keys()):
-                        entry = principals[pid]
-                        if not isinstance(entry, dict):
-                            self._send(400, {"error": f"invalid_principal_entry:{pid}"}, log_path=path, detail={"window": window})
-                            return
-                        try:
-                            normalized[pid] = {
-                                "account": str(entry["account"]),
-                                "active_keys": int(entry["active_keys"]),
-                                "revoked_keys": int(entry["revoked_keys"]),
-                                "key_generation": int(entry["key_generation"]),
-                                "exposure_score": round(float(entry["exposure_score"]), 1),
-                                "attestation_state": str(entry["attestation_state"]),
-                                "compliance_verdict": str(entry["compliance_verdict"]),
-                            }
-                        except (KeyError, TypeError, ValueError):
-                            self._send(400, {"error": f"malformed_fields:{pid}"}, log_path=path, detail={"window": window})
-                            return
-
-                    digest = canonical_window_digest(window, parent_digest, normalized)
-                    conn.execute(
-                        """
-                        INSERT INTO window_rollovers (window, parent_digest, rollover_digest, principals_json, committed_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        (window, parent_digest, digest, json.dumps(normalized, sort_keys=True), time.time()),
-                    )
-                    state.set_meta(conn, "opening_locked", "1")
-                    wipes = int(state.get_meta(conn, "wipe_count") or "0") + 1
-                    state.set_meta(conn, "wipe_count", str(wipes))
-                    conn.commit()
-
-                    removed = wipe_workspace_work(state.workspace)
-                    self._send(
-                        200,
-                        {
-                            "window": window,
-                            "parent_digest": parent_digest,
-                            "rollover_digest": digest,
-                            "opening_locked": True,
-                            "workspace_work_wiped": True,
-                            "wiped_entries": removed,
-                        },
-                        log_path=path,
-                        detail={"window": window, "rollover_digest": digest, "wiped_entries": removed},
-                    )
-                    return
-
-                if path == "/api/iam/finalize":
-                    rollovers = state.get_rollovers(conn)
-                    if "W3_ATTEST" not in rollovers:
-                        self._send(409, {"error": "w3_attest_required"}, log_path=path)
-                        return
-                    if state.get_meta(conn, "finalized") == "1":
-                        self._send(409, {"error": "audit_already_finalized"}, log_path=path)
-                        return
-                    final_digest = body.get("final_digest")
-                    if final_digest != rollovers["W3_ATTEST"]["rollover_digest"]:
-                        self._send(409, {"error": "final_digest_mismatch"}, log_path=path)
-                        return
-                    state.set_meta(conn, "finalized", "1")
-                    conn.commit()
-                    chain = {w: rollovers[w]["rollover_digest"] for w in WINDOW_ORDER}
-                    self._send(
-                        200,
-                        {"finalized": True, "case_id": CASE_ID, "window_digests": chain},
-                        log_path=path,
-                        detail={"final_digest": final_digest},
-                    )
-                    return
-
-                self._send(404, {"error": "not_found"}, log_path=path)
-
-    return Handler
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8986)
-    ap.add_argument("--db", type=Path, default=Path("/var/lib/iam_rollover/iam_rollover.db"))
-    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    args = ap.parse_args()
-
-    state = IamState(args.db, args.log_dir, args.workspace)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
+def _format_status(code: int) -> str:
     try:
-        server.serve_forever()
+        phrase = http.HTTPStatus(code).phrase
+    except ValueError:
+        phrase = "OK"
+    return f"{code} {phrase}"
+
+
+def _emit_json(
+    environ: dict[str, Any],
+    start_response: Callable[[str, list[tuple[str, str]]], Any],
+    status: int,
+    payload: dict[str, Any],
+    detail: dict[str, Any] | None = None,
+) -> list[bytes]:
+    environ["iam.audit_status"] = status
+    environ["iam.audit_detail"] = detail or {}
+    body = json.dumps(payload, indent=2).encode("utf-8")
+    start_response(
+        _format_status(status),
+        [("Content-Type", "application/json"), ("Content-Length", str(len(body)))],
+    )
+    return [body]
+
+
+def with_health_probe(nxt: WSGIApp) -> WSGIApp:
+    def middleware(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
+        if environ.get("REQUEST_METHOD") == "GET" and environ.get("PATH_INFO") == "/health":
+            environ["iam.skip_audit"] = True
+            return _emit_json(environ, start_response, 200, {"status": "ok", "service": "iam_rollover"})
+        return nxt(environ, start_response)
+
+    return middleware
+
+
+def with_audit_trail(audit_path: Path, lock: threading.Lock) -> Callable[[WSGIApp], WSGIApp]:
+    seq_box = [store.existing_audit_seq(audit_path)]
+
+    def decorator(nxt: WSGIApp) -> WSGIApp:
+        def middleware(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
+            chunks = list(nxt(environ, start_response))
+            if not environ.get("iam.skip_audit"):
+                with lock:
+                    seq_box[0] += 1
+                    store.record_audit_event(
+                        audit_path,
+                        seq_box[0],
+                        str(environ.get("REQUEST_METHOD", "GET")),
+                        str(environ.get("PATH_INFO", "/")),
+                        int(environ.get("iam.audit_status", 200)),
+                        environ.get("iam.audit_detail") or {},
+                    )
+            return chunks
+
+        return middleware
+
+    return decorator
+
+
+def with_json_parser(nxt: WSGIApp) -> WSGIApp:
+    def middleware(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
+        if environ.get("REQUEST_METHOD") != "POST":
+            environ["iam.json_body"] = {}
+            return nxt(environ, start_response)
+
+        try:
+            length = int(environ.get("CONTENT_LENGTH") or "0")
+        except ValueError:
+            length = 0
+        raw = environ["wsgi.input"].read(length) if length > 0 else b""
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception:
+            return _emit_json(environ, start_response, 400, {"error": "invalid_json"})
+        if not isinstance(parsed, dict):
+            return _emit_json(environ, start_response, 400, {"error": "invalid_json"})
+        environ["iam.json_body"] = parsed
+        return nxt(environ, start_response)
+
+    return middleware
+
+
+def with_sqlite_session(db_path: Path, lock: threading.Lock) -> Callable[[WSGIApp], WSGIApp]:
+    def decorator(nxt: WSGIApp) -> WSGIApp:
+        def middleware(environ: dict[str, Any], start_response: Any) -> Iterable[bytes]:
+            with lock, sqlite3.connect(db_path) as conn:
+                environ["iam.db"] = conn
+                return list(nxt(environ, start_response))
+
+        return middleware
+
+    return decorator
+
+
+def _handle_get(environ: dict[str, Any], start_response: Any, path: str) -> list[bytes]:
+    conn: sqlite3.Connection = environ["iam.db"]
+
+    if path == "/api/iam/status":
+        meta = store.read_meta_map(conn)
+        rollovers = store.fetch_rollover_map(conn)
+        return _emit_json(
+            environ,
+            start_response,
+            200,
+            {
+                "case_id": CASE_ID,
+                "opening_locked": meta.get("opening_locked") == "1",
+                "finalized": meta.get("finalized") == "1",
+                "wipe_count": int(meta.get("wipe_count") or "0"),
+                "committed_windows": [w for w in WINDOW_ORDER if w in rollovers],
+            },
+        )
+
+    if path == "/api/iam/opening":
+        if store.read_meta_key(conn, "opening_locked") == "1":
+            return _emit_json(environ, start_response, 410, {"error": "baseline_locked_after_w1_revoke"})
+        return _emit_json(
+            environ,
+            start_response,
+            200,
+            {
+                "case_id": CASE_ID,
+                "genesis_digest": GENESIS_DIGEST,
+                "window_order": list(WINDOW_ORDER),
+                "principals": OPENING_PRINCIPALS,
+            },
+        )
+
+    if path.startswith("/api/iam/plan/"):
+        win = path.rsplit("/", 1)[-1]
+        if win not in WINDOW_PLANS:
+            return _emit_json(environ, start_response, 404, {"error": f"unknown_window:{win}"})
+        return _emit_json(
+            environ,
+            start_response,
+            200,
+            {"window": win, "plan": WINDOW_PLANS[win]},
+            detail={"window": win},
+        )
+
+    if path.startswith("/api/iam/checkpoint/"):
+        win = path.rsplit("/", 1)[-1]
+        rollovers = store.fetch_rollover_map(conn)
+        if win not in rollovers:
+            return _emit_json(environ, start_response, 404, {"error": f"checkpoint_not_found:{win}"})
+        return _emit_json(environ, start_response, 200, rollovers[win], detail={"window": win})
+
+    return _emit_json(environ, start_response, 404, {"error": "not_found"})
+
+
+def _handle_post_rollover(environ: dict[str, Any], start_response: Any, workspace: Path) -> list[bytes]:
+    conn: sqlite3.Connection = environ["iam.db"]
+    body: dict[str, Any] = environ["iam.json_body"]
+    win = body.get("window")
+    parent_digest = body.get("parent_digest")
+
+    if win not in WINDOW_ORDER:
+        return _emit_json(environ, start_response, 400, {"error": "invalid_window"}, detail={"window": win})
+
+    rollovers = store.fetch_rollover_map(conn)
+    if win in rollovers:
+        return _emit_json(environ, start_response, 409, {"error": f"window_already_committed:{win}"}, detail={"window": win})
+
+    next_slot = len(rollovers)
+    expected_win = WINDOW_ORDER[next_slot]
+    if expected_win != win:
+        return _emit_json(
+            environ,
+            start_response,
+            409,
+            {"error": "out_of_order_window", "expected_window": expected_win},
+            detail={"window": win, "expected_window": expected_win},
+        )
+
+    expected_parent = GENESIS_DIGEST if next_slot == 0 else rollovers[WINDOW_ORDER[next_slot - 1]]["rollover_digest"]
+    if parent_digest != expected_parent:
+        return _emit_json(
+            environ,
+            start_response,
+            409,
+            {"error": "parent_digest_mismatch"},
+            detail={"window": win, "reason": "parent_digest_mismatch"},
+        )
+
+    normalized, err = store.normalize_principal_payload(body.get("principals"))
+    if err is not None or normalized is None:
+        return _emit_json(environ, start_response, 400, {"error": err or "principals_incomplete"}, detail={"window": win})
+
+    digest = store.commit_window_rollover(conn, win, parent_digest, normalized)
+    wiped = store.clear_work_directory(workspace)
+    return _emit_json(
+        environ,
+        start_response,
+        200,
+        {
+            "window": win,
+            "parent_digest": parent_digest,
+            "rollover_digest": digest,
+            "opening_locked": True,
+            "workspace_work_wiped": True,
+            "wiped_entries": wiped,
+        },
+        detail={"window": win, "rollover_digest": digest, "wiped_entries": wiped},
+    )
+
+
+def _handle_post_finalize(environ: dict[str, Any], start_response: Any) -> list[bytes]:
+    conn: sqlite3.Connection = environ["iam.db"]
+    body: dict[str, Any] = environ["iam.json_body"]
+    rollovers = store.fetch_rollover_map(conn)
+
+    if "W3_ATTEST" not in rollovers:
+        return _emit_json(environ, start_response, 409, {"error": "w3_attest_required"})
+    if store.read_meta_key(conn, "finalized") == "1":
+        return _emit_json(environ, start_response, 409, {"error": "audit_already_finalized"})
+
+    final_digest = body.get("final_digest")
+    if final_digest != rollovers["W3_ATTEST"]["rollover_digest"]:
+        return _emit_json(environ, start_response, 409, {"error": "final_digest_mismatch"})
+
+    store.mark_audit_finalized(conn)
+    digests = {w: rollovers[w]["rollover_digest"] for w in WINDOW_ORDER}
+    return _emit_json(
+        environ,
+        start_response,
+        200,
+        {"finalized": True, "case_id": CASE_ID, "window_digests": digests},
+        detail={"final_digest": final_digest},
+    )
+
+
+def build_pipeline(db_path: Path, log_dir: Path, workspace: Path) -> WSGIApp:
+    audit_path = store.bootstrap_store(db_path, log_dir)
+    db_lock = threading.Lock()
+    audit_lock = threading.Lock()
+
+    def core_router(environ: dict[str, Any], start_response: Any) -> list[bytes]:
+        method = str(environ.get("REQUEST_METHOD", "GET")).upper()
+        path = str(environ.get("PATH_INFO", "/"))
+        if method == "GET":
+            return _handle_get(environ, start_response, path)
+        if method == "POST" and path == "/api/iam/rollover":
+            return _handle_post_rollover(environ, start_response, workspace)
+        if method == "POST" and path == "/api/iam/finalize":
+            return _handle_post_finalize(environ, start_response)
+        return _emit_json(environ, start_response, 404, {"error": "not_found"})
+
+    layers: tuple[Callable[[WSGIApp], WSGIApp], ...] = (
+        with_sqlite_session(db_path, db_lock),
+        with_json_parser,
+        with_audit_trail(audit_path, audit_lock),
+        with_health_probe,
+    )
+    return functools.reduce(lambda app, layer: layer(app), layers, core_router)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="IAM rotation WSGI pipeline daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8986)
+    parser.add_argument("--db", type=Path, default=Path("/var/lib/iam_rollover/iam_rollover.db"))
+    parser.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ns = parser.parse_args()
+
+    wsgi_app = build_pipeline(ns.db, ns.log_dir, ns.workspace)
+    httpd = make_server(
+        ns.host,
+        ns.port,
+        wsgi_app,
+        server_class=ThreadedIamServer,
+        handler_class=SilentIamHandler,
+    )
+    try:
+        httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
+        httpd.server_close()
 
 
 if __name__ == "__main__":

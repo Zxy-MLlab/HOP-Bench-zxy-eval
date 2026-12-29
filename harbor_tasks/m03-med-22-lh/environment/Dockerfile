@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/dicom_gateway.py /opt/dicompf/service/dicom_gateway.py
+COPY service/deid_engine.py /opt/dicompf/service/deid_engine.py
 COPY service/phi_catalog.py /opt/dicompf/service/phi_catalog.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/dicompf/service/dicom_gateway.py /opt/dicompf/service/phi_catalog.py
+    && chown root:root /opt/dicompf/service/dicom_gateway.py /opt/dicompf/service/deid_engine.py /opt/dicompf/service/phi_catalog.py \
+    && chmod 700 /opt/dicompf/service/dicom_gateway.py /opt/dicompf/service/deid_engine.py /opt/dicompf/service/phi_catalog.py
 
 RUN chown -R agent:agent /workspace
 

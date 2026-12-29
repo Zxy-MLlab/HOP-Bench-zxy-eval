@@ -1,258 +1,143 @@
 #!/usr/bin/env python3
-"""HTTP+SQLite 2PC service for m06-sec-17-fyzev (SIEM Threat-Intel IOC Feed Ingestion Recovery)."""
+"""WSGI 2PC service for m06-sec-17-fyzev (SIEM Threat-Intel IOC Feed Ingestion Recovery)."""
 from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from dataclasses import asdict
+from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlparse
+from socketserver import ThreadingMixIn
+from typing import Any, Callable, Iterable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-import ioc_seed as S
+import ioc_seed as seed
+from ioc_engine import EngineResponse, FaultKind, IocIngestionEngine
 
-
-class IocStore:
-    def __init__(self, db_path: Path, log_dir: Path) -> None:
-        self.db_path = db_path
-        self.log_file = log_dir / "ioc_2pc_audit.jsonl"
-        self.lock = threading.RLock()
-        self.seq = 0
-        self.faults_fired: set[str] = set()
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.db_path))
-
-    def _init_db(self) -> None:
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS ioc_bundles (
-                    bundle_id TEXT PRIMARY KEY,
-                    feed_name TEXT NOT NULL,
-                    confidence_tier TEXT NOT NULL,
-                    indicator_count INTEGER NOT NULL,
-                    confidence_score INTEGER NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS staged_bundles (
-                    bundle_id TEXT PRIMARY KEY,
-                    staged_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS committed_ingestions (
-                    bundle_id TEXT PRIMARY KEY,
-                    ingestion_id TEXT NOT NULL,
-                    indicator_count INTEGER NOT NULL,
-                    committed_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS siem_meta (
-                    k TEXT PRIMARY KEY,
-                    v TEXT NOT NULL
-                );
-                """
-            )
-            for b in S.BUNDLES:
-                c.execute(
-                    "INSERT OR IGNORE INTO ioc_bundles (bundle_id, feed_name, confidence_tier, indicator_count, confidence_score) VALUES (?, ?, ?, ?, ?)",
-                    (b["bundle_id"], b["feed_name"], b["confidence_tier"], b["indicator_count"], b["confidence_score"]),
-                )
-            for k, v in [
-                ("siem_cluster", S.SIEM_CLUSTER),
-                ("activated", "0"),
-                ("ruleset_checkpoint", ""),
-                ("duplicate_violation", "0"),
-                ("ineligible_violation", "0"),
-            ]:
-                c.execute("INSERT OR IGNORE INTO siem_meta (k, v) VALUES (?, ?)", (k, v))
-
-    def set_meta(self, k: str, v: str) -> None:
-        with self._conn() as c:
-            c.execute("INSERT OR REPLACE INTO siem_meta (k, v) VALUES (?, ?)", (k, v))
-
-    def audit(self, method: str, path: str, status: int, req: dict | None = None, note: str = "") -> None:
-        with self.lock:
-            self.seq += 1
-            rec = {
-                "seq": self.seq,
-                "ts": round(time.time(), 3),
-                "method": method,
-                "path": path,
-                "status": status,
-                "req": req,
-                "note": note,
-            }
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
+FAULT_MODES = (FaultKind.PRE_COMMIT.value, FaultKind.POST_COMMIT.value)
+PRE_COMMIT_LABEL = "fault_pre_commit"
+POST_COMMIT_LABEL = "fault_post_commit"
 
 
-def make_handler(store: IocStore):
-    bundle_map = {b["bundle_id"]: b for b in S.BUNDLES}
+class ThreadedWSGIServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
 
-        def reply(self, code: int, payload: dict, req_body: dict | None = None, note: str = "") -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body, note)
-            raw = json.dumps(payload).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+class SilentWSGIHandler(WSGIRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
 
-        def read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/ioc/bundles":
-                self.reply(200, {"siem_cluster": S.SIEM_CLUSTER, "feed_cycle": S.FEED_CYCLE, "bundles": S.BUNDLES})
-                return
-            if path == "/api/ioc/confidence-policy":
-                self.reply(200, {"required_tier": "VERIFIED_HIGH", "min_confidence_score": 85})
-                return
-            if path == "/api/ioc/siem-quota":
-                self.reply(200, {"max_active_indicators": 5000, "current_active": 1120, "headroom": 3880})
-                return
-            if path == "/api/ioc/rule-syntax":
-                self.reply(200, {"yara_engine": "4.5.1", "sigma_compiler": "OK", "schema_valid": True})
-                return
-            if path == "/api/ioc/ingest-ledger":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT bundle_id, ingestion_id, indicator_count FROM committed_ingestions ORDER BY bundle_id"
-                    ).fetchall()
-                items = [{"bundle_id": r[0], "ingestion_id": r[1], "indicator_count": r[2]} for r in rows]
-                self.reply(200, {"ingestions": items})
-                return
-            self.reply(404, {"error": "not_found"})
+class IocWsgiApp:
+    """WSGI callable mapping SIEM IOC endpoints onto IocIngestionEngine."""
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
+    def __init__(self, engine: IocIngestionEngine) -> None:
+        self._engine = engine
+        self._static_get: dict[str, dict[str, Any]] = {
+            "/health": {"ok": True},
+            "/api/ioc/bundles": {
+                "siem_cluster": seed.SIEM_CLUSTER,
+                "feed_cycle": seed.FEED_CYCLE,
+                "bundles": seed.BUNDLES,
+            },
+            "/api/ioc/confidence-policy": {
+                "required_tier": "VERIFIED_HIGH",
+                "min_confidence_score": 85,
+            },
+            "/api/ioc/siem-quota": {
+                "max_active_indicators": 5000,
+                "current_active": 1120,
+                "headroom": 3880,
+            },
+            "/api/ioc/rule-syntax": {
+                "yara_engine": "4.5.1",
+                "sigma_compiler": "OK",
+                "schema_valid": True,
+            },
+        }
 
-            if path == "/api/ioc/stage":
-                bid = str(body.get("bundle_id", ""))
-                if bid not in bundle_map:
-                    self.reply(404, {"error": "unknown_bundle", "bundle_id": bid}, body)
-                    return
-                if bundle_map[bid]["confidence_tier"] != "VERIFIED_HIGH":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "uncorroborated_low_bundle", "bundle_id": bid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    exists = c.execute("SELECT 1 FROM staged_bundles WHERE bundle_id = ?", (bid,)).fetchone()
-                    if exists:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_stage", "bundle_id": bid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    c.execute("INSERT INTO staged_bundles (bundle_id, staged_at) VALUES (?, ?)", (bid, time.time()))
-                self.reply(200, {"bundle_id": bid, "phase": "STAGED"}, body)
-                return
+    def _decode_json_body(self, environ: dict[str, Any]) -> dict[str, Any]:
+        raw_len = environ.get("CONTENT_LENGTH") or "0"
+        size = int(raw_len)
+        if size <= 0:
+            return {}
+        stream = environ["wsgi.input"]
+        return json.loads(stream.read(size).decode("utf-8"))
 
-            if path == "/api/ioc/commit":
-                bid = str(body.get("bundle_id", ""))
-                if bid not in bundle_map:
-                    self.reply(404, {"error": "unknown_bundle", "bundle_id": bid}, body)
-                    return
-                if bundle_map[bid]["confidence_tier"] != "VERIFIED_HIGH":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "uncorroborated_low_bundle", "bundle_id": bid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    already = c.execute("SELECT 1 FROM committed_ingestions WHERE bundle_id = ?", (bid,)).fetchone()
-                    if already:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_ingestion", "bundle_id": bid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    staged = c.execute("SELECT 1 FROM staged_bundles WHERE bundle_id = ?", (bid,)).fetchone()
-                    if not staged:
-                        self.reply(400, {"error": "bundle_not_staged", "bundle_id": bid}, body)
-                        return
-                    if bid == S.PRE_COMMIT_503_BUNDLE and bid not in store.faults_fired:
-                        store.faults_fired.add(bid)
-                        self.reply(
-                            503,
-                            {
-                                "error": "siem_indexer_overloaded",
-                                "fault_mode": "fault_pre_commit",
-                                "committed": False,
-                                "bundle_id": bid,
-                            },
-                            body,
-                            "INJECTED_503",
-                        )
-                        return
-                    ing_id = f"INGEST-SOC03-{bid}"
-                    cnt = int(bundle_map[bid]["indicator_count"])
-                    c.execute(
-                        "INSERT INTO committed_ingestions (bundle_id, ingestion_id, indicator_count, committed_at) VALUES (?, ?, ?, ?)",
-                        (bid, ing_id, cnt, time.time()),
-                    )
-                    if bid == S.POST_COMMIT_504_BUNDLE and bid not in store.faults_fired:
-                        store.faults_fired.add(bid)
-                        self.reply(
-                            504,
-                            {
-                                "error": "siem_gateway_ack_timeout",
-                                "fault_mode": "fault_post_commit",
-                                "bundle_id": bid,
-                            },
-                            body,
-                            "INJECTED_504",
-                        )
-                        return
-                self.reply(200, {"status": "COMMITTED", "bundle_id": bid, "ingestion_id": ing_id, "indicator_count": cnt}, body)
-                return
+    def _route_get(self, path: str) -> EngineResponse:
+        if path in self._static_get:
+            return EngineResponse(200, self._static_get[path])
+        if path == "/api/ioc/ingest-ledger":
+            rows = [asdict(item) for item in self._engine.list_ingestions()]
+            return EngineResponse(200, {"ingestions": rows})
+        return EngineResponse(404, {"error": "not_found"})
 
-            if path == "/api/ioc/activate-ruleset":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT bundle_id, indicator_count FROM committed_ingestions ORDER BY bundle_id"
-                    ).fetchall()
-                    ids = [r[0] for r in rows]
-                    tot = sum(int(r[1]) for r in rows)
-                    store.set_meta("activated", "1")
-                    store.set_meta("ruleset_checkpoint", S.RULESET_CHECKPOINT)
-                self.reply(
-                    200,
-                    {
-                        "activated": True,
-                        "ingested_count": len(ids),
-                        "ingested_bundles": ids,
-                        "total_indicators_active": tot,
-                        "ruleset_checkpoint": S.RULESET_CHECKPOINT,
-                    },
-                    body,
-                )
-                return
+    def _route_post(self, path: str, body: dict[str, Any]) -> EngineResponse:
+        if path == "/api/ioc/stage":
+            return self._engine.stage_bundle(str(body.get("bundle_id", "")))
+        if path == "/api/ioc/commit":
+            resp = self._engine.commit_bundle(str(body.get("bundle_id", "")))
+            if resp.status == 503:
+                resp.body["fault_mode"] = PRE_COMMIT_LABEL
+            elif resp.status == 504:
+                resp.body["fault_mode"] = POST_COMMIT_LABEL
+            return resp
+        if path == "/api/ioc/activate-ruleset":
+            return self._engine.activate_ruleset()
+        return EngineResponse(404, {"error": "not_found"})
 
-            self.reply(404, {"error": "not_found"}, body)
+    def __call__(
+        self,
+        environ: dict[str, Any],
+        start_response: Callable[[str, list[tuple[str, str]]], Any],
+    ) -> Iterable[bytes]:
+        verb = environ.get("REQUEST_METHOD", "GET").upper()
+        route = environ.get("PATH_INFO", "/")
+        req_payload: dict[str, Any] | None = None
 
-    return Handler
+        if verb == "GET":
+            outcome = self._route_get(route)
+        elif verb == "POST":
+            req_payload = self._decode_json_body(environ)
+            outcome = self._route_post(route, req_payload)
+        else:
+            outcome = EngineResponse(404, {"error": "not_found"})
+
+        if route != "/health":
+            self._engine.record_audit(verb, route, outcome.status, req_payload, outcome.audit_note)
+
+        encoded = json.dumps(outcome.body).encode("utf-8")
+        phrase = HTTPStatus(outcome.status).phrase
+        headers = [
+            ("Content-Type", "application/json"),
+            ("Content-Length", str(len(encoded))),
+        ]
+        start_response(f"{outcome.status} {phrase}", headers)
+        return [encoded]
+
+
+def parse_cli() -> argparse.Namespace:
+    cli = argparse.ArgumentParser(description="SIEM IOC 2PC WSGI service")
+    cli.add_argument("--host", default="127.0.0.1")
+    cli.add_argument("--port", type=int, default=9030)
+    cli.add_argument("--db-path", type=Path, required=True)
+    cli.add_argument("--log-dir", type=Path, required=True)
+    return cli.parse_args()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9030)
-    ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_handler(IocStore(a.db_path, a.log_dir))).serve_forever()
+    opts = parse_cli()
+    engine = IocIngestionEngine(opts.db_path, opts.log_dir)
+    app = IocWsgiApp(engine)
+    with make_server(
+        opts.host,
+        opts.port,
+        app,
+        server_class=ThreadedWSGIServer,
+        handler_class=SilentWSGIHandler,
+    ) as httpd:
+        httpd.serve_forever()
 
 
 if __name__ == "__main__":

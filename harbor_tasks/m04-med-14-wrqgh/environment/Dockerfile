@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/rpm_stream /var/lib/rpm_stream /var/log/hop
 
 COPY service/rpm_daemon.py /opt/rpm_stream/service/rpm_daemon.py
+COPY service/rpm_machine.py /opt/rpm_stream/service/rpm_machine.py
 COPY service/rpm_seed.py /opt/rpm_stream/service/rpm_seed.py
 COPY bin/rpm-stream /usr/local/bin/rpm-stream
 COPY public/ /workspace/public/

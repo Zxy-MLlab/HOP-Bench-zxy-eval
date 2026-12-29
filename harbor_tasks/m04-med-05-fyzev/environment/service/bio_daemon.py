@@ -1,142 +1,123 @@
 #!/usr/bin/env python3
-"""Root-isolated regional biobank cold-storage daemon (m04-med-05-fyzev)."""
+"""WSGI regional biobank cold-storage daemon (m04-med-05-fyzev)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import http
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import bio_seed as S
+from socketserver import ThreadingMixIn
+from typing import Any, Callable, Iterable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-WINDOWS = ["W1", "W2", "W3", "W4"]
+from bio_engine import BiobankEngine, ObservationWindow
 
-
-class BioStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "bio_state.db"
-        self.log_file = log_dir / "bio_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS bio_certifications (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    viable_freezers_json TEXT NOT NULL,
-                    total_degradation_index INTEGER NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
-            )
-            conn.commit()
-
-    def save_certification(self, viable_freezers: list[str], total_index: int) -> None:
-        with self.lock:
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    "INSERT INTO bio_certifications(ts, viable_freezers_json, total_degradation_index, seal) VALUES (?, ?, ?, ?)",
-                    (round(time.time(), 3), json.dumps(sorted(viable_freezers)), int(total_index), S.SEAL),
-                )
-                conn.commit()
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+StartResponse = Callable[[str, list[tuple[str, str]]], Any]
 
 
-def build_window_stream(window: str) -> list[dict]:
-    items = [
-        {
-            "record_type": "CRYO_PROBE_SAMPLE",
-            "window": window,
-            "seq": i,
-            "freezer_ref": f"CRYO-A{(i % 8) + 1}",
-            "manifold": f"LN2-MANIFOLD-{(i % 4) + 1}",
-            "detail": (
-                f"[{window} Probe Telemetry #{i:03d}] Vapor-phase thermocouple reading steady at -186.4C "
-                f"across storage rack bay #{(i % 9) + 1}; lid interlock closed and pressure nominal; "
-                f"no valve drift, aliquot transfer, sensor recalibration, or unit condemnation logged."
-            ),
+class ConcurrentWSGIServer(ThreadingMixIn, WSGIServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+class SilentWSGIHandler(WSGIRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+
+class BiobankWsgiApplication:
+    """WSGI application translating HTTP requests into BiobankEngine operations."""
+
+    def __init__(self, engine: BiobankEngine) -> None:
+        self._engine = engine
+        self._static_get: dict[str, Callable[[], tuple[int, dict[str, Any]]]] = {
+            "/health": lambda: (200, {"ok": True}),
+            "/cli/freezers": lambda: (200, self._engine.list_freezers_view()),
+            "/cli/stability": lambda: (200, self._engine.stability_view()),
+            "/cli/policy": lambda: (200, self._engine.policy_view()),
         }
-        for i in range(1, 265)
-    ]
-    items.insert(112 + WINDOWS.index(window) * 12, S.WINDOW_DIRECTIVES[window])
-    return items
+
+    def _decode_body(self, environ: dict[str, Any]) -> dict[str, Any]:
+        raw_len = environ.get("CONTENT_LENGTH") or "0"
+        size = int(raw_len) if raw_len.isdigit() else 0
+        if size <= 0:
+            return {}
+        payload = environ["wsgi.input"].read(size)
+        return json.loads(payload.decode("utf-8"))
+
+    def _dispatch_get(self, path: str) -> tuple[int, dict[str, Any]]:
+        direct = self._static_get.get(path)
+        if direct is not None:
+            return direct()
+        prefix = "/cli/window/"
+        if path.startswith(prefix):
+            token = path[len(prefix):].split("/")[-1]
+            win = ObservationWindow.resolve(token)
+            if win is None:
+                return 404, {"error": "unknown_window"}
+            return 200, self._engine.synthesize_window(win)
+        return 404, {"error": "not_found"}
+
+    def _dispatch_post(self, path: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if path == "/cli/certify":
+            units = body.get("viable_freezers") or []
+            total_idx = int(body.get("total_degradation_index", -1))
+            snap = self._engine.commit_certification(list(units), total_idx)
+            return 200, {"status": snap.state.value, "seal": snap.seal}
+        return 404, {"error": "not_found"}
+
+    def __call__(self, environ: dict[str, Any], start_response: StartResponse) -> Iterable[bytes]:
+        method = str(environ.get("REQUEST_METHOD", "GET")).upper()
+        path = str(environ.get("PATH_INFO", "/"))
+        req_body: dict[str, Any] | None = None
+
+        if method == "GET":
+            code, document = self._dispatch_get(path)
+        elif method == "POST":
+            req_body = self._decode_body(environ)
+            code, document = self._dispatch_post(path, req_body)
+        else:
+            code, document = 405, {"error": "method_not_allowed"}
+
+        if path != "/health":
+            self._engine.append_audit(method, path, code, req_body)
+
+        encoded = json.dumps(document).encode("utf-8")
+        phrase = http.HTTPStatus(code).phrase
+        headers = [
+            ("Content-Type", "application/json"),
+            ("Content-Length", str(len(encoded))),
+        ]
+        start_response(f"{code} {phrase}", headers)
+        return [encoded]
 
 
-def make_handler(store: BioStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
-
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/cli/freezers":
-                self.send_json(200, {"windows": WINDOWS, "freezers": S.FREEZERS})
-                return
-            if path == "/cli/stability":
-                self.send_json(200, {"risk_unit_per_min": S.STABILITY})
-                return
-            if path == "/cli/policy":
-                self.send_json(200, S.POLICY)
-                return
-            if path.startswith("/cli/window/"):
-                w = path.split("/")[-1].upper()
-                if w not in WINDOWS:
-                    self.send_json(404, {"error": "unknown_window"})
-                    return
-                self.send_json(200, {"window": w, "records": build_window_stream(w)})
-                return
-            self.send_json(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/cli/certify":
-                viable = sorted(body.get("viable_freezers") or [])
-                total = int(body.get("total_degradation_index", -1))
-                store.save_certification(viable, total)
-                self.send_json(200, {"status": "CERTIFIED", "seal": S.SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
-
-    return Handler
+def parse_cli_options() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Biobank cold-chain WSGI daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9040)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    return parser.parse_args()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9040)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(BioStore(args.state_dir, args.log_dir))).serve_forever()
+    opts = parse_cli_options()
+    engine = BiobankEngine(opts.state_dir, opts.log_dir)
+    app = BiobankWsgiApplication(engine)
+    httpd = make_server(
+        opts.host,
+        opts.port,
+        app,
+        server_class=ConcurrentWSGIServer,
+        handler_class=SilentWSGIHandler,
+    )
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
 
 
 if __name__ == "__main__":

@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/edr_console.py /opt/socpf/service/edr_console.py
+COPY service/edr_policy_eval.py /opt/socpf/service/edr_policy_eval.py
 COPY service/ioc_rules.py /opt/socpf/service/ioc_rules.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/socpf/service/edr_console.py /opt/socpf/service/ioc_rules.py
+    && chown root:root /opt/socpf/service/edr_console.py /opt/socpf/service/edr_policy_eval.py /opt/socpf/service/ioc_rules.py \
+    && chmod 700 /opt/socpf/service/edr_console.py /opt/socpf/service/edr_policy_eval.py /opt/socpf/service/ioc_rules.py
 
 RUN chown -R agent:agent /workspace
 

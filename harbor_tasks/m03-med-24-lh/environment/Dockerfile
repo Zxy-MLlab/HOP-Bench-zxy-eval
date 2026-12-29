@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/vent_controller.py /opt/icuvent/service/vent_controller.py
+COPY service/vent_guard.py /opt/icuvent/service/vent_guard.py
 COPY service/icu_wards.py /opt/icuvent/service/icu_wards.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/icuvent/service/vent_controller.py /opt/icuvent/service/icu_wards.py
+    && chown root:root /opt/icuvent/service/vent_controller.py /opt/icuvent/service/vent_guard.py /opt/icuvent/service/icu_wards.py \
+    && chmod 700 /opt/icuvent/service/vent_controller.py /opt/icuvent/service/vent_guard.py /opt/icuvent/service/icu_wards.py
 
 RUN chown -R agent:agent /workspace
 

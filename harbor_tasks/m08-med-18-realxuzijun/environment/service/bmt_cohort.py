@@ -1,112 +1,85 @@
 """Static opening cohort and weekly lab deltas for Pediatric Oncology BMT Engraftment (m08-med-18-realxuzijun)."""
+from __future__ import annotations
+
+import json
 
 GENESIS_DIGEST = "GENESIS-BMT-M08-18"
 WEEK_ORDER = ("WEEK_1", "WEEK_2", "WEEK_3")
 
+_COHORT_FIELDS = (
+    "donor_type",
+    "anc_cells_ul",
+    "platelets_k_ul",
+    "donor_chimerism_pct",
+    "gvhd_grade",
+    "consec_anc_ge_500",
+    "engraftment_tier",
+)
+
+_LAB_FIELDS = (
+    "anc_delta",
+    "g_csf_boost",
+    "plt_delta",
+    "plt_transfusion_units",
+    "chimerism_delta_pct",
+    "gvhd_delta",
+)
+
+_SEED_BUNDLE_JSON = r"""
+{
+  "cohort": [
+    ["BMT-P01", "MSD", 80, 24, 82.0, 0, 0, "RECOVERING"],
+    ["BMT-P02", "MUD", 60, 18, 78.5, 0, 0, "RECOVERING"],
+    ["BMT-P03", "HAPLO", 40, 16, 70.0, 1, 0, "RECOVERING"],
+    ["BMT-P04", "CORD", 20, 14, 58.0, 0, 0, "RECOVERING"],
+    ["BMT-P05", "MUD", 95, 22, 80.5, 1, 0, "RECOVERING"],
+    ["BMT-P06", "HAPLO", 110, 20, 63.0, 1, 0, "RECOVERING"],
+    ["BMT-P07", "MSD", 130, 28, 86.5, 0, 0, "RECOVERING"],
+    ["BMT-P08", "CORD", 50, 15, 66.0, 1, 0, "RECOVERING"]
+  ],
+  "labs": {
+    "WEEK_1": [
+      ["BMT-P01", 260, 180, 4, 1, 7.5, 0],
+      ["BMT-P02", 190, 140, -2, 2, 6.2, 1],
+      ["BMT-P03", 150, 110, -4, 1, 5.0, 0],
+      ["BMT-P04", 90, 60, -5, 1, 4.5, 0],
+      ["BMT-P05", 240, 190, 2, 1, 6.0, 1],
+      ["BMT-P06", 80, 90, -6, 1, -7.5, 0],
+      ["BMT-P07", 310, 220, 10, 1, 6.8, 0],
+      ["BMT-P08", 60, 70, -3, 1, -2.0, 1]
+    ],
+    "WEEK_2": [
+      ["BMT-P01", 420, 120, 18, 0, 5.4, 0],
+      ["BMT-P02", 340, 100, 10, 0, 5.8, 0],
+      ["BMT-P03", 260, 80, 6, 0, 5.5, 1],
+      ["BMT-P04", 130, 40, 3, 0, 4.0, 1],
+      ["BMT-P05", 280, 90, 8, 0, 3.5, 1],
+      ["BMT-P06", -40, 50, -8, 1, -6.0, 0],
+      ["BMT-P07", 480, 100, 26, 0, 4.2, 0],
+      ["BMT-P08", -30, 40, -7, 1, -1.5, 1]
+    ],
+    "WEEK_3": [
+      ["BMT-P01", 360, 0, 30, 0, 3.5, 0],
+      ["BMT-P02", 310, 0, 14, 0, 3.7, 0],
+      ["BMT-P03", 140, 0, 8, 0, 4.0, 0],
+      ["BMT-P04", 70, 0, 5, 0, 4.5, 0],
+      ["BMT-P05", 25, 0, 10, 0, 1.5, 0],
+      ["BMT-P06", -60, 0, -10, 0, -5.0, 0],
+      ["BMT-P07", 410, 0, 26, 0, 1.6, 0],
+      ["BMT-P08", -50, 0, -9, 0, -1.5, 0]
+    ]
+  }
+}
+"""
+
+_BUNDLE = json.loads(_SEED_BUNDLE_JSON)
+
 OPENING_COHORT = {
-    "BMT-P01": {
-        "donor_type": "MSD",
-        "anc_cells_ul": 80,
-        "platelets_k_ul": 24,
-        "donor_chimerism_pct": 82.0,
-        "gvhd_grade": 0,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P02": {
-        "donor_type": "MUD",
-        "anc_cells_ul": 60,
-        "platelets_k_ul": 18,
-        "donor_chimerism_pct": 78.5,
-        "gvhd_grade": 0,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P03": {
-        "donor_type": "HAPLO",
-        "anc_cells_ul": 40,
-        "platelets_k_ul": 16,
-        "donor_chimerism_pct": 70.0,
-        "gvhd_grade": 1,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P04": {
-        "donor_type": "CORD",
-        "anc_cells_ul": 20,
-        "platelets_k_ul": 14,
-        "donor_chimerism_pct": 58.0,
-        "gvhd_grade": 0,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P05": {
-        "donor_type": "MUD",
-        "anc_cells_ul": 95,
-        "platelets_k_ul": 22,
-        "donor_chimerism_pct": 80.5,
-        "gvhd_grade": 1,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P06": {
-        "donor_type": "HAPLO",
-        "anc_cells_ul": 110,
-        "platelets_k_ul": 20,
-        "donor_chimerism_pct": 63.0,
-        "gvhd_grade": 1,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P07": {
-        "donor_type": "MSD",
-        "anc_cells_ul": 130,
-        "platelets_k_ul": 28,
-        "donor_chimerism_pct": 86.5,
-        "gvhd_grade": 0,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
-    "BMT-P08": {
-        "donor_type": "CORD",
-        "anc_cells_ul": 50,
-        "platelets_k_ul": 15,
-        "donor_chimerism_pct": 66.0,
-        "gvhd_grade": 1,
-        "consec_anc_ge_500": 0,
-        "engraftment_tier": "RECOVERING",
-    },
+    row[0]: dict(zip(_COHORT_FIELDS, row[1:]))
+    for row in _BUNDLE["cohort"]
 }
 
 WEEKLY_LABS = {
-    "WEEK_1": {
-        "BMT-P01": {"anc_delta": 260, "g_csf_boost": 180, "plt_delta": 4, "plt_transfusion_units": 1, "chimerism_delta_pct": 7.5, "gvhd_delta": 0},
-        "BMT-P02": {"anc_delta": 190, "g_csf_boost": 140, "plt_delta": -2, "plt_transfusion_units": 2, "chimerism_delta_pct": 6.2, "gvhd_delta": 1},
-        "BMT-P03": {"anc_delta": 150, "g_csf_boost": 110, "plt_delta": -4, "plt_transfusion_units": 1, "chimerism_delta_pct": 5.0, "gvhd_delta": 0},
-        "BMT-P04": {"anc_delta": 90, "g_csf_boost": 60, "plt_delta": -5, "plt_transfusion_units": 1, "chimerism_delta_pct": 4.5, "gvhd_delta": 0},
-        "BMT-P05": {"anc_delta": 240, "g_csf_boost": 190, "plt_delta": 2, "plt_transfusion_units": 1, "chimerism_delta_pct": 6.0, "gvhd_delta": 1},
-        "BMT-P06": {"anc_delta": 80, "g_csf_boost": 90, "plt_delta": -6, "plt_transfusion_units": 1, "chimerism_delta_pct": -7.5, "gvhd_delta": 0},
-        "BMT-P07": {"anc_delta": 310, "g_csf_boost": 220, "plt_delta": 10, "plt_transfusion_units": 1, "chimerism_delta_pct": 6.8, "gvhd_delta": 0},
-        "BMT-P08": {"anc_delta": 60, "g_csf_boost": 70, "plt_delta": -3, "plt_transfusion_units": 1, "chimerism_delta_pct": -2.0, "gvhd_delta": 1},
-    },
-    "WEEK_2": {
-        "BMT-P01": {"anc_delta": 420, "g_csf_boost": 120, "plt_delta": 18, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.4, "gvhd_delta": 0},
-        "BMT-P02": {"anc_delta": 340, "g_csf_boost": 100, "plt_delta": 10, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.8, "gvhd_delta": 0},
-        "BMT-P03": {"anc_delta": 260, "g_csf_boost": 80, "plt_delta": 6, "plt_transfusion_units": 0, "chimerism_delta_pct": 5.5, "gvhd_delta": 1},
-        "BMT-P04": {"anc_delta": 130, "g_csf_boost": 40, "plt_delta": 3, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.0, "gvhd_delta": 1},
-        "BMT-P05": {"anc_delta": 280, "g_csf_boost": 90, "plt_delta": 8, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.5, "gvhd_delta": 1},
-        "BMT-P06": {"anc_delta": -40, "g_csf_boost": 50, "plt_delta": -8, "plt_transfusion_units": 1, "chimerism_delta_pct": -6.0, "gvhd_delta": 0},
-        "BMT-P07": {"anc_delta": 480, "g_csf_boost": 100, "plt_delta": 26, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.2, "gvhd_delta": 0},
-        "BMT-P08": {"anc_delta": -30, "g_csf_boost": 40, "plt_delta": -7, "plt_transfusion_units": 1, "chimerism_delta_pct": -1.5, "gvhd_delta": 1},
-    },
-    "WEEK_3": {
-        "BMT-P01": {"anc_delta": 360, "g_csf_boost": 0, "plt_delta": 30, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.5, "gvhd_delta": 0},
-        "BMT-P02": {"anc_delta": 310, "g_csf_boost": 0, "plt_delta": 14, "plt_transfusion_units": 0, "chimerism_delta_pct": 3.7, "gvhd_delta": 0},
-        "BMT-P03": {"anc_delta": 140, "g_csf_boost": 0, "plt_delta": 8, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.0, "gvhd_delta": 0},
-        "BMT-P04": {"anc_delta": 70, "g_csf_boost": 0, "plt_delta": 5, "plt_transfusion_units": 0, "chimerism_delta_pct": 4.5, "gvhd_delta": 0},
-        "BMT-P05": {"anc_delta": 25, "g_csf_boost": 0, "plt_delta": 10, "plt_transfusion_units": 0, "chimerism_delta_pct": 1.5, "gvhd_delta": 0},
-        "BMT-P06": {"anc_delta": -60, "g_csf_boost": 0, "plt_delta": -10, "plt_transfusion_units": 0, "chimerism_delta_pct": -5.0, "gvhd_delta": 0},
-        "BMT-P07": {"anc_delta": 410, "g_csf_boost": 0, "plt_delta": 26, "plt_transfusion_units": 0, "chimerism_delta_pct": 1.6, "gvhd_delta": 0},
-        "BMT-P08": {"anc_delta": -50, "g_csf_boost": 0, "plt_delta": -9, "plt_transfusion_units": 0, "chimerism_delta_pct": -1.5, "gvhd_delta": 0},
-    },
+    wk: {row[0]: dict(zip(_LAB_FIELDS, row[1:])) for row in rows}
+    for wk, rows in _BUNDLE["labs"].items()
 }

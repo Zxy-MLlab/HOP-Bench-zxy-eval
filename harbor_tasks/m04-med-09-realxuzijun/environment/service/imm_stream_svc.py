@@ -1,168 +1,190 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-interval vaccine immunogenicity HTTP+SQLite service (m04-med-09-realxuzijun)."""
+"""Asyncio Protocol HTTP/1.1 vaccine immunogenicity server with @route decorators (m04-med-09-realxuzijun)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import asyncio
+import http
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import imm_seed as S
+from typing import Any, Callable
+from urllib.parse import urlsplit
 
-INTERVALS = ["T1", "T2", "T3", "T4"]
+import imm_seed
+from imm_engine import ImmunogenicityEngine
 
-
-class ImmStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "imm_cohort.db"
-        self.log_file = log_dir / "imm_http_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS trial_arms (
-                    arm_id TEXT PRIMARY KEY,
-                    adjuvant TEXT NOT NULL,
-                    evaluable_n INTEGER NOT NULL,
-                    mean_gmt INTEGER NOT NULL
-                )"""
-            )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS dsmb_signoffs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    evaluable_arms_json TEXT NOT NULL,
-                    total_immunogenicity_score INTEGER NOT NULL,
-                    lock_token TEXT NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
-            )
-            conn.execute("DELETE FROM trial_arms")
-            conn.executemany(
-                "INSERT INTO trial_arms(arm_id, adjuvant, evaluable_n, mean_gmt) VALUES (?, ?, ?, ?)",
-                [(a["arm_id"], a["adjuvant"], a["evaluable_n"], a["mean_gmt"]) for a in S.ARMS],
-            )
-            conn.commit()
-
-    def list_arms(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT arm_id, adjuvant, evaluable_n, mean_gmt FROM trial_arms ORDER BY arm_id"
-            ).fetchall()
-        return [{"arm_id": r[0], "adjuvant": r[1], "evaluable_n": r[2], "mean_gmt": r[3]} for r in rows]
-
-    def record_signoff(self, evaluable_arms: list[str], total_score: int, lock_token: str) -> None:
-        with self.lock:
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    "INSERT INTO dsmb_signoffs(ts, evaluable_arms_json, total_immunogenicity_score, lock_token, seal) VALUES (?, ?, ?, ?, ?)",
-                    (round(time.time(), 3), json.dumps(sorted(evaluable_arms)), int(total_score), lock_token, S.SEAL),
-                )
-                conn.commit()
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+RouteFn = Callable[[ImmunogenicityEngine, dict[str, str], dict[str, Any]], tuple[int, dict[str, Any]]]
+_ROUTE_REGISTRY: list[tuple[str, tuple[str, ...], RouteFn]] = []
 
 
-def build_interval_stream(interval: str) -> list[dict]:
-    records = [
-        {
-            "event_class": "ELISA_PLATE_READOUT",
-            "interval": interval,
-            "seq": i,
-            "arm_ref": f"ARM-{(i % 8) + 1:02d}",
-            "plate_id": f"ELISA-P{(i % 12) + 1:02d}",
-            "detail": (
-                f"[{interval} Assay Plate #{i:03d}] Duplicate neutralizing antibody optical density "
-                f"validated on central serology analyzer #{(i % 5) + 1}; CV below 8 percent QC cap; "
-                f"no assay retest adjustment, protocol deviation exclusion, or futility halt recorded."
-            ),
-        }
-        for i in range(1, 265)
-    ]
-    records.insert(118 + INTERVALS.index(interval) * 10, S.DIRECTIVES[interval])
-    return records
+def route(method: str, template: str) -> Callable[[RouteFn], RouteFn]:
+    """Decorator registering an HTTP verb and slash-delimited route template."""
+    verb = method.upper()
+    parts = tuple(seg for seg in template.split("/") if seg)
+
+    def decorator(fn: RouteFn) -> RouteFn:
+        _ROUTE_REGISTRY.append((verb, parts, fn))
+        return fn
+
+    return decorator
 
 
-def make_handler(store: ImmStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+@route("GET", "/health")
+def handle_health(_eng: ImmunogenicityEngine, _params: dict[str, str], _body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    return 200, {"ok": True}
+
+
+@route("GET", "/api/imm/arms")
+def handle_arms(eng: ImmunogenicityEngine, _params: dict[str, str], _body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    return 200, {"intervals": list(imm_seed.INTERVALS), "arms": eng.query_arms()}
+
+
+@route("GET", "/api/imm/assay-calibration")
+def handle_calibration(_eng: ImmunogenicityEngine, _params: dict[str, str], _body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    return 200, {"adjuvant_potency_weight": dict(imm_seed.ASSAY_CALIBRATION)}
+
+
+@route("GET", "/api/imm/dsmb-criteria")
+def handle_criteria(_eng: ImmunogenicityEngine, _params: dict[str, str], _body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    return 200, dict(imm_seed.DSMB_CRITERIA)
+
+
+@route("GET", "/api/imm/stream/{interval}")
+def handle_stream(eng: ImmunogenicityEngine, params: dict[str, str], _body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    iv = params["interval"].upper()
+    records = eng.build_interval_records(iv)
+    if records is None:
+        return 404, {"error": "unknown_interval"}
+    return 200, {"interval": iv, "records": records}
+
+
+@route("POST", "/api/imm/lock-check")
+def handle_lock_check(_eng: ImmunogenicityEngine, _params: dict[str, str], body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    arms = sorted(body.get("evaluable_arms") or [])
+    return 200, {"lock_token": imm_seed.LOCK_TOKEN, "evaluable_count": len(arms)}
+
+
+@route("POST", "/api/imm/signoff")
+def handle_signoff(eng: ImmunogenicityEngine, _params: dict[str, str], body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    arms = sorted(body.get("evaluable_arms") or [])
+    total = int(body.get("total_immunogenicity_score", -1))
+    tok = str(body.get("lock_token", ""))
+    receipt = eng.persist_signoff(arms, total, tok)
+    return 200, {"status": "SIGNED_OFF", "seal": receipt.seal}
+
+
+def match_registered_route(method: str, path: str) -> tuple[RouteFn | None, dict[str, str]]:
+    incoming = tuple(seg for seg in path.split("/") if seg)
+    for verb, pattern, fn in _ROUTE_REGISTRY:
+        if verb != method or len(pattern) != len(incoming):
+            continue
+        captured: dict[str, str] = {}
+        matched = True
+        for pat_seg, got_seg in zip(pattern, incoming):
+            if pat_seg.startswith("{") and pat_seg.endswith("}"):
+                captured[pat_seg[1:-1]] = got_seg
+            elif pat_seg != got_seg:
+                matched = False
+                break
+        if matched:
+            return fn, captured
+    return None, {}
+
+
+class ImmHttpProtocol(asyncio.Protocol):
+    """Low-level asyncio.Protocol parsing HTTP/1.1 requests incrementally from TCP chunks."""
+
+    def __init__(self, engine: ImmunogenicityEngine) -> None:
+        self._engine = engine
+        self._transport: asyncio.Transport | None = None
+        self._buf = bytearray()
+        self._head_parsed = False
+        self._method = ""
+        self._path = ""
+        self._body_offset = 0
+        self._content_length = 0
+        self._finished = False
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = transport  # type: ignore[assignment]
+
+    def data_received(self, data: bytes) -> None:
+        if self._finished:
             return
+        self._buf.extend(data)
+        if not self._head_parsed:
+            sep_idx = self._buf.find(b"\r\n\r\n")
+            if sep_idx < 0:
+                return
+            self._parse_headers(bytes(self._buf[:sep_idx]))
+            self._body_offset = sep_idx + 4
+            self._head_parsed = True
 
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+        if len(self._buf) < self._body_offset + self._content_length:
+            return
+        self._finished = True
+        raw_body = bytes(self._buf[self._body_offset : self._body_offset + self._content_length])
+        self._dispatch_and_reply(raw_body)
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+    def _parse_headers(self, raw_head: bytes) -> None:
+        lines = raw_head.decode("iso-8859-1").split("\r\n")
+        req_parts = lines[0].split(" ", 2)
+        self._method = req_parts[0].upper() if req_parts else "GET"
+        self._path = urlsplit(req_parts[1]).path if len(req_parts) >= 2 else "/"
+        hdrs: dict[str, str] = {}
+        for ln in lines[1:]:
+            if ":" in ln:
+                k, v = ln.split(":", 1)
+                hdrs[k.strip().lower()] = v.strip()
+        self._content_length = int(hdrs.get("content-length", "0") or "0")
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/api/imm/arms":
-                self.send_json(200, {"intervals": INTERVALS, "arms": store.list_arms()})
-                return
-            if path == "/api/imm/assay-calibration":
-                self.send_json(200, {"adjuvant_potency_weight": S.ASSAY_CALIBRATION})
-                return
-            if path == "/api/imm/dsmb-criteria":
-                self.send_json(200, S.DSMB_CRITERIA)
-                return
-            if path.startswith("/api/imm/stream/"):
-                iv = path.split("/")[-1].upper()
-                if iv not in INTERVALS:
-                    self.send_json(404, {"error": "unknown_interval"})
-                    return
-                self.send_json(200, {"interval": iv, "records": build_interval_stream(iv)})
-                return
-            self.send_json(404, {"error": "not_found"})
+    def _dispatch_and_reply(self, raw_body: bytes) -> None:
+        req_json: dict[str, Any] | None = None
+        if self._method == "POST":
+            req_json = json.loads(raw_body.decode("utf-8")) if raw_body else {}
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/api/imm/lock-check":
-                arms = sorted(body.get("evaluable_arms") or [])
-                self.send_json(200, {"lock_token": S.LOCK_TOKEN, "evaluable_count": len(arms)}, body)
-                return
-            if path == "/api/imm/signoff":
-                arms = sorted(body.get("evaluable_arms") or [])
-                total = int(body.get("total_immunogenicity_score", -1))
-                tok = str(body.get("lock_token", ""))
-                store.record_signoff(arms, total, tok)
-                self.send_json(200, {"status": "SIGNED_OFF", "seal": S.SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
+        fn, params = match_registered_route(self._method, self._path)
+        if fn is None:
+            status, payload = 404, {"error": "not_found"}
+        else:
+            status, payload = fn(self._engine, params, req_json or {})
 
-    return Handler
+        if self._path != "/health":
+            self._engine.record_audit(self._method, self._path, status, req_json)
+
+        wire_body = json.dumps(payload).encode("utf-8")
+        phrase = http.HTTPStatus(status).phrase
+        wire_head = (
+            f"HTTP/1.1 {status} {phrase}\r\n"
+            f"Content-Type: application/json\r\n"
+            f"Content-Length: {len(wire_body)}\r\n"
+            f"Connection: close\r\n"
+            f"\r\n"
+        ).encode("ascii")
+        if self._transport is not None:
+            self._transport.write(wire_head + wire_body)
+            self._transport.close()
+
+
+async def run_protocol_server(host: str, port: int, state_dir: Path, log_dir: Path) -> None:
+    engine = ImmunogenicityEngine(state_dir, log_dir)
+    loop = asyncio.get_running_loop()
+    srv = await loop.create_server(lambda: ImmHttpProtocol(engine), host=host, port=port)
+    async with srv:
+        await srv.serve_forever()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Vaccine immunogenicity asyncio.Protocol HTTP service")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9041)
     ap.add_argument("--state-dir", type=Path, required=True)
     ap.add_argument("--log-dir", type=Path, required=True)
     args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(ImmStore(args.state_dir, args.log_dir))).serve_forever()
+    try:
+        asyncio.run(run_protocol_server(args.host, args.port, args.state_dir, args.log_dir))
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

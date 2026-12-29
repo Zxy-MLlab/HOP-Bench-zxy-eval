@@ -1,184 +1,157 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-window clearinghouse intraday margin-buffer HTTP+SQLite service (m04-fin-13-realxuzijun)."""
+"""Raw BaseRequestHandler ThreadingTCPServer margin-buffer HTTP service (m04-fin-13-realxuzijun)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import http
+import json
+import socket
+import socketserver
 from pathlib import Path
-from urllib.parse import urlparse
-import imb_seed as S
+from typing import Any
+from urllib.parse import urlsplit
 
-WINDOWS = ["W1", "W2", "W3", "W4"]
-
-
-class MarginStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "margin_ledger.db"
-        self.log_file = log_dir / "http_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        self._checked_active: list[str] = []
-        self._checked_shortfall: list[str] = []
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS clearing_accounts (
-                    account_id TEXT PRIMARY KEY,
-                    tier TEXT NOT NULL,
-                    initial_margin_k INTEGER NOT NULL,
-                    posted_collateral_k INTEGER NOT NULL,
-                    asset_class TEXT NOT NULL
-                )"""
-            )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS margin_seals (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    check_id TEXT NOT NULL,
-                    active_accounts_json TEXT NOT NULL,
-                    shortfall_accounts_json TEXT NOT NULL,
-                    net_system_buffer_k INTEGER NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
-            )
-            conn.execute("DELETE FROM clearing_accounts")
-            conn.executemany(
-                "INSERT INTO clearing_accounts(account_id, tier, initial_margin_k, posted_collateral_k, asset_class) VALUES (?, ?, ?, ?, ?)",
-                [(a["account_id"], a["tier"], a["initial_margin_k"], a["posted_collateral_k"], a["asset_class"]) for a in S.ACCOUNTS],
-            )
-            conn.commit()
-
-    def list_accounts(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT account_id, tier, initial_margin_k, posted_collateral_k, asset_class FROM clearing_accounts ORDER BY account_id"
-            ).fetchall()
-        return [
-            {"account_id": r[0], "tier": r[1], "initial_margin_k": r[2], "posted_collateral_k": r[3], "asset_class": r[4]}
-            for r in rows
-        ]
-
-    def record_check(self, active: list[str], shortfall: list[str]) -> str:
-        with self.lock:
-            self._checked_active = sorted(active)
-            self._checked_shortfall = sorted(shortfall)
-            return S.CHECK_ID
-
-    def seal(self, check_id: str, net_buffer_k: int) -> bool:
-        with self.lock:
-            if check_id != S.CHECK_ID or not self._checked_active:
-                return False
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    "INSERT INTO margin_seals(ts, check_id, active_accounts_json, shortfall_accounts_json, net_system_buffer_k, seal) VALUES (?, ?, ?, ?, ?, ?)",
-                    (round(time.time(), 3), check_id, json.dumps(self._checked_active), json.dumps(self._checked_shortfall), int(net_buffer_k), S.SEAL),
-                )
-                conn.commit()
-            return True
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+import imb_seed
+from imb_pipeline import MarginLedgerGateway, run_window_pipeline
 
 
-def build_window_stream(window: str) -> list[dict]:
-    ticks = [
-        {
-            "signal": "INTRADAY_SPAN_HEARTBEAT",
-            "window": window,
-            "seq": i,
-            "account_ref": f"CLR-{801 + (i % 8)}",
-            "risk_node": f"CCP-SPAN-{(i % 6) + 1}",
-            "detail": (
-                f"[{window} SPAN Tick #{i:03d}] Intraday portfolio risk re-evaluation completed across "
-                f"clearing partition #{(i % 8) + 1}; collateral coverage ratio above warning band; "
-                f"no initial-margin add-on, collateral top-up, or default liquidation triggered."
-            ),
-        }
-        for i in range(1, 265)
-    ]
-    ticks.insert(125 + WINDOWS.index(window) * 10, S.WINDOW_DIRECTIVES[window])
-    return ticks
+def recv_raw_http(sock: socket.socket) -> tuple[str, str, dict[str, Any] | None] | None:
+    """Read an HTTP/1.1 request directly from a raw TCP socket."""
+    buf = bytearray()
+    header_end = -1
+    while header_end < 0:
+        chunk = sock.recv(4096)
+        if not chunk:
+            return None
+        buf.extend(chunk)
+        header_end = buf.find(b"\r\n\r\n")
+        if len(buf) > 65536:
+            return None
+
+    head_blob = bytes(buf[:header_end]).decode("iso-8859-1")
+    body_buf = bytearray(buf[header_end + 4 :])
+    lines = head_blob.split("\r\n")
+    req_tokens = lines[0].split(" ", 2)
+    if len(req_tokens) < 2:
+        return None
+    verb = req_tokens[0].upper()
+    path = urlsplit(req_tokens[1]).path
+
+    content_len = 0
+    for hdr_line in lines[1:]:
+        if ":" in hdr_line:
+            k, v = hdr_line.split(":", 1)
+            if k.strip().lower() == "content-length":
+                content_len = int(v.strip() or "0")
+
+    while len(body_buf) < content_len:
+        more = sock.recv(min(8192, content_len - len(body_buf)))
+        if not more:
+            break
+        body_buf.extend(more)
+
+    parsed_body: dict[str, Any] | None = None
+    if verb == "POST":
+        raw_payload = bytes(body_buf[:content_len])
+        parsed_body = json.loads(raw_payload.decode("utf-8")) if raw_payload else {}
+    return verb, path, parsed_body
 
 
-def make_handler(store: MarginStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
+def send_raw_http(sock: socket.socket, status: int, body: dict[str, Any]) -> None:
+    raw = json.dumps(body).encode("utf-8")
+    reason = http.HTTPStatus(status).phrase
+    packet = (
+        f"HTTP/1.1 {status} {reason}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(raw)}\r\n"
+        f"Connection: close\r\n"
+        f"\r\n"
+    ).encode("ascii") + raw
+    sock.sendall(packet)
 
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
+
+def evaluate_margin_request(
+    gateway: MarginLedgerGateway,
+    verb: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> tuple[int, dict[str, Any]]:
+    data = body or {}
+    if verb == "GET":
+        if path == "/health":
+            return 200, {"ok": True}
+        if path == "/api/imb/accounts":
+            return 200, {"windows": list(imb_seed.WINDOWS), "accounts": gateway.read_accounts()}
+        if path == "/api/imb/haircuts":
+            return 200, {"haircut_pct": dict(imb_seed.HAIRCUTS)}
+        if path.startswith("/api/imb/windows/"):
+            win = path.rsplit("/", 1)[-1].upper()
+            if win not in imb_seed.WINDOWS:
+                return 404, {"error": "unknown_window"}
+            return 200, {"window": win, "records": run_window_pipeline(win)}
+        return 404, {"error": "not_found"}
+
+    if verb == "POST":
+        if path == "/api/imb/check":
+            active = list(data.get("active_accounts") or [])
+            shortfall = list(data.get("shortfall_accounts") or [])
+            cid = gateway.stage_check(active, shortfall)
+            return 200, {"status": "CHECKED", "check_id": cid}
+        if path == "/api/imb/seal":
+            cid = str(data.get("check_id", ""))
+            net_buf = int(data.get("net_system_buffer_k", -999999))
+            if not gateway.commit_seal(cid, net_buf):
+                return 400, {"error": "invalid_check_id"}
+            return 200, {"status": "SEALED", "seal": imb_seed.SEAL}
+        return 404, {"error": "not_found"}
+
+    return 405, {"error": "method_not_allowed"}
+
+
+class MarginSocketServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, bind_addr: tuple[str, int], gateway: MarginLedgerGateway) -> None:
+        self.gateway = gateway
+        super().__init__(bind_addr, MarginRawHandler)
+
+
+class MarginRawHandler(socketserver.BaseRequestHandler):
+    server: MarginSocketServer
+
+    def handle(self) -> None:
+        sock: socket.socket = self.request
+        sock.settimeout(15.0)
+        try:
+            parsed = recv_raw_http(sock)
+            if parsed is None:
+                return
+            verb, path, req_body = parsed
+            code, payload = evaluate_margin_request(self.server.gateway, verb, path, req_body)
             if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/api/imb/accounts":
-                self.send_json(200, {"windows": WINDOWS, "accounts": store.list_accounts()})
-                return
-            if path == "/api/imb/haircuts":
-                self.send_json(200, {"haircut_pct": S.HAIRCUTS})
-                return
-            if path.startswith("/api/imb/windows/"):
-                w = path.split("/")[-1].upper()
-                if w not in WINDOWS:
-                    self.send_json(404, {"error": "unknown_window"})
-                    return
-                self.send_json(200, {"window": w, "records": build_window_stream(w)})
-                return
-            self.send_json(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/api/imb/check":
-                active = sorted(body.get("active_accounts") or [])
-                shortfall = sorted(body.get("shortfall_accounts") or [])
-                cid = store.record_check(active, shortfall)
-                self.send_json(200, {"status": "CHECKED", "check_id": cid}, body)
-                return
-            if path == "/api/imb/seal":
-                cid = str(body.get("check_id", ""))
-                net_buf = int(body.get("net_system_buffer_k", -999999))
-                if not store.seal(cid, net_buf):
-                    self.send_json(400, {"error": "invalid_check_id"}, body)
-                    return
-                self.send_json(200, {"status": "SEALED", "seal": S.SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
-
-    return Handler
+                self.server.gateway.emit_audit(verb, path, code, req_body)
+            send_raw_http(sock, code, payload)
+        except Exception:
+            try:
+                send_raw_http(sock, 400, {"error": "bad_request"})
+            except Exception:
+                pass
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9036)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(MarginStore(args.state_dir, args.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="Clearinghouse margin-buffer raw TCP service")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9036)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    opts = parser.parse_args()
+    gw = MarginLedgerGateway(opts.state_dir, opts.log_dir)
+    with MarginSocketServer((opts.host, opts.port), gw) as tcp_srv:
+        try:
+            tcp_srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":

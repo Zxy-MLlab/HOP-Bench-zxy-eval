@@ -1,218 +1,149 @@
 #!/usr/bin/env python3
-"""Root-isolated Merchant Acquiring Chargeback Refund 2PC HTTP+SQLite service (m06-fin-14-dhtaaa123)."""
+"""WSGI middleware pipeline (audit -> JSON body -> router closures) for m06-fin-14-dhtaaa123."""
 from __future__ import annotations
 
 import argparse
 import json
-import sqlite3
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlparse
+from socketserver import ThreadingMixIn
+from typing import Any, Callable, Iterable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-import cbk_seed as S
+import cbk_seed as seed
+import cbk_store as store
+
+WsgiApp = Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]
+FAULT_KEYS = ("fault_pre_commit", "fault_post_commit")
 
 
-class CbkStore:
-    def __init__(self, state_dir: Path, log_dir: Path) -> None:
-        self.state_dir = state_dir
-        self.db_path = state_dir / "chargeback_2pc.db"
-        self.log_file = log_dir / "cbk_2pc_audit.jsonl"
-        self.lock = threading.RLock()
-        self.seq = 0
-        self.cases = {c["case_id"]: c for c in S.CASES}
-        self.faults_fired: set[str] = set()
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+def emit_json(
+    start_response: Callable[..., Any],
+    code: int,
+    payload: dict[str, Any],
+) -> list[bytes]:
+    raw = json.dumps(payload).encode("utf-8")
+    status_line = f"{code} {HTTPStatus(code).phrase}"
+    start_response(
+        status_line,
+        [("Content-Type", "application/json"), ("Content-Length", str(len(raw)))],
+    )
+    return [raw]
 
-    def _conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path))
-        conn.row_factory = sqlite3.Row
-        return conn
 
-    def _init_db(self) -> None:
-        with self._conn() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS cbk_holds (
-                    case_id TEXT PRIMARY KEY,
-                    hold_token TEXT NOT NULL,
-                    refund_cents INTEGER NOT NULL,
-                    status TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS cbk_refunds (
-                    case_id TEXT PRIMARY KEY,
-                    hold_token TEXT NOT NULL,
-                    arn_code TEXT NOT NULL,
-                    refund_cents INTEGER NOT NULL,
-                    merchant_id TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS cbk_settlement_seal (
-                    id INTEGER PRIMARY KEY CHECK(id = 1),
-                    refund_count INTEGER NOT NULL,
-                    total_refund_cents INTEGER NOT NULL,
-                    network_digest TEXT NOT NULL
-                );
-                """
+def build_router(rt: dict[str, Any]) -> WsgiApp:
+    def on_health(_env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"ok": True}, ""
+
+    def on_cases(_env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"cases": seed.CASES}, ""
+
+    def on_reserve(_env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"acquirer_bin": seed.ACQUIRER_BIN, "reserve_cents": seed.RESERVE_CENTS}, ""
+
+    def on_refunds(_env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"refunds": store.query_refunds(rt)}, ""
+
+    def on_hold(env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        body = env["cbk.json"] or {}
+        return store.place_hold(rt, str(body.get("case_id", "")))
+
+    def on_refund(env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        body = env["cbk.json"] or {}
+        return store.commit_refund(rt, str(body.get("case_id", "")), str(body.get("hold_token", "")))
+
+    def on_seal(_env: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return store.seal_settlement(rt)
+
+    routes: dict[tuple[str, str], Callable[[dict[str, Any]], tuple[int, dict[str, Any], str]]] = {
+        ("GET", "/health"): on_health,
+        ("GET", "/api/cbk/cases"): on_cases,
+        ("GET", "/api/cbk/reserve"): on_reserve,
+        ("GET", "/api/cbk/refunds"): on_refunds,
+        ("POST", "/api/cbk/hold"): on_hold,
+        ("POST", "/api/cbk/refund"): on_refund,
+        ("POST", "/api/cbk/seal"): on_seal,
+    }
+
+    def router_app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        key = (environ.get("REQUEST_METHOD", "GET").upper(), environ.get("PATH_INFO", "/"))
+        fn = routes.get(key)
+        if fn is None:
+            environ["cbk.note"] = ""
+            return emit_json(start_response, 404, {"error": "not_found"})
+        code, payload, note = fn(environ)
+        environ["cbk.note"] = note
+        return emit_json(start_response, code, payload)
+
+    return router_app
+
+
+def json_body_middleware(downstream: WsgiApp) -> WsgiApp:
+    def wrapper(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        method = environ.get("REQUEST_METHOD", "GET").upper()
+        if method == "POST":
+            length = int(environ.get("CONTENT_LENGTH") or "0")
+            raw = environ["wsgi.input"].read(length) if length > 0 else b""
+            environ["cbk.json"] = json.loads(raw.decode("utf-8")) if raw else {}
+        else:
+            environ["cbk.json"] = None
+        return downstream(environ, start_response)
+
+    return wrapper
+
+
+def audit_middleware(rt: dict[str, Any], downstream: WsgiApp) -> WsgiApp:
+    def wrapper(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        captured = {"code": 500}
+
+        def intercept_start(status_line: str, headers: list[tuple[str, str]], exc_info: Any = None) -> Any:
+            captured["code"] = int(status_line.split(" ", 1)[0])
+            return start_response(status_line, headers, exc_info)
+
+        result = list(downstream(environ, intercept_start))
+        path = environ.get("PATH_INFO", "/")
+        if path != "/health":
+            method = environ.get("REQUEST_METHOD", "GET").upper()
+            store.append_audit_event(
+                rt,
+                method,
+                path,
+                captured["code"],
+                environ.get("cbk.json"),
+                str(environ.get("cbk.note", "")),
             )
+        return result
 
-    def audit(self, method: str, path: str, status: int, req: dict | None = None, note: str = "") -> None:
-        with self.lock:
-            self.seq += 1
-            rec = {
-                "seq": self.seq,
-                "ts": round(time.time(), 3),
-                "method": method,
-                "path": path,
-                "status": status,
-                "req": req,
-                "note": note,
-            }
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
+    return wrapper
 
 
-def make_handler(store: CbkStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
-
-        def reply(self, code: int, payload: dict, req_body: dict | None = None, note: str = "") -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body, note)
-            raw = json.dumps(payload).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/cbk/cases":
-                self.reply(200, {"cases": S.CASES})
-                return
-            if path == "/api/cbk/reserve":
-                self.reply(200, {"acquirer_bin": S.ACQUIRER_BIN, "reserve_cents": S.RESERVE_CENTS})
-                return
-            if path == "/api/cbk/refunds":
-                with store._conn() as conn:
-                    rows = conn.execute(
-                        "SELECT case_id, hold_token, arn_code, refund_cents, merchant_id FROM cbk_refunds ORDER BY case_id"
-                    ).fetchall()
-                self.reply(200, {"refunds": [dict(r) for r in rows]})
-                return
-            self.reply(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-
-            if path == "/api/cbk/hold":
-                cid = str(body.get("case_id", ""))
-                if cid not in store.cases:
-                    self.reply(404, {"error": "unknown_case", "case_id": cid}, body)
-                    return
-                case = store.cases[cid]
-                if case["status"] != "APPROVED":
-                    self.reply(400, {"error": "disputed_case_ineligible", "case_id": cid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                tok = f"HLD-{cid}"
-                with store.lock, store._conn() as conn:
-                    if conn.execute("SELECT 1 FROM cbk_holds WHERE case_id=?", (cid,)).fetchone():
-                        self.reply(409, {"error": "duplicate_hold", "case_id": cid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    conn.execute(
-                        "INSERT INTO cbk_holds (case_id, hold_token, refund_cents, status) VALUES (?, ?, ?, 'HELD')",
-                        (cid, tok, case["refund_cents"]),
-                    )
-                self.reply(200, {"case_id": cid, "hold_token": tok, "status": "HELD"}, body)
-                return
-
-            if path == "/api/cbk/refund":
-                cid = str(body.get("case_id", ""))
-                tok = str(body.get("hold_token", ""))
-                if cid not in store.cases:
-                    self.reply(404, {"error": "unknown_case", "case_id": cid}, body)
-                    return
-                case = store.cases[cid]
-                if case["status"] != "APPROVED":
-                    self.reply(400, {"error": "disputed_case_ineligible", "case_id": cid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as conn:
-                    if conn.execute("SELECT 1 FROM cbk_refunds WHERE case_id=?", (cid,)).fetchone():
-                        self.reply(409, {"error": "duplicate_refund", "case_id": cid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    hold = conn.execute("SELECT hold_token FROM cbk_holds WHERE case_id=?", (cid,)).fetchone()
-                    if not hold or hold["hold_token"] != tok:
-                        self.reply(400, {"error": "missing_or_invalid_hold", "case_id": cid}, body)
-                        return
-                    if cid == S.PRE_COMMIT_503_CASE and cid not in store.faults_fired:
-                        store.faults_fired.add(cid)
-                        self.reply(
-                            503,
-                            {"error": "card_switch_busy", "fault_mode": "fault_pre_commit", "committed": False, "case_id": cid},
-                            body,
-                            "INJECTED_503",
-                        )
-                        return
-                    arn = f"ARN-{cid}"
-                    conn.execute(
-                        "INSERT INTO cbk_refunds (case_id, hold_token, arn_code, refund_cents, merchant_id) VALUES (?, ?, ?, ?, ?)",
-                        (cid, tok, arn, case["refund_cents"], case["merchant_id"]),
-                    )
-                    conn.execute("UPDATE cbk_holds SET status='REFUNDED' WHERE case_id=?", (cid,))
-                    if cid == S.POST_COMMIT_504_CASE and cid not in store.faults_fired:
-                        store.faults_fired.add(cid)
-                        self.reply(
-                            504,
-                            {"error": "acquirer_gateway_timeout", "fault_mode": "fault_post_commit", "case_id": cid},
-                            body,
-                            "INJECTED_504",
-                        )
-                        return
-                self.reply(
-                    200,
-                    {"status": "REFUNDED", "case_id": cid, "hold_token": tok, "arn_code": arn, "refund_cents": case["refund_cents"]},
-                    body,
-                )
-                return
-
-            if path == "/api/cbk/seal":
-                with store.lock, store._conn() as conn:
-                    rows = conn.execute("SELECT refund_cents FROM cbk_refunds").fetchall()
-                    cnt = len(rows)
-                    tot = sum(int(r["refund_cents"]) for r in rows)
-                    conn.execute(
-                        "INSERT OR REPLACE INTO cbk_settlement_seal (id, refund_count, total_refund_cents, network_digest) VALUES (1, ?, ?, ?)",
-                        (cnt, tot, S.NETWORK_DIGEST),
-                    )
-                self.reply(200, {"sealed": True, "refund_count": cnt, "total_refund_cents": tot, "network_digest": S.NETWORK_DIGEST}, body)
-                return
-
-            self.reply(404, {"error": "not_found"}, body)
-
-    return Handler
+def compose_pipeline(rt: dict[str, Any]) -> WsgiApp:
+    return audit_middleware(rt, json_body_middleware(build_router(rt)))
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9018)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_handler(CbkStore(a.state_dir, a.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="Chargeback 2PC WSGI Middleware Pipeline")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9018)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    opts = parser.parse_args()
+
+    rt = store.create_runtime(opts.state_dir, opts.log_dir)
+    app = compose_pipeline(rt)
+
+    server_cls = type(
+        "CbkThreadedServer",
+        (ThreadingMixIn, WSGIServer),
+        {"daemon_threads": True, "allow_reuse_address": True},
+    )
+    handler_cls = type(
+        "CbkQuietHandler",
+        (WSGIRequestHandler,),
+        {"log_message": lambda self, *args: None},
+    )
+    with make_server(opts.host, opts.port, app, server_class=server_cls, handler_class=handler_cls) as srv:
+        srv.serve_forever()
 
 
 if __name__ == "__main__":

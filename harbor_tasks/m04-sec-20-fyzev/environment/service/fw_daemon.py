@@ -1,162 +1,177 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-epoch multi-region firewall shadow-audit streaming daemon (m04-sec-20-fyzev)."""
+"""Asyncio raw HTTP/1.1 firewall shadow-audit daemon with match/case router (m04-sec-20-fyzev)."""
 from __future__ import annotations
-import argparse
+
+import asyncio
+import http
 import json
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+import sys
 from pathlib import Path
-from urllib.parse import urlparse
-import fw_seed as S
+from typing import Any
+from urllib.parse import urlsplit
 
-EPOCHS = ["E1", "E2", "E3", "E4"]
+import fw_seed
+from fw_stream_repo import EPOCH_ORDER, FwStreamRepository, synthesize_epoch_bundle
 
-
-class FwStore:
-    def __init__(self, state_dir: Path, log_dir: Path) -> None:
-        self.state_dir = state_dir
-        self.log_file = log_dir / "fw_audit.jsonl"
-        self.verify_file = state_dir / "epoch_verifications.json"
-        self.eval_file = state_dir / "evaluation.json"
-        self.gate_file = state_dir / "policy_gate.json"
-        self.seal_file = state_dir / "ledger_seal.json"
-        self.lock = threading.Lock()
-        self.seq = 0
-        self.verified: dict[str, str] = {}
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-
-    def audit(self, method: str, path: str, status: int, body: dict | None = None) -> None:
-        with self.lock:
-            self.seq += 1
-            rec = {"seq": self.seq, "ts": round(time.time(), 3), "method": method, "path": path, "status": status, "req": body}
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
-
-    def save_verify(self, eid: str, amendment_id: str) -> None:
-        with self.lock:
-            self.verified[eid] = amendment_id
-            self.verify_file.write_text(json.dumps(self.verified, indent=2) + "\n", encoding="utf-8")
-
-    def save_eval(self, total: int) -> None:
-        with self.lock:
-            self.eval_file.write_text(json.dumps({"evaluated": True, "total_shadow_risk": int(total)}, indent=2) + "\n", encoding="utf-8")
-
-    def save_gate(self, active: list[str], decomm: list[str]) -> None:
-        with self.lock:
-            self.gate_file.write_text(json.dumps({
-                "gate_passed": True,
-                "active_firewalls": sorted(active),
-                "decommissioned_firewalls": sorted(decomm),
-            }, indent=2) + "\n", encoding="utf-8")
-
-    def save_seal(self, total: int) -> None:
-        with self.lock:
-            self.seal_file.write_text(json.dumps({
-                "sealed": True,
-                "total_shadow_risk": int(total),
-                "ledger_seal": S.LEDGER_SEAL,
-            }, indent=2) + "\n", encoding="utf-8")
+_HEADER_END = b"\r\n\r\n"
+_MAX_HEADER_BYTES = 65536
 
 
-def build_epoch_stream(eid: str) -> dict:
-    idx = EPOCHS.index(eid)
-    hits = [
-        {
-            "tag": "RULE_HIT_NOMINAL",
-            "epoch": eid,
-            "seq": i,
-            "appliance": f"panos-fw-{eid.lower()}-{(i % 8) + 1:02d}",
-            "detail": (
-                f"[{eid} Firewall Shadow-Audit Sample #{i:03d}] Matched pinned stateful L4/L7 "
-                f"rule table #{i % 19} with clean deny-by-default tail; zero shadow-rule prune, "
-                f"ANY/ANY fallback hit, zone-weight promotion, or appliance retirement detected."
-            ),
-        }
-        for i in range(1, 261)
-    ]
-    hits.insert(120 + idx * 7, S.AMENDMENTS[eid])
-    return {"epoch": eid, "hit_count": len(hits), "hits": hits}
+def _extract_cli_flags(argv: list[str]) -> tuple[str, int, Path, Path]:
+    host = "127.0.0.1"
+    port = 9058
+    state_dir: Path | None = None
+    log_dir: Path | None = None
+    cursor = 0
+    while cursor < len(argv):
+        flag = argv[cursor]
+        if flag == "--host" and cursor + 1 < len(argv):
+            host = argv[cursor + 1]
+            cursor += 2
+        elif flag == "--port" and cursor + 1 < len(argv):
+            port = int(argv[cursor + 1])
+            cursor += 2
+        elif flag == "--state-dir" and cursor + 1 < len(argv):
+            state_dir = Path(argv[cursor + 1])
+            cursor += 2
+        elif flag == "--log-dir" and cursor + 1 < len(argv):
+            log_dir = Path(argv[cursor + 1])
+            cursor += 2
+        else:
+            raise SystemExit(f"Unexpected argument: {flag}")
+    if state_dir is None or log_dir is None:
+        raise SystemExit("Both --state-dir and --log-dir are required")
+    return host, port, state_dir, log_dir
 
 
-def make_handler(store: FwStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
+async def _read_http_frame(
+    reader: asyncio.StreamReader,
+) -> tuple[str, str, dict[str, Any] | None] | None:
+    try:
+        head_blob = await reader.readuntil(_HEADER_END)
+    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionResetError):
+        return None
 
-        def reply(self, code: int, obj: dict, req_body: dict | None = None) -> None:
-            path = urlparse(self.path).path
+    lines = head_blob[:-4].decode("iso-8859-1").split("\r\n")
+    if not lines or not lines[0]:
+        return None
+
+    parts = lines[0].split(" ")
+    if len(parts) < 2:
+        return None
+    verb = parts[0].upper()
+    clean_path = urlsplit(parts[1]).path
+
+    headers: dict[str, str] = {}
+    for raw_hdr in lines[1:]:
+        if ":" in raw_hdr:
+            key, val = raw_hdr.split(":", 1)
+            headers[key.strip().lower()] = val.strip()
+
+    body_len = int(headers.get("content-length", "0"))
+    payload: dict[str, Any] | None = None
+    if verb == "POST":
+        if body_len > 0:
+            raw_body = await reader.readexactly(body_len)
+            payload = json.loads(raw_body.decode("utf-8"))
+        else:
+            payload = {}
+    elif body_len > 0:
+        await reader.readexactly(body_len)
+    return verb, clean_path, payload
+
+
+def _dispatch_route(
+    repo: FwStreamRepository,
+    verb: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> tuple[int, dict[str, Any]]:
+    segments = [seg for seg in path.split("/") if seg]
+    post_doc = body if body is not None else {}
+
+    match (verb, segments):
+        case ("GET", ["health"]):
+            return 200, {"ok": True}
+        case ("GET", ["api", "fw", "firewalls"]):
+            return 200, {"firewalls": fw_seed.FIREWALLS}
+        case ("GET", ["api", "fw", "scoring"]):
+            return 200, {"any_any_penalty": fw_seed.ANY_ANY_PENALTY, "epochs": list(EPOCH_ORDER)}
+        case ("GET", ["api", "fw", "epoch", raw_eid]):
+            eid = raw_eid.upper()
+            if eid not in EPOCH_ORDER:
+                return 404, {"error": "unknown_epoch"}
+            return 200, synthesize_epoch_bundle(eid)
+        case ("POST", ["api", "fw", "verify", raw_eid]):
+            eid = raw_eid.upper()
+            if eid not in EPOCH_ORDER:
+                return 404, {"error": "unknown_epoch"}
+            repo.record_epoch_verification(eid, str(post_doc.get("amendment_id", "")))
+            return 200, {"epoch": eid, "verified": True}
+        case ("POST", ["api", "fw", "evaluate"]):
+            total_risk = int(post_doc.get("total_shadow_risk", -1))
+            repo.record_evaluation(total_risk)
+            return 200, {"status": "EVALUATED", "total_shadow_risk": total_risk}
+        case ("POST", ["api", "fw", "policy-gate"]):
+            repo.record_policy_gate(
+                post_doc.get("active_firewalls") or [],
+                post_doc.get("decommissioned_firewalls") or [],
+            )
+            return 200, {"status": "GATE_PASSED"}
+        case ("POST", ["api", "fw", "seal"]):
+            repo.record_ledger_seal(int(post_doc.get("total_shadow_risk", -1)))
+            return 200, {"status": "SEALED", "ledger_seal": fw_seed.LEDGER_SEAL}
+        case _:
+            return 404, {"error": "not_found"}
+
+
+def _encode_http_response(status_code: int, payload: dict[str, Any]) -> bytes:
+    body_bytes = json.dumps(payload).encode("utf-8")
+    reason = http.HTTPStatus(status_code).phrase
+    head = (
+        f"HTTP/1.1 {status_code} {reason}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(body_bytes)}\r\n"
+        f"Connection: close\r\n\r\n"
+    ).encode("ascii")
+    return head + body_bytes
+
+
+async def _serve_async(host: str, port: int, repo: FwStreamRepository) -> None:
+    async def on_connection(
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+    ) -> None:
+        try:
+            frame = await _read_http_frame(reader)
+            if frame is None:
+                return
+            verb, path, req_body = frame
+            code, resp_obj = _dispatch_route(repo, verb, path, req_body)
             if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+                repo.append_audit(verb, path, code, req_body)
+            writer.write(_encode_http_response(code, resp_obj))
+            await writer.drain()
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except OSError:
+                pass
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/fw/firewalls":
-                self.reply(200, {"firewalls": S.FIREWALLS})
-                return
-            if path == "/api/fw/scoring":
-                self.reply(200, {"any_any_penalty": S.ANY_ANY_PENALTY, "epochs": EPOCHS})
-                return
-            if path.startswith("/api/fw/epoch/"):
-                eid = path.split("/")[-1].upper()
-                if eid not in EPOCHS:
-                    self.reply(404, {"error": "unknown_epoch"})
-                    return
-                self.reply(200, build_epoch_stream(eid))
-                return
-            self.reply(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path.startswith("/api/fw/verify/"):
-                eid = path.split("/")[-1].upper()
-                if eid not in EPOCHS:
-                    self.reply(404, {"error": "unknown_epoch"}, body)
-                    return
-                store.save_verify(eid, str(body.get("amendment_id", "")))
-                self.reply(200, {"epoch": eid, "verified": True}, body)
-                return
-            if path == "/api/fw/evaluate":
-                tot = int(body.get("total_shadow_risk", -1))
-                store.save_eval(tot)
-                self.reply(200, {"status": "EVALUATED", "total_shadow_risk": tot}, body)
-                return
-            if path == "/api/fw/policy-gate":
-                store.save_gate(body.get("active_firewalls") or [], body.get("decommissioned_firewalls") or [])
-                self.reply(200, {"status": "GATE_PASSED"}, body)
-                return
-            if path == "/api/fw/seal":
-                store.save_seal(int(body.get("total_shadow_risk", -1)))
-                self.reply(200, {"status": "SEALED", "ledger_seal": S.LEDGER_SEAL}, body)
-                return
-            self.reply(404, {"error": "not_found"}, body)
-
-    return Handler
+    server_kwargs: dict[str, Any] = {"limit": _MAX_HEADER_BYTES}
+    if os.name != "nt":
+        server_kwargs["reuse_address"] = True
+    server = await asyncio.start_server(on_connection, host=host, port=port, **server_kwargs)
+    async with server:
+        await server.serve_forever()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9058)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(FwStore(args.state_dir, args.log_dir))).serve_forever()
+    host, port, state_dir, log_dir = _extract_cli_flags(sys.argv[1:])
+    repo = FwStreamRepository(state_dir, log_dir)
+    asyncio.run(_serve_async(host, port, repo))
 
 
 if __name__ == "__main__":

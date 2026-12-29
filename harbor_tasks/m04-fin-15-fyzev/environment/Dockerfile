@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/fee_stream /var/lib/fee_stream /var/log/hop
 
 COPY service/fee_stream_svc.py /opt/fee_stream/service/fee_stream_svc.py
+COPY service/fee_store.py /opt/fee_stream/service/fee_store.py
 COPY service/fee_seed.py /opt/fee_stream/service/fee_seed.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

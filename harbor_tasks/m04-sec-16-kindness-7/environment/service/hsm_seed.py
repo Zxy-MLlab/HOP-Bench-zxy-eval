@@ -1,55 +1,81 @@
-"""Seed data and cycle quota directives for m04-sec-16-kindness-7."""
+"""Pipe-delimited table seed parser for HSM key-usage quotas (m04-sec-16-kindness-7)."""
 from __future__ import annotations
 
-EXPORTABLE_SURCHARGE = 30
+from typing import Any
 
-PARTITIONS = [
-    {"partition_id": "HSM-01", "role": "root-ca-primary", "active_keys": 14, "tier_multiplier": 6, "exportable_keys": 1},
-    {"partition_id": "HSM-02", "role": "payments-pin-01", "active_keys": 10, "tier_multiplier": 8, "exportable_keys": 0},
-    {"partition_id": "HSM-03", "role": "tls-edge-signing", "active_keys": 16, "tier_multiplier": 5, "exportable_keys": 2},
-    {"partition_id": "HSM-04", "role": "code-sign-release", "active_keys": 9, "tier_multiplier": 7, "exportable_keys": 1},
-    {"partition_id": "HSM-05", "role": "db-tde-vault", "active_keys": 12, "tier_multiplier": 6, "exportable_keys": 2},
-    {"partition_id": "HSM-06", "role": "sso-jwt-issuer", "active_keys": 11, "tier_multiplier": 5, "exportable_keys": 3},
-    {"partition_id": "HSM-07", "role": "backup-kek-dr", "active_keys": 8, "tier_multiplier": 4, "exportable_keys": 1},
-    {"partition_id": "HSM-08", "role": "legacy-pkcs11-lab", "active_keys": 18, "tier_multiplier": 5, "exportable_keys": 4},
-]
+_PARTITION_PIPE_TABLE = """\
+partition_id | role              | active_keys | tier_multiplier | exportable_keys
+HSM-01       | root-ca-primary   | 14          | 6               | 1
+HSM-02       | payments-pin-01   | 10          | 8               | 0
+HSM-03       | tls-edge-signing  | 16          | 5               | 2
+HSM-04       | code-sign-release | 9           | 7               | 1
+HSM-05       | db-tde-vault      | 12          | 6               | 2
+HSM-06       | sso-jwt-issuer    | 11          | 5               | 3
+HSM-07       | backup-kek-dr     | 8           | 4               | 1
+HSM-08       | legacy-pkcs11-lab | 18          | 5               | 4
+"""
 
-DIRECTIVES = {
-    "C1": {
-        "tag": "HSM_QUOTA_DIRECTIVE",
-        "directive_id": "HSM-C1-118",
-        "cycle": "C1",
-        "partition_id": "HSM-03",
-        "action": "ROTATE_PRUNE_KEYS",
-        "delta_keys": -4,
-        "summary": "Pruned 4 expired RSA-2048 leaf signing keys from tls-edge-signing partition.",
-    },
-    "C2": {
-        "tag": "HSM_QUOTA_DIRECTIVE",
-        "directive_id": "HSM-C2-246",
-        "cycle": "C2",
-        "partition_id": "HSM-05",
-        "action": "MARK_EXPORTABLE",
-        "delta_exportable": 1,
-        "summary": "Enabled wrapped KEK export flag on 1 additional key in db-tde-vault for DR escrow.",
-    },
-    "C3": {
-        "tag": "HSM_QUOTA_DIRECTIVE",
-        "directive_id": "HSM-C3-472",
-        "cycle": "C3",
-        "partition_id": "HSM-08",
-        "action": "ZEROIZE_PARTITION",
-        "summary": "legacy-pkcs11-lab partition cryptographically zeroized and decommissioned under FIPS audit.",
-    },
-    "C4": {
-        "tag": "HSM_QUOTA_DIRECTIVE",
-        "directive_id": "HSM-C4-695",
-        "cycle": "C4",
-        "partition_id": "HSM-02",
-        "action": "UPGRADE_TIER",
-        "delta_tier": 2,
-        "summary": "payments-pin-01 upgraded to PCI-HSM Level 4 custody tier (+2 tier_multiplier).",
-    },
-}
+_DIRECTIVE_PIPE_TABLE = """\
+cycle | directive_id | partition_id | action            | delta_key        | delta_val | summary
+C1    | HSM-C1-118   | HSM-03       | ROTATE_PRUNE_KEYS | delta_keys       | -4        | Pruned 4 expired RSA-2048 leaf signing keys from tls-edge-signing partition.
+C2    | HSM-C2-246   | HSM-05       | MARK_EXPORTABLE   | delta_exportable | 1         | Enabled wrapped KEK export flag on 1 additional key in db-tde-vault for DR escrow.
+C3    | HSM-C3-472   | HSM-08       | ZEROIZE_PARTITION | -                | 0         | legacy-pkcs11-lab partition cryptographically zeroized and decommissioned under FIPS audit.
+C4    | HSM-C4-695   | HSM-02       | UPGRADE_TIER      | delta_tier       | 2         | payments-pin-01 upgraded to PCI-HSM Level 4 custody tier (+2 tier_multiplier).
+"""
 
-ARCHIVE_SEAL = "HSM-KQA-M04-16"
+_CONSTANTS_PIPE = "exportable_surcharge=30 | archive_seal=HSM-KQA-M04-16"
+
+
+def _split_pipe_table(raw_table: str) -> list[dict[str, str]]:
+    lines = [ln.strip() for ln in raw_table.strip().splitlines() if ln.strip()]
+    header = [col.strip() for col in lines[0].split("|")]
+    out: list[dict[str, str]] = []
+    for row_line in lines[1:]:
+        cells = [cell.strip() for cell in row_line.split("|")]
+        out.append(dict(zip(header, cells)))
+    return out
+
+
+def _decode_constants(spec: str) -> dict[str, str]:
+    pairs: dict[str, str] = {}
+    for fragment in spec.split("|"):
+        k, v = fragment.strip().split("=", 1)
+        pairs[k.strip()] = v.strip()
+    return pairs
+
+
+def load_hsm_tables() -> tuple[int, list[dict[str, Any]], dict[str, dict[str, Any]], str]:
+    meta = _decode_constants(_CONSTANTS_PIPE)
+    surcharge = int(meta["exportable_surcharge"])
+    seal = meta["archive_seal"]
+
+    partitions: list[dict[str, Any]] = []
+    for rec in _split_pipe_table(_PARTITION_PIPE_TABLE):
+        partitions.append(
+            {
+                "partition_id": rec["partition_id"],
+                "role": rec["role"],
+                "active_keys": int(rec["active_keys"]),
+                "tier_multiplier": int(rec["tier_multiplier"]),
+                "exportable_keys": int(rec["exportable_keys"]),
+            }
+        )
+
+    directives: dict[str, dict[str, Any]] = {}
+    for rec in _split_pipe_table(_DIRECTIVE_PIPE_TABLE):
+        item: dict[str, Any] = {
+            "tag": "HSM_QUOTA_DIRECTIVE",
+            "directive_id": rec["directive_id"],
+            "cycle": rec["cycle"],
+            "partition_id": rec["partition_id"],
+            "action": rec["action"],
+            "summary": rec["summary"],
+        }
+        if rec["delta_key"] != "-":
+            item[rec["delta_key"]] = int(rec["delta_val"])
+        directives[rec["cycle"]] = item
+
+    return surcharge, partitions, directives, seal
+
+
+EXPORTABLE_SURCHARGE, PARTITIONS, DIRECTIVES, ARCHIVE_SEAL = load_hsm_tables()

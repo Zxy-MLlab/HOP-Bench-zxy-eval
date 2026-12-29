@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/k8s_stream /var/lib/k8s_stream /var/log/hop
 
 COPY service/k8s_daemon.py /opt/k8s_stream/service/k8s_daemon.py
+COPY service/k8s_store.py /opt/k8s_stream/service/k8s_store.py
 COPY service/k8s_seed.py /opt/k8s_stream/service/k8s_seed.py
 COPY bin/k8s-stream /usr/local/bin/k8s-stream
 COPY public/ /workspace/public/

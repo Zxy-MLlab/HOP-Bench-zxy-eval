@@ -1,147 +1,194 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-epoch zero-trust egress streaming daemon (m04-sec-11-lh)."""
+"""Asyncio Protocol HTTP/1.1 daemon with @route decorator registry (m04-sec-11-lh)."""
 from __future__ import annotations
+
 import argparse
+import asyncio
+from http import HTTPStatus
 import json
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
-import egr_seed as S
+import re
+from typing import Any, Callable, NamedTuple
+from urllib.parse import urlsplit
 
-EPOCHS = ["E1", "E2", "E3", "E4"]
-
-
-class EgressStore:
-    def __init__(self, state_dir: Path, log_dir: Path) -> None:
-        self.state_dir = state_dir
-        self.log_file = log_dir / "egress_audit.jsonl"
-        self.verify_file = state_dir / "verifications.json"
-        self.quota_file = state_dir / "quota_check.json"
-        self.commit_file = state_dir / "committed.json"
-        self.lock = threading.Lock()
-        self.seq = 0
-        self.verified: dict[str, str] = {}
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-
-    def audit(self, method: str, path: str, status: int, body: dict | None = None) -> None:
-        with self.lock:
-            self.seq += 1
-            rec = {"seq": self.seq, "ts": round(time.time(), 3), "method": method, "path": path, "status": status, "req": body}
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
-
-    def save_verify(self, eid: str, change_id: str) -> None:
-        with self.lock:
-            self.verified[eid] = change_id
-            self.verify_file.write_text(json.dumps(self.verified, indent=2) + "\n", encoding="utf-8")
-
-    def save_quota(self, total: int) -> None:
-        with self.lock:
-            self.quota_file.write_text(json.dumps({"checked": True, "total_egress_risk": int(total)}, indent=2) + "\n", encoding="utf-8")
-
-    def save_commit(self, total: int, zones: list[str]) -> None:
-        with self.lock:
-            self.commit_file.write_text(json.dumps({
-                "committed": True,
-                "total_egress_risk": int(total),
-                "active_zones": sorted(zones),
-                "commit_seal": S.COMMIT_SEAL,
-            }, indent=2) + "\n", encoding="utf-8")
+from egr_engine import EgressPerimeterEngine, ServiceReply
 
 
-def build_epoch_stream(eid: str) -> dict:
-    idx = EPOCHS.index(eid)
-    flows = [
-        {
-            "tag": "FLOW_LOG_NOMINAL",
-            "epoch": eid,
-            "seq": i,
-            "gateway": f"envoy-egress-{eid.lower()}-{(i % 8) + 1:02d}",
-            "detail": (
-                f"[{eid} Micro-Perimeter Probe #{i:03d}] Inspected mTLS SNI allowlist and "
-                f"eBPF socket filter hash on egress node #{i % 15}; zero CIDR expansion, "
-                f"wildcard exception grant, or VPC zone retirement event observed."
-            ),
-        }
-        for i in range(1, 255)
-    ]
-    flows.insert(122 + idx * 6, S.CHANGES[eid])
-    return {"epoch": eid, "flow_count": len(flows), "flows": flows}
+RouteHandler = Callable[[EgressPerimeterEngine, dict[str, str], dict[str, Any] | None], ServiceReply]
 
 
-def make_handler(store: EgressStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+class RouteEntry(NamedTuple):
+    verb: str
+    regex: re.Pattern[str]
+    handler: RouteHandler
+
+
+ROUTE_REGISTRY: list[RouteEntry] = []
+
+
+def route(verb: str, template: str) -> Callable[[RouteHandler], RouteHandler]:
+    """Decorator registering HTTP routes supporting {param} path captures."""
+    pattern_text = "^" + re.sub(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}", r"(?P<\1>[^/]+)", template) + "$"
+    compiled = re.compile(pattern_text)
+
+    def register(fn: RouteHandler) -> RouteHandler:
+        ROUTE_REGISTRY.append(RouteEntry(verb.upper(), compiled, fn))
+        return fn
+
+    return register
+
+
+@route("GET", "/health")
+def _ep_health(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    return ServiceReply(200, {"ok": True})
+
+
+@route("GET", "/api/egress/zones")
+def _ep_zones(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    return eng.baseline_zones()
+
+
+@route("GET", "/api/egress/epoch/{epoch_id}")
+def _ep_epoch(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    return eng.stream_epoch_flows(params["epoch_id"])
+
+
+@route("POST", "/api/egress/verify/{epoch_id}")
+def _ep_verify(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    cid = str((body or {}).get("change_id", ""))
+    return eng.persist_verification(params["epoch_id"], cid)
+
+
+@route("POST", "/api/egress/quotas")
+def _ep_quotas(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    total = int((body or {}).get("total_egress_risk", -1))
+    return eng.persist_quota_check(total)
+
+
+@route("POST", "/api/egress/commit")
+def _ep_commit(eng: EgressPerimeterEngine, params: dict[str, str], body: dict[str, Any] | None) -> ServiceReply:
+    payload = body or {}
+    total = int(payload.get("total_egress_risk", -1))
+    zones = list(payload.get("active_zones") or [])
+    return eng.persist_commit(total, zones)
+
+
+def dispatch_registered_route(
+    eng: EgressPerimeterEngine,
+    verb: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> ServiceReply:
+    for entry in ROUTE_REGISTRY:
+        if entry.verb != verb:
+            continue
+        matched = entry.regex.match(path)
+        if matched is not None:
+            return entry.handler(eng, matched.groupdict(), body)
+    return ServiceReply(404, {"error": "not_found"})
+
+
+def serialize_http_reply(reply: ServiceReply) -> bytes:
+    try:
+        phrase = HTTPStatus(reply.status).phrase
+    except ValueError:
+        phrase = "OK"
+    body_raw = json.dumps(reply.body).encode("utf-8")
+    wire_head = (
+        f"HTTP/1.1 {reply.status} {phrase}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(body_raw)}\r\n"
+        f"Connection: close\r\n"
+        f"\r\n"
+    ).encode("latin-1")
+    return wire_head + body_raw
+
+
+class EgressHttpProtocol(asyncio.Protocol):
+    """Low-level asyncio.Protocol parser and dispatcher for HTTP/1.1 requests."""
+
+    def __init__(self, engine: EgressPerimeterEngine) -> None:
+        self._engine = engine
+        self._transport: asyncio.Transport | None = None
+        self._buf = bytearray()
+        self._handled = False
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = transport  # type: ignore[assignment]
+
+    def data_received(self, data: bytes) -> None:
+        if self._handled:
+            return
+        self._buf.extend(data)
+        marker = self._buf.find(b"\r\n\r\n")
+        if marker < 0:
             return
 
-        def reply(self, code: int, obj: dict, req_body: dict | None = None) -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+        head_block = bytes(self._buf[:marker]).decode("latin-1")
+        lines = head_block.split("\r\n")
+        if not lines:
+            self._close_now()
+            return
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+        req_parts = lines[0].split(" ")
+        if len(req_parts) < 2:
+            self._close_now()
+            return
+        verb = req_parts[0].upper()
+        path = urlsplit(req_parts[1]).path
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/egress/zones":
-                self.reply(200, {"wildcard_penalty": S.WILDCARD_PENALTY, "epochs": EPOCHS, "zones": S.ZONES})
-                return
-            if path.startswith("/api/egress/epoch/"):
-                eid = path.split("/")[-1].upper()
-                if eid not in EPOCHS:
-                    self.reply(404, {"error": "unknown_epoch"})
-                    return
-                self.reply(200, build_epoch_stream(eid))
-                return
-            self.reply(404, {"error": "not_found"})
+        headers: dict[str, str] = {}
+        for hdr in lines[1:]:
+            if ":" in hdr:
+                k, v = hdr.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path.startswith("/api/egress/verify/"):
-                eid = path.split("/")[-1].upper()
-                if eid not in EPOCHS:
-                    self.reply(404, {"error": "unknown_epoch"}, body)
-                    return
-                store.save_verify(eid, str(body.get("change_id", "")))
-                self.reply(200, {"epoch": eid, "verified": True}, body)
-                return
-            if path == "/api/egress/quotas":
-                tot = int(body.get("total_egress_risk", -1))
-                store.save_quota(tot)
-                self.reply(200, {"quota_status": "WITHIN_CEILING", "total_egress_risk": tot}, body)
-                return
-            if path == "/api/egress/commit":
-                store.save_commit(int(body.get("total_egress_risk", -1)), body.get("active_zones") or [])
-                self.reply(200, {"status": "COMMITTED", "commit_seal": S.COMMIT_SEAL}, body)
-                return
-            self.reply(404, {"error": "not_found"}, body)
+        expected_len = int(headers.get("content-length", "0") or "0")
+        body_start = marker + 4
+        if len(self._buf) < body_start + expected_len:
+            return
 
-    return Handler
+        self._handled = True
+        raw_body = bytes(self._buf[body_start : body_start + expected_len])
+        req_json: dict[str, Any] | None = None
+        if verb == "POST":
+            req_json = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+
+        reply = dispatch_registered_route(self._engine, verb, path, req_json)
+        if path != "/health":
+            self._engine.record_audit(verb, path, reply.status, req_json)
+
+        if self._transport is not None:
+            self._transport.write(serialize_http_reply(reply))
+            self._transport.close()
+
+    def _close_now(self) -> None:
+        self._handled = True
+        if self._transport is not None:
+            self._transport.close()
+
+
+async def serve_forever(host: str, port: int, state_dir: Path, log_dir: Path) -> None:
+    engine = EgressPerimeterEngine(state_dir, log_dir)
+    loop = asyncio.get_running_loop()
+    server = await loop.create_server(
+        lambda: EgressHttpProtocol(engine),
+        host=host,
+        port=port,
+        reuse_address=True,
+    )
+    async with server:
+        await server.serve_forever()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Zero-trust egress asyncio.Protocol HTTP daemon")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9052)
     ap.add_argument("--state-dir", type=Path, required=True)
     ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(EgressStore(args.state_dir, args.log_dir))).serve_forever()
+    opts = ap.parse_args()
+    asyncio.run(serve_forever(opts.host, opts.port, opts.state_dir, opts.log_dir))
 
 
 if __name__ == "__main__":

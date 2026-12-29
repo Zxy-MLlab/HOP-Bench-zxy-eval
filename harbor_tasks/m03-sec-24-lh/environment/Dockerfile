@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/firewall_cab.py /opt/fwcab/service/firewall_cab.py
+COPY service/cab_store.py /opt/fwcab/service/cab_store.py
 COPY service/cidr_zones.py /opt/fwcab/service/cidr_zones.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/fwcab/service/firewall_cab.py /opt/fwcab/service/cidr_zones.py
+    && chown root:root /opt/fwcab/service/firewall_cab.py /opt/fwcab/service/cab_store.py /opt/fwcab/service/cidr_zones.py \
+    && chmod 700 /opt/fwcab/service/firewall_cab.py /opt/fwcab/service/cab_store.py /opt/fwcab/service/cidr_zones.py
 
 RUN chown -R agent:agent /workspace
 

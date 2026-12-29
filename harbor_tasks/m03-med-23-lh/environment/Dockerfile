@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/trial_unblind_svc.py /opt/irbtrial/service/trial_unblind_svc.py
+COPY service/irb_tokens.py /opt/irbtrial/service/irb_tokens.py
 COPY service/irb_matrix.py /opt/irbtrial/service/irb_matrix.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/irbtrial/service/trial_unblind_svc.py /opt/irbtrial/service/irb_matrix.py
+    && chown root:root /opt/irbtrial/service/trial_unblind_svc.py /opt/irbtrial/service/irb_tokens.py /opt/irbtrial/service/irb_matrix.py \
+    && chmod 700 /opt/irbtrial/service/trial_unblind_svc.py /opt/irbtrial/service/irb_tokens.py /opt/irbtrial/service/irb_matrix.py
 
 RUN chown -R agent:agent /workspace
 

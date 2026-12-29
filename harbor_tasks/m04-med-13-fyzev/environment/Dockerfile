@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/rad_stream /var/lib/rad_stream /var/log/hop
 
 COPY service/rad_stream_svc.py /opt/rad_stream/service/rad_stream_svc.py
+COPY service/rad_archive_engine.py /opt/rad_stream/service/rad_archive_engine.py
 COPY service/rad_seed.py /opt/rad_stream/service/rad_seed.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

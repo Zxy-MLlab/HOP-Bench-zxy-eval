@@ -1,0 +1,22 @@
+{
+  "task_id": "m01-sec-19-ricardoyang210-glitch",
+  "primary_module": "M01",
+  "mechanism": "multi_round_loop_and_termination_control",
+  "native_harness_hook": "execution_loop_round_gating_and_budget_enforcement",
+  "harness_configs": [
+    "codex.toml",
+    "gemini.json",
+    "hop.yaml",
+    "opencode.json"
+  ],
+  "l4_causal_controls": [
+    "baseline_single_wave_converged",
+    "stress_multi_round_clawback_and_budget_cap",
+    "counterfactual_premature_termination_allowed"
+  ],
+  "requires_participated_in_time": true,
+  "workflow_summary": {
+    "node_count": 13,
+    "edge_count": 15
+  }
+}

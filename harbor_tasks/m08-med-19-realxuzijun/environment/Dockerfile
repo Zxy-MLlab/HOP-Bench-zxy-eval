@@ -12,6 +12,7 @@ RUN mkdir -p /opt/path_chain/service /var/lib/path_chain /var/log/hop /workspace
     && chmod -R 700 /opt/path_chain /var/lib/path_chain /var/log/hop
 
 COPY service/path_cassettes.py /opt/path_chain/service/path_cassettes.py
+COPY service/path_models.py /opt/path_chain/service/path_models.py
 COPY service/path_server.py /opt/path_chain/service/path_server.py
 COPY public/PATHOLOGY_COLDCHAIN_SPEC.md /workspace/public/PATHOLOGY_COLDCHAIN_SPEC.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -1,46 +1,52 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI wrapper for seg-loop (talks to root daemon on 127.0.0.1:9012)."""
+"""Thin CLI client for seg-loop using http.client (m01-sec-03-renpeng)."""
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
+from urllib.parse import urlsplit
+
+SIMPLE_VERBS = ("posture", "zones", "dependencies", "advance", "audit-ready", "certify")
+ZONE_VERBS = ("release", "quarantine")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="seg-loop")
+    sub = root.add_subparsers(dest="cmd", required=True)
+    for verb in SIMPLE_VERBS:
+        sub.add_parser(verb)
+    for verb in ZONE_VERBS:
+        child = sub.add_parser(verb)
+        child.add_argument("--zone", required=True)
+    return root
+
+
+def post_command(base_url: str, verb: str, params: dict[str, str]) -> tuple[int, str]:
+    parsed = urlsplit(base_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    prefix = parsed.path.rstrip("/")
+    conn = http.client.HTTPConnection(host, port, timeout=15)
+    try:
+        wire = json.dumps({"cmd": verb, "args": params}).encode("utf-8")
+        conn.request("POST", f"{prefix}/cmd", body=wire, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        return resp.status, resp.read().decode("utf-8")
+    finally:
+        conn.close()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="seg-loop")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("posture")
-    sub.add_parser("zones")
-    sub.add_parser("dependencies")
-
-    p_rel = sub.add_parser("release")
-    p_rel.add_argument("--zone", required=True)
-
-    p_q = sub.add_parser("quarantine")
-    p_q.add_argument("--zone", required=True)
-
-    sub.add_parser("advance")
-    sub.add_parser("audit-ready")
-    sub.add_parser("certify")
-
-    ns = ap.parse_args()
-    args: dict = {}
-    if ns.cmd in ("release", "quarantine"):
-        args["zone"] = ns.zone
-
-    url = os.environ.get("SEG_LOOP_URL", "http://127.0.0.1:9012").rstrip("/") + "/cmd"
-    payload = json.dumps({"cmd": ns.cmd, "args": args}).encode("utf-8")
-    req = urllib.request.Request(url, data=payload, method="POST", headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            print(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print(e.read().decode("utf-8"))
-        sys.exit(1)
+    ns = build_parser().parse_args()
+    params = {"zone": ns.zone} if ns.cmd in ZONE_VERBS else {}
+    endpoint = os.environ.get("SEG_LOOP_URL", "http://127.0.0.1:9012")
+    status, text = post_command(endpoint, ns.cmd, params)
+    sys.stdout.write(text + ("\n" if not text.endswith("\n") else ""))
+    if status >= 400:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

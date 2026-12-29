@@ -13,13 +13,15 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/kms_custodian.py /opt/kmsrot/service/kms_custodian.py
+COPY service/kms_ops.py /opt/kmsrot/service/kms_ops.py
 COPY service/hsm_keys.py /opt/kmsrot/service/hsm_keys.py
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/kmsrot/service/kms_custodian.py /opt/kmsrot/service/hsm_keys.py
+    && chown root:root /opt/kmsrot/service/kms_custodian.py /opt/kmsrot/service/kms_ops.py /opt/kmsrot/service/hsm_keys.py \
+    && chmod 700 /opt/kmsrot/service/kms_custodian.py /opt/kmsrot/service/kms_ops.py /opt/kmsrot/service/hsm_keys.py
 
 RUN chown -R agent:agent /workspace
 

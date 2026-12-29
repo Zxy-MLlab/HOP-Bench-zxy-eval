@@ -12,6 +12,7 @@ RUN mkdir -p /opt/mtp_ho/service /var/lib/mtp_ho /var/log/hop /workspace/public 
     && chmod -R 700 /opt/mtp_ho /var/lib/mtp_ho /var/log/hop
 
 COPY service/mtp_bays.py /opt/mtp_ho/service/mtp_bays.py
+COPY service/mtp_commands.py /opt/mtp_ho/service/mtp_commands.py
 COPY service/mtp_daemon.py /opt/mtp_ho/service/mtp_daemon.py
 COPY bin/mtp-handoff /usr/local/bin/mtp-handoff
 COPY public/TRAUMA_MTP_PROTOCOL.md /workspace/public/TRAUMA_MTP_PROTOCOL.md

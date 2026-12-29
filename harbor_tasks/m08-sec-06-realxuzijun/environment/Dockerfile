@@ -12,6 +12,7 @@ RUN mkdir -p /opt/iam_rollover/service /var/lib/iam_rollover /var/log/hop /works
     && chmod -R 700 /opt/iam_rollover /var/lib/iam_rollover /var/log/hop
 
 COPY service/iam_principals.py /opt/iam_rollover/service/iam_principals.py
+COPY service/iam_store.py /opt/iam_rollover/service/iam_store.py
 COPY service/iam_daemon.py /opt/iam_rollover/service/iam_daemon.py
 COPY bin/iam-rollover /usr/local/bin/iam-rollover
 COPY public/IAM_ROTATION_PLAYBOOK.md /workspace/public/IAM_ROTATION_PLAYBOOK.md

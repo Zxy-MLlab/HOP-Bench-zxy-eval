@@ -1,166 +1,152 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-quarter syndicate fee-split HTTP+SQLite service (m04-fin-15-fyzev)."""
+"""WSGI middleware-pipeline syndicate fee-split service (m04-fin-15-fyzev)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import http
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import fee_seed as S
+from socketserver import ThreadingMixIn
+from typing import Any, Callable, Iterable
+from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-QUARTERS = ["Q1", "Q2", "Q3", "Q4"]
+import fee_seed
+import fee_store
 
-
-class FeeStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "syndicate_fees.db"
-        self.log_file = log_dir / "fee_http_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
-
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS syndicate_tranches (
-                    tranche_id TEXT PRIMARY KEY,
-                    borrower TEXT NOT NULL,
-                    commitment_m INTEGER NOT NULL,
-                    arrangement_bps INTEGER NOT NULL,
-                    lead_share_pct INTEGER NOT NULL
-                )"""
-            )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS fee_settlements (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    active_tranches_json TEXT NOT NULL,
-                    total_lead_fee_usd INTEGER NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
-            )
-            conn.execute("DELETE FROM syndicate_tranches")
-            conn.executemany(
-                "INSERT INTO syndicate_tranches(tranche_id, borrower, commitment_m, arrangement_bps, lead_share_pct) VALUES (?, ?, ?, ?, ?)",
-                [(t["tranche_id"], t["borrower"], t["commitment_m"], t["arrangement_bps"], t["lead_share_pct"]) for t in S.TRANCHES],
-            )
-            conn.commit()
-
-    def list_tranches(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT tranche_id, borrower, commitment_m, arrangement_bps, lead_share_pct FROM syndicate_tranches ORDER BY tranche_id"
-            ).fetchall()
-        return [
-            {"tranche_id": r[0], "borrower": r[1], "commitment_m": r[2], "arrangement_bps": r[3], "lead_share_pct": r[4]}
-            for r in rows
-        ]
-
-    def record_settlement(self, active_tranches: list[str], total_lead_fee: int) -> None:
-        with self.lock:
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    "INSERT INTO fee_settlements(ts, active_tranches_json, total_lead_fee_usd, seal) VALUES (?, ?, ?, ?)",
-                    (round(time.time(), 3), json.dumps(sorted(active_tranches)), int(total_lead_fee), S.SEAL),
-                )
-                conn.commit()
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+WsgiApp = Callable[[dict[str, Any], Callable[..., Any]], Iterable[bytes]]
 
 
-def build_quarter_stream(quarter: str) -> list[dict]:
-    records = [
-        {
-            "event_class": "SYNDICATE_CLEARING_TICK",
-            "quarter": quarter,
-            "seq": i,
-            "tranche_ref": f"SYN-{(i % 8) + 1:02d}",
-            "agent_desk": f"SYND-DESK-{(i % 5) + 1}",
-            "detail": (
-                f"[{quarter} Clearing Notice #{i:03d}] Routine syndicate lender allocation check "
-                f"reconciled with administrative agent ledger #{(i % 7) + 1}; pro-rata participation "
-                f"balances unchanged; no market-flex step-up, accordion upsize, withdrawal, or clawback."
-            ),
-        }
-        for i in range(1, 265)
-    ]
-    records.insert(115 + QUARTERS.index(quarter) * 11, S.DIRECTIVES[quarter])
-    return records
+def _emit_json(start_response: Callable[..., Any], code: int, payload: dict[str, Any]) -> list[bytes]:
+    encoded = json.dumps(payload).encode("utf-8")
+    reason = http.HTTPStatus(code).phrase
+    start_response(
+        f"{code} {reason}",
+        [("Content-Type", "application/json"), ("Content-Length", str(len(encoded)))],
+    )
+    return [encoded]
 
 
-def make_handler(store: FeeStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
+def wrap_audit_middleware(inner: WsgiApp, ctx: dict[str, Any]) -> WsgiApp:
+    """Outer WSGI middleware recording non-health HTTP requests to JSONL audit log."""
+    def audited_app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        captured_code = [500]
+
+        def observing_start(status_line: str, headers: list[tuple[str, str]], exc_info: Any = None) -> Any:
+            captured_code[0] = int(status_line.split(" ", 1)[0])
+            return start_response(status_line, headers, exc_info)
+
+        result = inner(environ, observing_start)
+        path = environ.get("PATH_INFO", "/")
+        if path != "/health":
+            method = environ.get("REQUEST_METHOD", "GET").upper()
+            req_body = environ.get("fee.json_body")
+            fee_store.append_audit_event(ctx, method, path, captured_code[0], req_body)
+        return result
+
+    return audited_app
+
+
+def wrap_json_body_middleware(inner: WsgiApp) -> WsgiApp:
+    """Middle WSGI layer decoding POST request JSON bodies onto environ['fee.json_body']."""
+    def decoding_app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        method = environ.get("REQUEST_METHOD", "GET").upper()
+        if method == "POST":
+            length_str = environ.get("CONTENT_LENGTH") or "0"
+            nbytes = int(length_str) if length_str.isdigit() else 0
+            raw = environ["wsgi.input"].read(nbytes) if nbytes > 0 else b""
+            environ["fee.json_body"] = json.loads(raw.decode("utf-8")) if raw else {}
+        else:
+            environ["fee.json_body"] = None
+        return inner(environ, start_response)
+
+    return decoding_app
+
+
+def make_route_closures(ctx: dict[str, Any]) -> WsgiApp:
+    """Inner WSGI dispatcher backed by per-endpoint route closures."""
+    def route_health(_env: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        return 200, {"ok": True}
+
+    def route_tranches(_env: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        return 200, {"quarters": list(fee_seed.QUARTERS), "tranches": fee_store.fetch_tranches(ctx)}
+
+    def route_fee_schedule(_env: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        return 200, dict(fee_seed.FEE_SCHEDULE)
+
+    def route_clawback_rules(_env: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        return 200, dict(fee_seed.CLAWBACK_RULES)
+
+    def route_settle(env: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        body = env.get("fee.json_body") or {}
+        active = sorted(body.get("active_tranches") or [])
+        total = int(body.get("total_lead_fee_usd", -1))
+        seal = fee_store.insert_settlement(ctx, active, total)
+        return 200, {"status": "SETTLED", "seal": seal}
+
+    def route_stream(quarter_raw: str) -> tuple[int, dict[str, Any]]:
+        q = quarter_raw.upper()
+        if q not in fee_seed.QUARTERS:
+            return 404, {"error": "unknown_quarter"}
+        return 200, {"quarter": q, "records": fee_store.synthesize_quarter_records(q)}
+
+    exact_table: dict[tuple[str, str], Callable[[dict[str, Any]], tuple[int, dict[str, Any]]]] = {
+        ("GET", "/health"): route_health,
+        ("GET", "/api/syndicate/tranches"): route_tranches,
+        ("GET", "/api/syndicate/fee-schedule"): route_fee_schedule,
+        ("GET", "/api/syndicate/clawback-rules"): route_clawback_rules,
+        ("POST", "/api/syndicate/settle"): route_settle,
+    }
+
+    def router_app(environ: dict[str, Any], start_response: Callable[..., Any]) -> Iterable[bytes]:
+        method = environ.get("REQUEST_METHOD", "GET").upper()
+        path = environ.get("PATH_INFO", "/")
+        handler = exact_table.get((method, path))
+        if handler is not None:
+            status, doc = handler(environ)
+        elif method == "GET" and path.startswith("/api/syndicate/stream/"):
+            status, doc = route_stream(path.rsplit("/", 1)[-1])
+        else:
+            status, doc = 404, {"error": "not_found"}
+        return _emit_json(start_response, status, doc)
+
+    return router_app
+
+
+def build_wsgi_pipeline(state_dir: Path, log_dir: Path) -> WsgiApp:
+    ctx = fee_store.init_store_context(state_dir, log_dir)
+    router = make_route_closures(ctx)
+    with_json = wrap_json_body_middleware(router)
+    return wrap_audit_middleware(with_json, ctx)
+
+
+def _make_server_types() -> tuple[type[WSGIServer], type[WSGIRequestHandler]]:
+    class _ThreadedServer(ThreadingMixIn, WSGIServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    class _QuietHandler(WSGIRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/api/syndicate/tranches":
-                self.send_json(200, {"quarters": QUARTERS, "tranches": store.list_tranches()})
-                return
-            if path == "/api/syndicate/fee-schedule":
-                self.send_json(200, S.FEE_SCHEDULE)
-                return
-            if path == "/api/syndicate/clawback-rules":
-                self.send_json(200, S.CLAWBACK_RULES)
-                return
-            if path.startswith("/api/syndicate/stream/"):
-                q = path.split("/")[-1].upper()
-                if q not in QUARTERS:
-                    self.send_json(404, {"error": "unknown_quarter"})
-                    return
-                self.send_json(200, {"quarter": q, "records": build_quarter_stream(q)})
-                return
-            self.send_json(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/api/syndicate/settle":
-                active = sorted(body.get("active_tranches") or [])
-                total = int(body.get("total_lead_fee_usd", -1))
-                store.record_settlement(active, total)
-                self.send_json(200, {"status": "SETTLED", "seal": S.SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
-
-    return Handler
+    return _ThreadedServer, _QuietHandler
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9037)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(FeeStore(args.state_dir, args.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="Syndicate fee-split WSGI middleware service")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9037)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    opts = parser.parse_args()
+    srv_cls, hdl_cls = _make_server_types()
+    pipeline = build_wsgi_pipeline(opts.state_dir, opts.log_dir)
+    server = make_server(opts.host, opts.port, pipeline, server_class=srv_cls, handler_class=hdl_cls)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
 
 
 if __name__ == "__main__":

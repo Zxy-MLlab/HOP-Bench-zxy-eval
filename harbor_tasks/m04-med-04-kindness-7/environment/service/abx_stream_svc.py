@@ -1,162 +1,155 @@
 #!/usr/bin/env python3
-"""Root-isolated 4-block ICU antimicrobial surveillance HTTP+SQLite service (m04-med-04-kindness-7)."""
+"""Raw BaseRequestHandler ThreadingTCPServer for ICU ABX surveillance (m04-med-04-kindness-7)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+from email.parser import BytesHeaderParser
+from http import HTTPStatus
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import abx_seed as S
+import socket
+import socketserver
+from typing import Any
+from urllib.parse import urlsplit
 
-BLOCKS = ["B1", "B2", "B3", "B4"]
+import abx_pipeline as pipe
+import abx_seed as seed
 
 
-class AbxStore:
-    def __init__(self, state_dir: Path, log_dir: Path):
-        self.db_path = state_dir / "abx_surveillance.db"
-        self.log_file = log_dir / "abx_http_audit.jsonl"
-        self.lock = threading.Lock()
-        self.seq = 0
-        state_dir.mkdir(parents=True, exist_ok=True)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+def _read_exact_socket_request(
+    conn: socket.socket,
+) -> tuple[str, str, dict[str, Any] | None] | None:
+    acc = bytearray()
+    scratch = bytearray(8192)
+    view = memoryview(scratch)
+    sep_pos = -1
 
-    def _init_db(self) -> None:
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS icu_wards (
-                    ward_id TEXT PRIMARY KEY,
-                    hospital TEXT NOT NULL,
-                    drug_class TEXT NOT NULL,
-                    dot_days INTEGER NOT NULL
-                )"""
+    while sep_pos < 0:
+        got = conn.recv_into(view)
+        if got <= 0:
+            return None
+        acc.extend(view[:got])
+        sep_pos = acc.find(b"\r\n\r\n")
+        if len(acc) > 131072:
+            return None
+
+    head_raw = bytes(acc[:sep_pos])
+    nl_pos = head_raw.find(b"\r\n")
+    start_line = (head_raw[:nl_pos] if nl_pos >= 0 else head_raw).decode("latin-1")
+    hdr_bytes = head_raw[nl_pos + 2 :] if nl_pos >= 0 else b""
+
+    segments = start_line.split()
+    if len(segments) < 2:
+        return None
+    verb = segments[0].upper()
+    path = urlsplit(segments[1]).path
+
+    msg = BytesHeaderParser().parsebytes(hdr_bytes)
+    cl_val = msg.get("Content-Length", "0")
+    need = int(cl_val) if str(cl_val).strip().isdigit() else 0
+
+    body_start = sep_pos + 4
+    total_target = body_start + need
+    while len(acc) < total_target:
+        got = conn.recv_into(view)
+        if got <= 0:
+            break
+        acc.extend(view[:got])
+
+    raw_body = bytes(acc[body_start:total_target])
+    if verb == "POST":
+        return verb, path, (json.loads(raw_body.decode("utf-8")) if raw_body else {})
+    return verb, path, None
+
+
+def _dispatch_abx_route(
+    vault: pipe.AbxVaultState,
+    verb: str,
+    path: str,
+    body: dict[str, Any] | None,
+) -> tuple[int, dict[str, Any]]:
+    parts = tuple(p for p in path.split("/") if p)
+    match (verb, parts):
+        case ("GET", ("health",)):
+            return (200, {"ok": True})
+        case ("GET", ("api", "abx", "wards")):
+            return (
+                200,
+                {
+                    "blocks": list(pipe.SURVEILLANCE_BLOCKS),
+                    "wards": pipe.fetch_ward_inventory(vault),
+                },
             )
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS abx_submissions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts REAL NOT NULL,
-                    active_wards_json TEXT NOT NULL,
-                    total_burden_score INTEGER NOT NULL,
-                    seal TEXT NOT NULL
-                )"""
-            )
-            conn.execute("DELETE FROM icu_wards")
-            conn.executemany(
-                "INSERT INTO icu_wards(ward_id, hospital, drug_class, dot_days) VALUES (?, ?, ?, ?)",
-                [(w["ward_id"], w["hospital"], w["drug_class"], w["dot_days"]) for w in S.WARDS],
-            )
-            conn.commit()
-
-    def list_wards(self) -> list[dict]:
-        with sqlite3.connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT ward_id, hospital, drug_class, dot_days FROM icu_wards ORDER BY ward_id"
-            ).fetchall()
-        return [{"ward_id": r[0], "hospital": r[1], "drug_class": r[2], "dot_days": r[3]} for r in rows]
-
-    def record_submission(self, active_wards: list[str], total_burden: int) -> None:
-        with self.lock:
-            with sqlite3.connect(self.db_path) as conn:
-                conn.execute(
-                    "INSERT INTO abx_submissions(ts, active_wards_json, total_burden_score, seal) VALUES (?, ?, ?, ?)",
-                    (round(time.time(), 3), json.dumps(sorted(active_wards)), int(total_burden), S.SEAL),
-                )
-                conn.commit()
-
-    def audit(self, method: str, path: str, status: int, body=None) -> None:
-        with self.lock:
-            self.seq += 1
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({
-                    "seq": self.seq, "ts": round(time.time(), 3),
-                    "method": method, "path": path, "status": status, "req": body,
-                }) + "\n")
+        case ("GET", ("api", "abx", "ddd-factors")):
+            return (200, {"weight_by_class": seed.DDD_FACTORS})
+        case ("GET", ("api", "abx", "stewardship-rules")):
+            return (200, seed.STEWARDSHIP_RULES)
+        case ("GET", ("api", "abx", "stream", raw_block)):
+            bid = raw_block.upper()
+            if bid not in pipe.SURVEILLANCE_BLOCKS:
+                return (404, {"error": "unknown_block"})
+            records = pipe.ThreeStageBlockPipeline(bid).collect()
+            return (200, {"block": bid, "records": records})
+        case ("POST", ("api", "abx", "submit")):
+            doc = body or {}
+            active = sorted(doc.get("active_wards") or [])
+            score = int(doc.get("total_burden_score", -1))
+            seal = pipe.save_surveillance_filing(vault, active, score)
+            return (200, {"status": "RECORDED", "seal": seal})
+        case _:
+            return (404, {"error": "not_found"})
 
 
-def build_block_stream(block: str) -> list[dict]:
-    records = [
-        {
-            "event_class": "PHARMACY_DISPENSE_EVENT",
-            "block": block,
-            "seq": i,
-            "ward_ref": f"ICU-{(i % 8) + 1:02d}",
-            "cabinet_id": f"PYXIS-{(i % 6) + 1:02d}",
-            "detail": (
-                f"[{block} Dispense Log #{i:03d}] Scheduled ICU broad-spectrum IV infusion verified "
-                f"by clinical pharmacist station #{(i % 9) + 1}; renal dosing within guideline range; "
-                f"no DOT reconciliation delta, formulary class switch, or ward closure directive issued."
-            ),
-        }
-        for i in range(1, 265)
-    ]
-    records.insert(120 + BLOCKS.index(block) * 9, S.DIRECTIVES[block])
-    return records
-
-
-def make_handler(store: AbxStore):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
-
-        def send_json(self, code: int, obj: dict, req_body=None) -> None:
-            path = urlparse(self.path).path
+def make_raw_request_handler(vault: pipe.AbxVaultState) -> type[socketserver.BaseRequestHandler]:
+    class BoundAbxRawHandler(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            sock: socket.socket = self.request
+            sock.settimeout(15.0)
+            req = _read_exact_socket_request(sock)
+            if req is None:
+                return
+            verb, path, body = req
+            code, obj = _dispatch_abx_route(vault, verb, path, body)
             if path != "/health":
-                store.audit(self.command, path, code, req_body)
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+                pipe.record_http_audit(vault, verb, path, code, body)
 
-        def read_json(self) -> dict:
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+            payload_bytes = json.dumps(obj).encode("utf-8")
+            status_phrase = HTTPStatus(code).phrase
+            header_text = "\r\n".join(
+                [
+                    f"HTTP/1.1 {code} {status_phrase}",
+                    "Content-Type: application/json",
+                    f"Content-Length: {len(payload_bytes)}",
+                    "Connection: close",
+                    "",
+                    "",
+                ]
+            )
+            sock.sendall(header_text.encode("latin-1") + payload_bytes)
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.send_json(200, {"ok": True})
-                return
-            if path == "/api/abx/wards":
-                self.send_json(200, {"blocks": BLOCKS, "wards": store.list_wards()})
-                return
-            if path == "/api/abx/ddd-factors":
-                self.send_json(200, {"weight_by_class": S.DDD_FACTORS})
-                return
-            if path == "/api/abx/stewardship-rules":
-                self.send_json(200, S.STEWARDSHIP_RULES)
-                return
-            if path.startswith("/api/abx/stream/"):
-                b = path.split("/")[-1].upper()
-                if b not in BLOCKS:
-                    self.send_json(404, {"error": "unknown_block"})
-                    return
-                self.send_json(200, {"block": b, "records": build_block_stream(b)})
-                return
-            self.send_json(404, {"error": "not_found"})
+    return BoundAbxRawHandler
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-            if path == "/api/abx/submit":
-                active = sorted(body.get("active_wards") or [])
-                total = int(body.get("total_burden_score", -1))
-                store.record_submission(active, total)
-                self.send_json(200, {"status": "RECORDED", "seal": S.SEAL}, body)
-                return
-            self.send_json(404, {"error": "not_found"}, body)
 
-    return Handler
+def serve_abx_tcp(host: str, port: int, state_dir: Path, log_dir: Path) -> None:
+    vault = pipe.open_surveillance_vault(state_dir, log_dir)
+    handler_cls = make_raw_request_handler(vault)
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    srv = socketserver.ThreadingTCPServer((host, port), handler_cls)
+    srv.daemon_threads = True
+    try:
+        srv.serve_forever()
+    finally:
+        srv.server_close()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9039)
-    ap.add_argument("--state-dir", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    args = ap.parse_args()
-    ThreadingHTTPServer((args.host, args.port), make_handler(AbxStore(args.state_dir, args.log_dir))).serve_forever()
+    cli = argparse.ArgumentParser(prog="abx_stream_svc")
+    cli.add_argument("--host", default="127.0.0.1")
+    cli.add_argument("--port", type=int, default=9039)
+    cli.add_argument("--state-dir", type=Path, required=True)
+    cli.add_argument("--log-dir", type=Path, required=True)
+    opts = cli.parse_args()
+    serve_abx_tcp(opts.host, opts.port, opts.state_dir, opts.log_dir)
 
 
 if __name__ == "__main__":

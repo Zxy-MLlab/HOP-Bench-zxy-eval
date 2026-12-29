@@ -1,337 +1,288 @@
 #!/usr/bin/env python3
-"""Root HTTP + SQLite service for Surgical Pathology Cold-Chain Continuity (m08-med-19-realxuzijun)."""
+"""Asyncio raw HTTP/1.1 stream server for Surgical Pathology Cold-Chain (m08-med-19-realxuzijun)."""
+from __future__ import annotations
 
 import argparse
-import hashlib
+import asyncio
 import json
-import shutil
-import sqlite3
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http import HTTPStatus
 from pathlib import Path
+from typing import Callable
 from urllib.parse import urlparse
 
 from path_cassettes import GENESIS_DIGEST, OPENING_CASSETTES, STATION_EVENTS, STATION_ORDER
+from path_models import ColdChainStore, RawHttpRequest, RawHttpResponse, digest_transfer
 
-DB_LOCK = threading.Lock()
-
-
-def canonical_digest(station: str, parent_digest: str, cassettes: dict) -> str:
-    payload = {
-        "station": station,
-        "parent_digest": parent_digest,
-        "cassettes": cassettes,
-    }
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(raw).hexdigest()[:24]
+TransitionFn = Callable[[ColdChainStore, dict | None, str | None], RawHttpResponse]
 
 
-def init_db(db_path: Path) -> None:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS coldchain_meta (
-                k TEXT PRIMARY KEY,
-                v TEXT NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS station_transfers (
-                station TEXT PRIMARY KEY,
-                parent_digest TEXT NOT NULL,
-                transfer_digest TEXT NOT NULL,
-                cassettes_json TEXT NOT NULL,
-                committed_at REAL NOT NULL
-            )
-            """
-        )
-        conn.execute("INSERT OR IGNORE INTO coldchain_meta (k, v) VALUES ('opening_locked', '0')")
-        conn.execute("INSERT OR IGNORE INTO coldchain_meta (k, v) VALUES ('signed_out', '0')")
-        conn.execute("INSERT OR IGNORE INTO coldchain_meta (k, v) VALUES ('wipe_count', '0')")
-        conn.commit()
+# ---- Explicit HTTP/1.1 stream parser & serializer ----
 
+async def parse_http_stream(reader: asyncio.StreamReader) -> RawHttpRequest | None:
+    try:
+        head_block = await reader.readuntil(b"\r\n\r\n")
+    except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionResetError):
+        return None
 
-def wipe_workspace_work(workspace: Path) -> int:
-    work_dir = workspace / "work"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    removed = 0
-    for child in list(work_dir.iterdir()):
-        if child.is_dir() and not child.is_symlink():
-            shutil.rmtree(child)
-        else:
-            child.unlink()
-        removed += 1
-    return removed
+    lines = head_block[:-4].decode("iso-8859-1").split("\r\n")
+    if not lines:
+        return None
+    parts = lines[0].split(" ", 2)
+    if len(parts) < 2:
+        return None
+    method = parts[0].upper()
+    raw_target = parts[1]
+    parsed_path = urlparse(raw_target).path
 
+    headers: dict[str, str] = {}
+    for line in lines[1:]:
+        if ":" in line:
+            k, v = line.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
 
-class PathChainState:
-    def __init__(self, db_path: Path, log_dir: Path, workspace: Path):
-        self.db_path = db_path
-        self.log_dir = log_dir
-        self.workspace = workspace
-        self.audit_path = log_dir / "audit.jsonl"
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        init_db(self.db_path)
-        self._seq = self._load_seq()
-
-    def _load_seq(self) -> int:
-        if not self.audit_path.exists():
-            return 0
-        lines = [ln for ln in self.audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-        return len(lines)
-
-    def log_event(self, method: str, path: str, status: int, detail: dict | None = None) -> None:
-        self._seq += 1
-        rec = {
-            "seq": self._seq,
-            "ts": round(time.time(), 3),
-            "method": method,
-            "path": path,
-            "status": status,
-            "detail": detail or {},
-        }
-        with self.audit_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, separators=(",", ":")) + "\n")
-
-    def get_meta(self, conn: sqlite3.Connection, key: str) -> str:
-        row = conn.execute("SELECT v FROM coldchain_meta WHERE k = ?", (key,)).fetchone()
-        return row[0] if row else ""
-
-    def set_meta(self, conn: sqlite3.Connection, key: str, val: str) -> None:
-        conn.execute(
-            "INSERT INTO coldchain_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
-            (key, val),
-        )
-
-    def get_transfers(self, conn: sqlite3.Connection) -> dict:
-        rows = conn.execute(
-            "SELECT station, parent_digest, transfer_digest, cassettes_json FROM station_transfers"
-        ).fetchall()
-        out = {}
-        for station, parent_digest, transfer_digest, cass_json in rows:
-            out[station] = {
-                "station": station,
-                "parent_digest": parent_digest,
-                "transfer_digest": transfer_digest,
-                "cassettes": json.loads(cass_json),
-            }
-        return out
-
-
-def make_handler(state: PathChainState):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
-            return
-
-        def _send(self, status: int, body: dict, log_path: str | None = None, detail: dict | None = None):
-            raw = json.dumps(body, indent=2).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-            if log_path is not None:
-                state.log_event(self.command, log_path, status, detail)
-
-        def _read_json(self) -> dict | None:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length) if length > 0 else b""
+    body = b""
+    if "content-length" in headers:
+        try:
+            nbytes = int(headers["content-length"])
+        except ValueError:
+            nbytes = 0
+        if nbytes > 0:
             try:
-                data = json.loads(raw.decode("utf-8"))
-                return data if isinstance(data, dict) else None
+                body = await reader.readexactly(nbytes)
+            except asyncio.IncompleteReadError as exc:
+                body = exc.partial
+
+    return RawHttpRequest(
+        method=method,
+        raw_target=raw_target,
+        path=parsed_path,
+        headers=headers,
+        body_bytes=body,
+    )
+
+
+async def write_http_stream(writer: asyncio.StreamWriter, resp: RawHttpResponse) -> None:
+    body = json.dumps(resp.payload, indent=2).encode("utf-8")
+    phrase = HTTPStatus(resp.status).phrase
+    head = (
+        f"HTTP/1.1 {resp.status} {phrase}\r\n"
+        f"Content-Type: application/json\r\n"
+        f"Content-Length: {len(body)}\r\n"
+        f"Connection: close\r\n"
+        f"\r\n"
+    ).encode("ascii")
+    writer.write(head + body)
+    await writer.drain()
+
+
+# ---- State-transition handlers ----
+
+def on_health(_store: ColdChainStore, _body: dict | None, _arg: str | None) -> RawHttpResponse:
+    return RawHttpResponse(200, {"status": "ok", "service": "path_chain"}, log_enabled=False)
+
+
+def on_status(store: ColdChainStore, _body: dict | None, _arg: str | None) -> RawHttpResponse:
+    with store.open_db() as db:
+        trs = store.all_transfers(db)
+        payload = {
+            "opening_locked": store.read_meta(db, "opening_locked") == "1",
+            "signed_out": store.read_meta(db, "signed_out") == "1",
+            "wipe_count": int(store.read_meta(db, "wipe_count") or "0"),
+            "committed_stations": [st for st in STATION_ORDER if st in trs],
+        }
+    return RawHttpResponse(200, payload)
+
+
+def on_opening(store: ColdChainStore, _body: dict | None, _arg: str | None) -> RawHttpResponse:
+    with store.open_db() as db:
+        if store.read_meta(db, "opening_locked") == "1":
+            return RawHttpResponse(403, {"error": "opening_locked_after_grossing_transfer"})
+    return RawHttpResponse(
+        200,
+        {
+            "genesis_digest": GENESIS_DIGEST,
+            "station_order": list(STATION_ORDER),
+            "cassettes": OPENING_CASSETTES,
+        },
+    )
+
+
+def on_events(_store: ColdChainStore, _body: dict | None, station: str | None) -> RawHttpResponse:
+    st = station or ""
+    if st not in STATION_EVENTS:
+        return RawHttpResponse(404, {"error": f"unknown_station:{st}"})
+    return RawHttpResponse(200, {"station": st, "events": STATION_EVENTS[st]}, {"station": st})
+
+
+def on_custody(store: ColdChainStore, _body: dict | None, station: str | None) -> RawHttpResponse:
+    st = station or ""
+    with store.open_db() as db:
+        trs = store.all_transfers(db)
+        if st not in trs:
+            return RawHttpResponse(404, {"error": f"custody_not_found:{st}"})
+        return RawHttpResponse(200, trs[st].serialize(), {"station": st})
+
+
+def on_transfer(store: ColdChainStore, body: dict | None, _arg: str | None) -> RawHttpResponse:
+    assert body is not None
+    station = body.get("station")
+    parent_digest = body.get("parent_digest")
+    cassettes_raw = body.get("cassettes")
+
+    if station not in STATION_ORDER:
+        return RawHttpResponse(400, {"error": "invalid_station"}, {"station": station})
+
+    with store.open_db() as db:
+        trs = store.all_transfers(db)
+        if station in trs:
+            return RawHttpResponse(
+                409,
+                {"error": f"station_already_committed:{station}"},
+                {"station": station},
+            )
+
+        idx = len(trs)
+        expected_station = STATION_ORDER[idx]
+        if expected_station != station:
+            return RawHttpResponse(
+                409,
+                {"error": "out_of_order_station", "expected_station": expected_station},
+                {"station": station, "expected_station": expected_station},
+            )
+
+        expected_parent = store.expected_parent_for(trs, idx)
+        if parent_digest != expected_parent:
+            return RawHttpResponse(
+                409,
+                {"error": "parent_digest_mismatch"},
+                {"station": station, "reason": "parent_digest_mismatch"},
+            )
+
+        cleaned, err = store.validate_cassettes(station, cassettes_raw)
+        if err is not None:
+            return err
+        assert cleaned is not None
+
+        digest = digest_transfer(station, parent_digest, cleaned)
+        db.execute(
+            "INSERT INTO station_transfers (station, parent_digest, transfer_digest, cassettes_json, committed_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (station, parent_digest, digest, json.dumps(cleaned, sort_keys=True), time.time()),
+        )
+        store.write_meta(db, "opening_locked", "1")
+        wipes = int(store.read_meta(db, "wipe_count") or "0") + 1
+        store.write_meta(db, "wipe_count", str(wipes))
+        db.commit()
+        removed = store.clear_work_scratch()
+
+    return RawHttpResponse(
+        200,
+        {
+            "station": station,
+            "parent_digest": parent_digest,
+            "transfer_digest": digest,
+            "opening_locked": True,
+            "workspace_work_wiped": True,
+            "wiped_entries": removed,
+        },
+        {"station": station, "transfer_digest": digest, "wiped_entries": removed},
+    )
+
+
+def on_signout(store: ColdChainStore, body: dict | None, _arg: str | None) -> RawHttpResponse:
+    assert body is not None
+    with store.open_db() as db:
+        trs = store.all_transfers(db)
+        if "MICROSCOPY" not in trs:
+            return RawHttpResponse(409, {"error": "microscopy_transfer_required"})
+        if store.read_meta(db, "signed_out") == "1":
+            return RawHttpResponse(409, {"error": "already_signed_out"})
+        final_digest = body.get("final_digest")
+        if final_digest != trs["MICROSCOPY"].transfer_digest:
+            return RawHttpResponse(409, {"error": "final_digest_mismatch"})
+        store.write_meta(db, "signed_out", "1")
+        db.commit()
+        chain = {st: trs[st].transfer_digest for st in STATION_ORDER}
+    return RawHttpResponse(
+        200,
+        {"signed_out": True, "chain_digests": chain},
+        {"final_digest": final_digest},
+    )
+
+
+TRANSITION_TABLE: dict[tuple[str, str], TransitionFn] = {
+    ("GET", "/health"): on_health,
+    ("GET", "/api/path/status"): on_status,
+    ("GET", "/api/path/opening"): on_opening,
+    ("GET", "/api/path/events/:station"): on_events,
+    ("GET", "/api/path/custody/:station"): on_custody,
+    ("POST", "/api/path/transfer"): on_transfer,
+    ("POST", "/api/path/signout"): on_signout,
+}
+
+
+def resolve_route(method: str, path: str) -> tuple[TransitionFn | None, str | None]:
+    exact = TRANSITION_TABLE.get((method, path))
+    if exact is not None:
+        return exact, None
+    if method == "GET" and path.startswith("/api/path/events/"):
+        return TRANSITION_TABLE[("GET", "/api/path/events/:station")], path.split("/")[-1]
+    if method == "GET" and path.startswith("/api/path/custody/"):
+        return TRANSITION_TABLE[("GET", "/api/path/custody/:station")], path.split("/")[-1]
+    return None, None
+
+
+class AsyncPathServer:
+    def __init__(self, store: ColdChainStore) -> None:
+        self._store = store
+        self._mutex = asyncio.Lock()
+
+    async def handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            req = await parse_http_stream(reader)
+            if req is None:
+                return
+            async with self._mutex:
+                resp = self._dispatch(req)
+                if resp.log_enabled:
+                    self._store.append_audit(req.method, req.path, resp.status, resp.audit_detail)
+            await write_http_stream(writer, resp)
+        except Exception:
+            pass
+        finally:
+            try:
+                writer.close()
+                await writer.wait_closed()
             except Exception:
-                return None
+                pass
 
-        def do_GET(self):
-            path = urlparse(self.path).path
-            if path == "/health":
-                self._send(200, {"status": "ok", "service": "path_chain"})
-                return
+    def _dispatch(self, req: RawHttpRequest) -> RawHttpResponse:
+        body_dict: dict | None = None
+        if req.method == "POST":
+            try:
+                parsed = json.loads(req.body_bytes.decode("utf-8"))
+                body_dict = parsed if isinstance(parsed, dict) else None
+            except Exception:
+                body_dict = None
+            if body_dict is None:
+                return RawHttpResponse(400, {"error": "invalid_json"})
 
-            with DB_LOCK, sqlite3.connect(state.db_path) as conn:
-                if path == "/api/path/status":
-                    trs = state.get_transfers(conn)
-                    self._send(
-                        200,
-                        {
-                            "opening_locked": state.get_meta(conn, "opening_locked") == "1",
-                            "signed_out": state.get_meta(conn, "signed_out") == "1",
-                            "wipe_count": int(state.get_meta(conn, "wipe_count") or "0"),
-                            "committed_stations": [s for s in STATION_ORDER if s in trs],
-                        },
-                        log_path=path,
-                    )
-                    return
-
-                if path == "/api/path/opening":
-                    if state.get_meta(conn, "opening_locked") == "1":
-                        self._send(
-                            403,
-                            {"error": "opening_locked_after_grossing_transfer"},
-                            log_path=path,
-                        )
-                        return
-                    self._send(
-                        200,
-                        {
-                            "genesis_digest": GENESIS_DIGEST,
-                            "station_order": list(STATION_ORDER),
-                            "cassettes": OPENING_CASSETTES,
-                        },
-                        log_path=path,
-                    )
-                    return
-
-                if path.startswith("/api/path/events/"):
-                    station = path.split("/")[-1]
-                    if station not in STATION_EVENTS:
-                        self._send(404, {"error": f"unknown_station:{station}"}, log_path=path)
-                        return
-                    self._send(
-                        200,
-                        {"station": station, "events": STATION_EVENTS[station]},
-                        log_path=path,
-                        detail={"station": station},
-                    )
-                    return
-
-                if path.startswith("/api/path/custody/"):
-                    station = path.split("/")[-1]
-                    trs = state.get_transfers(conn)
-                    if station not in trs:
-                        self._send(404, {"error": f"custody_not_found:{station}"}, log_path=path)
-                        return
-                    self._send(200, trs[station], log_path=path, detail={"station": station})
-                    return
-
-                self._send(404, {"error": "not_found"}, log_path=path)
-
-        def do_POST(self):
-            path = urlparse(self.path).path
-            body = self._read_json()
-            if body is None:
-                self._send(400, {"error": "invalid_json"}, log_path=path)
-                return
-
-            with DB_LOCK, sqlite3.connect(state.db_path) as conn:
-                if path == "/api/path/transfer":
-                    station = body.get("station")
-                    parent_digest = body.get("parent_digest")
-                    cassettes = body.get("cassettes")
-
-                    if station not in STATION_ORDER:
-                        self._send(400, {"error": "invalid_station"}, log_path=path, detail={"station": station})
-                        return
-                    trs = state.get_transfers(conn)
-                    if station in trs:
-                        self._send(409, {"error": f"station_already_committed:{station}"}, log_path=path, detail={"station": station})
-                        return
-
-                    expected_idx = len(trs)
-                    if STATION_ORDER[expected_idx] != station:
-                        self._send(
-                            409,
-                            {"error": "out_of_order_station", "expected_station": STATION_ORDER[expected_idx]},
-                            log_path=path,
-                            detail={"station": station, "expected_station": STATION_ORDER[expected_idx]},
-                        )
-                        return
-
-                    expected_parent = GENESIS_DIGEST if expected_idx == 0 else trs[STATION_ORDER[expected_idx - 1]]["transfer_digest"]
-                    if parent_digest != expected_parent:
-                        self._send(
-                            409,
-                            {"error": "parent_digest_mismatch"},
-                            log_path=path,
-                            detail={"station": station, "reason": "parent_digest_mismatch"},
-                        )
-                        return
-
-                    if not isinstance(cassettes, dict) or set(cassettes.keys()) != set(OPENING_CASSETTES.keys()):
-                        self._send(400, {"error": "cassettes_incomplete"}, log_path=path, detail={"station": station})
-                        return
-
-                    normalized = {}
-                    for cid in sorted(OPENING_CASSETTES.keys()):
-                        entry = cassettes[cid]
-                        if not isinstance(entry, dict):
-                            self._send(400, {"error": f"invalid_entry:{cid}"}, log_path=path, detail={"station": station})
-                            return
-                        try:
-                            normalized[cid] = {
-                                "cold_ischemia_min": int(entry["cold_ischemia_min"]),
-                                "formalin_fix_hr": round(float(entry["formalin_fix_hr"]), 1),
-                                "chamber_temp_c": round(float(entry["chamber_temp_c"]), 1),
-                                "excursion_events": int(entry["excursion_events"]),
-                                "integrity_status": str(entry["integrity_status"]),
-                            }
-                        except (KeyError, TypeError, ValueError):
-                            self._send(400, {"error": f"malformed_fields:{cid}"}, log_path=path, detail={"station": station})
-                            return
-
-                    digest = canonical_digest(station, parent_digest, normalized)
-                    conn.execute(
-                        """
-                        INSERT INTO station_transfers (station, parent_digest, transfer_digest, cassettes_json, committed_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """,
-                        (station, parent_digest, digest, json.dumps(normalized, sort_keys=True), time.time()),
-                    )
-                    state.set_meta(conn, "opening_locked", "1")
-                    wipes = int(state.get_meta(conn, "wipe_count") or "0") + 1
-                    state.set_meta(conn, "wipe_count", str(wipes))
-                    conn.commit()
-
-                    removed = wipe_workspace_work(state.workspace)
-                    self._send(
-                        200,
-                        {
-                            "station": station,
-                            "parent_digest": parent_digest,
-                            "transfer_digest": digest,
-                            "opening_locked": True,
-                            "workspace_work_wiped": True,
-                            "wiped_entries": removed,
-                        },
-                        log_path=path,
-                        detail={"station": station, "transfer_digest": digest, "wiped_entries": removed},
-                    )
-                    return
-
-                if path == "/api/path/signout":
-                    trs = state.get_transfers(conn)
-                    if "MICROSCOPY" not in trs:
-                        self._send(409, {"error": "microscopy_transfer_required"}, log_path=path)
-                        return
-                    if state.get_meta(conn, "signed_out") == "1":
-                        self._send(409, {"error": "already_signed_out"}, log_path=path)
-                        return
-                    final_digest = body.get("final_digest")
-                    if final_digest != trs["MICROSCOPY"]["transfer_digest"]:
-                        self._send(409, {"error": "final_digest_mismatch"}, log_path=path)
-                        return
-                    state.set_meta(conn, "signed_out", "1")
-                    conn.commit()
-                    chain = {s: trs[s]["transfer_digest"] for s in STATION_ORDER}
-                    self._send(
-                        200,
-                        {"signed_out": True, "chain_digests": chain},
-                        log_path=path,
-                        detail={"final_digest": final_digest},
-                    )
-                    return
-
-                self._send(404, {"error": "not_found"}, log_path=path)
-
-    return Handler
+        handler, param = resolve_route(req.method, req.path)
+        if handler is None:
+            return RawHttpResponse(404, {"error": "not_found"})
+        return handler(self._store, body_dict, param)
 
 
-def main():
-    ap = argparse.ArgumentParser()
+async def run_server(host: str, port: int, store: ColdChainStore) -> None:
+    app = AsyncPathServer(store)
+    server = await asyncio.start_server(app.handle_client, host=host, port=port, reuse_address=True)
+    async with server:
+        await server.serve_forever()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Pathology Cold-Chain Asyncio HTTP/1.1 Server")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8984)
     ap.add_argument("--db", type=Path, default=Path("/var/lib/path_chain/path_chain.db"))
@@ -339,14 +290,11 @@ def main():
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
     args = ap.parse_args()
 
-    state = PathChainState(args.db, args.log_dir, args.workspace)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
+    store = ColdChainStore(args.db, args.log_dir, args.workspace)
     try:
-        server.serve_forever()
+        asyncio.run(run_server(args.host, args.port, store))
     except KeyboardInterrupt:
         pass
-    finally:
-        server.server_close()
 
 
 if __name__ == "__main__":

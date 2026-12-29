@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/bio_stream /var/lib/bio_stream /var/log/hop
 
 COPY service/bio_daemon.py /opt/bio_stream/service/bio_daemon.py
+COPY service/bio_engine.py /opt/bio_stream/service/bio_engine.py
 COPY service/bio_seed.py /opt/bio_stream/service/bio_seed.py
 COPY service/bio_stream_cli.py /usr/local/bin/bio-stream
 COPY public/ /workspace/public/

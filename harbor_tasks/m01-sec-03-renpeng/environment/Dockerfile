@@ -12,6 +12,7 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/seg_commands.py /opt/seg_loop/seg_commands.py
 COPY service/seg_daemon.py /opt/seg_loop/seg_daemon.py
 COPY service/seg_cli.py /usr/local/bin/seg-loop
 COPY public/SEG_LOOP_MANUAL.md /workspace/public/SEG_LOOP_MANUAL.md

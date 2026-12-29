@@ -12,6 +12,7 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/dep_engine.py /opt/dep_loop/dep_engine.py
 COPY service/dep_service.py /opt/dep_loop/dep_service.py
 COPY public/DEP_PATCH_SPEC.md /workspace/public/DEP_PATCH_SPEC.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

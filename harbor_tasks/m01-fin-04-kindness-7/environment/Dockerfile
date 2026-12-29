@@ -12,6 +12,7 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/corridor_engine.py /opt/corridor_loop/corridor_engine.py
 COPY service/corridor_service.py /opt/corridor_loop/corridor_service.py
 COPY public/CORRIDOR_SETTLEMENT_SPEC.md /workspace/public/CORRIDOR_SETTLEMENT_SPEC.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

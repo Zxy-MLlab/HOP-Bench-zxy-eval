@@ -12,6 +12,7 @@ RUN mkdir -p /opt/dialysis_ro/service /var/lib/dialysis_ro /var/log/hop /workspa
     && chmod -R 700 /opt/dialysis_ro /var/lib/dialysis_ro /var/log/hop
 
 COPY service/dialysis_chairs.py /opt/dialysis_ro/service/dialysis_chairs.py
+COPY service/dialysis_repo.py /opt/dialysis_ro/service/dialysis_repo.py
 COPY service/dialysis_server.py /opt/dialysis_ro/service/dialysis_server.py
 COPY public/DIALYSIS_ROSTER_SOP.md /workspace/public/DIALYSIS_ROSTER_SOP.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

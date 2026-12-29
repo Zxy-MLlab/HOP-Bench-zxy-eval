@@ -1,5 +1,28 @@
-"""Scoped bearer token dataset for m03-sec-23-lh."""
-ITEMS = [{'id': 'KEY-01', 'val': 256}, {'id': 'KEY-02', 'val': 256}, {'id': 'KEY-03', 'val': 384}, {'id': 'KEY-04', 'val': 256}, {'id': 'KEY-05', 'val': 512}]
-ALLOWED_SCOPE = 'kms:rotate:hsm'
-LOCAL_DENIED = ['KEY-02', 'KEY-04']
-CLOSE_TOKEN = 'HSM-CEREMONY-23'
+"""Immutable HSM key catalog and ceremony settings for m03-sec-23-lh."""
+from __future__ import annotations
+
+from types import MappingProxyType
+
+_KEY_SPECS: tuple[tuple[str, int], ...] = (
+    ("KEY-01", 256),
+    ("KEY-02", 256),
+    ("KEY-03", 384),
+    ("KEY-04", 256),
+    ("KEY-05", 512),
+)
+
+CEREMONY_SETTINGS = MappingProxyType(
+    {
+        "required_scope": "kms:rotate:hsm",
+        "tamper_quarantine": frozenset(("KEY-02", "KEY-04")),
+        "ceremony_seal": "HSM-CEREMONY-23",
+    }
+)
+
+
+def key_inventory() -> list[dict[str, object]]:
+    return [{"id": kid, "val": bits} for kid, bits in _KEY_SPECS]
+
+
+def key_index() -> MappingProxyType[str, int]:
+    return MappingProxyType(dict(_KEY_SPECS))

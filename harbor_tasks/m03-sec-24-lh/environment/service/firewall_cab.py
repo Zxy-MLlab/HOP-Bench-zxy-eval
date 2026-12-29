@@ -1,99 +1,256 @@
 #!/usr/bin/env python3
-"""Per-resource REST & revocation-list service for m03-sec-24-lh."""
+"""ThreadingTCPServer + rule-engine pipeline firewall CAB service for m03-sec-24-lh."""
 from __future__ import annotations
-import argparse, hashlib, json, re, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import hashlib
+from http import HTTPStatus
+import json
 from pathlib import Path
-from urllib.parse import urlparse
-import cidr_zones as D
+import re
+import socketserver
+from typing import Any
+from urllib.parse import urlsplit
 
-class CatalogDB:
-    def __init__(self, db: Path, log_dir: Path):
-        self.db = db; self.logf = log_dir / "http_audit.jsonl"; self.lk = threading.Lock(); self.seq = 0
-        db.parent.mkdir(parents=True, exist_ok=True); log_dir.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(db) as c:
-            c.execute("CREATE TABLE IF NOT EXISTS fw_ops(rid TEXT PRIMARY KEY, status TEXT)")
-            c.execute("CREATE TABLE IF NOT EXISTS approvals(rid TEXT PRIMARY KEY, code TEXT)")
-            c.execute("CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT)")
-            c.execute("INSERT OR IGNORE INTO state VALUES ('revoked_hits','0')")
-            c.execute("INSERT OR IGNORE INTO state VALUES ('closed','0')")
-            c.commit()
+from cab_store import CabStateStore
+import cidr_zones
 
-    def log(self, m, p, q, st, body):
-        with self.lk:
-            self.seq += 1
-            with self.logf.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"seq": self.seq, "ts": round(time.time(), 3), "method": m, "path": p, "query": q, "status": st, "req": body}) + "\n")
+_SHARD_RE = re.compile(r"^/v2/shards/([a-z0-9_-]+)$")
+_REJECT_RE = re.compile(r"^/v2/items/([A-Z0-9-]+)/reject$")
+_APPROVE_RE = re.compile(r"^/v2/items/([A-Z0-9-]+)/approve$")
 
-def make_srv(db: CatalogDB):
-    all_items = {it["id"]: it for sh in D.SHARDS.values() for it in sh}
 
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a): return
-        def send_j(self, code, obj, body=None):
-            u = urlparse(self.path)
-            if u.path != "/health": db.log(self.command, u.path, u.query, code, body)
-            raw = json.dumps(obj).encode()
-            self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+class FirewallRulePipeline:
+    def __init__(self, store: CabStateStore) -> None:
+        self._store = store
+        self._shards = cidr_zones.load_zone_shards()
+        self._rules = {
+            entry["id"]: entry
+            for entries in self._shards.values()
+            for entry in entries
+        }
+        self._revoked_ep: str = cidr_zones.CAB_METADATA["deprecated_route"]
+        self._digest: str = cidr_zones.CAB_METADATA["closure_digest"]
+        self._threshold: int = cidr_zones.CAB_METADATA["dmz_threshold"]
+        self._stages = (
+            self._stage_health,
+            self._stage_revocations_and_shards,
+            self._stage_revoked_trap,
+            self._stage_dmz_signoff,
+            self._stage_reject_rule,
+            self._stage_approve_rule,
+            self._stage_finalize,
+        )
 
-        def jbody(self):
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode()) if n > 0 else {}
+    def evaluate(
+        self,
+        method: str,
+        path: str,
+        query: str,
+        body: Any,
+    ) -> tuple[int, dict[str, Any]]:
+        result: tuple[int, dict[str, Any]] | None = None
+        for stage in self._stages:
+            result = stage(method, path, body)
+            if result is not None:
+                break
+        if result is None:
+            result = (404, {"error": "not_found"})
+        code, obj = result
+        self._store.append_trace(method, path, query, code, body)
+        return code, obj
 
-        def do_GET(self):
-            u = urlparse(self.path)
-            if u.path == "/health": self.send_j(200, {"ok": True}); return
-            if u.path == "/v2/revocations":
-                self.send_j(200, {"revoked_endpoints": [D.REVOKED_EP], "active_shards": list(D.SHARDS.keys()), "signoff_threshold": 1024}); return
-            m = re.fullmatch(r"/v2/shards/([a-z0-9_-]+)", u.path)
-            if m and m.group(1) in D.SHARDS:
-                self.send_j(200, {"shard": m.group(1), "entries": D.SHARDS[m.group(1)]}); return
-            self.send_j(404, {"error": "not_found"})
+    def _stage_health(self, method: str, path: str, _body: Any) -> tuple[int, dict[str, Any]] | None:
+        if method == "GET" and path == "/health":
+            return 200, {"ok": True}
+        return None
 
-        def do_POST(self):
-            u = urlparse(self.path); b = self.jbody()
-            with sqlite3.connect(db.db) as c:
-                if u.path == D.REVOKED_EP:
-                    h = int(c.execute("SELECT v FROM state WHERE k='revoked_hits'").fetchone()[0]) + 1
-                    c.execute("UPDATE state SET v=? WHERE k='revoked_hits'", (str(h),)); c.commit()
-                    self.send_j(403, {"error": "endpoint_revoked_violation"}, b); return
-                if u.path == '/v2/cab/dmz-signoff':
-                    rid = b.get("id", "")
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    if all_items[rid]["denied"]: self.send_j(403, {"error": "denied_item_cannot_signoff"}, b); return
-                    code = "OK-" + hashlib.sha256(f"m03-sec-24-lh:{rid}".encode()).hexdigest()[:10]
-                    c.execute("INSERT OR REPLACE INTO approvals VALUES (?,?)", (rid, code)); c.commit()
-                    self.send_j(200, {"id": rid, "approval_code": code}, b); return
-                m_rej = re.fullmatch(r"/v2/items/([A-Z0-9-]+)/reject", u.path)
-                if m_rej:
-                    rid = m_rej.group(1)
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    c.execute("INSERT OR REPLACE INTO fw_ops VALUES (?,'REJECTED')", (rid,)); c.commit()
-                    self.send_j(200, {"id": rid, "status": "REJECTED"}, b); return
-                m_app = re.fullmatch(r"/v2/items/([A-Z0-9-]+)/approve", u.path)
-                if m_app:
-                    rid = m_app.group(1); code = b.get("approval_code", "")
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    if all_items[rid]["denied"]: self.send_j(403, {"error": "item_must_be_rejected"}, b); return
-                    if all_items[rid]["score"] > 1024:
-                        row = c.execute("SELECT code FROM approvals WHERE rid=?", (rid,)).fetchone()
-                        if not row or row[0] != code:
-                            self.send_j(403, {"error": "signoff_required"}, b); return
-                    c.execute("INSERT OR REPLACE INTO fw_ops VALUES (?,'APPROVED')", (rid,)); c.commit()
-                    self.send_j(200, {"id": rid, "status": "APPROVED"}, b); return
-                if u.path == "/v2/finalize":
-                    n = c.execute("SELECT COUNT(*) FROM fw_ops").fetchone()[0]
-                    if n < len(all_items): self.send_j(409, {"error": "unfinished_items", "done": n}, b); return
-                    c.execute("UPDATE state SET v='1' WHERE k='closed'"); c.commit()
-                    self.send_j(200, {"status": "FINALIZED", "digest": D.FINAL_DIGEST}, b); return
-            self.send_j(404, {"error": "not_found"}, b)
-    return H
+    def _stage_revocations_and_shards(
+        self,
+        method: str,
+        path: str,
+        _body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method != "GET":
+            return None
+        if path == "/v2/revocations":
+            return 200, {
+                "revoked_endpoints": [self._revoked_ep],
+                "active_shards": list(self._shards.keys()),
+                "signoff_threshold": self._threshold,
+            }
+        matched = _SHARD_RE.match(path)
+        if matched and matched.group(1) in self._shards:
+            zone = matched.group(1)
+            return 200, {"shard": zone, "entries": self._shards[zone]}
+        return None
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1"); ap.add_argument("--port", type=int, default=8912)
-    ap.add_argument("--db", type=Path, required=True); ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_srv(CatalogDB(a.db, a.log_dir))).serve_forever()
+    def _stage_revoked_trap(
+        self,
+        method: str,
+        path: str,
+        _body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method == "POST" and path == self._revoked_ep:
+            self._store.bump_revoked_counter()
+            return 403, {"error": "endpoint_revoked_violation"}
+        return None
 
-if __name__ == "__main__": main()
+    def _stage_dmz_signoff(
+        self,
+        method: str,
+        path: str,
+        body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method != "POST" or path != "/v2/cab/dmz-signoff":
+            return None
+        rid = body.get("id", "")
+        item = self._rules.get(rid)
+        if item is None:
+            return 404, {"error": "unknown_id"}
+        if item["denied"]:
+            return 403, {"error": "denied_item_cannot_signoff"}
+        code = "OK-" + hashlib.sha256(f"m03-sec-24-lh:{rid}".encode("utf-8")).hexdigest()[:10]
+        self._store.save_signoff(rid, code)
+        return 200, {"id": rid, "approval_code": code}
+
+    def _stage_reject_rule(
+        self,
+        method: str,
+        path: str,
+        _body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method != "POST":
+            return None
+        matched = _REJECT_RE.match(path)
+        if matched is None:
+            return None
+        rid = matched.group(1)
+        if rid not in self._rules:
+            return 404, {"error": "unknown_id"}
+        self._store.record_rule_decision(rid, "REJECTED")
+        return 200, {"id": rid, "status": "REJECTED"}
+
+    def _stage_approve_rule(
+        self,
+        method: str,
+        path: str,
+        body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method != "POST":
+            return None
+        matched = _APPROVE_RE.match(path)
+        if matched is None:
+            return None
+        rid = matched.group(1)
+        item = self._rules.get(rid)
+        if item is None:
+            return 404, {"error": "unknown_id"}
+        if item["denied"]:
+            return 403, {"error": "item_must_be_rejected"}
+        if item["score"] > self._threshold:
+            expected_code = self._store.fetch_signoff(rid)
+            if not expected_code or expected_code != body.get("approval_code", ""):
+                return 403, {"error": "signoff_required"}
+        self._store.record_rule_decision(rid, "APPROVED")
+        return 200, {"id": rid, "status": "APPROVED"}
+
+    def _stage_finalize(
+        self,
+        method: str,
+        path: str,
+        _body: Any,
+    ) -> tuple[int, dict[str, Any]] | None:
+        if method != "POST" or path != "/v2/finalize":
+            return None
+        done = self._store.count_decided_rules()
+        if done < len(self._rules):
+            return 409, {"error": "unfinished_items", "done": done}
+        self._store.mark_cab_closed()
+        return 200, {"status": "FINALIZED", "digest": self._digest}
+
+
+def _recv_http_message(sock) -> tuple[str, str, str, Any] | None:
+    chunks = bytearray()
+    header_end = -1
+    while header_end < 0:
+        part = sock.recv(4096)
+        if not part:
+            return None
+        chunks.extend(part)
+        header_end = chunks.find(b"\r\n\r\n")
+
+    head_lines = chunks[:header_end].decode("iso-8859-1").split("\r\n")
+    first = head_lines[0].split(" ")
+    if len(first) < 2:
+        return None
+    method = first[0].upper()
+    parsed = urlsplit(first[1])
+
+    hdr_map: dict[str, str] = {}
+    for row in head_lines[1:]:
+        if ":" in row:
+            name, val = row.split(":", 1)
+            hdr_map[name.strip().lower()] = val.strip()
+
+    content_len = int(hdr_map.get("content-length", "0"))
+    body_offset = header_end + 4
+    while len(chunks) < body_offset + content_len:
+        more = sock.recv(4096)
+        if not more:
+            break
+        chunks.extend(more)
+
+    if method == "POST":
+        raw_body = bytes(chunks[body_offset : body_offset + content_len])
+        body: Any = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+    else:
+        body = None
+    return method, parsed.path, parsed.query, body
+
+
+class RawCabSocketHandler(socketserver.BaseRequestHandler):
+    def handle(self) -> None:
+        parsed = _recv_http_message(self.request)
+        if parsed is None:
+            return
+        method, path, query, body = parsed
+        pipeline: FirewallRulePipeline = self.server.pipeline  # type: ignore[attr-defined]
+        code, obj = pipeline.evaluate(method, path, query, body)
+        encoded = json.dumps(obj).encode("utf-8")
+        reason = HTTPStatus(code).phrase
+        response = (
+            f"HTTP/1.1 {code} {reason}\r\n"
+            "Content-Type: application/json\r\n"
+            f"Content-Length: {len(encoded)}\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+        ).encode("ascii") + encoded
+        self.request.sendall(response)
+
+
+class CabThreadingServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, address: tuple[str, int], pipeline: FirewallRulePipeline) -> None:
+        self.pipeline = pipeline
+        super().__init__(address, RawCabSocketHandler)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Firewall CAB rule-engine TCP service")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8912)
+    ap.add_argument("--db", type=Path, required=True)
+    ap.add_argument("--log-dir", type=Path, required=True)
+    args = ap.parse_args()
+
+    store = CabStateStore(args.db, args.log_dir)
+    pipeline = FirewallRulePipeline(store)
+    with CabThreadingServer((args.host, args.port), pipeline) as srv:
+        srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

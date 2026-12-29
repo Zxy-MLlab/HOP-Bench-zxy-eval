@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/imb_stream /var/lib/imb_stream /var/log/hop
 
 COPY service/imb_stream_svc.py /opt/imb_stream/service/imb_stream_svc.py
+COPY service/imb_pipeline.py /opt/imb_stream/service/imb_pipeline.py
 COPY service/imb_seed.py /opt/imb_stream/service/imb_seed.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

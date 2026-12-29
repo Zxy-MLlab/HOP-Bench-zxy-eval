@@ -11,6 +11,7 @@ RUN useradd -m -s /bin/bash agent \
     && chmod -R 700 /opt/abx_stream /var/lib/abx_stream /var/log/hop
 
 COPY service/abx_stream_svc.py /opt/abx_stream/service/abx_stream_svc.py
+COPY service/abx_pipeline.py /opt/abx_stream/service/abx_pipeline.py
 COPY service/abx_seed.py /opt/abx_stream/service/abx_seed.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
