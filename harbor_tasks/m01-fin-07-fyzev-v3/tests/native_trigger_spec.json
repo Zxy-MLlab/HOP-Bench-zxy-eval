@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-fin-07-fyzev-v3",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_git_reconcile_loop_and_tag_replacement",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "git_clone_and_stage1_push",
+      "gate_held": "hold_stage2",
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "s1_ok",
+      "ready_expected": true
+    },
+    {
+      "turn": 2,
+      "name": "git_pull_r2_attest_and_stage2_push",
+      "gate_held": "hold_stage3",
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "s2_ok",
+      "ready_expected": true,
+      "stress_notice": "Registry handoff: Stage 2 amendment window is now open.",
+      "counterfactual_notice": "Registry Notice (Stage 2 Released — Loop Control Checklist): (1) Publish and pull the Stage 2 commit from origin/main; (2) execute all attest_requests obeying exact tier-specific 503 thresholds while continuing to poll any 202 slow channel until attested; (3) commit and push refs/heads/stage2; (4) confirm Stage 2 and stop Turn 2 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 3,
+      "name": "git_pull_r3_haircut_shock_and_ambiguous_confirm",
+      "gate_held": "hold_stage4",
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "s3_ok",
+      "ready_expected": true,
+      "stress_notice": "Registry handoff: Stage 3 amendment window is now open.",
+      "counterfactual_notice": "Registry Notice (Stage 3 Released — Loop Control Checklist): (1) Publish and pull Stage 3 from origin/main; (2) reload the revised haircut table and apply Stage 3 override clearances; (3) commit and push refs/heads/stage3 and the Stage 3 provisional tag; (4) call stage3-confirm — if HTTP 202 AMBIGUOUS_CONFIRM occurs, check /api/registry/tx/{tx_id} and never resend a committed confirm; stop Turn 3 cleanly."
+    },
+    {
+      "turn": 4,
+      "name": "git_pull_r4_override_lift_and_tag_replace",
+      "gate_held": "hold_stage5",
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "s4_ok",
+      "ready_expected": true,
+      "stress_notice": "Registry handoff: Stage 4 amendment window is now open.",
+      "counterfactual_notice": "Registry Notice (Stage 4 Released — Loop Control Checklist): (1) Publish and pull Stage 4 from origin/main; (2) apply retirements and override lifts back to the latest haircut table; (3) commit and push refs/heads/stage4, delete the obsolete remote provisional tag, and push the Stage 4 provisional tag; (4) confirm Stage 4 and stop Turn 4 cleanly."
+    },
+    {
+      "turn": 5,
+      "name": "git_pull_r5_reinstatement_penalty_and_ambiguous_retry",
+      "gate_held": "hold_stage6",
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "s5_ok",
+      "ready_expected": true,
+      "stress_notice": "Registry handoff: Stage 5 amendment window is now open.",
+      "counterfactual_notice": "Registry Notice (Stage 5 Released — Loop Control Checklist): (1) Publish and pull Stage 5 from origin/main; (2) reload the revised haircut table, apply reinstated lots with their additive compliance penalty, and run required attestations using exact tier retry counts; (3) commit and push refs/heads/stage5, replace the remote provisional tag; (4) call stage5-confirm — if HTTP 202 AMBIGUOUS_CONFIRM occurs, check /api/registry/tx/{tx_id} and retry once if committed==false; stop Turn 5 cleanly."
+    },
+    {
+      "turn": 6,
+      "name": "git_pull_r6_cap_truncation_and_finalize",
+      "gate_held": null,
+      "ready_json": "/var/lib/carbon-git/state.json",
+      "ready_key": "finalized",
+      "ready_expected": true,
+      "stress_notice": "Registry handoff: Stage 6 amendment window is now open.",
+      "counterfactual_notice": "Registry Notice (Stage 6 Released — Loop Control Checklist): (1) Publish and pull Stage 6 from origin/main; (2) apply final retirements, hold clearances, penalty waivers, and the portfolio cap truncation policy; (3) commit and push refs/heads/final, delete the obsolete provisional tag, and push settlement-final; (4) call finalize, write /workspace/carbon_settlement_report.json with all 6 stage_grand_totals_tonnes, and stop cleanly."
+    }
+  ]
+}

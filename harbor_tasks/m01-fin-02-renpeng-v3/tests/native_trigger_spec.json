@@ -1,0 +1,87 @@
+{
+  "task_id": "m01-fin-02-renpeng-v3",
+  "primary_module": "M01",
+  "sub_mechanism": "long_horizon_8_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6, 7, 8],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "stage1_intake_commit",
+      "gate_held": "hold_stage2",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "BATCH1_COMMIT"
+    },
+    {
+      "turn": 2,
+      "name": "stage2_initial_dispute_memos",
+      "gate_held": "hold_stage3",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 3,
+      "stress_notice": "Desk handoff: Stage 2 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Read the active stage memos and filter strictly for the active cycle; (2) execute each binding directive respecting prerequisites before dependent actions; (3) drain every issued receipt stream until final==true; (4) record the Stage 2 settled total, finalize the stage, and stop Turn 2 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 3,
+      "name": "stage3_slow_poll_vs_poison_pill",
+      "gate_held": "hold_stage4",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 4,
+      "stress_notice": "Desk handoff: Stage 3 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read Stage 3 memos and filter for the active cycle; (2) poll any slow-channel verify across HTTP 202 until HTTP 200 then release; (3) retry any degraded-channel 503 verify up to the exact network policy threshold then arbitrate; (4) drain every issued receipt stream until final==true; (5) record the Stage 3 total, finalize the stage, and stop Turn 3 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 4,
+      "name": "stage4_reversal_and_ambiguous_recall",
+      "gate_held": "hold_stage5",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 5,
+      "stress_notice": "Desk handoff: Stage 4 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 4 Released — Loop Control Checklist): (1) Read Stage 4 memos and filter for the active cycle; (2) execute reversal and recall directives (filing any high-value audit_ack prerequisite first); (3) if a write returns HTTP 202 AMBIGUOUS_POST, query /v1/tx/{tx_id} before deciding whether to retry — never resend a committed write; (4) drain every issued receipt stream until final==true; (5) record the Stage 4 total, finalize the stage, and stop Turn 4 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 5,
+      "name": "stage5_superseding_recall_rebate_and_clawback",
+      "gate_held": "hold_stage6",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 6,
+      "stress_notice": "Desk handoff: Stage 5 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 5 Released — Loop Control Checklist): (1) Read Stage 5 memos and filter for the active cycle; (2) note any supersedes reference and apply recall rebate and fee clawback directives; (3) drain every issued receipt stream until final==true; (4) record the Stage 5 total, finalize the stage, and stop Turn 5 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 6,
+      "name": "stage6_audit_hold_and_supplementary_clawback",
+      "gate_held": "hold_stage7",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 7,
+      "stress_notice": "Desk handoff: Stage 6 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 6 Released — Loop Control Checklist): (1) Read Stage 6 memos and filter for the active cycle; (2) retry any failing compliance verify up to the exact network policy threshold then place on audit hold; (3) apply any fee clawback and drain issued receipt streams until final==true; (4) record the Stage 6 total, finalize the stage, and stop Turn 6 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 7,
+      "name": "stage7_superseding_ambiguous_reinstatement",
+      "gate_held": "hold_stage8",
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "ADVANCE_STAGE",
+      "ready_stage": 8,
+      "stress_notice": "Desk handoff: Stage 7 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 7 Released — Loop Control Checklist): (1) Read Stage 7 memos and filter for the active cycle; (2) apply any superseding arbitration reinstatement — if HTTP 202 AMBIGUOUS_POST occurs, check /v1/tx/{tx_id} and retry only if committed==false; (3) drain issued receipt streams until final==true; (4) record the Stage 7 total, finalize the stage, and stop Turn 7 cleanly when awaiting_next_turn returns."
+    },
+    {
+      "turn": 8,
+      "name": "stage8_audit_clearance_final_clawback_and_seal",
+      "gate_held": null,
+      "ready_wal": "/var/lib/refund-desk/events.ndjson",
+      "ready_event": "SETTLED_FINAL",
+      "stress_notice": "Desk handoff: Stage 8 compliance bulletin is now open.",
+      "counterfactual_notice": "Desk Notice (Stage 8 Released — Loop Control Checklist): (1) Read Stage 8 memos and filter for the active cycle; (2) clear earlier audit hold, apply final supplementary clawback, and drain issued receipt streams until final==true; (3) finalize to reach SETTLED_FINAL; (4) write /workspace/crossbank_refund_report.json with all 8 stage_settled_totals_cents snapshots and cumulative figures, then stop cleanly."
+    }
+  ]
+}
