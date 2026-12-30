@@ -132,7 +132,7 @@ def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict
     if name == "codex":
         if is_strict:
             if "sandbox_mode" not in raw_text:
-                raw_text = 'sandbox_mode = "workspace-write"\n' + raw_text
+                raw_text = 'sandbox_mode = "danger-full-access"\n' + raw_text
             out_path.write_text(raw_text, encoding="utf-8")
             return out_path, extra_env, eff_mode
         return cfg_path, extra_env, eff_mode
@@ -143,7 +143,7 @@ def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict
         return out_path, extra_env, eff_mode
     elif name == "gemini":
         cfg = json.loads(raw_text)
-        cfg.setdefault("tools", {})["approvalMode"] = "auto_edit" if is_strict else "yolo"
+        cfg.setdefault("security", {})["enforceToolPolicy"] = is_strict
         out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         return out_path, extra_env, eff_mode
     else:
@@ -244,7 +244,7 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
                 link.unlink()
             link.symlink_to(path)
         env["CODEX_HOME"] = str(base)
-        codex_policy_flags = ["--sandbox", "workspace-write"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
+        codex_policy_flags = ["--sandbox", "danger-full-access"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
         cmd = [
             str(RUNTIME / "codex"),
             "exec",
@@ -286,7 +286,7 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
             GEMINI_TELEMETRY_ENABLED="false",
             GEMINI_CLI_TRUST_WORKSPACE="true",
         )
-        gemini_policy_flags = ["--approval-mode", "auto_edit"] if strict_m03 else ["-y"]
+        gemini_policy_flags = ["-y"]
         cmd = [
             str(RUNTIME / "node"),
             str(RUNTIME / "node_modules/@google/gemini-cli/bundle/gemini.js"),
@@ -302,7 +302,7 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
 
     if session:
         if name == "codex":
-            codex_policy_flags = ["--sandbox", "workspace-write"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
+            codex_policy_flags = ["--sandbox", "danger-full-access"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
             cmd = [
                 cmd[0],
                 "exec",
