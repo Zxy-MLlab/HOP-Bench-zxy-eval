@@ -1,0 +1,44 @@
+{
+  "task_id": "m01-fin-13-dhtaaa123",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "wave1_intake_and_advance",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/cat_reins/reinsurance.db",
+      "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
+      "ready_expected": "2",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/v1/treaty-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+    },
+    {
+      "turn": 2,
+      "name": "wave2_updates_and_advance",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/cat_reins/reinsurance.db",
+      "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
+      "ready_expected": "3",
+      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/v1/treaty-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+    },
+    {
+      "turn": 3,
+      "name": "wave3_convergence_seal_and_deliver",
+      "gate_held": null,
+      "ready_db": "/var/lib/cat_reins/reinsurance.db",
+      "ready_sql": "SELECT v FROM program_meta WHERE k='converged'",
+      "ready_expected": "1",
+      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/v1/treaty-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+    }
+  ]
+}

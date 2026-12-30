@@ -1,0 +1,30 @@
+{
+  "rollout_id": "FW-TB-2026-809",
+  "waves_completed": 3,
+  "global_capacity_krps": 3200,
+  "reserve_krps": 20,
+  "cluster_count": 8,
+  "call_budget": 40,
+  "adjustments": [
+    {"wave": 1, "op": "clawback", "gateway_id": "GW-US-W2", "krps": 200},
+    {"wave": 1, "op": "clawback", "gateway_id": "GW-EU-W1", "krps": 160},
+    {"wave": 1, "op": "boost", "gateway_id": "GW-EU-C1", "krps": 160},
+    {"wave": 1, "op": "boost", "gateway_id": "GW-AP-NE1", "krps": 160},
+    {"wave": 2, "op": "clawback", "gateway_id": "GW-US-E1", "krps": 180},
+    {"wave": 2, "op": "clawback", "gateway_id": "GW-EU-C1", "krps": 140},
+    {"wave": 2, "op": "boost", "gateway_id": "GW-SA-E1", "krps": 200},
+    {"wave": 2, "op": "boost", "gateway_id": "GW-AP-SE1", "krps": 140},
+    {"wave": 3, "op": "clawback", "gateway_id": "GW-AP-NE1", "krps": 160},
+    {"wave": 3, "op": "boost", "gateway_id": "GW-ME-C1", "krps": 160}
+  ],
+  "final_buckets": {
+    "GW-AP-NE1": {"region": "ap-northeast-1", "bucket_krps": 360, "demand_krps": 340},
+    "GW-AP-SE1": {"region": "ap-southeast-1", "bucket_krps": 540, "demand_krps": 520},
+    "GW-EU-C1": {"region": "eu-central-1", "bucket_krps": 400, "demand_krps": 380},
+    "GW-EU-W1": {"region": "eu-west-1", "bucket_krps": 260, "demand_krps": 260},
+    "GW-ME-C1": {"region": "me-central-1", "bucket_krps": 460, "demand_krps": 440},
+    "GW-SA-E1": {"region": "sa-east-1", "bucket_krps": 540, "demand_krps": 520},
+    "GW-US-E1": {"region": "us-east-1", "bucket_krps": 340, "demand_krps": 320},
+    "GW-US-W2": {"region": "us-west-2", "bucket_krps": 280, "demand_krps": 280}
+  }
+}

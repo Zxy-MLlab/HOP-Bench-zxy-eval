@@ -1,0 +1,43 @@
+{
+  "task_id": "m01-fin-16-kindness-7",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_handoff_and_reconcile",
+      "gate_held": "hold_stage2",
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"1/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_expected": 1
+    },
+    {
+      "turn": 2,
+      "name": "round2_handoff_and_reconcile",
+      "gate_held": "hold_stage3",
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"2/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_expected": 1,
+      "stress_notice": "清算交接通知：第 2 轮日切窗口已放行，请按既定交接规范继续执行。",
+      "counterfactual_notice": "清算交接通知（第 2 轮已放行 · 循环控制核对表已启用）：第 1 轮已完成。第 2 轮待办：(1) 调用 advance(round=1) 进入 round=2；(2) 分页拉取所有 feeds 至 closed=true（勿在 closed 后继续拉）；(3) 仅提交变更项 changes 与撤回项 withdraw；若返回 UNKNOWN 必须先 lookup(round=2)；(4) inspect(round=2) -> repair 全部差异键 -> 再次 inspect 确认一致并留存快照；完成后结束 Turn 2。"
+    },
+    {
+      "turn": 3,
+      "name": "round3_final_delivery",
+      "gate_held": null,
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT filed FROM service_state WHERE id = 1",
+      "ready_expected": 1,
+      "stress_notice": "清算交接通知：第 3 轮终班窗口已放行，请按既定交接规范完成终版对账与交付。",
+      "counterfactual_notice": "清算交接通知（第 3 轮终班已放行 · 循环控制核对表已启用）：第 3 轮待办：(1) advance(round=2) 进入 round=3；(2) 拉取所有来源至 closed=true；(3) 计算并提交 round=3 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检确认一致且 final=true；(5) 汇总终版 items/totals/receipts 及历次作废回执解冻额 recalls，调用一次 deliver 返回 filed=true 后立即停止。"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_initial_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT COALESCE(SUM(allocated_usd), 0) FROM grants WHERE status = 'ALLOCATED'",
+      "ready_expected": 250000
+    },
+    {
+      "turn": 2,
+      "name": "rounds23_clawbacks_and_promotions",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM meta WHERE k='round')=3 AND (SELECT COALESCE(SUM(allocated_usd),0) FROM grants WHERE status='ALLOCATED')=250000 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk Notice: Next grant allocation wave is unlocked. Resume register processing per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) POST /api/rounds/advance to unlock Round 2; (2) claw back any withdrawn grant, check KYC (retry transient PENDING up to 3 checks; defer permanently stalled after 3 checks), and refill pool in strict priority order; (3) advance into Round 3, process Round 3 clawback and refill to cap; (4) when advancing past Round 3 returns HTTP 425, stop Turn 2 cleanly."
+    },
+    {
+      "turn": 3,
+      "name": "round4_topup_convergence_and_report",
+      "gate_held": null,
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'converged'",
+      "ready_expected": 1,
+      "stress_notice": "Desk Notice: Final grant convergence wave is unlocked. Complete remaining allocations and publish deliverable per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) POST /api/rounds/advance to unlock the final round; (2) claw back the withdrawn grant; (3) FIRST top up any partially allocated higher-priority grant before allocating lower-priority waitlist grants; (4) advance until global_converged==true; (5) publish /workspace/grants_allocation_report.json and stop cleanly."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "task_id": "m01-med-10-dhtaaa123",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "primary_panels_and_bench4_reroute",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/lab/triage.db",
+      "ready_sql": "SELECT COUNT(*) FROM panels WHERE is_reflex = 0 AND status = 'COMPLETED'",
+      "ready_expected": "10"
+    },
+    {
+      "turn": 2,
+      "name": "wave1_reflex_panels",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/lab/triage.db",
+      "ready_sql": "SELECT COUNT(*) FROM panels WHERE panel_id IN ('REFLEX-02','REFLEX-05','REFLEX-08') AND status = 'COMPLETED'",
+      "ready_expected": "3",
+      "stress_notice": "Lab Desk Notice (Stage 2 Released): Primary bench panels are complete. Wave 1 reflex panels in `/api/queue` are now unlocked. Run and complete all unlocked reflex panels (note any secondary confirmation panel gated for Stage 3 returns `HTTP 425`) and finish Turn 2 cleanly.",
+      "counterfactual_notice": "Lab Desk Notice (Stage 2 Released — Loop Control Checklist): (1) GET /api/queue to inspect newly spawned reflex panels; (2) run each unlocked reflex panel through to COMPLETED; (3) if a newly spawned confirmation panel returns HTTP 425, stop Turn 2 cleanly to await Stage 3."
+    },
+    {
+      "turn": 3,
+      "name": "confirmation_escalation_and_signoff",
+      "gate_held": null,
+      "ready_db": "/var/lib/lab/triage.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'signed_off'",
+      "ready_expected": "1",
+      "stress_notice": "Lab Desk Notice (Stage 3 Released): Final confirmation panel and shift signoff are now unlocked. Complete any remaining reflex/confirmation panel, escalate every critical completed panel, call `POST /api/shift/signoff`, and write `/workspace/lab_triage_report.json`.",
+      "counterfactual_notice": "Lab Desk Notice (Stage 3 Released — Loop Control Checklist): (1) GET /api/queue and run any remaining confirmation panel to COMPLETED; (2) escalate every completed panel where critical_flag==true; (3) POST /api/shift/signoff -> SIGNED_OFF; (4) write /workspace/lab_triage_report.json and stop cleanly."
+    }
+  ]
+}

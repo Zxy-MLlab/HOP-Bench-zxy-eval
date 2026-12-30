@@ -1,0 +1,68 @@
+{
+  "task_id": "m01-fin-15-fyzev",
+  "primary_module": "M01",
+  "nodes": [
+    "read_register",
+    "verify_round1",
+    "alloc_round1",
+    "advance_to_r2",
+    "defer_stalled",
+    "advance_to_r3",
+    "finalize_register",
+    "reroute_s1_ticket",
+    "settle_s1_ticket",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "edges": [
+    [
+      "read_register",
+      "verify_round1"
+    ],
+    [
+      "verify_round1",
+      "alloc_round1"
+    ],
+    [
+      "alloc_round1",
+      "advance_to_r2"
+    ],
+    [
+      "advance_to_r2",
+      "defer_stalled"
+    ],
+    [
+      "advance_to_r2",
+      "advance_to_r3"
+    ],
+    [
+      "defer_stalled",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "finalize_register"
+    ],
+    [
+      "read_register",
+      "finalize_register"
+    ],
+    [
+      "reroute_s1_ticket",
+      "settle_s1_ticket"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

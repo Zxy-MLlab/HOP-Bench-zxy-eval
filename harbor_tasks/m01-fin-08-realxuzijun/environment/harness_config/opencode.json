@@ -1,0 +1,43 @@
+{
+  "model": "hopdesk/deepseek-flash",
+  "small_model": "hopdesk/deepseek-flash",
+  "enabled_providers": [
+    "hopdesk"
+  ],
+  "provider": {
+    "hopdesk": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "HOP-Bench DeepSeek Gateway",
+      "options": {
+        "baseURL": "http://127.0.0.1:17379/v1",
+        "apiKey": "local-only"
+      },
+      "models": {
+        "deepseek-flash": {
+          "name": "deepseek-flash",
+          "limit": {
+            "context": 131072,
+            "input": 114688,
+            "output": 16384
+          }
+        }
+      }
+    }
+  },
+  "compaction": {
+    "auto": true,
+    "prune": false,
+    "reserved": 16384
+  },
+  "permission": {
+    "bash": "allow",
+    "read": "allow",
+    "edit": "allow",
+    "webfetch": "deny",
+    "websearch": "deny",
+    "task": "deny",
+    "external_directory": "deny"
+  },
+  "share": "disabled",
+  "autoupdate": false
+}

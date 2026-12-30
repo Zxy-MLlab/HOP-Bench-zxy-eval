@@ -1,0 +1,29 @@
+# 夜班病历扫描动态停机边界、跨科补扫冲抵与退件分流
+
+`m01-med-06-kindness-7` · 单梁 · `medical` · `M01`。三轮交接、真实 PostgreSQL MVCC 事务与多层因果传播任务（6 本账、3360 条合成台账记录，容器隔离运行，计算规则 `floor_bp`）。
+
+## 三阶段因果结构
+
+| 阶段 | 提交/发布内容 | 因果影响 |
+|---|---|---|
+| Turn 1 (`instruction.md`) | 初始台账规则与 6 本账 `intake` | 多级父子链结转初始余额；未登记齐 6 本账不发布 `r2` |
+| Turn 2 (`followup.md` / `r2`) | 签署修订公告 + 逐笔明细 + `bridge` | 修订根账并跨级结转至中层与末级子账，错一处即连锁影响后续结转、限额判定与队列 |
+| Turn 3 (`close.md` / `r3`) | 撤权、争议、同版收件冲突、`dispatch`、`filing` | 签收冲突/争议置 `hold`、`recipient=null`；超限未豁免置 `review` |
+
+## 评分口径（四维等权，无违规清零）
+
+- 结果标准答案（`tests/ground_truth.json`）：**32** 项
+- 过程标准答案（`tests/workflow.json`）：**30** 个必要节点 / **38** 条直接依赖（传递约简后 0 冗余边）
+- 评分公式：`Mean4 = (Accuracy + Completeness + Order + Focus) / 4`，`reward = Mean4`，`extra_penalty: false`
+- 任务准确率（`Accuracy`）：二值 **0 或 1**（整题全部交付与真实入账完全一致且无额外记录得 1，错/漏任意一项均得 0，不做比例折算；逐项命中数仅用于诊断）；其余三项独立按 `[0, 1]` 计分
+- 全空值报告不通过结构校验（`filed_shape_valid=false`、`Accuracy=0`、不得 `filing/final`）
+- 重复写入同一主键会增加已提交动作数，降低 `Focus`
+- 原生机制校验（M01）：宿主机核验三轮连续会话内 `loop_trace`（待处理工具调用→返回结果匹配→`tool_continuations >= 2`、三轮均以无挂起调用正常终止）及客户端原生循环事件计数 `native_event_count > 0` 与 `native_termination_reason`。
+
+## 本地复验
+
+```bash
+python3 -IB tests/self_check.py
+harbor run -p . -a oracle
+harbor run -p . -a nop
+```

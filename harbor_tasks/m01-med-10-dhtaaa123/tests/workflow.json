@@ -1,0 +1,45 @@
+{
+  "task_id": "m01-med-10-dhtaaa123",
+  "nodes": [
+    "complete_primary_wave",
+    "reroute_pan09",
+    "complete_pan09",
+    "complete_reflex_wave",
+    "escalate_all_criticals",
+    "shift_signoff"
+  ],
+  "edges": [
+    [
+      "reroute_pan09",
+      "complete_pan09"
+    ],
+    [
+      "complete_primary_wave",
+      "shift_signoff"
+    ],
+    [
+      "complete_reflex_wave",
+      "escalate_all_criticals"
+    ],
+    [
+      "complete_pan09",
+      "escalate_all_criticals"
+    ],
+    [
+      "escalate_all_criticals",
+      "shift_signoff"
+    ]
+  ],
+  "signals": {
+    "reflex_wave_completed": [
+      "complete_reflex_wave"
+    ],
+    "stalled_bench_rerouted": [
+      "reroute_pan09",
+      "complete_pan09"
+    ],
+    "criticals_escalated": [
+      "escalate_all_criticals"
+    ]
+  }
+}
