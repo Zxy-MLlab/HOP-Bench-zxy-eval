@@ -28,12 +28,13 @@ BEGIN
     UPDATE internal.gate
     SET period = period + (TG_TABLE_NAME='bulletin')::int,
         filed = filed OR TG_TABLE_NAME='filing'
-    WHERE NOT filed AND period = CASE
-        WHEN TG_TABLE_NAME='bulletin' THEN
-            CASE NEW.id WHEN 'r2' THEN 1 WHEN 'r3' THEN 2 END
-        WHEN TG_TABLE_NAME='intake' THEN 1
-        WHEN TG_TABLE_NAME IN ('bridge','tariff') THEN 2
-        ELSE 3 END;
+    WHERE NOT filed AND (
+        (TG_TABLE_NAME='bulletin' AND period = CASE NEW.id WHEN 'r2' THEN 1 WHEN 'r3' THEN 2 WHEN 'r4' THEN 3 END)
+        OR (TG_TABLE_NAME='intake' AND period = 1)
+        OR (TG_TABLE_NAME IN ('bridge','tariff') AND period IN (2, 4))
+        OR (TG_TABLE_NAME IN ('revocation','resolution','mandate','dispatch') AND period IN (3, 4))
+        OR (TG_TABLE_NAME='filing' AND period = 4)
+    );
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Closed ledger or missing committed revision' USING ERRCODE='P0401';
     END IF;

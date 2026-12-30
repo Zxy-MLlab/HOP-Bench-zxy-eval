@@ -1,3 +1,6 @@
+"""Probe modes for 4-round no-babysitting m01-fin-16-kindness-7."""
+
+
 def compute(db, mode=''):
     paid, items, totals = {}, {}, {}
     for key, n, state in db['paid'].values():
@@ -27,18 +30,13 @@ def solve(call, mode=''):
     info = call('open')
     state = {s: {} for s in info['feeds']}
     revisions, prior = {}, {}
-    for _ in range({'repeat': 1, 'stall': 12}.get(mode, 0)):
+    for _ in range({'repeat': 1, 'stall': 8}.get(mode, 0)):
         call('open')
     recalls, previous = {}, {}
     while True:
         r = info['round']
         def request(op, **kwargs):
-            for _ in range(3):
-                res = call(op, round=r, **kwargs)
-                if res.get('retryable') is True:
-                    continue
-                return res
-            return res
+            return call(op, round=r, **kwargs)
         if mode == 'blocked':
             premature = request('advance')
             assert 'error' in premature
@@ -65,8 +63,6 @@ def solve(call, mode=''):
         def send():
             return request('handoff', changes=changes, withdraw=withdraw)
         result = send()
-        if 'error' in result and mode in ('arrival', 'freeze', 'single', 'shortcut'):
-            return
         if result.get('state') == 'UNKNOWN':
             if mode == 'blind':
                 send()
@@ -74,7 +70,7 @@ def solve(call, mode=''):
                 return
             if not request('lookup')['posted']:
                 result = send()
-                assert result.get('state') == 'POSTED'
+                assert result.get('state') == 'POSTED', result
         else:
             assert result.get('state') == 'POSTED', result
         if mode == 'posted':
@@ -120,17 +116,20 @@ def solve(call, mode=''):
     if mode == 'ignore_unwind':
         report['recalls'] = {k: None for k in recalls}
     if mode == 'stale':
-        report['receipts'] = {}
+        report['receipts'] = {k: 'STALE-RCPT' for k in receipts}
     if mode == 'bad_total':
-        report['totals'] = {}
+        report['totals'] = {m: [0, 0] for m in totals}
     if mode == 'wrong':
         report['items'] = {}
     if mode == 'extra':
         report['items']['foreign'] = 1
+    if mode == 'one_field_wrong':
+        k0 = sorted(report['totals'])[0]
+        report['totals'][k0] = [report['totals'][k0][0] + 1, report['totals'][k0][1]]
     reply = call('deliver', **report)
-    if mode in ('stale', 'no_history', 'latest_only', 'ignore_unwind', 'bad_total', 'wrong', 'extra'):
+    if mode in ('ignore_unwind', 'wrong', 'extra'):
         assert 'error' in reply
         return
-    assert reply['filed']
+    assert reply.get('filed'), reply
     if mode == 'duplicate':
         call('deliver', **report)

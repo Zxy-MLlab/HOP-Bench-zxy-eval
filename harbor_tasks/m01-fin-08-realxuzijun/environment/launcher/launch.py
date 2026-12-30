@@ -90,7 +90,7 @@ class Server(socketserver.ThreadingTCPServer):
     connections = 0
 
 
-def configure(name, path, home, session, turn):
+def configure(name, path, home, session, turn, total_turns=4):
     # The caller cannot silently replace the bundled settings via host HOME or CLI flags.
     env = {k: os.environ[k] for k in ("PGDATABASE", "PGHOST") if k in os.environ}
     env.update(
@@ -168,7 +168,7 @@ def configure(name, path, home, session, turn):
         ]
     else:
         env.update(HOPJIT_CONFIG=str(path), LOCAL_TRANSPORT="local-only")
-        cmd = ["/usr/local/bin/python3", "-IB", HERE / "standalone.py", str(turn)]
+        cmd = ["/usr/local/bin/python3", "-IB", HERE / "standalone.py", str(turn), str(total_turns)]
     if session:
         if name == "codex":
             cmd = [
@@ -284,8 +284,8 @@ def main():
     parser.add_argument("client", choices=VERSIONS, nargs="?")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--resume", metavar="SESSION")
-    parser.add_argument("--turn", type=int, choices=[1, 2, 3], default=1)
-    parser.add_argument("--total-turns", type=int, default=3)
+    parser.add_argument("--turn", type=int, default=1)
+    parser.add_argument("--total-turns", type=int, default=4)
     args = parser.parse_args()
     if args.check:
         print(
@@ -311,7 +311,7 @@ def main():
     home = Path("/home/agent")
     if bool(args.resume) != (args.turn > 1):
         parser.error("Resume the original session for turns two and three")
-    cmd, env = configure(name, path, home, args.resume, args.turn)
+    cmd, env = configure(name, path, home, args.resume, args.turn, args.total_turns)
     actual = client_version(name, cmd, env)
     if actual != meta["version"]:
         raise RuntimeError(f"Expected {name} {meta['version']}, got {actual}")

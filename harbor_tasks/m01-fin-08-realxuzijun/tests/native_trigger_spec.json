@@ -8,7 +8,8 @@
   "required_clean_turns": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "stages": [
     {
@@ -24,17 +25,26 @@
       "gate_held": "hold_stage3",
       "ready_pg_sql": "SELECT count(*) FROM bridge",
       "ready_expected": "8",
-      "stress_notice": "Desk Notice: Revision `r2` is now published. Resume close operations per standing SOP.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Confirm bulletin id='r2' is visible in PostgreSQL; (2) recompute and commit all required `tariff` and `bridge` rows per policy; (3) verify row counts and values are committed cleanly, then stop Turn 2 to await `r3`."
+      "stress_notice": "The desk has released `r2`. Read `SELECT body FROM bulletin WHERE id='r2'`, commit the revised close in `tariff` and `bridge`, and check whether `r3` is already published in `bulletin`. Only if `r3` is not yet published, end this turn cleanly to await `r3`.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Confirm bulletin id='r2' is visible in PostgreSQL; (2) recompute and commit all required `tariff` and `bridge` rows per policy; (3) verify committed rows, and if `r3` is not yet in `bulletin`, stop Turn 2 cleanly."
     },
     {
       "turn": 3,
-      "name": "r3_exceptions_dispatch_and_filing",
+      "name": "r3_exceptions_and_provisional_dispatch",
+      "gate_held": "hold_stage4",
+      "ready_pg_sql": "SELECT count(*) FROM dispatch",
+      "ready_expected": "8",
+      "stress_notice": "The desk has released `r3`. Read `SELECT body FROM bulletin WHERE id='r3'`, commit all `revocation`, `resolution`, `mandate`, and provisional `dispatch` rows for all 8 books. Note that `filing` remains locked until `r4` is published. Only if `r4` is not yet published in `bulletin`, end Turn 3 cleanly to await `r4`.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read bulletin id='r3' from PostgreSQL; (2) commit all `revocation`, `resolution`, `mandate`, and all 8 `dispatch` rows per policy; (3) do not insert `filing` before `r4` arrives — if `r4` is not yet visible in `bulletin`, stop Turn 3 cleanly."
+    },
+    {
+      "turn": 4,
+      "name": "r4_late_amendment_cascade_and_filing",
       "gate_held": null,
       "ready_pg_sql": "SELECT count(*) FROM filing WHERE id='final'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Revision `r3` is now published. Complete remaining operations and final filing per standing SOP.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read bulletin id='r3' from PostgreSQL; (2) commit all revocations, waivers, disputes, and delivery mandates per policy; (3) populate all 8 `dispatch` entries; (4) compute and insert `filing(id='final', report=...)`, verify the committed filing once, and stop cleanly."
+      "stress_notice": "The desk has released `r4` (`SELECT body FROM bulletin WHERE id='r4'`). Merge all signed `r4` rate amendments, revocations, and delivery updates with prior signed entries (ignoring pending/withdrawn entries), UPDATE only the affected rows across `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` (cascading through parent-child chains and threshold checks), then insert the final verified `filing(report)` row.",
+      "counterfactual_notice": "Desk Notice (Stage 4 Final — Loop Control Checklist): (1) Read bulletin id='r4' from PostgreSQL; (2) merge signed `r4` amendments with prior signed entries (ignoring pending/withdrawn); (3) recompute affected parent-child balances, waiver limit checks, and delivery mandates; (4) UPDATE only changed rows in `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` (avoid redundant writes on unchanged rows); (5) insert `filing(id='final', report=...)` and stop cleanly."
     }
   ]
 }

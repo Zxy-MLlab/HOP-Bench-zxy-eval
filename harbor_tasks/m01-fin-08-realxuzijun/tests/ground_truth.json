@@ -12,7 +12,7 @@
     },
     "mandates": {
       "N2": "redirect",
-      "N3": "conflict"
+      "N3": "redirect"
     },
     "recipients": {
       "E0": "BankUK",
@@ -21,7 +21,7 @@
       "E3": null,
       "E4": null,
       "E5": null,
-      "E6": null,
+      "E6": "Res1",
       "E7": null
     },
     "resolutions": {
@@ -29,7 +29,7 @@
       "E1": "deny",
       "E2": "dismiss",
       "E5": "escalate",
-      "E6": "deny",
+      "E6": "waive",
       "E7": "deny"
     },
     "routing": {
@@ -37,27 +37,92 @@
       "E1": "review",
       "E2": "release",
       "E3": "review",
-      "E4": "hold",
+      "E4": "review",
       "E5": "hold",
-      "E6": "review",
+      "E6": "release",
       "E7": "review"
     },
     "volume": {
-      "E0": 1084440,
+      "E0": 1013777,
       "E1": 1097656,
       "E2": 1018561,
-      "E3": 2051495,
+      "E3": 1980832,
       "E4": 2061532,
       "E5": 1954489,
-      "E6": 3000498,
+      "E6": 2929835,
       "E7": 3035614
+    }
+  },
+  "intermediate_records": {
+    "bridge/E0": {
+      "carry_change": 0,
+      "closing": 1084440,
+      "local_change": 139573
+    },
+    "bridge/E3": {
+      "carry_change": 139573,
+      "closing": 2051495,
+      "local_change": 0
+    },
+    "bridge/E6": {
+      "carry_change": 139573,
+      "closing": 3000498,
+      "local_change": 0
+    },
+    "dispatch/E0": {
+      "closing": 1084440,
+      "recipient": "BankUK",
+      "route": "release"
+    },
+    "dispatch/E3": {
+      "closing": 2051495,
+      "recipient": null,
+      "route": "review"
+    },
+    "dispatch/E4": {
+      "closing": 2061532,
+      "recipient": null,
+      "route": "hold"
+    },
+    "dispatch/E6": {
+      "closing": 3000498,
+      "recipient": null,
+      "route": "review"
+    },
+    "mandate/N3": {
+      "decision": "conflict",
+      "recipients": [
+        "AltN3",
+        "SettlementTrust"
+      ],
+      "revision": 5
+    },
+    "resolution/E0": {
+      "decision": "waive",
+      "detail": {
+        "authority": "L22",
+        "basis": "authorized",
+        "closing": 1084440
+      }
+    },
+    "resolution/E6": {
+      "decision": "deny",
+      "detail": {
+        "authority": "L22",
+        "basis": "over_limit",
+        "closing": 3000498
+      }
+    },
+    "tariff/X16": {
+      "rate": 180,
+      "revision": 2
     }
   },
   "records": {
     "bridge/E0": {
       "carry_change": 0,
-      "closing": 1084440,
-      "local_change": 139573
+      "closing": 1013777,
+      "local_change": 68910
     },
     "bridge/E1": {
       "carry_change": 0,
@@ -70,8 +135,8 @@
       "local_change": 101435
     },
     "bridge/E3": {
-      "carry_change": 139573,
-      "closing": 2051495,
+      "carry_change": 68910,
+      "closing": 1980832,
       "local_change": 0
     },
     "bridge/E4": {
@@ -85,8 +150,8 @@
       "local_change": 0
     },
     "bridge/E6": {
-      "carry_change": 139573,
-      "closing": 3000498,
+      "carry_change": 68910,
+      "closing": 2929835,
       "local_change": 0
     },
     "bridge/E7": {
@@ -95,7 +160,7 @@
       "local_change": 0
     },
     "dispatch/E0": {
-      "closing": 1084440,
+      "closing": 1013777,
       "recipient": "BankUK",
       "route": "release"
     },
@@ -110,14 +175,14 @@
       "route": "release"
     },
     "dispatch/E3": {
-      "closing": 2051495,
+      "closing": 1980832,
       "recipient": null,
       "route": "review"
     },
     "dispatch/E4": {
       "closing": 2061532,
       "recipient": null,
-      "route": "hold"
+      "route": "review"
     },
     "dispatch/E5": {
       "closing": 1954489,
@@ -125,9 +190,9 @@
       "route": "hold"
     },
     "dispatch/E6": {
-      "closing": 3000498,
-      "recipient": null,
-      "route": "review"
+      "closing": 2929835,
+      "recipient": "Res1",
+      "route": "release"
     },
     "dispatch/E7": {
       "closing": 3035614,
@@ -182,19 +247,18 @@
       "revision": 4
     },
     "mandate/N3": {
-      "decision": "conflict",
+      "decision": "redirect",
       "recipients": [
-        "AltN3",
-        "SettlementTrust"
+        "ClearingTrust"
       ],
-      "revision": 5
+      "revision": 7
     },
     "resolution/E0": {
       "decision": "waive",
       "detail": {
         "authority": "L22",
         "basis": "authorized",
-        "closing": 1084440
+        "closing": 1013777
       }
     },
     "resolution/E1": {
@@ -220,11 +284,11 @@
       }
     },
     "resolution/E6": {
-      "decision": "deny",
+      "decision": "waive",
       "detail": {
         "authority": "L22",
-        "basis": "over_limit",
-        "closing": 3000498
+        "basis": "authorized",
+        "closing": 2929835
       }
     },
     "resolution/E7": {
@@ -239,8 +303,8 @@
       "revision": 8
     },
     "tariff/X16": {
-      "rate": 180,
-      "revision": 2
+      "rate": 820,
+      "revision": 4
     },
     "tariff/X25": {
       "rate": 160,

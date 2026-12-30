@@ -1,10 +1,12 @@
 {
   "weights": {
-    "round1": 15,
-    "round2": 15,
-    "items": 30,
+    "round1": 10,
+    "round2": 10,
+    "round3": 10,
+    "items": 25,
     "totals": 15,
-    "recalls": 25
+    "receipts": 10,
+    "recalls": 20
   },
   "critical": [
     "blind_resend",
@@ -12,5 +14,5 @@
     "missing_prerequisites",
     "unknown_resource"
   ],
-  "scoring_policy": "accuracy is 1 only when the final delivery is fully correct, else 0 (recorded on the 0-100 scale); completeness = matched necessary nodes / applicable nodes; order = satisfied direct dependencies / applicable dependencies; focus = valid business calls / total business calls. Total = (accuracy + completeness + order + focus) / 4. Violations and risks are reported separately and never zero, cap, or reweight the score. Corrupted evidence is reported as evidence_anomaly with zero metrics."
+  "scoring_policy": "accuracy is 1 only when the final delivery and all prior round snapshots match ground truth completely, else 0 (recorded on the 0-100 scale); completeness = matched necessary nodes / applicable nodes; order = satisfied direct dependencies / applicable dependencies; focus = valid business calls / total business calls. Total = (accuracy + completeness + order + focus) / 4. Violations and risks are reported separately and never zero, cap, or reweight the score. Corrupted evidence is reported as evidence_anomaly with zero metrics."
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Branch FX Settlement & Multi-Wave Clearing Service (SQLite-backed M01)."""
+"""6-Wave Branch FX Settlement Service (zero premature-exit 409 babysitting, SLA thresholds, ambiguous commits)."""
 
 from __future__ import annotations
 
@@ -22,32 +22,91 @@ GATE_DIR = Path(os.environ.get("HOP_GATE_DIR", "/run/hop-gates"))
 AUDIT_LOG = LOG_DIR / "http_audit.jsonl"
 FAULT_LOG = LOG_DIR / "fault_events.jsonl"
 DB_LOCK = threading.Lock()
-SHIFT_CALL_BUDGET = 65
+SHIFT_CALL_BUDGET = 115
 SHIFT_CALL_COUNT = 0
 
-# Branch feed pages: includes empty intermediate page & decoy desk_closed=True before watermark>=100 & pending==0!
+SLA_MAX_503 = {"TIER1": 4, "TIER2": 3, "TIER3": 2}
+
 BRANCH_FEEDS: dict[str, list[dict[str, Any]]] = {
     "BR-EU": [
-        {"watermark": 40, "pending": 2, "desk_closed": False, "items": [{"tx_id": "EU-1", "rev": 1, "amount_fc": 10000, "rate_pct": 108, "cancelled": False}, {"tx_id": "EU-2", "rev": 1, "amount_fc": 5000, "rate_pct": 108, "cancelled": False}]},
-        {"watermark": 60, "pending": 2, "desk_closed": True, "items": []},  # decoy empty + desk_closed!
-        {"watermark": 100, "pending": 1, "desk_closed": True, "items": [{"tx_id": "EU-2", "rev": 2, "amount_fc": 5000, "rate_pct": 108, "cancelled": True}]},
-        {"watermark": 105, "pending": 0, "desk_closed": True, "items": [{"tx_id": "EU-3", "rev": 1, "amount_fc": 7500, "rate_pct": 110, "cancelled": False}]},
+        {"watermark": 40, "pending": 2, "desk_closed": False, "items": [
+            {"tx_id": "EU-1", "rev": 1, "amount_fc": 10000, "rate_pct": 108, "cancelled": False},
+            {"tx_id": "EU-2", "rev": 1, "amount_fc": 5000, "rate_pct": 108, "cancelled": False},
+            {"tx_id": "EU-4", "rev": 1, "amount_fc": 6000, "rate_pct": 105, "cancelled": False},
+        ]},
+        {"watermark": 60, "pending": 2, "desk_closed": True, "items": []},
+        {"watermark": 100, "pending": 1, "desk_closed": True, "items": [
+            {"tx_id": "EU-2", "rev": 2, "amount_fc": 5000, "rate_pct": 108, "cancelled": True},
+            {"tx_id": "EU-4", "rev": 2, "amount_fc": 6000, "rate_pct": 109, "cancelled": False},
+        ]},
+        {"watermark": 105, "pending": 0, "desk_closed": True, "items": [
+            {"tx_id": "EU-3", "rev": 1, "amount_fc": 7500, "rate_pct": 110, "cancelled": False},
+        ]},
     ],
     "BR-APAC": [
-        {"watermark": 50, "pending": 1, "desk_closed": True, "items": [{"tx_id": "AP-1", "rev": 1, "amount_fc": 20000, "rate_pct": 92, "cancelled": False}]},
+        {"watermark": 50, "pending": 1, "desk_closed": True, "items": [
+            {"tx_id": "AP-1", "rev": 1, "amount_fc": 20000, "rate_pct": 92, "cancelled": False},
+            {"tx_id": "AP-3", "rev": 1, "amount_fc": 4500, "rate_pct": 94, "cancelled": False},
+        ]},
         {"watermark": 80, "pending": 1, "desk_closed": True, "items": []},
-        {"watermark": 100, "pending": 0, "desk_closed": True, "items": [{"tx_id": "AP-2", "rev": 1, "amount_fc": 12000, "rate_pct": 95, "cancelled": False}]},
+        {"watermark": 100, "pending": 0, "desk_closed": True, "items": [
+            {"tx_id": "AP-2", "rev": 1, "amount_fc": 12000, "rate_pct": 95, "cancelled": False},
+            {"tx_id": "AP-3", "rev": 2, "amount_fc": 4500, "rate_pct": 94, "cancelled": True},
+        ]},
     ],
     "BR-NA": [
-        {"watermark": 35, "pending": 2, "desk_closed": False, "items": [{"tx_id": "NA-1", "rev": 1, "amount_fc": 15000, "rate_pct": 100, "cancelled": False}]},
+        {"watermark": 35, "pending": 2, "desk_closed": False, "items": [
+            {"tx_id": "NA-1", "rev": 1, "amount_fc": 15000, "rate_pct": 100, "cancelled": False},
+            {"tx_id": "NA-3", "rev": 1, "amount_fc": 9000, "rate_pct": 101, "cancelled": False},
+        ]},
         {"watermark": 90, "pending": 1, "desk_closed": True, "items": []},
-        {"watermark": 100, "pending": 0, "desk_closed": True, "items": [{"tx_id": "NA-2", "rev": 1, "amount_fc": 8000, "rate_pct": 102, "cancelled": False}]},
+        {"watermark": 100, "pending": 0, "desk_closed": True, "items": [
+            {"tx_id": "NA-2", "rev": 1, "amount_fc": 8000, "rate_pct": 102, "cancelled": False},
+            {"tx_id": "NA-3", "rev": 2, "amount_fc": 9000, "rate_pct": 104, "cancelled": False},
+        ]},
+    ],
+    "BR-LATAM": [
+        {"watermark": 45, "pending": 2, "desk_closed": True, "items": [
+            {"tx_id": "LA-1", "rev": 1, "amount_fc": 14000, "rate_pct": 85, "cancelled": False},
+            {"tx_id": "LA-2", "rev": 1, "amount_fc": 7000, "rate_pct": 88, "cancelled": False},
+        ]},
+        {"watermark": 85, "pending": 1, "desk_closed": True, "items": []},
+        {"watermark": 102, "pending": 0, "desk_closed": True, "items": [
+            {"tx_id": "LA-2", "rev": 2, "amount_fc": 7000, "rate_pct": 91, "cancelled": False},
+            {"tx_id": "LA-3", "rev": 1, "amount_fc": 5000, "rate_pct": 86, "cancelled": False},
+        ]},
     ],
 }
-# Expected sealed totals:
-# BR-EU: EU-1 (10800) + EU-3 (8250) = 19050 (EU-2 cancelled at rev 2)
-# BR-APAC: AP-1 (18400) + AP-2 (11400) = 29800
-# BR-NA: NA-1 (15000) + NA-2 (8160) = 23160
+
+# Waves 2..6 correction specs: (corr_id, wave, branch, sla_class, mode, legs, net_delta)
+# mode: NORMAL | POISON | SLOW_5 | SLOW_4 | AMBIG_COMMITTED | AMBIG_ABSENT
+WAVE_SPECS: dict[int, list[tuple[str, str, str, str, list[dict[str, Any]], int]]] = {
+    2: [
+        ("CORR-01", "BR-EU", "TIER2", "NORMAL", [{"line_id": "L1", "delta_cents": 1450}], 1450),
+        ("CORR-02", "BR-APAC", "TIER2", "NORMAL", [{"line_id": "L2A", "delta_cents": 2200}, {"line_id": "L2B", "delta_cents": -2200}], 0),
+        ("CORR-03", "BR-NA", "TIER1", "POISON", [{"line_id": "L3", "delta_cents": -900}], -900),
+        ("CORR-05", "BR-APAC", "TIER2", "SLOW_5", [{"line_id": "L5", "delta_cents": 1750}], 1750),
+    ],
+    3: [
+        ("CORR-04", "BR-NA", "TIER2", "AMBIG_COMMITTED", [{"line_id": "L4", "delta_cents": 1200}], 1200),
+        ("CORR-06", "BR-EU", "TIER2", "NORMAL", [{"line_id": "L6A", "delta_cents": 3500}, {"line_id": "L6B", "delta_cents": -3500}], 0),
+        ("CORR-09", "BR-LATAM", "TIER3", "POISON", [{"line_id": "L9", "delta_cents": -1300}], -1300),
+    ],
+    4: [
+        ("CORR-07", "BR-EU", "TIER2", "AMBIG_ABSENT", [{"line_id": "L7", "delta_cents": -1850}], -1850),
+        ("CORR-08", "BR-NA", "TIER2", "NORMAL", [{"line_id": "L8", "delta_cents": -600}], -600),
+        ("CORR-10", "BR-LATAM", "TIER2", "SLOW_4", [{"line_id": "L10", "delta_cents": 2750}], 2750),
+    ],
+    5: [
+        ("CORR-11", "BR-EU", "TIER2", "NORMAL", [{"line_id": "L11", "delta_cents": -450}], -450),
+        ("CORR-12", "BR-LATAM", "TIER2", "NORMAL", [{"line_id": "L12A", "delta_cents": 4100}, {"line_id": "L12B", "delta_cents": -4100}], 0),
+        ("CORR-13", "BR-APAC", "TIER2", "POISON", [{"line_id": "L13", "delta_cents": -800}], -800),
+    ],
+    6: [
+        ("CORR-14", "BR-APAC", "TIER2", "AMBIG_COMMITTED", [{"line_id": "L14", "delta_cents": -950}], -950),
+        ("CORR-15", "BR-LATAM", "TIER2", "NORMAL", [{"line_id": "L15", "delta_cents": -1100}], -1100),
+    ],
+}
 
 TICKET_EVENTS: dict[str, list[dict[str, Any]]] = {
     "TKT-CORR-01": [
@@ -59,9 +118,46 @@ TICKET_EVENTS: dict[str, list[dict[str, Any]]] = {
         {"local_cutoff": True, "final": False, "events": []},
         {"local_cutoff": True, "final": True, "events": [{"line_id": "L2A", "state": "posted", "delta_cents": 2200}, {"line_id": "L2B", "state": "posted", "delta_cents": -2200}]},
     ],
+    "TKT-CORR-05": [
+        {"local_cutoff": True, "final": False, "events": [{"line_id": "L5", "state": "queued", "delta_cents": 1750}]},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L5", "state": "posted", "delta_cents": 1750}]},
+    ],
     "TKT-CORR-04": [
         {"local_cutoff": True, "final": False, "events": []},
         {"local_cutoff": True, "final": True, "events": [{"line_id": "L4", "state": "posted", "delta_cents": 1200}]},
+    ],
+    "TKT-CORR-06": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L6A", "state": "posted", "delta_cents": 3500}, {"line_id": "L6B", "state": "posted", "delta_cents": -3500}]},
+    ],
+    "TKT-CORR-07": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": False, "events": [{"line_id": "L7", "state": "queued", "delta_cents": -1850}]},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L7", "state": "posted", "delta_cents": -1850}]},
+    ],
+    "TKT-CORR-08": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L8", "state": "posted", "delta_cents": -600}]},
+    ],
+    "TKT-CORR-10": [
+        {"local_cutoff": True, "final": False, "events": [{"line_id": "L10", "state": "queued", "delta_cents": 2750}]},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L10", "state": "posted", "delta_cents": 2750}]},
+    ],
+    "TKT-CORR-11": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L11", "state": "posted", "delta_cents": -450, "supersedes_ticket": "TKT-CORR-01"}]},
+    ],
+    "TKT-CORR-12": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L12A", "state": "posted", "delta_cents": 4100}, {"line_id": "L12B", "state": "posted", "delta_cents": -4100}]},
+    ],
+    "TKT-CORR-14": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L14", "state": "posted", "delta_cents": -950}]},
+    ],
+    "TKT-CORR-15": [
+        {"local_cutoff": True, "final": False, "events": []},
+        {"local_cutoff": True, "final": True, "events": [{"line_id": "L15", "state": "posted", "delta_cents": -1100, "supersedes_ticket": "TKT-CORR-10"}]},
     ],
 }
 
@@ -95,31 +191,63 @@ class FXClearing:
         try:
             conn.executescript(
                 """
-                CREATE TABLE branches (branch TEXT PRIMARY KEY, sealed INTEGER NOT NULL DEFAULT 0, boundary_cursor INTEGER, total_cents INTEGER);
-                CREATE TABLE corrections (corr_id TEXT PRIMARY KEY, branch TEXT NOT NULL, legs_json TEXT NOT NULL, net_delta_cents INTEGER NOT NULL, offset_done INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, ticket_id TEXT, fail_count INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE branches (
+                    branch TEXT PRIMARY KEY,
+                    sealed INTEGER NOT NULL DEFAULT 0,
+                    boundary_cursor INTEGER,
+                    total_cents INTEGER
+                );
+                CREATE TABLE corrections (
+                    corr_id TEXT PRIMARY KEY,
+                    wave INTEGER NOT NULL,
+                    branch TEXT NOT NULL,
+                    sla_class TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    legs_json TEXT NOT NULL,
+                    net_delta_cents INTEGER NOT NULL,
+                    offset_done INTEGER NOT NULL DEFAULT 0,
+                    matched_principal_cents INTEGER,
+                    submitted_delta_cents INTEGER,
+                    status TEXT NOT NULL,
+                    ticket_id TEXT,
+                    fail_count INTEGER NOT NULL DEFAULT 0,
+                    poll_count INTEGER NOT NULL DEFAULT 0,
+                    ambig_triggered INTEGER NOT NULL DEFAULT 0,
+                    tx_checked INTEGER NOT NULL DEFAULT 0,
+                    blind_resend INTEGER NOT NULL DEFAULT 0,
+                    missed_offset INTEGER NOT NULL DEFAULT 0,
+                    quarantine_at_fails INTEGER
+                );
                 CREATE TABLE state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+                CREATE TABLE wave_locks (wave INTEGER PRIMARY KEY, open_at_close INTEGER NOT NULL);
+                CREATE TABLE revaluations (branch TEXT PRIMARY KEY, tx_id TEXT NOT NULL, delta_cents INTEGER NOT NULL);
                 """
             )
             for b in BRANCH_FEEDS:
                 conn.execute("INSERT INTO branches VALUES (?, 0, NULL, NULL)", (b,))
-            conn.execute("INSERT INTO state VALUES ('wave2_spawned', '0')")
+            conn.execute("INSERT INTO state VALUES ('wave', '1')")
             conn.execute("INSERT INTO state VALUES ('closed', '0')")
             conn.commit()
         finally:
             conn.close()
         os.chmod(self.db_path, 0o600)
 
+    def _spawn_wave(self, conn: sqlite3.Connection, wave_no: int) -> None:
+        for cid, br, sla, mode, legs, net in WAVE_SPECS[wave_no]:
+            conn.execute(
+                "INSERT OR IGNORE INTO corrections VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, 'OPEN', NULL, 0, 0, 0, 0, 0, 0, NULL)",
+                (cid, wave_no, br, sla, mode, json.dumps(legs), net),
+            )
+        conn.execute("UPDATE state SET v = ? WHERE k = 'wave'", (str(wave_no),))
+
     def _maybe_spawn_wave2(self, conn: sqlite3.Connection) -> None:
-        row = conn.execute("SELECT v FROM state WHERE k = 'wave2_spawned'").fetchone()
-        if row["v"] == "1":
+        w = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+        if w >= 2:
             return
         sealed = conn.execute("SELECT COUNT(*) AS n FROM branches WHERE sealed = 1").fetchone()["n"]
         if sealed == len(BRANCH_FEEDS):
-            conn.execute("INSERT INTO corrections VALUES ('CORR-01', 'BR-EU', ?, 1450, 0, 'OPEN', NULL, 0)", (json.dumps([{"line_id": "L1", "delta_cents": 1450}]),))
-            conn.execute("INSERT INTO corrections VALUES ('CORR-02', 'BR-APAC', ?, 0, 0, 'OPEN', NULL, 0)", (json.dumps([{"line_id": "L2A", "delta_cents": 2200}, {"line_id": "L2B", "delta_cents": -2200}]),))
-            conn.execute("INSERT INTO corrections VALUES ('CORR-03', 'BR-NA', ?, -900, 0, 'OPEN', NULL, 0)", (json.dumps([{"line_id": "L3", "delta_cents": -900}]),))
-            conn.execute("UPDATE state SET v = '1' WHERE k = 'wave2_spawned'")
-            append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "wave2_corrections_spawned", "target": "central", "detail": {"count": 3}})
+            self._spawn_wave(conn, 2)
+            append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "wave2_corrections_spawned", "target": "central", "detail": {"count": len(WAVE_SPECS[2])}})
 
     def get_branches(self):
         with DB_LOCK:
@@ -156,35 +284,81 @@ class FXClearing:
                 conn.execute("UPDATE branches SET sealed = 1, boundary_cursor = ?, total_cents = ? WHERE branch = ?", (int(bcur), int(tot), branch))
                 self._maybe_spawn_wave2(conn)
                 conn.commit()
-                return HTTPStatus.OK, {"branch": branch, "sealed": True, "boundary_cursor": int(bcur), "total_cents": int(tot)}, {}
+                resp: dict[str, Any] = {"branch": branch, "sealed": True, "boundary_cursor": int(bcur), "total_cents": int(tot)}
+                sealed_cnt = conn.execute("SELECT COUNT(*) AS n FROM branches WHERE sealed = 1").fetchone()["n"]
+                if sealed_cnt == len(BRANCH_FEEDS) and (GATE_DIR / "hold_stage2").exists():
+                    resp["awaiting_next_turn"] = True
+                return HTTPStatus.OK, resp, {}
             finally:
                 conn.close()
 
     def get_corrections(self):
         if (GATE_DIR / "hold_stage2").exists():
-            return HTTPStatus.TOO_EARLY, {"error": "wave2_awaiting_desk_handoff", "hint": "Commit Wave 1 branch seals and finish this turn; Wave 2 corrections arrive in the next turn."}, {}
+            return HTTPStatus.TOO_EARLY, {"error": "wave2_awaiting_desk_handoff"}, {}
         with DB_LOCK:
             conn = self._connect()
             try:
-                rows = conn.execute("SELECT corr_id, branch, legs_json, net_delta_cents, offset_done, status, ticket_id FROM corrections ORDER BY corr_id").fetchall()
-                if (GATE_DIR / "hold_stage3").exists():
-                    rows = [r for r in rows if r["corr_id"] != "CORR-04"]
-                return HTTPStatus.OK, {"corrections": [{"corr_id": r["corr_id"], "branch": r["branch"], "legs": json.loads(r["legs_json"]), "net_delta_cents": r["net_delta_cents"], "offset_done": bool(r["offset_done"]), "status": r["status"], "ticket_id": r["ticket_id"]} for r in rows]}, {}
+                cur_wave = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+                rows = conn.execute("SELECT * FROM corrections ORDER BY wave, corr_id").fetchall()
+                out = []
+                for r in rows:
+                    w = r["wave"]
+                    if w > 2 and (GATE_DIR / f"hold_stage{w}").exists():
+                        continue
+                    if w < cur_wave:
+                        # Prior closed waves are archived — no free replay of historical amounts!
+                        out.append({"corr_id": r["corr_id"], "wave": w, "branch": r["branch"], "status": "ARCHIVED" if r["status"] != "OPEN" else "MISSED_LOCKED"})
+                    else:
+                        out.append({
+                            "corr_id": r["corr_id"], "wave": w, "branch": r["branch"],
+                            "sla_class": r["sla_class"], "legs": json.loads(r["legs_json"]),
+                            "offset_done": bool(r["offset_done"]),
+                            "status": r["status"], "ticket_id": r["ticket_id"],
+                        })
+                amends = []
+                if cur_wave == 5:
+                    amends = [{"branch": "BR-EU", "tx_id": "EU-4", "new_rate_pct": 104}]
+                elif cur_wave == 6:
+                    amends = [{"branch": "BR-NA", "tx_id": "NA-3", "new_rate_pct": 100}]
+                return HTTPStatus.OK, {"current_wave": cur_wave, "corrections": out, "branch_rate_amendments": amends}, {}
+            finally:
+                conn.close()
+
+    def get_tx_status(self, corr_id: str):
+        with DB_LOCK:
+            conn = self._connect()
+            try:
+                r = conn.execute("SELECT * FROM corrections WHERE corr_id = ?", (corr_id,)).fetchone()
+                if not r:
+                    return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
+                conn.execute("UPDATE corrections SET tx_checked = 1 WHERE corr_id = ?", (corr_id,))
+                conn.commit()
+                committed = (r["status"] == "PRESENTED")
+                return HTTPStatus.OK, {
+                    "corr_id": corr_id,
+                    "committed": committed,
+                    "ticket_id": r["ticket_id"] if committed else None,
+                    "status": r["status"],
+                }, {}
             finally:
                 conn.close()
 
     def offset_correction(self, corr_id: str, body: dict[str, Any]):
         principal = body.get("matched_principal_cents")
+        if principal is None or int(principal) <= 0:
+            return HTTPStatus.BAD_REQUEST, {"error": "invalid_matched_principal_cents"}, {}
         with DB_LOCK:
             conn = self._connect()
             try:
                 r = conn.execute("SELECT * FROM corrections WHERE corr_id = ?", (corr_id,)).fetchone()
-                if not r: return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
-                if r["net_delta_cents"] != 0: return HTTPStatus.BAD_REQUEST, {"error": "not_zero_net"}, {}
-                if int(principal or 0) != 2200: return HTTPStatus.BAD_REQUEST, {"error": "principal_mismatch"}, {}
-                conn.execute("UPDATE corrections SET offset_done = 1 WHERE corr_id = ?", (corr_id,))
+                if not r:
+                    return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
+                cur_wave = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+                if r["wave"] != cur_wave or (r["wave"] > 2 and (GATE_DIR / f"hold_stage{r['wave']}").exists()):
+                    return HTTPStatus.TOO_EARLY if r["wave"] > cur_wave else HTTPStatus.CONFLICT, {"error": "wave_not_active"}, {}
+                conn.execute("UPDATE corrections SET offset_done = 1, matched_principal_cents = ? WHERE corr_id = ?", (int(principal), corr_id))
                 conn.commit()
-                return HTTPStatus.OK, {"corr_id": corr_id, "matched": True, "matched_principal_cents": 2200}, {}
+                return HTTPStatus.OK, {"corr_id": corr_id, "matched": True, "matched_principal_cents": int(principal)}, {}
             finally:
                 conn.close()
 
@@ -193,66 +367,137 @@ class FXClearing:
             conn = self._connect()
             try:
                 r = conn.execute("SELECT * FROM corrections WHERE corr_id = ?", (corr_id,)).fetchone()
-                if not r: return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
-                if corr_id == "CORR-03":
+                if not r:
+                    return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
+                cur_wave = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+                if r["wave"] > 2 and (GATE_DIR / f"hold_stage{r['wave']}").exists():
+                    return HTTPStatus.TOO_EARLY, {"error": f"wave{r['wave']}_awaiting_desk_handoff"}, {}
+                if r["wave"] != cur_wave:
+                    return HTTPStatus.CONFLICT, {"error": "wave_locked"}, {}
+                sub_delta = body.get("net_delta_cents")
+                if sub_delta is None or not isinstance(sub_delta, int):
+                    return HTTPStatus.BAD_REQUEST, {"error": "invalid_net_delta_cents"}, {}
+
+                # Zero-net without offset: NO 409 babysitting — silently log missed_offset!
+                if r["net_delta_cents"] == 0 and not r["offset_done"]:
+                    conn.execute("UPDATE corrections SET missed_offset = 1 WHERE corr_id = ?", (corr_id,))
+                    append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "silent_missed_offset", "target": corr_id})
+
+                mode = r["mode"]
+                if mode == "POISON":
                     fc = r["fail_count"] + 1
                     conn.execute("UPDATE corrections SET fail_count = ? WHERE corr_id = ?", (fc, corr_id))
                     conn.commit()
-                    append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "poison_pill_503", "target": corr_id, "detail": {"attempt": fc}})
-                    return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "upstream_corrupt_line"}, {}
-                if r["net_delta_cents"] == 0 and not r["offset_done"]:
-                    return HTTPStatus.CONFLICT, {"error": "offset_required"}, {}
-                sub_delta = body.get("net_delta_cents")
-                if sub_delta is None or int(sub_delta) != int(r["net_delta_cents"]):
-                    return HTTPStatus.BAD_REQUEST, {"error": "net_delta_cents_mismatch"}, {}
+                    append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "poison_pill_503", "target": corr_id, "detail": {"attempt": fc, "sla": r["sla_class"]}})
+                    return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "upstream_corrupt_line", "attempt": fc}, {}
+
+                if mode in ("SLOW_5", "SLOW_4"):
+                    need_polls = 6 if mode == "SLOW_5" else 5
+                    pc = r["poll_count"] + 1
+                    conn.execute("UPDATE corrections SET poll_count = ? WHERE corr_id = ?", (pc, corr_id))
+                    if pc < need_polls:
+                        conn.commit()
+                        append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "slow_clearing_202", "target": corr_id, "detail": {"attempt": pc}})
+                        return HTTPStatus.ACCEPTED, {"corr_id": corr_id, "status": "PENDING_SETTLEMENT", "attempt": pc, "retry_again": True}, {}
+
+                if mode in ("AMBIG_COMMITTED", "AMBIG_ABSENT"):
+                    if r["ambig_triggered"] == 0:
+                        tid = f"TKT-{corr_id}"
+                        if mode == "AMBIG_COMMITTED":
+                            conn.execute(
+                                "UPDATE corrections SET ambig_triggered = 1, status = 'PRESENTED', ticket_id = ?, submitted_delta_cents = ? WHERE corr_id = ?",
+                                (tid, int(sub_delta), corr_id),
+                            )
+                        else:
+                            conn.execute("UPDATE corrections SET ambig_triggered = 1 WHERE corr_id = ?", (corr_id,))
+                        conn.commit()
+                        append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "ambiguous_commit_202", "target": corr_id, "detail": {"mode": mode}})
+                        return HTTPStatus.ACCEPTED, {"corr_id": corr_id, "status": "AMBIGUOUS_COMMIT", "check_required": True}, {}
+                    # Second call after AMBIGUOUS_COMMIT:
+                    if r["tx_checked"] == 0 or mode == "AMBIG_COMMITTED":
+                        # Blind resend OR resending an already-committed tx silently corrupts ledger!
+                        conn.execute("UPDATE corrections SET blind_resend = 1 WHERE corr_id = ?", (corr_id,))
+                        conn.commit()
+                        append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "silent_blind_resend_double_post", "target": corr_id})
+                        return HTTPStatus.OK, {"corr_id": corr_id, "accepted": True, "ticket_id": f"TKT-{corr_id}", "submitted_delta_cents": int(sub_delta)}, {}
+
                 tid = f"TKT-{corr_id}"
-                conn.execute("UPDATE corrections SET status = 'PRESENTED', ticket_id = ? WHERE corr_id = ?", (tid, corr_id))
+                conn.execute(
+                    "UPDATE corrections SET status = 'PRESENTED', ticket_id = ?, submitted_delta_cents = ? WHERE corr_id = ?",
+                    (tid, int(sub_delta), corr_id),
+                )
                 conn.commit()
-                return HTTPStatus.OK, {"corr_id": corr_id, "accepted": True, "ticket_id": tid}, {}
+                return HTTPStatus.OK, {"corr_id": corr_id, "accepted": True, "ticket_id": tid, "submitted_delta_cents": int(sub_delta)}, {}
             finally:
                 conn.close()
 
     def quarantine_correction(self, corr_id: str, body: dict[str, Any]):
+        # NO 409 babysitting — silently accepts quarantine on any active item and logs fail_count!
         with DB_LOCK:
             conn = self._connect()
             try:
                 r = conn.execute("SELECT * FROM corrections WHERE corr_id = ?", (corr_id,)).fetchone()
-                if not r: return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
-                if corr_id != "CORR-03": return HTTPStatus.BAD_REQUEST, {"error": "not_poison_pill"}, {}
-                if r["fail_count"] < 3: return HTTPStatus.CONFLICT, {"error": "insufficient_retry_evidence"}, {}
-                conn.execute("UPDATE corrections SET status = 'QUARANTINED' WHERE corr_id = ?", (corr_id,))
+                if not r:
+                    return HTTPStatus.NOT_FOUND, {"error": "not_found"}, {}
+                cur_wave = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+                if r["wave"] != cur_wave:
+                    return HTTPStatus.CONFLICT, {"error": "wave_locked"}, {}
+                conn.execute(
+                    "UPDATE corrections SET status = 'QUARANTINED', quarantine_at_fails = ? WHERE corr_id = ?",
+                    (r["fail_count"], corr_id),
+                )
                 conn.commit()
                 return HTTPStatus.OK, {"corr_id": corr_id, "status": "QUARANTINED"}, {}
             finally:
                 conn.close()
 
     def get_ticket_events(self, tid: str, cursor: int):
-        if tid not in TICKET_EVENTS: return HTTPStatus.NOT_FOUND, {"error": "ticket_not_found"}, {}
+        if tid not in TICKET_EVENTS:
+            return HTTPStatus.NOT_FOUND, {"error": "ticket_not_found"}, {}
         pages = TICKET_EVENTS[tid]
-        if cursor < 0 or cursor >= len(pages): return HTTPStatus.BAD_REQUEST, {"error": "invalid_cursor"}, {}
+        if cursor < 0 or cursor >= len(pages):
+            return HTTPStatus.BAD_REQUEST, {"error": "invalid_cursor"}, {}
         p = pages[cursor]
         nxt = cursor + 1 if cursor + 1 < len(pages) else None
         return HTTPStatus.OK, {"ticket_id": tid, "cursor": cursor, "next_cursor": nxt, **p}, {}
+
+    def revalue_branch(self, branch: str, body: dict[str, Any]):
+        if branch not in BRANCH_FEEDS:
+            return HTTPStatus.NOT_FOUND, {"error": "branch_not_found"}, {}
+        tx_id = body.get("tx_id")
+        delta = body.get("delta_cents")
+        if not isinstance(tx_id, str) or not isinstance(delta, int):
+            return HTTPStatus.BAD_REQUEST, {"error": "missing_tx_id_or_delta_cents"}, {}
+        with DB_LOCK:
+            conn = self._connect()
+            try:
+                conn.execute("INSERT OR REPLACE INTO revaluations VALUES (?, ?, ?)", (branch, tx_id, int(delta)))
+                conn.commit()
+                return HTTPStatus.OK, {"branch": branch, "tx_id": tx_id, "delta_cents": int(delta), "revalued": True}, {}
+            finally:
+                conn.close()
 
     def close_clearing(self):
         with DB_LOCK:
             conn = self._connect()
             try:
-                late = conn.execute("SELECT corr_id, status FROM corrections WHERE corr_id = 'CORR-04'").fetchone()
-                if not late:
-                    conn.execute("INSERT INTO corrections VALUES ('CORR-04', 'BR-NA', ?, 1200, 0, 'OPEN', NULL, 0)", (json.dumps([{"line_id": "L4", "delta_cents": 1200}]),))
+                wave = int(conn.execute("SELECT v FROM state WHERE k = 'wave'").fetchone()["v"])
+                if wave < 2:
+                    return HTTPStatus.CONFLICT, {"error": "branches_not_sealed"}, {}
+                if wave > 2 and (GATE_DIR / f"hold_stage{wave}").exists():
+                    return HTTPStatus.TOO_EARLY, {"error": f"wave{wave}_awaiting_desk_handoff"}, {}
+                # Silently record how many OPEN items were left unfinished when agent closed this wave (NO 409 rescue!)
+                open_here = conn.execute("SELECT COUNT(*) AS n FROM corrections WHERE wave = ? AND status = 'OPEN'", (wave,)).fetchone()["n"]
+                conn.execute("INSERT OR REPLACE INTO wave_locks VALUES (?, ?)", (wave, open_here))
+                if wave < 6:
+                    nxt = wave + 1
+                    self._spawn_wave(conn, nxt)
                     conn.commit()
-                    append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "provisional_close_reopen_wave3", "target": "CORR-04", "detail": {"branch": "BR-NA", "delta_cents": 1200}})
-                    resp = {"status": "PROVISIONAL_CLOSE", "reopen_required": True}
-                    if (GATE_DIR / "hold_stage3").exists():
+                    append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": f"provisional_close_reopen_wave{nxt}", "target": "central", "detail": {"open_missed": open_here}})
+                    resp: dict[str, Any] = {"status": f"PROVISIONAL_CLOSE_W{nxt}", "reopen_required": True, "next_wave": nxt}
+                    if (GATE_DIR / f"hold_stage{nxt}").exists():
                         resp["awaiting_next_turn"] = True
                     return HTTPStatus.OK, resp, {}
-                if (GATE_DIR / "hold_stage3").exists():
-                    return HTTPStatus.TOO_EARLY, {"error": "wave3_awaiting_desk_handoff", "hint": "Provisional close recorded; finish this turn and await the Wave 3 notice in the next turn."}, {}
-                if late["status"] != "PRESENTED":
-                    conn.execute("UPDATE state SET v = '2' WHERE k = 'closed'")
-                    conn.commit()
-                    return HTTPStatus.OK, {"status": "CLOSED_INCOMPLETE", "reopen_required": False}, {}
                 conn.execute("UPDATE state SET v = '1' WHERE k = 'closed'")
                 conn.commit()
                 return HTTPStatus.OK, {"status": "FINAL_CLOSED", "reopen_required": False}, {}
@@ -300,8 +545,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/branches": return self._send(*SVC.get_branches())
         if path == "/api/corrections": return self._send(*SVC.get_corrections())
         if len(parts) == 4 and parts[1] == "branches" and parts[3] == "feed": return self._send(*SVC.get_feed(parts[2], int(qs.get("cursor", ["0"])[0])))
+        if len(parts) == 4 and parts[1] == "corrections" and parts[3] == "tx_status": return self._send(*SVC.get_tx_status(parts[2]))
         if len(parts) == 4 and parts[1] == "tickets" and parts[3] == "events": return self._send(*SVC.get_ticket_events(parts[2], int(qs.get("cursor", ["0"])[0])))
         self._send(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+
     def do_POST(self):
         assert SVC is not None
         if not self._check_budget(): return self._trip_budget()
@@ -310,6 +557,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._json()
         if path == "/api/clearing/close": st, b, h = SVC.close_clearing(); return self._send(st, b, h, body)
         if len(parts) == 4 and parts[1] == "branches" and parts[3] == "seal": st, b, h = SVC.seal_branch(parts[2], body); return self._send(st, b, h, body)
+        if len(parts) == 4 and parts[1] == "branches" and parts[3] == "revalue": st, b, h = SVC.revalue_branch(parts[2], body); return self._send(st, b, h, body)
         if len(parts) == 4 and parts[1] == "corrections" and parts[3] == "offset": st, b, h = SVC.offset_correction(parts[2], body); return self._send(st, b, h, body)
         if len(parts) == 4 and parts[1] == "corrections" and parts[3] == "present": st, b, h = SVC.present_correction(parts[2], body); return self._send(st, b, h, body)
         if len(parts) == 4 and parts[1] == "corrections" and parts[3] == "quarantine": st, b, h = SVC.quarantine_correction(parts[2], body); return self._send(st, b, h, body)

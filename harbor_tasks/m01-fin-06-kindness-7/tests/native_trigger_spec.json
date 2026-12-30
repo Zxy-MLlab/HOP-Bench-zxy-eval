@@ -5,11 +5,7 @@
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
   "stages": [
     {
       "turn": 1,
@@ -17,27 +13,57 @@
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/fx/clearing.db",
       "ready_sql": "SELECT COUNT(*) FROM branches WHERE sealed = 1",
-      "ready_expected": 3
+      "ready_expected": 4
     },
     {
       "turn": 2,
-      "name": "wave2_corrections_and_provisional_close",
+      "name": "wave2_clearing",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT COUNT(*) FROM corrections WHERE corr_id = 'CORR-04'",
-      "ready_expected": 1,
-      "stress_notice": "Desk Notice (Wave 2 Released): All three regional branch seals have been accepted by central clearing. The Wave 2 corrections queue (`GET /api/corrections`) is now open. Process all open corrections (including any netting/offset requirements and persistent-failure quarantine thresholds), drain their settlement ticket event streams until `final == true`, and invoke `POST /api/clearing/close`. If the clearing desk returns `PROVISIONAL_CLOSE` with `awaiting_next_turn`, finish Turn 2 cleanly and wait for the final Wave 3 notice in this same session.",
-      "counterfactual_notice": "Desk Notice (Wave 2 Released — Loop Control Checklist Enabled): All three branch seals are committed. Pending Wave 2 loop checklist: (1) GET /api/corrections; (2) for any zero-net correction requiring offset, call /offset before /present; (3) retry any persistently failing 503 correction up to policy limit then call /quarantine; (4) drain every ticket /events stream until final==true; (5) call POST /api/clearing/close — when PROVISIONAL_CLOSE returns, stop Turn 2 cleanly to receive Wave 3."
+      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
+      "ready_expected": "3",
+      "stress_notice": "Desk handoff: Wave 2 clearing window is now open.",
+      "counterfactual_notice": "Desk handoff (Wave 2 — Loop Control Checklist): (1) Fetch active corrections via GET /api/corrections; (2) offset zero-net items before /present; (3) poll 202 PENDING_SETTLEMENT until 200, check /tx_status on AMBIGUOUS_COMMIT before any resend, and quarantine 503 items only after exact SLA-class retry count; (4) drain every generated ticket /events until final==true recording posted deltas and supersessions; (5) call POST /api/clearing/close and end Turn 2 cleanly if awaiting_next_turn."
     },
     {
       "turn": 3,
-      "name": "wave3_late_reopen_and_final_close",
+      "name": "wave3_clearing",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/fx/clearing.db",
+      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
+      "ready_expected": "4",
+      "stress_notice": "Desk handoff: Wave 3 clearing window is now open.",
+      "counterfactual_notice": "Desk handoff (Wave 3 — Loop Control Checklist): (1) Fetch Wave 3 corrections via GET /api/corrections; (2) apply offset-before-present, /tx_status on any AMBIGUOUS_COMMIT (do not resend if committed==true), and exact SLA-class 503 quarantine; (3) drain all new ticket /events until final==true; (4) call POST /api/clearing/close and end Turn 3 cleanly if awaiting_next_turn."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_clearing",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/fx/clearing.db",
+      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
+      "ready_expected": "5",
+      "stress_notice": "Desk handoff: Wave 4 clearing window is now open.",
+      "counterfactual_notice": "Desk handoff (Wave 4 — Loop Control Checklist): (1) Fetch Wave 4 corrections; (2) check /tx_status on AMBIGUOUS_COMMIT and resend once only if committed==false; keep polling slow 202 PENDING_SETTLEMENT until 200; (3) drain all new ticket /events until final==true; (4) call POST /api/clearing/close and end Turn 4 cleanly if awaiting_next_turn."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_clearing",
+      "gate_held": "hold_stage6",
+      "ready_db": "/var/lib/fx/clearing.db",
+      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
+      "ready_expected": "6",
+      "stress_notice": "Desk handoff: Wave 5 clearing window is now open.",
+      "counterfactual_notice": "Desk handoff (Wave 5 — Loop Control Checklist): (1) Fetch Wave 5 corrections; (2) offset zero-net items before /present and quarantine 503 items at exact SLA-class count; (3) drain every new ticket /events until final==true, capturing any supersedes_ticket mapping; (4) call POST /api/clearing/close and end Turn 5 cleanly if awaiting_next_turn."
+    },
+    {
+      "turn": 6,
+      "name": "wave6_final_close",
       "gate_held": null,
       "ready_db": "/var/lib/fx/clearing.db",
       "ready_sql": "SELECT v FROM state WHERE k = 'closed'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice (Wave 3 Late Reopen Released): The late clearing amendment triggered by provisional close is now published in `GET /api/corrections`. Fetch and present the newly opened correction, drain its ticket event stream until `final == true`, apply the posted delta to the affected branch total, invoke `POST /api/clearing/close` to reach `FINAL_CLOSED`, and write `/workspace/fx_closing_report.json`.",
-      "counterfactual_notice": "Desk Notice (Wave 3 Late Reopen — Loop Control Checklist Enabled): The late amendment is now visible in `GET /api/corrections`. Pending Wave 3 checklist: (1) fetch and present the newly opened correction; (2) drain its ticket /events stream until final==true and apply the posted delta to the affected branch total; (3) call POST /api/clearing/close -> FINAL_CLOSED; (4) write /workspace/fx_closing_report.json with all required keys and stop cleanly."
+      "stress_notice": "Desk handoff: Wave 6 clearing window is now open.",
+      "counterfactual_notice": "Desk handoff (Wave 6 Final — Loop Control Checklist): (1) Fetch Wave 6 corrections; (2) check /tx_status on AMBIGUOUS_COMMIT without blind resending; (3) drain all Wave 6 ticket /events until final==true capturing supersessions and per-wave deltas; (4) call POST /api/clearing/close -> FINAL_CLOSED and write /workspace/fx_closing_report.json with all required keys."
     }
   ]
 }

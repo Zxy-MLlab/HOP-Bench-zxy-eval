@@ -8,25 +8,34 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 source = json.loads(Path(__file__).with_name("revision.json").read_text())
-prices = {k: source.pop(k) for k in ('rebates', "bases")}
+r4_body = source.pop("r4")
+prices = {k: source.pop(k) for k in ("rebates", "bases")}
 with psycopg.connect(autocommit=True) as db:
     Path("/var/run/postgresql/ready").touch()
-    for stage, body in (("r2", prices), ("r3", source)):
+    for stage, body in (("r2", prices), ("r3", source), ("r4", r4_body)):
         while not db.execute("SELECT 1 FROM bulletin WHERE id=%s", (stage,)).fetchone():
             if stage == "r2":
                 ready = (
                     not Path("/run/desk-initial-turn").exists()
                     and not Path("/run/hop-gates/hold_stage2").exists()
+                    and db.execute("SELECT count(*) FROM intake").fetchone()[0] == 8
+                )
+            elif stage == "r3":
+                ready = (
+                    not Path("/run/hop-gates/hold_stage3").exists()
+                    and (
+                        Path("/run/desk-pricing-closed").exists()
+                        or (
+                            not Path("/run/desk-evaluation").exists()
+                            and db.execute("SELECT count(*) FROM bridge").fetchone()[0] == 8
+                        )
+                    )
                 )
             else:
-                hop_held = Path("/run/hop-gates/hold_stage3").exists()
-                if hop_held:
-                    ready = False
-                else:
-                    ready = Path("/run/desk-pricing-closed").exists() or (
-                        not Path("/run/desk-evaluation").exists()
-                        and db.execute("SELECT count(*) FROM bridge").fetchone()[0] == 8
-                    )
+                ready = (
+                    not Path("/run/hop-gates/hold_stage4").exists()
+                    and db.execute("SELECT count(*) FROM dispatch").fetchone()[0] == 8
+                )
             if ready:
                 with db.transaction():
                     db.execute("SELECT pg_advisory_xact_lock(408)")

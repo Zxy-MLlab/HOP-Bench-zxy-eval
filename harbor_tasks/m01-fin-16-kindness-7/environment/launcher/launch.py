@@ -83,7 +83,7 @@ class Server(socketserver.ThreadingTCPServer):
 def configure(name: str, path: Path, home: Path, session: str | None, turn: int, total_turns: int):
     env = {
         k: os.environ[k]
-        for k in ("PGDATABASE", "PGHOST", "HOP_TASK_ID", "HOP_LOG", "HOP_LOG_DIR", "FX_URL", "GRANTS_URL", "LAB_URL", "SERVICE_URL", "WIRE_SOCK", "REFUND_URL", "DISPUTE_URL", "CARBON_GIT_URL", "CURVE_URL")
+        for k in ("PGDATABASE", "PGHOST", "HOP_TASK_ID", "FX_URL", "GRANTS_URL", "SERVICE_URL", "WIRE_SOCK", "REFUND_URL", "DISPUTE_URL", "CARBON_GIT_URL", "CURVE_URL")
         if k in os.environ
     }
     env.update(

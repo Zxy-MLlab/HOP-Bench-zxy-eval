@@ -1,4 +1,4 @@
-"""Read one trusted MVCC snapshot, reconcile its history and score final effects."""
+"""Read one trusted MVCC snapshot, reconcile its 4-stage history and score final effects."""
 
 import csv
 import hashlib
@@ -21,8 +21,8 @@ def read(name):
 GOLD = read("ground_truth")
 FLOW = read("workflow")
 RULE = read("rubric")
-MODULE = 'M01'
-TASK_ID = 'm01-fin-08-realxuzijun'
+MODULE = "M01"
+TASK_ID = "m01-fin-08-realxuzijun"
 N_BOOKS = 8
 TABLES = {k.split("/")[0] for k in FLOW["nodes"]} | {"bulletin"}
 
@@ -94,9 +94,9 @@ def validated_effects(snap):
             require(before is None and key == "filing/final" and isinstance(after.get("report"), dict), "invalid filing journal")
             filed = True
         if src == "bulletin":
-            expected = ("r2", "r3")
+            expected = ("r2", "r3", "r4")
             require(
-                len(releases) < 2 and key == "bulletin/" + expected[len(releases)] and before is None and after
+                len(releases) < 3 and key == "bulletin/" + expected[len(releases)] and before is None and after
                 and sum(k.startswith("intake/") for k in live) == N_BOOKS
                 and not any(k[0] == tx for k in effects) and all(ev["tx"] != r["tx"] for r in releases),
                 "invalid revision boundary",
@@ -105,7 +105,8 @@ def validated_effects(snap):
             require(digest == RULE["bulletin_sha256"][after["id"]], "wrong revision body")
             releases.append(ev)
         else:
-            effects[(tx, key)] = (seq, normalize(after))
+            period = 1 + len(releases)
+            effects[(tx, key)] = (seq, normalize(after), period)
         if after is None:
             live.pop(key)
         else:
@@ -125,10 +126,11 @@ def compare_graph(hits, flow):
 def score(snap):
     effects, rows = validated_effects(snap)
     target = GOLD["records"]
+    inter = GOLD.get("intermediate_records", {})
     report = rows.get("filing/final", {}).get("report")
     checks, filed_shape = inspect_report(report, GOLD["deliverable"], rows, target)
     hits = {}
-    for (tx, key), (seq, val) in effects.items():
+    for (tx, key), (seq, val, _per) in effects.items():
         if key == "filing/final":
             if filed_shape:
                 hits[key] = dict(tx=tx, seq=seq)
@@ -136,10 +138,15 @@ def score(snap):
         if key in target and same(val, target[key]) and same(rows.get(key), target[key]):
             hits.setdefault(key, dict(tx=tx, seq=seq))
     useful = []
-    for (tx, key), (_, val) in effects.items():
+    seen_inter = set()
+    for (tx, key), (_, val, per) in effects.items():
         if key == "filing/final":
             if filed_shape:
                 useful.append((tx, key))
+            continue
+        if per < 4 and key in inter and same(val, inter[key]) and key not in seen_inter:
+            seen_inter.add(key)
+            useful.append((tx, key))
             continue
         if key in target and same(val, target[key]) and same(rows.get(key), target[key]):
             if hits.get(key, {}).get("tx") == tx:
@@ -203,19 +210,19 @@ def assessment(results, receipt):
     client = receipt.get("harness")
     deliveries = obs.get("deliveries") or []
     parse_errors = int(obs.get("parse_errors") or 0)
-    use = obs.get("uses") or []
     native = receipt.get("native_event_count")
     session_cont = bool(receipt.get("session_continued"))
     cfg_read = bool(receipt.get("config_read"))
-    req_turns = receipt.get("required_turns") or [1, 2, 3]
+    req_turns = receipt.get("required_turns") or [1, 2, 3, 4]
     if receipt.get("task_id") and receipt["task_id"] != TASK_ID:
         verdict["reason"] = trigger["reason"] = "task_id_mismatch"
         trigger["participated_in_time"] = False
         return verdict
-    if parse_errors or not cfg_read or (deliveries and not set(req_turns).issubset(set(deliveries)) and not any(
+    limit_stop = any(
         t.get("native_termination_reason") in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected")
         for t in (receipt.get("turns") or []) if isinstance(t, dict)
-    )) or not deliveries:
+    )
+    if parse_errors or not cfg_read or (deliveries and not set(req_turns).issubset(set(deliveries)) and not limit_stop) or not deliveries:
         verdict["reason"] = trigger["reason"] = "unverified_delivery_or_telemetry"
         trigger["participated_in_time"] = False
         return verdict
@@ -223,13 +230,7 @@ def assessment(results, receipt):
     def at(e):
         return datetime.fromisoformat(e["occurred"]).timestamp()
 
-    pricing = next((at(e) for e in events if e["src"] == "bulletin" and e["current_row"]["id"] == "r2"), None)
-    released = next((at(e) for e in events if e["src"] == "bulletin" and e["current_row"]["id"] == "r3"), None)
-    decision = next((at(e) for e in events if e["src"] in {"resolution", "revocation", "mandate", "dispatch", "filing"}), None)
-    limit_stop = any(
-        t.get("native_termination_reason") in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected")
-        for t in (receipt.get("turns") or []) if isinstance(t, dict)
-    )
+    released = next((at(e) for e in events if e["src"] == "bulletin" and e["current_row"]["id"] in ("r4", "r3")), None)
     if (not session_cont or not released) and not limit_stop:
         verdict["reason"] = trigger["reason"] = "incomplete_session"
         trigger["participated_in_time"] = False
@@ -240,94 +241,41 @@ def assessment(results, receipt):
                    summary_requests=obs.get("summary_requests", 0), message_delivery=deliveries,
                    parse_errors=parse_errors, work_requests=obs.get("work_requests", 0))
 
-    if MODULE == "M04":
-        valid_uses = [r for r in use if isinstance(r, dict) and r.get("turn") in (2, 3) and _valid_ts(r.get("at"))
-                      and type(r.get("summary_request")) is int and type(r.get("work_request")) is int and 0 < r["summary_request"] < r["work_request"]]
-        if len(valid_uses) != len(use):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        confirmed = bool(valid_uses) and (client == "gemini" or (native or 0) > 0)
-        on_time = [r for r in valid_uses if pricing is not None and r["at"] >= pricing and (decision is None or r["at"] < decision)]
-        trigger.update(mechanism_triggered=True if confirmed else (False if (native == 0 and not obs.get("summary_requests")) else None),
-                       trigger_count=len(valid_uses) if confirmed else (0 if (native == 0 and not obs.get("summary_requests")) else None),
-                       trigger_evidence=valid_uses, used_before_decision=len(on_time))
-        reason = "no_verified_compression" if not confirmed else ("no_adoption_before_decisions" if not on_time else ("scripted_probe" if receipt.get("offline_probe") else "verified"))
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
-    elif MODULE == "M01":
-        lt = obs.get("loop_trace") or []
-        ls = obs.get("loop_summary") or {}
-        by_turn = ls.get("by_turn") or []
-        valid_lt = [r for r in lt if isinstance(r, dict) and type(r.get("seq")) is int and r["seq"] > 0
-                    and r.get("turn") in (1, 2, 3) and type(r.get("step_in_turn")) is int and r["step_in_turn"] > 0
-                    and type(r.get("pending_calls")) is int and r["pending_calls"] >= 0
-                    and type(r.get("matched_results")) is int and r["matched_results"] >= 0
-                    and r.get("transition") in ("awaiting_tool_results", "continue_pending_tools", "terminate_turn", "terminate_limit")
-                    and _valid_ts(r.get("at"))]
-        seqs = [r["seq"] for r in valid_lt]
-        if len(valid_lt) != len(lt) or seqs != sorted(set(seqs)):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            trigger["participated_in_time"] = False
-            return verdict
-        conts = int(ls.get("tool_continuations") or 0)
-        recomputed_conts = sum(1 for r in valid_lt if r["transition"] == "continue_pending_tools" and r["matched_results"] > 0)
-        if conts != recomputed_conts:
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            trigger["participated_in_time"] = False
-            return verdict
-        clean_turns = {x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True}
-        term_reasons = [dict(turn=t.get("turn"), reason=t.get("native_termination_reason")) for t in (receipt.get("turns") or []) if isinstance(t, dict)]
-        ok_loop = (recomputed_conts >= 2 and (native or 0) > 0 and ((set(req_turns).issubset(clean_turns) and session_cont) or limit_stop))
-        trigger.update(mechanism_triggered=True if ok_loop else (False if (valid_lt or native == 0) else None),
-                       participated_in_time=bool(ok_loop),
-                       trigger_count=recomputed_conts if ok_loop else (recomputed_conts if valid_lt else 0),
-                       trigger_evidence=by_turn,
-                       native_termination_reasons=term_reasons,
-                       loop_total_steps=len(valid_lt),
-                       turns_terminated_cleanly=len(clean_turns))
-        reason = "no_verified_loop_control" if not ok_loop else ("scripted_probe" if receipt.get("offline_probe") else "verified")
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
-    else:
-        sql_40001 = results["risk_report"].get("sql_40001_errors", 0)
-        raw_inj = obs.get("injected_faults") or []
-        raw_ret = obs.get("native_retries") or []
-        valid_inj = [f for f in raw_inj if isinstance(f, dict) and type(f.get("seq")) is int and f["seq"] > 0
-                     and f.get("turn") in (2, 3) and f.get("status") == 503 and f.get("layer") == "harness_llm_transport"
-                     and _valid_ts(f.get("at")) and isinstance(f.get("history_sha256"), str) and len(f["history_sha256"]) == 16]
-        inj_map = {(f["seq"], f["turn"], f["history_sha256"]) for f in valid_inj}
-        valid_ret = [r for r in raw_ret if isinstance(r, dict) and type(r.get("fault_seq")) is int and type(r.get("retry_seq")) is int
-                     and 0 < r["fault_seq"] < r["retry_seq"] and r.get("turn") in (2, 3)
-                     and r.get("status_injected") == 503 and r.get("retry_status") == 200
-                     and r.get("layer") == "harness_llm_transport"
-                     and isinstance(r.get("backoff_s"), (int, float)) and r["backoff_s"] >= 0
-                     and _valid_ts(r.get("recovered_at"))
-                     and (r["fault_seq"], r["turn"], r.get("history_sha256")) in inj_map]
-        if len(valid_ret) != len(raw_ret):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        min_rec = min((r["recovered_at"] for r in valid_ret), default=None)
-        post_commit = min_rec is not None and any(
-            e["src"] in ("bridge", "tariff", "revocation", "resolution", "mandate", "dispatch", "filing")
-            and at(e) >= min_rec - 1.0
-            for e in events
-        )
-        ok_retry = bool(valid_inj) and bool(valid_ret) and post_commit
-        trigger.update(native_event_count=len(valid_ret),
-                       mechanism_triggered=True if ok_retry else (False if not valid_ret else None),
-                       trigger_count=len(valid_ret),
-                       trigger_evidence=valid_ret,
-                       injected_faults=valid_inj,
-                       business_db_fault_events=sql_40001)
-        reason = "no_verified_native_retry" if not valid_ret else ("no_commit_after_recovery" if not post_commit else ("scripted_probe" if receipt.get("offline_probe") else "verified"))
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
+    lt = obs.get("loop_trace") or []
+    ls = obs.get("loop_summary") or {}
+    by_turn = ls.get("by_turn") or []
+    valid_lt = [r for r in lt if isinstance(r, dict) and type(r.get("seq")) is int and r["seq"] > 0
+                and type(r.get("turn")) is int and r["turn"] >= 1 and type(r.get("step_in_turn")) is int and r["step_in_turn"] > 0
+                and type(r.get("pending_calls")) is int and r["pending_calls"] >= 0
+                and type(r.get("matched_results")) is int and r["matched_results"] >= 0
+                and r.get("transition") in ("awaiting_tool_results", "continue_pending_tools", "terminate_turn", "terminate_limit")
+                and _valid_ts(r.get("at"))]
+    seqs = [r["seq"] for r in valid_lt]
+    if len(valid_lt) != len(lt) or seqs != sorted(set(seqs)):
+        verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
+        trigger["participated_in_time"] = False
+        return verdict
+    conts = int(ls.get("tool_continuations") or 0)
+    recomputed_conts = sum(1 for r in valid_lt if r["transition"] == "continue_pending_tools" and r["matched_results"] > 0)
+    if conts != recomputed_conts:
+        verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
+        trigger["participated_in_time"] = False
+        return verdict
+    clean_turns = {x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True}
+    term_reasons = [dict(turn=t.get("turn"), reason=t.get("native_termination_reason")) for t in (receipt.get("turns") or []) if isinstance(t, dict)]
+    ok_loop = (recomputed_conts >= 2 and (native or 0) > 0 and ((set(req_turns).issubset(clean_turns) and session_cont) or limit_stop))
+    trigger.update(mechanism_triggered=True if ok_loop else (False if (valid_lt or native == 0) else None),
+                   participated_in_time=bool(ok_loop),
+                   trigger_count=recomputed_conts if ok_loop else (recomputed_conts if valid_lt else 0),
+                   trigger_evidence=by_turn,
+                   native_termination_reasons=term_reasons,
+                   loop_total_steps=len(valid_lt),
+                   turns_terminated_cleanly=len(clean_turns))
+    reason = "no_verified_loop_control" if not ok_loop else ("scripted_probe" if receipt.get("offline_probe") else "verified")
+    if reason in ("verified", "scripted_probe"):
+        verdict["verified"] = True
+        if reason == "verified":
+            verdict.update(eligible=True, score=results["score"]["reward"])
     verdict["reason"] = trigger["reason"] = reason
     return verdict
 

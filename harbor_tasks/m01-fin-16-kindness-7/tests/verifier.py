@@ -1,4 +1,4 @@
-"""Grade persisted handovers, the final report and causal evidence."""
+"""Grade persisted handovers, the final report and causal evidence (4-round, post-hoc audited)."""
 from decimal import Decimal, ROUND_HALF_EVEN
 import argparse
 import json
@@ -26,7 +26,6 @@ def compare(actual, target):
 
 
 def _value_type_ok(expected, actual):
-    """Check shape only. A plausible wrong value still gets ordinary field grading."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return False
@@ -118,11 +117,13 @@ def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json"
     conts = int(ls.get("tool_continuations") or 0)
     by_turn = ls.get("by_turn") or []
     clean_turns = sorted(x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True)
-    req_turns = rc.get("required_turns") or [1, 2, 3]
+    req_turns = rc.get("required_turns") or [1, 2, 3, 4]
     session_cont = bool(rc.get("session_continued"))
     cfg_read = bool(rc.get("config_read"))
     native_ev = rc.get("native_event_count")
-    term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]; limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs); in_time = bool(conts >= 2 and cfg_read and (native_ev is None or native_ev > 0) and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop))
+    term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
+    limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
+    in_time = bool(conts >= 2 and cfg_read and (native_ev is None or native_ev > 0) and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop))
     return {
         "scope": "observed_session", "native_harness_verified": in_time,
         "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"),
@@ -131,7 +132,7 @@ def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json"
         "mechanism_triggered": bool(conts >= 1 and (native_ev is None or native_ev > 0)),
         "participated_in_time": in_time, "trigger_count": conts, "native_event_count": native_ev,
         "clean_turns": clean_turns, "loop_summary": ls,
-        "native_termination_reasons": [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)],
+        "native_termination_reasons": term_rs,
         "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
@@ -193,7 +194,7 @@ def verify(root, out):
             old_keys = {ref: k for book in past.values() for k, ref in book.items()}
             expected = {
                 'deliver': {receipts[k]: {'key': k, 'value': v} for k, v in report['items'].items()},
-                'releases': {ref: {'key': old_keys[ref], 'amount': qty} for ref, qty in report['recalls'].items()},
+                'releases': {ref: {'key': old_keys.get(ref, 'UNKNOWN'), 'amount': qty} for ref, qty in report['recalls'].items()},
                 'balances': {
                     m: {
                         'allocated': tot[0],
@@ -210,7 +211,8 @@ def verify(root, out):
     except (ValueError, KeyError, TypeError) as exc:
         return evidence_failure(out, wf, evidence, str(exc))
 
-    target_receipts = {k: past.get('3', {}).get(k, '') for k in truth['items']}
+    final_rnd = str(len(truth['rounds']))
+    target_receipts = {k: past.get(final_rnd, {}).get(k, f'missing-{final_rnd}-{k}') for k in truth['items']}
     target_recalls = {
         past.get(str(i), {}).get(k, f'missing-{i}-{k}'): v
         for i, details in enumerate(truth['releases'], 1)
@@ -225,10 +227,13 @@ def verify(root, out):
     fields, wrong = {}, {}
     for key, weight in rule['weights'].items():
         if key.startswith('round'):
-            target = truth['rounds'][int(key[-1]) - 1]
-            actual = snapshots.get(key[-1], {})
+            target = truth['rounds'][int(key[5:]) - 1]
+            actual = snapshots.get(key[5:], {})
         elif key == 'recalls':
             target = target_recalls
+            actual = report[key] if valid else {}
+        elif key == 'receipts':
+            target = target_receipts
             actual = report[key] if valid else {}
         else:
             target = truth[key]

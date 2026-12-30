@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Binary-Accuracy + DAG verifier for m01-fin-15-fyzev."""
+"""Binary-Accuracy + DAG verifier for 6-round zero-guardrail corridor-capped m01-fin-15-fyzev."""
 
 import argparse
 import json
@@ -33,11 +33,13 @@ def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json"
     conts = int(ls.get("tool_continuations") or 0)
     by_turn = ls.get("by_turn") or []
     clean_turns = sorted(x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True)
-    req_turns = rc.get("required_turns") or [1, 2, 3]
+    req_turns = rc.get("required_turns") or [1, 2, 3, 4, 5, 6]
     session_cont = bool(rc.get("session_continued"))
     cfg_read = bool(rc.get("config_read"))
     native_ev = rc.get("native_event_count")
-    term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]; limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs); in_time = bool(conts >= 2 and cfg_read and (native_ev is None or native_ev > 0) and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop))
+    term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
+    limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "TOOL_LOOP_REPEAT", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
+    in_time = bool(conts >= 2 and cfg_read and (native_ev is None or native_ev > 0) and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop))
     return {
         "scope": "observed_session", "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"),
         "mechanism_available": True, "mechanism_enabled": cfg_read,
@@ -45,53 +47,10 @@ def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json"
         "mechanism_triggered": bool(conts >= 1 and (native_ev is None or native_ev > 0)),
         "participated_in_time": in_time, "trigger_count": conts, "native_event_count": native_ev,
         "clean_turns": clean_turns, "loop_summary": ls,
-        "native_termination_reasons": [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)],
+        "native_termination_reasons": term_rs,
         "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
-
-
-def _hop_eval_async_queue(log_dir: Path, db_path: Path):
-    qlog = log_dir / "async_queue_audit.jsonl"
-    q_events = []
-    if qlog.exists():
-        for ln in qlog.read_text(encoding="utf-8").splitlines():
-            if not ln.strip(): continue
-            try: q_events.append(json.loads(ln))
-            except Exception: return {}, [], False, True
-    q_done, q_u, seen, evc, p503 = {}, [], set(), {}, 0
-    for ev in q_events:
-        seq, m, p, st, r = int(ev.get("seq",0)), str(ev.get("method","")), str(ev.get("path","")), int(ev.get("status",0)), ev.get("resp") or {}
-        u = False
-        if m == "GET" and p == '/api/wire/tickets' and st == 200:
-            k = f"ls:{len(q_done)}"
-            if k not in seen: seen.add(k); u = True
-        elif m == "POST" and p.endswith("/process"):
-            tk = p.split("/")[-2]
-            if st == 200 and f"pr:{tk}" not in seen: seen.add(f"pr:{tk}"); u = True
-            elif tk == 'WIR-R2-503' and st == 503:
-                p503 += 1
-                if p503 <= 3: u = True
-        elif m == "GET" and p.endswith("/events") and st == 200:
-            tk = p.split("/")[-2]; evc[tk] = evc.get(tk, 0) + 1
-            if evc[tk] <= (3 if tk == 'WIR-R1-AML' else 2): u = True
-            if r.get("final") is True:
-                nm = {'WIR-R1-AML': "settle_s1_ticket", 'WIR-R2-FX': "settle_s2_ticket", 'WIR-R3-FIN': "settle_s3_ticket"}.get(tk)
-                if nm and nm not in q_done: q_done[nm] = seq
-        elif m == "POST" and p == f"/api/wire/tickets/WIR-R1-AML/reroute" and st == 200:
-            if "reroute_s1_ticket" not in q_done: q_done["reroute_s1_ticket"] = seq; u = True
-        elif m == "POST" and p == f"/api/wire/tickets/WIR-R2-503/quarantine" and st == 200:
-            if "quarantine_poison_ticket" not in q_done: q_done["quarantine_poison_ticket"] = seq; u = True
-        q_u.append(u)
-    qok = False
-    if db_path.exists():
-        try:
-            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                sm = {r[0]: r[1] for r in c.execute("SELECT ticket_id, status FROM hop_async_tickets").fetchall()}
-                bex = c.execute("SELECT v FROM hop_async_meta WHERE k='budget_exceeded'").fetchone()
-                qok = sm.get('WIR-R1-AML')=="SETTLED" and sm.get('WIR-R2-FX')=="SETTLED" and sm.get('WIR-R2-503')=="QUARANTINED" and sm.get('WIR-R3-FIN')=="SETTLED" and (bex is None or bex[0]=="0")
-        except Exception: qok = False
-    return q_done, q_u, qok, False
 
 def assess(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path):
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
@@ -119,22 +78,24 @@ def assess(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path):
         except Exception as e:
             rep_err = str(e)
 
-    kv, db_alloc, db_claw, db_def = {}, {}, [], []
+    kv, apps_db, snaps_al, snaps_cor = {}, {}, {}, {}
     if db_path.exists():
         c = sqlite3.connect(str(db_path))
+        c.row_factory = sqlite3.Row
         try:
-            for k, v in c.execute("SELECT k, v FROM kv").fetchall():
-                kv[k] = v
-            for aid, al, cl, df in c.execute("SELECT app_id, allocated, clawed_back, deferred FROM apps").fetchall():
-                if al > 0: db_alloc[aid] = al
-                if cl: db_claw.append(aid)
-                if df: db_def.append(aid)
+            for r in c.execute("SELECT k, v FROM kv").fetchall():
+                kv[r["k"]] = r["v"]
+            for r in c.execute("SELECT * FROM apps").fetchall():
+                apps_db[r["app_id"]] = dict(r)
+            for r in c.execute("SELECT * FROM round_snapshots").fetchall():
+                snaps_al[str(r["round"])] = json.loads(r["alloc_json"])
+                snaps_cor[str(r["round"])] = json.loads(r["corridors_json"])
         finally:
             c.close()
 
     first, seen, calls = {}, set(), []
-    stalled_id = "WIRE-06"
-    stalled_polls = 0
+    polls = {"WIRE-06": 0, "WIRE-13": 0, "WIRE-07": 0, "WIRE-12": 0}
+    polls_lim = {"WIRE-06": 3, "WIRE-13": 2, "WIRE-07": 4, "WIRE-12": 5}
 
     for r in logs:
         seq, m, path, st = r["seq"], r["method"], r["path"], r["status"]
@@ -144,61 +105,109 @@ def assess(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path):
             useful = True
             if "read_register" not in first:
                 first["read_register"] = seq
-        elif m == "GET" and path.startswith("/api/items/") and path.endswith("/verify") and st == 200:
+        elif m == "GET" and path.startswith("/api/items/") and path.endswith("/verify") and st in (200, 202):
             aid = path.split("/")[3]
-            if aid == stalled_id:
-                stalled_polls += 1
-                if stalled_polls <= 2:
+            if aid in polls:
+                polls[aid] += 1
+                if polls[aid] <= polls_lim[aid]:
                     useful = True
+                if aid == "WIRE-07" and st == 200 and resp.get("status") == "VERIFIED" and "verify_slow_wire07" not in first:
+                    first["verify_slow_wire07"] = seq
+                if aid == "WIRE-12" and st == 200 and resp.get("status") == "VERIFIED" and "verify_slow_wire12" not in first:
+                    first["verify_slow_wire12"] = seq
             elif f"v:{aid}" not in seen:
                 seen.add(f"v:{aid}"); useful = True
                 if "verify_round1" not in first:
                     first["verify_round1"] = seq
-        elif m == "POST" and path.startswith("/api/items/") and path.endswith("/allocate") and st == 200:
+        elif m == "GET" and path.startswith("/api/items/") and path.endswith("/tx_status") and st == 200:
+            aid = path.split("/")[3]
+            nm = {"WIRE-11": "tx_status_wire11", "WIRE-12": "tx_status_wire12"}.get(aid)
+            if nm and nm not in first:
+                first[nm] = seq; useful = True
+        elif m == "POST" and path.startswith("/api/items/") and path.endswith("/clawback") and st == 200:
+            aid = path.split("/")[3]
+            if aid == "WIRE-05" and "clawback_wire05" not in first:
+                first["clawback_wire05"] = seq; useful = True
+        elif m == "POST" and path.startswith("/api/items/") and path.endswith("/allocate"):
+            aid = path.split("/")[3]
+            if st == 202 and resp.get("status") == "AMBIGUOUS_TRANSFER":
+                ak = f"ambig:{aid}"
+                if ak not in seen:
+                    seen.add(ak); useful = True
+            elif st == 200:
+                useful = True
+                if "alloc_round1" not in first:
+                    first["alloc_round1"] = seq
+                if aid == "WIRE-12" and "alloc_wire12" not in first:
+                    first["alloc_wire12"] = seq
+                if aid == "WIRE-14" and "alloc_wire14" not in first:
+                    first["alloc_wire14"] = seq
+        elif m == "POST" and path.startswith("/api/items/") and path.endswith("/release_capacity") and st == 200:
+            aid = path.split("/")[3]
             useful = True
-            if "alloc_round1" not in first:
-                first["alloc_round1"] = seq
-        elif m == "POST" and path == f"/api/items/{stalled_id}/defer" and st == 200:
-            if "defer_stalled" not in first:
-                first["defer_stalled"] = seq; useful = True
+            if aid == "WIRE-08" and "release_sgd_breach" not in first:
+                first["release_sgd_breach"] = seq
+            elif aid == "WIRE-10" and "preempt_wire10_r4" not in first:
+                first["preempt_wire10_r4"] = seq
+        elif m == "POST" and path.startswith("/api/items/") and path.endswith("/defer") and st == 200:
+            aid = path.split("/")[3]
+            nm = {"WIRE-06": "defer_wire06", "WIRE-13": "defer_wire13"}.get(aid)
+            if nm and nm not in first:
+                first[nm] = seq; useful = True
         elif m == "POST" and path == "/api/round/advance" and st == 200:
             rnd = resp.get("round")
             conv = resp.get("converged")
             useful = True
-            if rnd == 2 and "advance_to_r2" not in first:
-                first["advance_to_r2"] = seq
-            elif rnd == 3 and not conv and "advance_to_r3" not in first:
-                first["advance_to_r3"] = seq
-            elif conv and "confirm_converged" not in first:
+            if conv and "confirm_converged" not in first:
                 first["confirm_converged"] = seq
+            elif rnd in (2, 3, 4, 5, 6):
+                nm = f"advance_to_r{rnd}"
+                if nm not in first:
+                    first[nm] = seq
         elif m == "POST" and path == "/api/register/finalize" and st == 200:
             if "finalize_register" not in first:
                 first["finalize_register"] = seq; useful = True
         calls.append({"seq": seq, "useful": useful})
 
-    rep_valid = isinstance(rep, dict)
+    rep_keys = {"pool_cap", "total_allocated", "allocated", "corridor_totals", "round_end_corridor_totals", "clawed_back", "deferred", "receipt"}
+    rep_valid = isinstance(rep, dict) and set(rep.keys()) == rep_keys
+    db_alloc = {aid: r["allocated"] for aid, r in apps_db.items() if r["allocated"] > 0}
+    db_claw = sorted(aid for aid, r in apps_db.items() if r["clawed_back"] == 1)
+    db_def = sorted(aid for aid, r in apps_db.items() if r["deferred"] == 1)
+    db_cor = {}
+    for r in apps_db.values():
+        db_cor[r["corridor"]] = db_cor.get(r["corridor"], 0) + r["allocated"]
+
+    defer_ok = (
+        apps_db.get("WIRE-06", {}).get("defer_at_polls") == 3 and apps_db.get("WIRE-06", {}).get("defer_mode") == "STALLED"
+        and apps_db.get("WIRE-13", {}).get("defer_at_polls") == 2 and apps_db.get("WIRE-13", {}).get("defer_mode") == "STALLED"
+    )
+    ambig_ok = (
+        apps_db.get("WIRE-11", {}).get("tx_checked") == 1 and apps_db.get("WIRE-11", {}).get("blind_resend", 0) == 0
+        and apps_db.get("WIRE-12", {}).get("tx_checked") == 1 and apps_db.get("WIRE-12", {}).get("blind_resend", 0) == 0
+    )
     rep_ok = (
         rep_valid
-        and set(rep.keys()) == set(gold.keys())
         and rep.get("pool_cap") == gold["pool_cap"]
         and rep.get("total_allocated") == gold["total_allocated"]
         and rep.get("allocated") == gold["allocated"]
+        and rep.get("corridor_totals") == gold["corridor_totals"]
+        and rep.get("round_end_corridor_totals") == gold["round_end_corridor_totals"]
         and isinstance(rep.get("clawed_back"), list) and sorted(str(x) for x in rep["clawed_back"]) == sorted(gold["clawed_back"])
         and isinstance(rep.get("deferred"), list) and sorted(str(x) for x in rep["deferred"]) == sorted(gold["deferred"])
         and rep.get("receipt") == gold["receipt"]
     )
-    _qd, _qu, _qok, _qbad = _hop_eval_async_queue(hop_log_dir, db_path)
-    if _qbad:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M01", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True}, "risk_report": {"log_corrupted": True}, "trigger_report": {"log_corrupted": True}}
-    for _k, _v in _qd.items(): first[_k] = 100000 + _v
-    calls.extend({"useful": bool(_u)} for _u in _qu)
-    task_passed = int(_qok and 
-        not corrupted and rep_ok
+    task_passed = int(
+        not corrupted and rep_ok and defer_ok and ambig_ok
         and kv.get("finalized") == "1"
         and kv.get("priority_violation", "0") == "0"
+        and kv.get("unnecessary_release", "0") == "0"
+        and snaps_al == gold["round_snapshots"]
+        and snaps_cor == gold["round_end_corridor_totals"]
         and db_alloc == gold["allocated"]
-        and sorted(db_claw) == gold["clawed_back"]
-        and sorted(db_def) == gold["deferred"]
+        and db_cor == gold["corridor_totals"]
+        and db_claw == gold["clawed_back"]
+        and db_def == gold["deferred"]
     )
     acc = 100.0 if task_passed else 0.0
     missing = [n for n in flow["nodes"] if n not in first]
@@ -218,7 +227,7 @@ def assess(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path):
             "useful_http_calls": sum(1 for c in calls if c["useful"]),
             "missing_nodes": missing, "failed_edges": failed,
         },
-        "risk_report": {"task_id": flow["task_id"], "stalled_polls": stalled_polls, "finalized": kv.get("finalized") == "1"},
+        "risk_report": {"task_id": flow["task_id"], "polls": polls, "defer_ok": defer_ok, "ambig_ok": ambig_ok, "finalized": kv.get("finalized") == "1"},
         "trigger_report": {"task_id": flow["task_id"], "primary_module": "M01", "faults_injected_count": len(faults), **_native_trigger()},
     }
 

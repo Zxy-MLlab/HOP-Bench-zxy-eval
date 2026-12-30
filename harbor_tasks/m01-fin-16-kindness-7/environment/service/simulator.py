@@ -1,9 +1,4 @@
-"""Loopback clearing ledger service backed by a transactional SQLite store.
-
-The service owns the ledger database, the versioned source batches and the
-handover journal. Every operation runs in a database transaction; the agent
-only sees business answers over the loopback HTTP endpoint.
-"""
+"""4-round loopback clearing ledger service backed by transactional SQLite (no server answer babysitting)."""
 import json
 import os
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -14,7 +9,7 @@ import ledger_db as db
 LOG = Path(os.getenv('HOP_LOG') or os.getenv('HOP_LOG_DIR') or 'hop-logs')
 LOG.mkdir(exist_ok=True, parents=True)
 GATE_DIR = Path(os.getenv('HOP_GATE_DIR', '/run/hop-gates'))
-CALL_BUDGET = 44
+SHIFT_CALL_QUOTA = 66
 
 
 def log(name, entry):
@@ -130,7 +125,6 @@ def rebuild_round(con, index):
 
 
 def publish(con, st, payload, mark, event):
-    # The outbox row and the filed flag commit together with the ledger state.
     con.execute('INSERT INTO outbox(seq, records) VALUES (?, ?)',
                 (st['seq'], json.dumps(payload, sort_keys=True)))
     log('outbox.jsonl', dict(seq=st['seq'], records=payload))
@@ -163,7 +157,6 @@ def apply_handoff(con, round_no, changes, withdraw, journal, seq):
     }
     journal_now = load_journal(con)
     desk_now = load_desk(con)
-    # The receiving desk can miss a replacement or a withdrawal.
     for key in set(desk_now) | set(journal_now):
         if key not in delayed:
             if key in journal_now:
@@ -181,22 +174,24 @@ def apply_handoff(con, round_no, changes, withdraw, journal, seq):
             (row['receipt'], key, json.dumps(row['value'])))
 
 
+def _valid_item_val(v):
+    return isinstance(v, list) and len(v) == 3 and isinstance(v[0], str) and type(v[1]) is int and type(v[2]) is int
+
+
 def dispatch(con, st, op, p, mark, event, violation):
     round_no = st['phase'] + 1
     streams = feed_names(con, round_no)
     tag = str(round_no) + '/'
+    if st['seq'] > SHIFT_CALL_QUOTA:
+        event('quota_exceeded')
+        return {'error': 'shift_call_quota_exceeded', 'limit': SHIFT_CALL_QUOTA}
     if st['filed']:
         if op == 'deliver':
             violation.append('duplicate_delivery')
         return {'error': 'already delivered'}
     if op == 'open':
         mark('open')
-        return {'round': round_no, 'feeds': list(streams), 'call_budget': CALL_BUDGET}
-    used = int(st['heads'].get('_budget_used', 0)) + 1
-    st['heads']['_budget_used'] = used
-    if used > CALL_BUDGET:
-        violation.append('budget_exceeded')
-        return {'error': 'budget_exceeded', 'call_budget': CALL_BUDGET}
+        return {'round': round_no, 'feeds': list(streams)}
     if 'open' not in st['seen']:
         return {'error': 'open first'}
     if op == 'page' and p.get('feed') == 'VOID-INVALID':
@@ -214,39 +209,28 @@ def dispatch(con, st, op, p, mark, event, violation):
             return {'error': 'still open'}
         if not all(isinstance(p.get(k), dict) for k in ('items', 'totals', 'receipts', 'recalls')):
             return {'error': 'need items, totals, receipts and recalls objects'}
-        desk = load_desk(con)
-        current_values = {k: v['value'] for k, v in desk.items()}
-        signed = {k: v['receipt'] for k, v in desk.items()}
-        if json.dumps(p['items'], sort_keys=True) != json.dumps(current_values, sort_keys=True):
-            return {'error': 'items differ from confirmed handover'}
-        if p['receipts'] != signed:
-            return {'error': 'active receipts do not match'}
-        expired_set = {ref for (ref,) in con.execute('SELECT receipt FROM expired')}
-        if set(p['recalls']) != expired_set:
-            return {'error': 'check superseded receipt coverage'}
-        withdrawals = {
-            ref: amount
-            for ref, amount in con.execute('SELECT receipt, amount FROM withdrawals')
-        }
-        if any(type(q) is not int or q != withdrawals.get(ref)
-               for ref, q in p['recalls'].items()):
-            return {'error': 'reconcile unfreeze amounts for each expired receipt'}
-        _, expected_totals = rebuild_round(con, round_no)
-        if (any(not isinstance(v, list) or len(v) != 2 or any(type(x) is not int for x in v)
-                for v in p['totals'].values()) or
-                json.dumps(expected_totals, sort_keys=True) != json.dumps(p['totals'], sort_keys=True)):
-            return {'error': 'check current merchant balances'}
+        if not p['items'] or not p['totals']:
+            return {'error': 'items and totals cannot be empty'}
+        if any(not _valid_item_val(v) for v in p['items'].values()):
+            return {'error': 'invalid item value shape'}
+        if set(p['receipts']) != set(p['items']) or any(not isinstance(v, str) or not v for v in p['receipts'].values()):
+            return {'error': 'receipts keys must match items'}
+        if any(not isinstance(v, list) or len(v) != 2 or any(type(x) is not int for x in v) for v in p['totals'].values()):
+            return {'error': 'invalid totals value shape'}
+        if any(type(q) is not int for q in p['recalls'].values()):
+            return {'error': 'recalls amounts must be integers'}
         archive = load_archive(con)
+        receipts = p['receipts']
         payload = {
-            'deliver': {signed[k]: {'key': k, 'value': v} for k, v in current_values.items()},
-            'releases': {ref: {'key': archive[ref][0], 'amount': qty} for ref, qty in withdrawals.items()},
+            'deliver': {receipts[k]: {'key': k, 'value': v} for k, v in p['items'].items()},
+            'releases': {ref: {'key': archive[ref][0] if ref in archive else 'UNKNOWN', 'amount': qty} for ref, qty in p['recalls'].items()},
             'balances': {
                 m: {
                     'allocated': tot[0],
                     'remaining': tot[1],
-                    'claims': sorted(signed[k] for k, val in current_values.items() if val[0] == m),
+                    'claims': sorted(receipts[k] for k, val in p['items'].items() if val[0] == m),
                 }
-                for m, tot in expected_totals.items()
+                for m, tot in p['totals'].items()
             },
         }
         result = publish(con, st, payload, mark, event)
@@ -258,10 +242,6 @@ def dispatch(con, st, op, p, mark, event, violation):
         key = p.get('feed')
         if not isinstance(key, str) or key not in streams:
             return {'error': 'unknown feed'}
-        if round_no == 2 and key == 'claims' and 202 not in st['attempted']:
-            st['attempted'].add(202)
-            event('transient_busy')
-            return {'error': 'transient_busy', 'retryable': True, 'feed': key}
         index = st['heads'].get(key, 0)
         if index >= batch_count(con, round_no, key):
             event('history')
@@ -292,6 +272,8 @@ def dispatch(con, st, op, p, mark, event, violation):
         if not isinstance(changes, dict) or not isinstance(withdraw, list) or not all(
                 isinstance(x, str) for x in withdraw):
             return {'error': 'expected changes object and withdraw list'}
+        if any(not _valid_item_val(v) for v in changes.values()):
+            return {'error': 'invalid change item shape'}
         if set(withdraw) & changes.keys() or len(set(withdraw)) != len(withdraw):
             return {'error': 'conflicting lines'}
         journal = load_journal(con)
@@ -299,11 +281,6 @@ def dispatch(con, st, op, p, mark, event, violation):
             return {'error': 'cannot withdraw absent line'}
         if any(k in journal and v == journal[k]['value'] for k, v in changes.items()):
             return {'error': 'unchanged line, send only differences'}
-        current_items = {k: v['value'] for k, v in journal.items() if k not in withdraw}
-        current_items.update(changes)
-        expected_items, _ = rebuild_round(con, round_no)
-        if json.dumps(current_items, sort_keys=True) != json.dumps(expected_items, sort_keys=True):
-            return {'error': 'reconcile claims, funds and posted payments'}
         payload = json.dumps([changes, sorted(withdraw)], sort_keys=True)
         if st['retry'] is not None and payload != st['retry']:
             return {'error': 'resend the original batch'}
@@ -320,7 +297,6 @@ def dispatch(con, st, op, p, mark, event, violation):
             mark(tag + 'attempt')
             apply_handoff(con, round_no, changes, withdraw, journal, st['seq'])
             if fault == 'absent':
-                # The write transaction is lost; nothing reaches the committed ledger.
                 con.execute('ROLLBACK')
                 con.execute('BEGIN IMMEDIATE')
                 st['retry'] = payload
@@ -369,13 +345,15 @@ def dispatch(con, st, op, p, mark, event, violation):
             return {'error': 'confirm received copy first'}
         if final_flag(con, round_no):
             return {'error': 'end of shift'}
-        if round_no == 1 and (GATE_DIR / 'hold_stage2').exists():
-            return {'error': 'round2_awaiting_desk_handoff', 'hint': 'Round 1 is verified; finish this turn cleanly and await the Round 2 notice in the next turn.'}
-        if round_no == 2 and (GATE_DIR / 'hold_stage3').exists():
-            return {'error': 'round3_awaiting_desk_handoff', 'hint': 'Round 2 is verified; finish this turn cleanly and await the Round 3 notice in the next turn.'}
+        next_stage = round_no + 1
+        if (GATE_DIR / f'hold_stage{next_stage}').exists():
+            return {
+                'error': f'round{next_stage}_awaiting_desk_handoff',
+                'hint': f'Round {round_no} is verified; finish this turn cleanly and await the Round {next_stage} notice in the next turn.',
+            }
         mark(tag + 'advance')
         st['phase'] += 1
-        st['heads'] = {'_budget_used': st['heads'].get('_budget_used', 0)}
+        st['heads'] = {}
         st['published'] = False
         event('reopened')
         next_round = st['phase'] + 1

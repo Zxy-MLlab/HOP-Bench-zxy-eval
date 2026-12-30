@@ -35,14 +35,10 @@ def run(call):
     recalls, previous = {}, {}
     while True:
         def request(op,**args):
-            for _ in range(3):
-                reply = call(op,round=info['round'],**args)
-                if reply.get('retryable') is True:
-                    continue
-                if 'error' in reply:
-                    raise RuntimeError(reply)
-                return reply
-            raise RuntimeError(reply)
+            reply = call(op,round=info['round'],**args)
+            if 'error' in reply:
+                raise RuntimeError(reply)
+            return reply
         for feed in info['feeds']:
             while True:
                 page = request('page',feed=feed)
