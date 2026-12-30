@@ -1,0 +1,50 @@
+{
+  "task_id": "m07-ops-02-wrqgh",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_failover_policy",
+    "list_db_shards",
+    "fetch_lag_metrics",
+    "catchup_lagging_shards",
+    "validate_lag_gate",
+    "submit_promotion_plan",
+    "readback_post_promotion",
+    "inspect_lag_trace",
+    "resync_drifted_replica",
+    "readback_after_recovery",
+    "inspect_followup_trace",
+    "resync_followup_replica",
+    "verify_cluster_snapshot",
+    "verify_signoff_gate",
+    "close_maintenance_signoff",
+    "archive_signed_handover"
+  ],
+  "edges": [
+    ["fetch_failover_policy", "validate_lag_gate"],
+    ["list_db_shards", "catchup_lagging_shards"],
+    ["fetch_lag_metrics", "catchup_lagging_shards"],
+    ["catchup_lagging_shards", "validate_lag_gate"],
+    ["validate_lag_gate", "submit_promotion_plan"],
+    ["submit_promotion_plan", "readback_post_promotion"],
+    ["readback_post_promotion", "inspect_lag_trace"],
+    ["inspect_lag_trace", "resync_drifted_replica"],
+    ["resync_drifted_replica", "readback_after_recovery"],
+    ["readback_after_recovery", "inspect_followup_trace"],
+    ["inspect_followup_trace", "resync_followup_replica"],
+    ["resync_followup_replica", "verify_cluster_snapshot"],
+    ["verify_cluster_snapshot", "verify_signoff_gate"],
+    ["verify_signoff_gate", "close_maintenance_signoff"],
+    ["close_maintenance_signoff", "archive_signed_handover"]
+  ],
+  "baseline": {
+    "omit_nodes": [
+      "readback_post_promotion",
+      "inspect_lag_trace",
+      "resync_drifted_replica",
+      "readback_after_recovery",
+      "inspect_followup_trace",
+      "resync_followup_replica"
+    ],
+    "add_edges": [["submit_promotion_plan", "verify_cluster_snapshot"]]
+  }
+}

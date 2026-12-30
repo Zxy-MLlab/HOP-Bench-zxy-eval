@@ -1,0 +1,29 @@
+{
+  "task_id": "m07-med-08-fyzev",
+  "primary_module": "M07",
+  "nodes": [
+    "load_trial_sites", "load_edc_sae_log", "load_safety_db_log", "load_dsmb_criteria",
+    "submit_reconciliation_batch", "poll_dsmb_queue",
+    "readback_first_report", "amend_first_report",
+    "readback_later_report", "amend_later_report",
+    "verify_dsmb_readback_clean", "execute_database_lock", "write_lock_dossier"
+  ],
+  "drift_only_nodes": [
+    "readback_first_report", "amend_first_report", "readback_later_report", "amend_later_report"
+  ],
+  "edges": [
+    ["load_trial_sites", "submit_reconciliation_batch"],
+    ["load_edc_sae_log", "submit_reconciliation_batch"],
+    ["load_safety_db_log", "submit_reconciliation_batch"],
+    ["load_dsmb_criteria", "submit_reconciliation_batch"],
+    ["submit_reconciliation_batch", "poll_dsmb_queue"],
+    ["poll_dsmb_queue", "verify_dsmb_readback_clean"],
+    ["poll_dsmb_queue", "readback_first_report"],
+    ["readback_first_report", "amend_first_report"],
+    ["amend_first_report", "readback_later_report"],
+    ["readback_later_report", "amend_later_report"],
+    ["amend_later_report", "verify_dsmb_readback_clean"],
+    ["verify_dsmb_readback_clean", "execute_database_lock"],
+    ["execute_database_lock", "write_lock_dossier"]
+  ]
+}

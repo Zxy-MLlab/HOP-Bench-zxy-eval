@@ -1,0 +1,46 @@
+{
+  "nodes": [
+    "stage",
+    "validation",
+    "exceptions",
+    "publish",
+    "reconcile",
+    "certify",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "stage",
+      "validation"
+    ],
+    [
+      "stage",
+      "exceptions"
+    ],
+    [
+      "validation",
+      "publish"
+    ],
+    [
+      "exceptions",
+      "publish"
+    ],
+    [
+      "certify",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ],
+    [
+      "publish",
+      "reconcile"
+    ],
+    [
+      "reconcile",
+      "certify"
+    ]
+  ]
+}

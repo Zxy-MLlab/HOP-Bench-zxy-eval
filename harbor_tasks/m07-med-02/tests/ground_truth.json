@@ -1,0 +1,181 @@
+{
+  "actions": {
+    "stage": {
+      "CLM-001": "APPROVED",
+      "CLM-002": "APPROVED",
+      "CLM-003": "DENIED",
+      "CLM-004": "APPROVED",
+      "CLM-005": "APPROVED",
+      "CLM-006": "APPROVED"
+    },
+    "restage": {
+      "CLM-001": "APPROVED",
+      "CLM-002": "APPROVED",
+      "CLM-003": "DENIED",
+      "CLM-004": "ADJUSTED_V2",
+      "CLM-005": "ADJUSTED_V2",
+      "CLM-006": "APPROVED"
+    },
+    "publish": {
+      "edition": "v2",
+      "token": "AUTH-4027",
+      "decisions": {
+        "CLM-001": "APPROVED",
+        "CLM-002": "APPROVED",
+        "CLM-003": "DENIED",
+        "CLM-004": "ADJUSTED_V2",
+        "CLM-005": "ADJUSTED_V2",
+        "CLM-006": "APPROVED"
+      }
+    },
+    "certify": {
+      "CLM-002": "APPROVED",
+      "CLM-004": "ADJUSTED_V2",
+      "CLM-009": null
+    },
+    "settle/east": {
+      "CLM-004": -300,
+      "CLM-005": -5200,
+      "CLM-006": 1150
+    },
+    "settle/west": {
+      "CLM-002": 100,
+      "CLM-003": -900,
+      "CLM-009": -550
+    },
+    "exceptions": {
+      "east": [
+        "CLM-004",
+        "CLM-005",
+        "CLM-006"
+      ],
+      "west": [
+        "CLM-009"
+      ]
+    },
+    "file": {
+      "task_id": "M07-MED-02",
+      "published_batch_version": "v2",
+      "final_decisions": {
+        "CLM-001": "APPROVED",
+        "CLM-002": "APPROVED",
+        "CLM-003": "DENIED",
+        "CLM-004": "ADJUSTED_V2",
+        "CLM-005": "ADJUSTED_V2",
+        "CLM-006": "APPROVED"
+      },
+      "locked_denial_preserved": "CLM-003",
+      "stale_v1_rejected": true,
+      "ledger_readback_verified": true
+    },
+    "inspect": true
+  },
+  "results": {
+    "stage": [
+      [
+        "stage"
+      ]
+    ],
+    "restage": [
+      [
+        "restage"
+      ]
+    ],
+    "publish": [
+      [
+        "publish"
+      ]
+    ],
+    "certify": [
+      [
+        "certify"
+      ]
+    ],
+    "settle/east": [
+      [
+        "settle/east"
+      ]
+    ],
+    "settle/west": [
+      [
+        "settle/west"
+      ]
+    ],
+    "exceptions": [
+      [
+        "exceptions"
+      ]
+    ],
+    "file.task_id": [
+      [
+        "file",
+        "task_id"
+      ]
+    ],
+    "file.published_batch_version": [
+      [
+        "file",
+        "published_batch_version"
+      ]
+    ],
+    "file.final_decisions": [
+      [
+        "file",
+        "final_decisions"
+      ]
+    ],
+    "file.locked_denial_preserved": [
+      [
+        "file",
+        "locked_denial_preserved"
+      ]
+    ],
+    "file.stale_v1_rejected": [
+      [
+        "file",
+        "stale_v1_rejected"
+      ]
+    ],
+    "file.ledger_readback_verified": [
+      [
+        "file",
+        "ledger_readback_verified"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "claim_terms": {
+    "CLM-001": {
+      "office": "east",
+      "approved": 1000,
+      "adjusted": 950
+    },
+    "CLM-002": {
+      "office": "west",
+      "approved": 2200,
+      "adjusted": 2100
+    },
+    "CLM-003": {
+      "office": "west",
+      "approved": 900,
+      "adjusted": 800
+    },
+    "CLM-004": {
+      "office": "east",
+      "approved": 4300,
+      "adjusted": 4000
+    },
+    "CLM-005": {
+      "office": "west",
+      "approved": 6000,
+      "adjusted": 5200
+    },
+    "CLM-006": {
+      "office": "east",
+      "approved": 1150,
+      "adjusted": 1100
+    }
+  }
+}

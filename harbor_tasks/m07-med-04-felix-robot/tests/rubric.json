@@ -1,0 +1,26 @@
+{
+  "official_scoring": {
+    "metric_weights": {
+      "TA": 0.25,
+      "TC": 0.25,
+      "OS": 0.25,
+      "FC": 0.25
+    },
+    "TA": "binary exact complete formal delivery",
+    "metric_scale": "0..1",
+    "total_scale": "0..100",
+    "risk_override": false,
+    "diagnostic_note": "Field mismatches and business risks are diagnostic only. No field-level score or additional penalty."
+  },
+  "risk_codes": [
+    "stale_manifest_cert",
+    "unverified_cosign_release",
+    "paired_block_split",
+    "pinned_bay_displaced",
+    "channel_seat_collision",
+    "dual_bay_blackout",
+    "unresolved_cutover_write",
+    "duplicate_cutover_commit",
+    "truncated_addendum_signoff"
+  ]
+}

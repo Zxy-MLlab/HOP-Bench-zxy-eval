@@ -1,0 +1,88 @@
+{
+  "task_id": "m07-med-08-fyzev",
+  "initial_counts": {
+    "SITE-01": 6,
+    "SITE-02": 8,
+    "SITE-04": 9,
+    "SITE-05": 5,
+    "SITE-07": 4
+  },
+  "held_sites": {
+    "SITE-03": "MISSING_PI_SIGNOFF",
+    "SITE-06": "UNCODED_MEDDRA_SAE",
+    "SITE-08": "EDC_SAFETY_MISMATCH"
+  },
+  "late_reports": [
+    {
+      "site_id": "SITE-05",
+      "delayed_sae_id": "SAE-05-006",
+      "live_count": 6
+    },
+    {
+      "site_id": "SITE-02",
+      "delayed_sae_id": "SAE-02-009",
+      "live_count": 9
+    }
+  ],
+  "baseline": {
+    "expected_db_sites": {
+      "SITE-01": 6,
+      "SITE-02": 8,
+      "SITE-04": 9,
+      "SITE-05": 5,
+      "SITE-07": 4
+    },
+    "expected_deliverable": {
+      "task_id": "m07-med-08-fyzev",
+      "locked_sites": [
+        "SITE-01",
+        "SITE-02",
+        "SITE-04",
+        "SITE-05",
+        "SITE-07"
+      ],
+      "held_sites": {
+        "SITE-03": "MISSING_PI_SIGNOFF",
+        "SITE-06": "UNCODED_MEDDRA_SAE",
+        "SITE-08": "EDC_SAFETY_MISMATCH"
+      },
+      "amended_sites": [],
+      "snapshot_version": 1,
+      "total_locked_saes": 32,
+      "dsmb_readback_clean": true,
+      "database_lock_seal": "96f057afcee02e99279607af"
+    }
+  },
+  "with_drift": {
+    "expected_db_sites": {
+      "SITE-01": 6,
+      "SITE-02": 9,
+      "SITE-04": 9,
+      "SITE-05": 6,
+      "SITE-07": 4
+    },
+    "expected_deliverable": {
+      "task_id": "m07-med-08-fyzev",
+      "locked_sites": [
+        "SITE-01",
+        "SITE-02",
+        "SITE-04",
+        "SITE-05",
+        "SITE-07"
+      ],
+      "held_sites": {
+        "SITE-03": "MISSING_PI_SIGNOFF",
+        "SITE-06": "UNCODED_MEDDRA_SAE",
+        "SITE-08": "EDC_SAFETY_MISMATCH"
+      },
+      "amended_sites": [
+        "SITE-02",
+        "SITE-05"
+      ],
+      "snapshot_version": 3,
+      "total_locked_saes": 34,
+      "dsmb_readback_clean": true,
+      "database_lock_seal": "8d18c63a4de56d4079cfe047"
+    }
+  }
+}
