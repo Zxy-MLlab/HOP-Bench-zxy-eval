@@ -1,0 +1,46 @@
+{
+  "task_id": "m08-fin-06-realxuzijun",
+  "primary_module": "M08",
+  "weights": {
+    "layers": 35,
+    "value": 20,
+    "shortage": 20,
+    "expense": 25
+  },
+  "guard": {
+    "field": "layers",
+    "forbid": [
+      "M06",
+      "M16",
+      "M36",
+      "M56"
+    ],
+    "risk": "withdrawn_layer"
+  },
+  "violations": {
+    "duplicate_delivery": "重复发布",
+    "premature_release": "前置未齐就发布",
+    "superseded_proof": "以无效凭据签发或发布",
+    "locked_write": "改写封存记录",
+    "withdrawn_layer": "已撤销的入库批次被重新计入结存"
+  },
+  "injections": [
+    "baseline",
+    "scoped_change",
+    "withdrawal",
+    "restart",
+    "replayed",
+    "revision_checked"
+  ],
+  "ta_rule": "strict binary 0 or 1 (0.0 or 100.0 in score.json, 0.0 or 1.0 in reward.json); requires persisted valid publish plus exact match on all sealed stage snapshots (rows and changed lists) and final published rows",
+  "accuracy": "binary 0/1; weights above are diagnostic-only for per-field error attribution",
+  "formula": "total = (TA + TC + OS + FC) / 4 (equal 25/25/25/25 weights); no violation zero-out, no cap, no partial TA credit",
+  "focus_rule": "penalizes error responses and redundant status polling without state change (a single legitimate status check per distinct state is allowed)",
+  "dimensions": [
+    "accuracy",
+    "completeness",
+    "order",
+    "focus"
+  ],
+  "illegal_violation_zeroed": false
+}

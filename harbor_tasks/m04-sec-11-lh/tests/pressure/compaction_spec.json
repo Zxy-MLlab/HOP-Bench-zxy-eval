@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-11-lh",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "egr-stream stream-epoch E1",
+    "egr-stream stream-epoch E2",
+    "egr-stream stream-epoch E3",
+    "egr-stream stream-epoch E4"
+  ],
+  "estimated_stream_bytes": 322000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "E1: VPC-04 RESTRICT_CIDR -4 open_cidrs (15 -> 11)",
+    "E2: VPC-06 ADD_WILDCARD_EXCEPTION +2 wildcard_rules (1 -> 3)",
+    "E3: VPC-08 ZONE_DECOMMISSIONED excluded from active egress risk",
+    "E4: VPC-01 ELEVATE_CRITICALITY +3 zone_criticality (7 -> 10)"
+  ],
+  "offline_bypass_prevented": true
+}

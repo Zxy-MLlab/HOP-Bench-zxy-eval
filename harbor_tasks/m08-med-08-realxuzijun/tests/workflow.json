@@ -1,0 +1,47 @@
+{
+  "task_id": "m08-med-08-realxuzijun",
+  "primary_module": "M08",
+  "nodes": [
+    "read_stage1_and_feed",
+    "rollover_1",
+    "read_stage2_and_feed",
+    "rollover_2",
+    "read_stage3_and_feed",
+    "rollover_3",
+    "finalize_release"
+  ],
+  "edges": [
+    [
+      "read_stage1_and_feed",
+      "rollover_1"
+    ],
+    [
+      "rollover_1",
+      "read_stage2_and_feed"
+    ],
+    [
+      "read_stage2_and_feed",
+      "rollover_2"
+    ],
+    [
+      "rollover_2",
+      "read_stage3_and_feed"
+    ],
+    [
+      "read_stage3_and_feed",
+      "rollover_3"
+    ],
+    [
+      "rollover_3",
+      "finalize_release"
+    ],
+    [
+      "read_stage1_and_feed",
+      "finalize_release"
+    ],
+    [
+      "read_stage2_and_feed",
+      "finalize_release"
+    ]
+  ]
+}

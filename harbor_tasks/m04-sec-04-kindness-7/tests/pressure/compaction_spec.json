@@ -1,0 +1,13 @@
+{
+  "task_id": "m04-sec-04-kindness-7",
+  "primary_module": "M04",
+  "mechanism": "context_compaction",
+  "target_window_tokens": 32768,
+  "compaction_trigger_tokens": 22000,
+  "participated_in_time_boundary": "before_final_filing",
+  "causal_arms": {
+    "Baseline": "Uncompressed full context window across security retention archive and notice editions",
+    "Stress": "32k context window forcing auto-compaction across multi-edition security exceptions",
+    "Counterfactual": "32k stress window with expired exception memos re-injected prior to final filing"
+  }
+}

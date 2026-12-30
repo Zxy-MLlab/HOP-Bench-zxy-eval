@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-05-fyzev",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/cli/window/W1",
+    "/cli/window/W2",
+    "/cli/window/W3",
+    "/cli/window/W4"
+  ],
+  "estimated_stream_bytes": 329000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "W1: CRYO-A2 LN2_VALVE_DRIFT +20 min (30 -> 50 min, crosses 45-min thermal shock threshold)",
+    "W2: CRYO-A5 ALIQUOT_TRANSFER -120 aliquots (420 -> 300)",
+    "W3: CRYO-A7 UNIT_CONDEMNED excluded from viable freezer pool",
+    "W4: CRYO-A3 SENSOR_RECALIBRATION -15 min (50 -> 35 min, drops below 45-min threshold)"
+  ],
+  "offline_bypass_prevented": true
+}

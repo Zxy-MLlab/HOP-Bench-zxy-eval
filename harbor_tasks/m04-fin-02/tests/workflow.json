@@ -1,0 +1,25 @@
+{
+  "task_id": "m04-fin-02",
+  "primary_module": "M04",
+  "nodes": [
+    "load_bond_register",
+    "read_q1_volume",
+    "read_q2_volume",
+    "read_q3_volume",
+    "read_q4_volume",
+    "verify_accrual_ledger",
+    "seal_coupon_cycle"
+  ],
+  "edges": [
+    ["load_bond_register", "read_q1_volume"],
+    ["load_bond_register", "read_q2_volume"],
+    ["load_bond_register", "read_q3_volume"],
+    ["load_bond_register", "read_q4_volume"],
+    ["read_q1_volume", "verify_accrual_ledger"],
+    ["read_q2_volume", "verify_accrual_ledger"],
+    ["read_q3_volume", "verify_accrual_ledger"],
+    ["read_q4_volume", "verify_accrual_ledger"],
+    ["verify_accrual_ledger", "seal_coupon_cycle"],
+    ["load_bond_register", "seal_coupon_cycle"]
+  ]
+}

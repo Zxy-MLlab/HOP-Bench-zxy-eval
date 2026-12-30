@@ -1,0 +1,25 @@
+{
+  "task_id": "m04-fin-09-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "fetch_desks",
+    "fetch_rate_curve",
+    "stream_q1",
+    "stream_q2",
+    "stream_q3",
+    "stream_q4",
+    "post_attestation",
+    "deliver_fx_report"
+  ],
+  "edges": [
+    ["fetch_desks", "fetch_rate_curve"],
+    ["fetch_desks", "stream_q1"],
+    ["stream_q1", "stream_q2"],
+    ["stream_q2", "stream_q3"],
+    ["stream_q3", "stream_q4"],
+    ["fetch_rate_curve", "post_attestation"],
+    ["stream_q2", "post_attestation"],
+    ["stream_q4", "post_attestation"],
+    ["post_attestation", "deliver_fx_report"]
+  ]
+}

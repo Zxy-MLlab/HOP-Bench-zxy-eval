@@ -1,0 +1,61 @@
+{
+  "task_id": "m04-sec-16-kindness-7",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/hsm_quota_archive.json",
+  "expected_archive": {
+    "task_id": "m04-sec-16-kindness-7",
+    "active_partitions": [
+      "HSM-01",
+      "HSM-02",
+      "HSM-03",
+      "HSM-04",
+      "HSM-05",
+      "HSM-06",
+      "HSM-07"
+    ],
+    "zeroized_partitions": [
+      "HSM-08"
+    ],
+    "quota_units_by_partition": {
+      "HSM-01": 114,
+      "HSM-02": 100,
+      "HSM-03": 120,
+      "HSM-04": 93,
+      "HSM-05": 162,
+      "HSM-06": 145,
+      "HSM-07": 62
+    },
+    "total_quota_units": 796,
+    "archive_seal": "HSM-KQA-M04-16"
+  },
+  "expected_confirms": {
+    "C1": "HSM-C1-118",
+    "C2": "HSM-C2-246",
+    "C3": "HSM-C3-472",
+    "C4": "HSM-C4-695"
+  },
+  "expected_quota": {
+    "audited": true,
+    "total_quota_units": 796
+  },
+  "expected_compliance": {
+    "compliant": true,
+    "active_partitions": [
+      "HSM-01",
+      "HSM-02",
+      "HSM-03",
+      "HSM-04",
+      "HSM-05",
+      "HSM-06",
+      "HSM-07"
+    ],
+    "zeroized_partitions": [
+      "HSM-08"
+    ]
+  },
+  "expected_seal": {
+    "sealed": true,
+    "total_quota_units": 796,
+    "archive_seal": "HSM-KQA-M04-16"
+  }
+}

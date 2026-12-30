@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-06-kindness-7",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "iam-stream fetch-cycle C1",
+    "iam-stream fetch-cycle C2",
+    "iam-stream fetch-cycle C3",
+    "iam-stream fetch-cycle C4"
+  ],
+  "estimated_stream_bytes": 325000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "C1: OU-01 ROTATE_KEYS -5 stale_keys (18 -> 13)",
+    "C2: OU-05 GRANT_EXEMPTION +3 mfa_exempt (2 -> 5)",
+    "C3: OU-07 OU_ARCHIVED excluded from active hygiene debt",
+    "C4: OU-02 PRIVILEGE_CREEP +3 priv_factor (6 -> 9)"
+  ],
+  "offline_bypass_prevented": true
+}

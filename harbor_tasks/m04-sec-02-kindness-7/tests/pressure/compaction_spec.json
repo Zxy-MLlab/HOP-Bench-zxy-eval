@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-02-kindness-7",
+  "module": "M04",
+  "mechanism": "context_compaction_cli_streaming",
+  "stream_commands": [
+    "cve-archive stream B1",
+    "cve-archive stream B2",
+    "cve-archive stream B3",
+    "cve-archive stream B4"
+  ],
+  "estimated_stream_bytes": 235000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "B1: SVC-01 PATCH_REDUCE -3 weight (9 -> 6)",
+    "B2: SVC-04 SCALE_EXPOSURE +5 hosts (10 -> 15)",
+    "B3: SVC-06 DECOMMISSIONED excluded from open risk",
+    "B4: SVC-02 SEVERITY_UPGRADE +2 weight (8 -> 10)"
+  ],
+  "offline_bypass_prevented": true
+}

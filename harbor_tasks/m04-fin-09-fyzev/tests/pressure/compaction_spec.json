@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-fin-09-fyzev",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/api/fx/stream/Q1",
+    "/api/fx/stream/Q2",
+    "/api/fx/stream/Q3",
+    "/api/fx/stream/Q4"
+  ],
+  "estimated_stream_bytes": 325000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "Q1: FXD-01 SPREAD_REPRICE +4 bps (14 -> 18 bps)",
+    "Q2: FXD-04 NOTIONAL_TRIM -20M (110 -> 90M, drops below 100M surcharge threshold)",
+    "Q3: FXD-06 DESK_FREEZE excluded from active rollover pool",
+    "Q4: FXD-02 NOTIONAL_EXPAND +15M (95 -> 110M, triggers 5000 USD liquidity surcharge)"
+  ],
+  "offline_bypass_prevented": true
+}

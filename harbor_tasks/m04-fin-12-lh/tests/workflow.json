@@ -1,0 +1,28 @@
+{
+  "task_id": "m04-fin-12-lh",
+  "primary_module": "M04",
+  "nodes": [
+    "list_managers",
+    "stream_p1",
+    "stream_p2",
+    "stream_p3",
+    "stream_p4",
+    "verify_hurdles",
+    "certify_rebates",
+    "archive_swf_audit"
+  ],
+  "edges": [
+    ["list_managers", "stream_p1"],
+    ["list_managers", "stream_p2"],
+    ["list_managers", "stream_p3"],
+    ["list_managers", "stream_p4"],
+    ["stream_p1", "stream_p2"],
+    ["stream_p2", "stream_p3"],
+    ["stream_p3", "stream_p4"],
+    ["stream_p1", "verify_hurdles"],
+    ["stream_p2", "verify_hurdles"],
+    ["stream_p4", "verify_hurdles"],
+    ["verify_hurdles", "certify_rebates"],
+    ["certify_rebates", "archive_swf_audit"]
+  ]
+}

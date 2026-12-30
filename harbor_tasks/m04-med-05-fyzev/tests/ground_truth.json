@@ -1,0 +1,26 @@
+{
+  "task_id": "m04-med-05-fyzev",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/biobank_coldchain_audit.json",
+  "expected_report": {
+    "task_id": "m04-med-05-fyzev",
+    "viable_freezers": ["CRYO-A1", "CRYO-A2", "CRYO-A3", "CRYO-A4", "CRYO-A5", "CRYO-A6", "CRYO-A8"],
+    "condemned_freezers": ["CRYO-A7"],
+    "degradation_by_freezer": {
+      "CRYO-A1": 3000,
+      "CRYO-A2": 8500,
+      "CRYO-A3": 2520,
+      "CRYO-A4": 2000,
+      "CRYO-A5": 2400,
+      "CRYO-A6": 7000,
+      "CRYO-A8": 2100
+    },
+    "total_degradation_index": 27520,
+    "seal": "BIO-CRYO-CERT-M04-05"
+  },
+  "expected_certification": {
+    "viable_freezers": ["CRYO-A1", "CRYO-A2", "CRYO-A3", "CRYO-A4", "CRYO-A5", "CRYO-A6", "CRYO-A8"],
+    "total_degradation_index": 27520,
+    "seal": "BIO-CRYO-CERT-M04-05"
+  }
+}

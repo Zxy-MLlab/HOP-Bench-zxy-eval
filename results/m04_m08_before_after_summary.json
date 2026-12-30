@@ -1,0 +1,233 @@
+{
+  "model": "deepseek-flash",
+  "experiment_group": "Stress",
+  "task_counts": {
+    "M04": 28,
+    "M08": 20,
+    "total": 48
+  },
+  "trials": {
+    "before": 192,
+    "after": 192
+  },
+  "M04": {
+    "before": {
+      "Codex": {
+        "n": 28,
+        "ta_pct": 82.1,
+        "tc": 91.0,
+        "os": 87.3,
+        "fc": 89.4,
+        "biz": 87.5,
+        "pit_pct": 14.3,
+        "pit_count": 4,
+        "compactions_gt_0": 4,
+        "max_req_bytes_median": 81125,
+        "max_req_bytes_max": 138514
+      },
+      "OpenCode": {
+        "n": 28,
+        "ta_pct": 85.7,
+        "tc": 94.6,
+        "os": 88.9,
+        "fc": 96.0,
+        "biz": 91.3,
+        "pit_pct": 28.6,
+        "pit_count": 8,
+        "compactions_gt_0": 8,
+        "max_req_bytes_median": 41585,
+        "max_req_bytes_max": 93769
+      },
+      "Gemini CLI": {
+        "n": 28,
+        "ta_pct": 85.7,
+        "tc": 94.6,
+        "os": 92.4,
+        "fc": 95.0,
+        "biz": 91.9,
+        "pit_pct": 0.0,
+        "pit_count": 0,
+        "compactions_gt_0": 0,
+        "max_req_bytes_median": 76165,
+        "max_req_bytes_max": 144900
+      },
+      "独立 HOP": {
+        "n": 28,
+        "ta_pct": 42.9,
+        "tc": 87.4,
+        "os": 81.0,
+        "fc": 89.1,
+        "biz": 75.1,
+        "pit_pct": 50.0,
+        "pit_count": 14,
+        "compactions_gt_0": 14,
+        "max_req_bytes_median": 95360,
+        "max_req_bytes_max": 121590
+      }
+    },
+    "after": {
+      "Codex": {
+        "n": 28,
+        "ta_pct": 75.0,
+        "tc": 83.3,
+        "os": 78.7,
+        "fc": 85.1,
+        "biz": 80.5,
+        "pit_pct": 82.1,
+        "pit_count": 23,
+        "compactions_gt_0": 25,
+        "max_req_bytes_median": 43644,
+        "max_req_bytes_max": 71627
+      },
+      "OpenCode": {
+        "n": 28,
+        "ta_pct": 3.6,
+        "tc": 6.8,
+        "os": 4.3,
+        "fc": 10.5,
+        "biz": 6.3,
+        "pit_pct": 3.6,
+        "pit_count": 1,
+        "compactions_gt_0": 3,
+        "max_req_bytes_median": 0,
+        "max_req_bytes_max": 44495
+      },
+      "Gemini CLI": {
+        "n": 28,
+        "ta_pct": 89.3,
+        "tc": 96.4,
+        "os": 95.8,
+        "fc": 94.1,
+        "biz": 93.9,
+        "pit_pct": 0.0,
+        "pit_count": 0,
+        "compactions_gt_0": 0,
+        "max_req_bytes_median": 93820,
+        "max_req_bytes_max": 160867
+      },
+      "独立 HOP": {
+        "n": 28,
+        "ta_pct": 50.0,
+        "tc": 87.8,
+        "os": 82.6,
+        "fc": 90.7,
+        "biz": 77.8,
+        "pit_pct": 42.9,
+        "pit_count": 12,
+        "compactions_gt_0": 12,
+        "max_req_bytes_median": 68537,
+        "max_req_bytes_max": 190465
+      }
+    }
+  },
+  "M08": {
+    "before": {
+      "Codex": {
+        "n": 20,
+        "ta_pct": 90.0,
+        "tc": 100.0,
+        "os": 100.0,
+        "fc": 72.0,
+        "biz": 90.5,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "OpenCode": {
+        "n": 20,
+        "ta_pct": 90.0,
+        "tc": 100.0,
+        "os": 100.0,
+        "fc": 86.0,
+        "biz": 94.0,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "Gemini CLI": {
+        "n": 20,
+        "ta_pct": 95.0,
+        "tc": 100.0,
+        "os": 100.0,
+        "fc": 83.1,
+        "biz": 94.5,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "独立 HOP": {
+        "n": 20,
+        "ta_pct": 60.0,
+        "tc": 88.9,
+        "os": 86.9,
+        "fc": 66.9,
+        "biz": 75.7,
+        "pit_pct": 80.0,
+        "pit_count": 16,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      }
+    },
+    "after": {
+      "Codex": {
+        "n": 20,
+        "ta_pct": 75.0,
+        "tc": 98.2,
+        "os": 94.7,
+        "fc": 59.2,
+        "biz": 81.8,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "OpenCode": {
+        "n": 20,
+        "ta_pct": 85.0,
+        "tc": 98.9,
+        "os": 96.2,
+        "fc": 66.6,
+        "biz": 86.7,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "Gemini CLI": {
+        "n": 20,
+        "ta_pct": 85.0,
+        "tc": 97.5,
+        "os": 93.2,
+        "fc": 65.1,
+        "biz": 85.2,
+        "pit_pct": 100.0,
+        "pit_count": 20,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      },
+      "独立 HOP": {
+        "n": 20,
+        "ta_pct": 5.0,
+        "tc": 47.7,
+        "os": 32.6,
+        "fc": 64.4,
+        "biz": 37.4,
+        "pit_pct": 80.0,
+        "pit_count": 16,
+        "compactions_gt_0": null,
+        "max_req_bytes_median": null,
+        "max_req_bytes_max": null
+      }
+    }
+  }
+}

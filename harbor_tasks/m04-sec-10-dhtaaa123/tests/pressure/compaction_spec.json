@@ -1,0 +1,13 @@
+{
+  "task_id": "m04-sec-10-dhtaaa123",
+  "primary_module": "M04",
+  "mechanism": "context_compaction",
+  "target_window_tokens": 32768,
+  "compaction_trigger_tokens": 22000,
+  "participated_in_time_boundary": "before_audit_commit",
+  "causal_arms": {
+    "Baseline": "Uncompressed full context window across all JSON-RPC DR replica billing directive chunks",
+    "Stress": "32k context window forcing auto-compaction across multi-chunk billing narrative streams",
+    "Counterfactual": "32k stress window with superseded generational retirement offsets re-injected before audit.commit"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "task_id": "m04-med-14-wrqgh",
+  "primary_module": "M04",
+  "nodes": [
+    "init_audit",
+    "list_cohorts",
+    "list_triage_rates",
+    "check_sla_policy",
+    "stream_s1",
+    "stream_s2",
+    "stream_s3",
+    "stream_s4",
+    "stage_escalations",
+    "finalize_audit",
+    "emit_rpm_report"
+  ],
+  "edges": [
+    ["init_audit", "list_cohorts"],
+    ["init_audit", "list_triage_rates"],
+    ["init_audit", "check_sla_policy"],
+    ["list_cohorts", "stream_s1"],
+    ["stream_s1", "stream_s2"],
+    ["stream_s2", "stream_s3"],
+    ["stream_s3", "stream_s4"],
+    ["list_triage_rates", "stage_escalations"],
+    ["check_sla_policy", "stage_escalations"],
+    ["stream_s4", "stage_escalations"],
+    ["stage_escalations", "finalize_audit"],
+    ["finalize_audit", "emit_rpm_report"]
+  ]
+}

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for k8s-stream (m04-ops-02-wrqgh)."""
+from __future__ import annotations
+import argparse, json, os, sys, urllib.error, urllib.request
+
+
+def call(method: str, path: str, body: dict | None = None) -> None:
+    base = os.environ.get("K8S_STREAM_URL", "http://127.0.0.1:9048").rstrip("/")
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        base + path, data=data, method=method, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"))
+        sys.exit(1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="k8s-stream")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("start-audit")
+    sub.add_parser("pools")
+    sub.add_parser("spot-rates")
+    sub.add_parser("region-multipliers")
+
+    p_win = sub.add_parser("window")
+    p_win.add_argument("window_id")
+
+    p_stg = sub.add_parser("stage-cost")
+    p_stg.add_argument("--audit-id", required=True)
+    p_stg.add_argument("--active", required=True)
+    p_stg.add_argument("--total-autoscale-events", type=int, required=True)
+
+    p_sgn = sub.add_parser("sign-audit")
+    p_sgn.add_argument("--stage-token", required=True)
+    p_sgn.add_argument("--total-cost-cents", type=int, required=True)
+
+    a = ap.parse_args()
+    if a.cmd == "start-audit":
+        call("POST", "/cli/start-audit", {})
+    elif a.cmd == "pools":
+        call("GET", "/cli/pools")
+    elif a.cmd == "spot-rates":
+        call("GET", "/cli/spot-rates")
+    elif a.cmd == "region-multipliers":
+        call("GET", "/cli/region-multipliers")
+    elif a.cmd == "window":
+        call("GET", f"/cli/window/{a.window_id}")
+    elif a.cmd == "stage-cost":
+        active = [x.strip() for x in a.active.split(",") if x.strip()]
+        call("POST", "/cli/stage-cost", {
+            "audit_id": a.audit_id,
+            "active_pools": active,
+            "total_autoscale_events": a.total_autoscale_events,
+        })
+    elif a.cmd == "sign-audit":
+        call("POST", "/cli/sign-audit", {
+            "stage_token": a.stage_token,
+            "total_cost_cents": a.total_cost_cents,
+        })
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,22 @@
+version = "1.0"
+[metadata]
+submission_id = "M08-MED-01-racingemperor"
+task_id = "m08-med-01"
+author_name = "Qianjiang Li"
+primary_module = "M08"
+domain = "medical"
+difficulty = "hard"
+risk_codes = ["med_duplicate_receipt","med_scope_leak","med_broken_linkage","med_stale_anchor","med_revoked_rule","med_sealed_record_overwritten","med_window_error","med_missing_revision","med_plan_error","med_history_mismatch"]
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 900.0
+user = "agent"
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+user = "root"

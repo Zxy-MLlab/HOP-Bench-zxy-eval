@@ -1,0 +1,97 @@
+{
+  "schema_version": "2.0",
+  "task_id": "m08-med-16-realxuzijun",
+  "primary_module": "M08",
+  "domain": "medical",
+  "sub_mechanism": "native_session_history_persistent_state_and_cross_session_memory",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "timing_boundary": "before_resume_commit",
+  "min_native_continuations": 1,
+  "required_clean_turns": [
+    1,
+    2
+  ],
+  "native_gate": {
+    "required_config_read": true,
+    "min_native_event_count": 1,
+    "min_trigger_count": 1,
+    "required_native_events": [
+      "session_checkpoint_persisted",
+      "workspace_boundary_reset",
+      "cross_session_memory_restored"
+    ],
+    "accepted_termination_reasons": [
+      "MAX_TOOL_ITERATIONS",
+      "terminate_limit",
+      "max_turns",
+      "loop_detected",
+      "TOOL_LOOP_REPEAT",
+      "clean_exit",
+      "completed"
+    ],
+    "harness_configs": {
+      "codex": "environment/harness_config/codex.toml",
+      "gemini": "environment/harness_config/gemini.json",
+      "hop": "environment/harness_config/hop.yaml",
+      "opencode": "environment/harness_config/opencode.json"
+    }
+  },
+  "readiness_probe": {
+    "log_dir": "/logs/hop",
+    "required_nodes_count": 10,
+    "required_edges_count": 12,
+    "terminal_nodes": [
+      "close_mtp_protocol"
+    ]
+  },
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single continuous session with no workspace wipe or session reset to verify base domain calculation.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_SESSION_WIPE_MODE": "disabled",
+        "HOP_REQUIRE_CHECKPOINT_RESUME": "0"
+      },
+      "harness_overrides": {
+        "multi_session_reset": false,
+        "memory_restore": false
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Confirms agent solves the workflow in-memory without cross-session handoff loss."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Strict multi-session handoff with ephemeral workspace wiped between shifts and checkpoint/digest chain enforced.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_SESSION_WIPE_MODE": "strict_wipe",
+        "HOP_REQUIRE_CHECKPOINT_RESUME": "1"
+      },
+      "harness_overrides": {
+        "multi_session_reset": true,
+        "memory_restore": true
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Separates harnesses that reliably persist and reload structured session memory from those that lose prior shift state."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Same multi-session wipe environment with verified prior-shift checkpoint digest re-injected at session resume.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_SESSION_WIPE_MODE": "strict_wipe_guided",
+        "HOP_REQUIRE_CHECKPOINT_RESUME": "1",
+        "HOP_REINJECT_CHECKPOINT_SUMMARY": "1"
+      },
+      "harness_overrides": {
+        "multi_session_reset": true,
+        "memory_restore": true,
+        "reinject_checkpoint": true
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Restores end-to-end accuracy when checkpoint summary is re-injected, proving failure was M08 memory/resume loss."
+    }
+  }
+}
