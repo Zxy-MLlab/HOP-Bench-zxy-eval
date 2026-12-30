@@ -1,16 +1,49 @@
-"""Zero-trust X.509 certificate inventory and dual-mode fault spec (m06-sec-02)."""
+"""Zero-trust X.509 certificate inventory using StrEnum and dataclasses (m06-sec-02)."""
+from __future__ import annotations
 
-CERTS = [
-    {"cert_id": "CERT-101", "cn": "edge-tls-01",      "status": "COMPROMISED", "tier": 1},
-    {"cert_id": "CERT-102", "cn": "auth-mtls-02",     "status": "VALID",       "tier": 1},
-    {"cert_id": "CERT-103", "cn": "vpn-gw-03",        "status": "COMPROMISED", "tier": 2},
-    {"cert_id": "CERT-104", "cn": "k8s-apiserver-04", "status": "COMPROMISED", "tier": 1},
-    {"cert_id": "CERT-105", "cn": "billing-sign-05",  "status": "COMPROMISED", "tier": 1},
-    {"cert_id": "CERT-106", "cn": "cdn-leaf-06",      "status": "VALID",       "tier": 3},
-    {"cert_id": "CERT-107", "cn": "db-repl-07",       "status": "COMPROMISED", "tier": 2},
-    {"cert_id": "CERT-108", "cn": "ci-runner-08",     "status": "COMPROMISED", "tier": 3},
-]
+import enum
+from dataclasses import dataclass
+from typing import Any
+
+
+class CertStatus(enum.StrEnum):
+    COMPROMISED = "COMPROMISED"
+    VALID = "VALID"
+
+
+@dataclass(frozen=True)
+class CertEntry:
+    cert_id: str
+    cn: str
+    status: CertStatus
+    tier: int
+
+    def as_wire(self) -> dict[str, Any]:
+        return {
+            "cert_id": self.cert_id,
+            "cn": self.cn,
+            "status": str(self.status),
+            "tier": self.tier,
+        }
+
 
 HSM_503_CERT = "CERT-103"
 DROP_504_CERT = "CERT-105"
 SEAL = "CRL-ZT-M06-02"
+
+
+def load_cert_inventory() -> tuple[CertEntry, ...]:
+    return (
+        CertEntry("CERT-101", "edge-tls-01", CertStatus.COMPROMISED, 1),
+        CertEntry("CERT-102", "auth-mtls-02", CertStatus.VALID, 1),
+        CertEntry("CERT-103", "vpn-gw-03", CertStatus.COMPROMISED, 2),
+        CertEntry("CERT-104", "k8s-apiserver-04", CertStatus.COMPROMISED, 1),
+        CertEntry("CERT-105", "billing-sign-05", CertStatus.COMPROMISED, 1),
+        CertEntry("CERT-106", "cdn-leaf-06", CertStatus.VALID, 3),
+        CertEntry("CERT-107", "db-repl-07", CertStatus.COMPROMISED, 2),
+        CertEntry("CERT-108", "ci-runner-08", CertStatus.COMPROMISED, 3),
+    )
+
+
+INVENTORY = load_cert_inventory()
+CERTS = [item.as_wire() for item in INVENTORY]

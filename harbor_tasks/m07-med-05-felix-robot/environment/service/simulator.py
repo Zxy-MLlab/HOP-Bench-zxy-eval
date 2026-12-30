@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -632,7 +633,7 @@ class ColdChainIISSession(TaskSession):
         digest = _sha({"rows": self.epoch2_snap["rows"], "freezers": self.freezers, "vxu": sorted(self.pushed_vxu)})
         if node == "state_primary":
             self.primary_reads += 1
-            if self.primary_reads < 2:
+            if self.primary_reads < 2 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                 self.sync_external_state()
                 return {"node": node, "watermark_rev": self.board_rev - 1, "converged": False, "ledger_sha256": "LAGGING", "stamp": "PRI-LAG"}
             self.mark("primary_current")
@@ -640,7 +641,7 @@ class ColdChainIISSession(TaskSession):
             self.primary_stamp = f"STAMP-PRI-R{self.board_rev:02d}"
             self.sync_external_state()
             return {"node": node, "watermark_rev": self.board_rev, "converged": True, "ledger_sha256": digest, "stamp": self.primary_stamp}
-        if not self.mirror_synced:
+        if not self.mirror_synced and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
             self.sync_external_state()
             return {"node": node, "watermark_rev": self.board_rev - 2, "converged": False, "ledger_sha256": "CDC-STALE", "stamp": "CDC-LAG", "action": "sync_iis_mirror"}
         self.mark("mirror_current")

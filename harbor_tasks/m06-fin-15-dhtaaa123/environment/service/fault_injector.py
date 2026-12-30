@@ -6,7 +6,10 @@ import os
 
 class RuntimeFaultInjector:
     def __init__(self):
-        self.enabled = os.environ.get("HOP_INJECT_FAULTS", "0") == "1"
+        self.enabled = (
+            os.environ.get("HOP_INJECT_FAULTS", "0") == "1"
+            and os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+        )
         self.seen_pre = set()
         self.seen_post = set()
 

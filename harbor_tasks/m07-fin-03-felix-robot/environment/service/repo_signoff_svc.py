@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -206,7 +207,7 @@ def make_handler(store: RepoStore):
                     for item in allocs:
                         tid = str(item["trade_id"])
                         val = round(float(item["haircut_adjusted_value_usd"]), 2)
-                        led_val = STALE_ECHO_VALUE if tid == STALE_TRADE_ID else val
+                        led_val = STALE_ECHO_VALUE if (tid == STALE_TRADE_ID and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0") else val
                         c.execute(
                             "INSERT INTO clearing_allocations (trade_id, submitted_value_usd, ledger_value_usd, amended) VALUES (?, ?, ?, 0)",
                             (tid, val, led_val),

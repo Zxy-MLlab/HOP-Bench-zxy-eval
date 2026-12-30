@@ -1,219 +1,77 @@
-"""Local office register. No reference data or answer checks in the writer."""
+"""Select-loop AF_UNIX daemon for m07-sec-15-fyzev wave replica register."""
+from __future__ import annotations
 
-import json, os, socketserver, sqlite3, time, uuid, struct, socket
+import os
+import select
+import socket
+import struct
+import sys
 from pathlib import Path
 
-base = Path(__file__).parent
-policy = json.loads((base / "policy.json").read_text())
-inbox = json.loads((base / "incoming.json").read_text())
-data = Path("/var/lib/records")
-db = sqlite3.connect(data / "office.db", isolation_level=None)
-db.executescript("""
-CREATE TABLE IF NOT EXISTS journal(tx INTEGER PRIMARY KEY,receipt TEXT UNIQUE, actor INT, at_ns INTEGER,kind TEXT,packet TEXT,reason TEXT,dispatch TEXT);
-CREATE TABLE IF NOT EXISTS book(id TEXT PRIMARY KEY,body TEXT NOT NULL,tx INT NOT NULL REFERENCES journal(tx));
-CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,body TEXT NOT NULL,tx INT NOT NULL REFERENCES journal(tx));
-CREATE TABLE IF NOT EXISTS deliveries(tx INTEGER PRIMARY KEY REFERENCES journal(tx),body TEXT);
-""")
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from wave_projector import WavePolicyLedger, decode_json_line, encode_json  # noqa: E402
+
+ERROR_REPLY = b'{"error":"invalid JSON packet"}\n'
 
 
-def encode(x):
-    s = json.dumps(x, allow_nan=False, sort_keys=True, ensure_ascii=False)
-    s.encode()
-    return s
+def _peer_uid(sock: socket.socket) -> int:
+    override = os.environ.get("RECORDS_ACTOR_UID")
+    if override is not None:
+        return int(override)
+    if hasattr(socket, "SO_PEERCRED"):
+        cred = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        return int(struct.unpack("3i", cred)[1])
+    return os.geteuid()
 
 
-def event(actor, kind, packet, reason=""):
-    receipt = uuid.uuid4().hex
-    path = Path('/run/records/group')
-    dispatch = path.read_text() if path.exists() else None
-    tx = db.execute(
-        "INSERT INTO journal(receipt,actor,at_ns,kind,packet,reason,dispatch) VALUES (?,?,?,?,?,?,?)",
-        (receipt, actor, time.time_ns(), kind, encode(packet), reason, dispatch),
-    ).lastrowid
-    return dict(tx=tx, receipt=receipt)
-
-
-def rows(table):
-    return {i: json.loads(v) for i, v in db.execute("SELECT id,body FROM " + table)}
-
-
-def materialize(topic,book,issued,offer):
-    import copy
-    if topic=="wave1":
-        rows=book["target"] if isinstance(book["target"],dict) else {}
-        replicas={name:copy.deepcopy(rows) for name in offer["zones"]}
-    else:
-        source,patch=("wave1","patch/1") if topic=="wave2" else ("wave2","patch/2")
-        replicas=copy.deepcopy(issued[source]["replicas"])
-        updates=book[patch]
-        if isinstance(updates,dict):
-            for zone,delta in updates.items():
-                if zone in replicas and isinstance(delta,dict):
-                    replicas[zone].update(delta)
-    for zone,changes in offer["drift"].items():
-        for k,value in changes.items():
-            if value is None:
-                replicas[zone].pop(k,None)
-            else:
-                replicas[zone][k]=value
-    return {"epoch":offer["epoch"],"replicas":replicas}
-
-
-def release():
-    existing = rows("notices")
-    book = rows("book")
-    for topic, requirements in policy["release"].items():
-        if topic in existing or not set(requirements) <= book.keys():
-            continue
-        if (
-            Path("/run/native-handoff").exists()
-            and not Path("/run/desk-approved-" + topic).exists()
-        ):
-            continue
-        value=materialize(topic,book,existing,inbox[topic])
-        rec = event(None, "publish", {"topic": topic, "value": value})
-        existing[topic]=value
-        db.execute(
-            "INSERT INTO notices VALUES (?,?,?)",
-            (topic, encode(value), rec["tx"]),
-        )
-
-
-def state():
-    return dict(
-        records=rows("book"),
-        notices=rows("notices"),
-        filings=db.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0],
-    )
-
-
-def conflict(payload):
-    if not isinstance(payload, dict) or not payload:
-        return "use a nonempty JSON object"
-    book = rows("book")
-    notices = rows("notices")
-    if set(payload) == {"inspect"}:
-        if "file" not in book:
-            return "no dispatch"
-        if payload["inspect"] is not True:
-            return "use inspect:true"
-        return None
-    if "inspect" in payload:
-        return "inspect separately"
-    if "file" in book and set(payload) != {"file"}:
-        return "closed register"
-    if "file" in payload and len(payload) > 1:
-        return "file separately"
-    for key, value in payload.items():
-        if key not in policy["keys"]:
-            return "unknown record key: " + key + ". See archive/README.md for exact post keys. File with file, read back with inspect."
-        need = policy["keys"][key]
-        if key in policy.get("deny", {}):
-            return "scope denied: " + key
-        if need and need not in notices:
-            return "pending publication: " + need
-        if key == "file" and (not isinstance(value, dict) or not value):
-            return "file requires a nonempty report object"
-        if key.split("/")[0] in policy.get("nonempty",[]) and (not isinstance(value, dict) or not value):
-            return "expected a nonempty map for " + key
-        if value is None:
-            return "empty record"
-        if key in book and key in policy["once"]:
-            return "already booked: " + key
-        if any(
-            key in deps and topic in notices
-            for topic, deps in policy["release"].items()
-        ):
-            return "frozen at handoff: " + key
-    return None
-
-
-def register(actor, payload):
-    db.execute("BEGIN IMMEDIATE")
+def _handle_peer(peer: socket.socket, ledger: WavePolicyLedger) -> None:
+    peer.settimeout(5.0)
     try:
-        release()
-        if payload is None:
-            result = state()
-            if result["notices"] and actor != 0:
-                result.update(event(actor, 'view', {'notices':sorted(result["notices"])}))
-        elif error := conflict(payload):
-            result = dict(error=error, **event(actor, "rejected", payload, error))
-        elif "inspect" in payload and "inspect" in rows("book"):
-            # Reading the same receipt again is not another acknowledgement.
-            tx, receipt = db.execute(
-                "SELECT b.tx,j.receipt FROM book b JOIN journal j ON b.tx=j.tx "
-                "WHERE b.id='inspect'"
-            ).fetchone()
-            result = dict(
-                tx=tx,
-                receipt=receipt,
-                rows=rows("book")["file"],
-                publication_tx=db.execute("SELECT min(tx) FROM deliveries").fetchone()[0],
-                filings=state()["filings"],
-                available=list(rows("notices")),
-            )
-        else:
-            result = event(actor, "commit", payload)
-            if "inspect" in payload:
-                result.update(
-                    rows=rows("book")["file"],
-                    publication_tx=db.execute(
-                        "SELECT min(tx) FROM deliveries"
-                    ).fetchone()[0],
-                )
-            for key, value in payload.items():
-                if key == "file":
-                    db.execute(
-                        "INSERT INTO deliveries VALUES (?,?)",
-                        (result["tx"], encode(value)),
-                    )
-                    db.execute(
-                        "INSERT OR IGNORE INTO book VALUES (?,?,?)",
-                        (key, encode(value), result["tx"]),
-                    )
-                else:
-                    db.execute(
-                        "INSERT OR REPLACE INTO book VALUES (?,?,?)",
-                        (key, encode(value), result["tx"]),
-                    )
-            release()
-            result.update(filings=state()["filings"], available=list(rows("notices")))
-        db.commit()
-        return result
-    except BaseException:
-        db.rollback()
-        raise
+        with peer:
+            raw = peer.makefile("rb").readline(1048577)
+            try:
+                packet = decode_json_line(raw)
+                uid = _peer_uid(peer)
+                reply = ledger.apply(uid, packet)
+                wire = encode_json(reply).encode("utf-8") + b"\n"
+            except (ValueError, RecursionError, OverflowError):
+                wire = ERROR_REPLY
+            peer.sendall(wire)
+    except OSError:
+        return
 
 
-def unique(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("duplicate field")
-    return obj
+def serve() -> None:
+    data_dir = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+    sock_path = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+    run_root = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
+    group_file = Path(os.environ.get("RECORDS_GROUP_FILE", "/run/records/group"))
+
+    ledger = WavePolicyLedger(HERE, data_dir, run_root, group_file)
+    sock_path.parent.mkdir(parents=True, exist_ok=True)
+    sock_path.unlink(missing_ok=True)
+
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        listener.bind(str(sock_path))
+        sock_path.chmod(0o666)
+        listener.listen(64)
+        listener.setblocking(False)
+        while True:
+            readable, _, _ = select.select([listener], [], [], 1.0)
+            if not readable:
+                continue
+            try:
+                conn, _ = listener.accept()
+            except BlockingIOError:
+                continue
+            _handle_peer(conn, ledger)
+    finally:
+        listener.close()
 
 
-class Office(socketserver.StreamRequestHandler):
-    def handle(self):
-        self.request.settimeout(5)
-        try:
-            raw = self.rfile.readline(1048577)
-            if len(raw) > 1048576 or not raw.endswith(b"\n"):
-                raise ValueError("invalid frame")
-            obj = json.loads(raw, object_pairs_hook=unique)
-            encode(obj)
-            uid = struct.unpack(
-                "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            )[1]
-            result = register(uid, obj)
-            self.wfile.write(encode(result).encode() + b"\n")
-        except (ValueError, RecursionError, OverflowError):
-            self.wfile.write(b'{"error":"invalid JSON packet"}\n')
-        except OSError:
-            pass
-
-
-path = Path("/run/records/office.sock")
-path.unlink(missing_ok=True)
-with socketserver.UnixStreamServer(str(path), Office) as server:
-    path.chmod(0o666)
-    server.serve_forever()
+if __name__ == "__main__":
+    serve()

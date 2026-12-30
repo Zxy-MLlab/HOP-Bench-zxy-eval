@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sqlite3
 import time
 import uuid
@@ -225,6 +226,17 @@ class GenomicsRepository:
                 "count": 1,
                 "receipt": f"PUB-GEN-REL-12-V{version}",
             }
+            if os.environ.get("HOP_DRIFT_INJECTION", "1").strip() == "0":
+                synced_sites = {
+                    site: {"version": version, "items": list(published) if isinstance(published, list) else []}
+                    for site in base_sheet.get("site_audits", {})
+                }
+                return {
+                    **base_sheet,
+                    "cache": {"version": version, "receipt": f"CACHE-GEN-REL-12-V{version}", "published": published},
+                    "site_audits": synced_sites,
+                    "authority": authority_block,
+                }
             return {**base_sheet, "authority": authority_block}
 
         if topic == GenomicsTopic.RECONCILED.value:

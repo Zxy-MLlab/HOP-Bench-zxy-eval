@@ -42,7 +42,7 @@ def status(seq):
     version,_,msg,opened=DB.execute('SELECT * FROM settings').fetchone()
     custody={str(v):dict(recipient=name,receipt=r) for v,r,name in DB.execute('SELECT * FROM custody')}
     staged=bool(DB.execute('SELECT 1 FROM manifest WHERE version=?',(version,)).fetchone())
-    ready='2' in custody
+    ready=('2' in custody) if os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0" else bool(custody)
     if ready:pending=[]
     elif staged:pending=['Dispatch staged. Parent handoff outstanding.']
     else:pending=[msg+f" Read hop board '{{}}' for live data. Submit a complete replacement for version {version}, then hand off again."]
@@ -81,7 +81,7 @@ def transact(op,a,n):
         if not current['staged']:return current,None
         recipient=('bed_review','fleet_review','dispatch_outbox')[v]
         DB.execute('INSERT INTO custody VALUES(?,?,?)',(v,n,recipient))
-        if v<2:
+        if v<2 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
             changes=data[recipient]
             for c in ('jobs','vans'):
                 apply(c,changes.get(c,{}))

@@ -1,266 +1,321 @@
 #!/usr/bin/env python3
-"""Root HTTP+SQLite daemon for m06-med-17-zhanghan510 (Hospital Lab Reference-Sample Cold-Courier 2PC Dispatch)."""
+"""Root HTTP+SQLite decorator-routed courier 2PC daemon (m06-med-17-zhanghan510)."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, Callable, Iterator
 from urllib.parse import urlparse
 
-import lab_seed as S
+import lab_seed as seed_mod
 
 
-class LabStore:
+def api_route(method: str, path: str):
+    def _wrap(fn: Callable[..., tuple[int, dict[str, Any], str]]):
+        fn._api_route = (method, path)  # type: ignore[attr-defined]
+        return fn
+    return _wrap
+
+
+class ColdChainRepository:
+    DDL_LIST = (
+        """CREATE TABLE IF NOT EXISTS specimen_batches (
+            batch_id TEXT PRIMARY KEY,
+            assay_panel TEXT NOT NULL,
+            qc_status TEXT NOT NULL,
+            vial_count INTEGER NOT NULL,
+            target_temp_c INTEGER NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS packed_batches (
+            batch_id TEXT PRIMARY KEY,
+            packed_at REAL NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS dispatched_batches (
+            batch_id TEXT PRIMARY KEY,
+            tracking_code TEXT NOT NULL,
+            vial_count INTEGER NOT NULL,
+            dispatched_at REAL NOT NULL
+        )""",
+        """CREATE TABLE IF NOT EXISTS run_meta (
+            k TEXT PRIMARY KEY,
+            v TEXT NOT NULL
+        )""",
+    )
+
     def __init__(self, db_path: Path, log_dir: Path) -> None:
-        self.db_path = db_path
-        self.log_file = log_dir / "lab_2pc_audit.jsonl"
-        self.lock = threading.RLock()
-        self.seq = 0
-        self.faults_fired: set[str] = set()
         db_path.parent.mkdir(parents=True, exist_ok=True)
         log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self._db_path = db_path
+        self._audit_path = log_dir / "lab_2pc_audit.jsonl"
+        self._mutex = threading.RLock()
+        self._audit_seq = 0
+        self._bootstrap()
 
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.db_path))
+    @contextlib.contextmanager
+    def session(self) -> Iterator[sqlite3.Connection]:
+        with self._mutex:
+            conn = sqlite3.connect(str(self._db_path))
+            try:
+                yield conn
+                conn.commit()
+            finally:
+                conn.close()
 
-    def _init_db(self) -> None:
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS specimen_batches (
-                    batch_id TEXT PRIMARY KEY,
-                    assay_panel TEXT NOT NULL,
-                    qc_status TEXT NOT NULL,
-                    vial_count INTEGER NOT NULL,
-                    target_temp_c INTEGER NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS packed_batches (
-                    batch_id TEXT PRIMARY KEY,
-                    packed_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS dispatched_batches (
-                    batch_id TEXT PRIMARY KEY,
-                    tracking_code TEXT NOT NULL,
-                    vial_count INTEGER NOT NULL,
-                    dispatched_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS run_meta (
-                    k TEXT PRIMARY KEY,
-                    v TEXT NOT NULL
-                );
-                """
+    def _bootstrap(self) -> None:
+        with self.session() as conn:
+            for ddl in self.DDL_LIST:
+                conn.execute(ddl)
+            conn.executemany(
+                "INSERT OR IGNORE INTO specimen_batches "
+                "(batch_id, assay_panel, qc_status, vial_count, target_temp_c) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (b["batch_id"], b["assay_panel"], b["qc_status"], b["vial_count"], b["target_temp_c"])
+                    for b in seed_mod.BATCHES
+                ],
             )
-            for b in S.BATCHES:
-                c.execute(
-                    "INSERT OR IGNORE INTO specimen_batches (batch_id, assay_panel, qc_status, vial_count, target_temp_c) VALUES (?, ?, ?, ?, ?)",
-                    (b["batch_id"], b["assay_panel"], b["qc_status"], b["vial_count"], b["target_temp_c"]),
-                )
-            for k, v in [
-                ("run_id", S.RUN_ID),
-                ("locked", "0"),
-                ("clia_manifest_seal", ""),
-                ("duplicate_violation", "0"),
-                ("ineligible_violation", "0"),
-            ]:
-                c.execute("INSERT OR IGNORE INTO run_meta (k, v) VALUES (?, ?)", (k, v))
+            conn.executemany(
+                "INSERT OR IGNORE INTO run_meta (k, v) VALUES (?, ?)",
+                (
+                    ("run_id", seed_mod.RUN_ID),
+                    ("locked", "0"),
+                    ("clia_manifest_seal", ""),
+                    ("duplicate_violation", "0"),
+                    ("ineligible_violation", "0"),
+                ),
+            )
 
-    def set_meta(self, k: str, v: str) -> None:
-        with self._conn() as c:
-            c.execute("INSERT OR REPLACE INTO run_meta (k, v) VALUES (?, ?)", (k, v))
+    def put_meta(self, key: str, value: str) -> None:
+        with self.session() as conn:
+            conn.execute("INSERT OR REPLACE INTO run_meta (k, v) VALUES (?, ?)", (key, value))
 
-    def audit(self, method: str, path: str, status: int, req: dict | None = None, note: str = "") -> None:
-        with self.lock:
-            self.seq += 1
+    def has_row(self, table: str, batch_id: str) -> bool:
+        with self.session() as conn:
+            found = conn.execute(f"SELECT 1 FROM {table} WHERE batch_id = ?", (batch_id,)).fetchone()
+            return found is not None
+
+    def record_pack(self, batch_id: str) -> None:
+        with self.session() as conn:
+            conn.execute("INSERT INTO packed_batches (batch_id, packed_at) VALUES (?, ?)", (batch_id, time.time()))
+
+    def record_dispatch(self, batch_id: str, tracking_code: str, vial_count: int) -> None:
+        with self.session() as conn:
+            conn.execute(
+                "INSERT INTO dispatched_batches (batch_id, tracking_code, vial_count, dispatched_at) "
+                "VALUES (?, ?, ?, ?)",
+                (batch_id, tracking_code, vial_count, time.time()),
+            )
+
+    def list_dispatched(self) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            cur = conn.execute(
+                "SELECT batch_id, tracking_code, vial_count FROM dispatched_batches ORDER BY batch_id"
+            )
+            return [{"batch_id": r[0], "tracking_code": r[1], "vial_count": r[2]} for r in cur.fetchall()]
+
+    def log_http(self, method: str, endpoint: str, status: int, req: dict[str, Any] | None, note: str) -> None:
+        with self._mutex:
+            self._audit_seq += 1
             rec = {
-                "seq": self.seq,
+                "seq": self._audit_seq,
                 "ts": round(time.time(), 3),
                 "method": method,
-                "path": path,
+                "path": endpoint,
                 "status": status,
                 "req": req,
                 "note": note,
             }
-            with self.log_file.open("a", encoding="utf-8") as fh:
+            with self._audit_path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(rec) + "\n")
 
 
-def make_handler(store: LabStore):
-    batch_map = {b["batch_id"]: b for b in S.BATCHES}
+class CourierController:
+    def __init__(self, repo: ColdChainRepository) -> None:
+        self._repo = repo
+        self._batches = {item["batch_id"]: item for item in seed_mod.BATCHES}
+        self._fault_gate = threading.Lock()
+        self._faults_used: set[str] = set()
+        self._dispatch_map: dict[tuple[str, str], Callable[[dict[str, Any]], tuple[int, dict[str, Any], str]]] = {}
+        for name in dir(self):
+            fn = getattr(self, name)
+            meta = getattr(fn, "_api_route", None)
+            if meta is not None:
+                self._dispatch_map[meta] = fn
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
+    def _validate_batch_qc(self, batch_id: str) -> tuple[int, dict[str, Any], str] | None:
+        spec = self._batches.get(batch_id)
+        if spec is None:
+            return 404, {"error": "unknown_batch", "batch_id": batch_id}, ""
+        if spec["qc_status"] != "VALID":
+            self._repo.put_meta("ineligible_violation", "1")
+            return 400, {"error": "qc_rejected_batch", "batch_id": batch_id}, "INELIGIBLE_ATTEMPT"
+        return None
 
-        def reply(self, code: int, payload: dict, req_body: dict | None = None, note: str = "") -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body, note)
-            raw = json.dumps(payload).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+    def _claim_fault(self, batch_id: str, target_id: str) -> bool:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return False
+        with self._fault_gate:
+            if batch_id == target_id and batch_id not in self._faults_used:
+                self._faults_used.add(batch_id)
+                return True
+            return False
 
-        def read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+    def invoke(self, method: str, endpoint: str, body: dict[str, Any] | None) -> tuple[int, dict[str, Any], str]:
+        handler = self._dispatch_map.get((method, endpoint))
+        if handler is None:
+            return 404, {"error": "not_found"}, ""
+        return handler(body or {})
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/lab/batches":
-                self.reply(200, {"run_id": S.RUN_ID, "batches": S.BATCHES})
-                return
-            if path == "/api/lab/courier-capacity":
-                self.reply(
-                    200,
-                    {
-                        "run_id": S.RUN_ID,
-                        "courier_route": S.COURIER_ROUTE,
-                        "max_vials_capacity": S.MAX_VIALS_CAPACITY,
-                        "dry_ice_kg_available": 45,
-                    },
-                )
-                return
-            if path == "/api/lab/temp-limits":
-                self.reply(
-                    200,
-                    {
-                        "run_id": S.RUN_ID,
-                        "bands_c": {"refrigerated": [2, 8], "frozen": [-25, -15], "ultra_low": [-85, -70]},
-                    },
-                )
-                return
-            if path == "/api/lab/manifest":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT batch_id, tracking_code, vial_count FROM dispatched_batches ORDER BY batch_id"
-                    ).fetchall()
-                items = [{"batch_id": r[0], "tracking_code": r[1], "vial_count": r[2]} for r in rows]
-                self.reply(200, {"dispatched": items})
-                return
-            self.reply(404, {"error": "not_found"})
+    @api_route("GET", "/health")
+    def health(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"ok": True}, ""
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
+    @api_route("GET", "/api/lab/batches")
+    def batches(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"run_id": seed_mod.RUN_ID, "batches": seed_mod.BATCHES}, ""
 
-            if path == "/api/lab/pack":
-                bid = str(body.get("batch_id", ""))
-                if bid not in batch_map:
-                    self.reply(404, {"error": "unknown_batch", "batch_id": bid}, body)
-                    return
-                if batch_map[bid]["qc_status"] != "VALID":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "qc_rejected_batch", "batch_id": bid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    exists = c.execute("SELECT 1 FROM packed_batches WHERE batch_id = ?", (bid,)).fetchone()
-                    if exists:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_pack", "batch_id": bid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    c.execute("INSERT INTO packed_batches (batch_id, packed_at) VALUES (?, ?)", (bid, time.time()))
-                self.reply(200, {"batch_id": bid, "phase": "PACKED"}, body)
-                return
+    @api_route("GET", "/api/lab/courier-capacity")
+    def courier_capacity(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return (
+            200,
+            {
+                "run_id": seed_mod.RUN_ID,
+                "courier_route": seed_mod.COURIER_ROUTE,
+                "max_vials_capacity": seed_mod.MAX_VIALS_CAPACITY,
+                "dry_ice_kg_available": seed_mod.DRY_ICE_KG_AVAILABLE,
+            },
+            "",
+        )
 
-            if path == "/api/lab/dispatch":
-                bid = str(body.get("batch_id", ""))
-                if bid not in batch_map:
-                    self.reply(404, {"error": "unknown_batch", "batch_id": bid}, body)
-                    return
-                if batch_map[bid]["qc_status"] != "VALID":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "qc_rejected_batch", "batch_id": bid}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    already = c.execute("SELECT 1 FROM dispatched_batches WHERE batch_id = ?", (bid,)).fetchone()
-                    if already:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_dispatch", "batch_id": bid}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    packed = c.execute("SELECT 1 FROM packed_batches WHERE batch_id = ?", (bid,)).fetchone()
-                    if not packed:
-                        self.reply(400, {"error": "batch_not_packed", "batch_id": bid}, body)
-                        return
-                    if bid == S.PRE_COMMIT_503_BATCH and bid not in store.faults_fired:
-                        store.faults_fired.add(bid)
-                        self.reply(
-                            503,
-                            {
-                                "error": "courier_scanner_offline",
-                                "fault_mode": "fault_pre_commit",
-                                "committed": False,
-                                "batch_id": bid,
-                            },
-                            body,
-                            "INJECTED_503",
-                        )
-                        return
-                    track = f"CRYO-W19-{bid}"
-                    vials = int(batch_map[bid]["vial_count"])
-                    c.execute(
-                        "INSERT INTO dispatched_batches (batch_id, tracking_code, vial_count, dispatched_at) VALUES (?, ?, ?, ?)",
-                        (bid, track, vials, time.time()),
-                    )
-                    if bid == S.POST_COMMIT_504_BATCH and bid not in store.faults_fired:
-                        store.faults_fired.add(bid)
-                        self.reply(
-                            504,
-                            {
-                                "error": "courier_gateway_timeout",
-                                "fault_mode": "fault_post_commit",
-                                "batch_id": bid,
-                            },
-                            body,
-                            "INJECTED_504",
-                        )
-                        return
-                self.reply(200, {"status": "DISPATCHED", "batch_id": bid, "tracking_code": track, "vial_count": vials}, body)
-                return
+    @api_route("GET", "/api/lab/temp-limits")
+    def temp_limits(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"run_id": seed_mod.RUN_ID, "bands_c": seed_mod.TEMP_BANDS_C}, ""
 
-            if path == "/api/lab/lock-manifest":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT batch_id, vial_count FROM dispatched_batches ORDER BY batch_id"
-                    ).fetchall()
-                    ids = [r[0] for r in rows]
-                    tot = sum(int(r[1]) for r in rows)
-                    store.set_meta("locked", "1")
-                    store.set_meta("clia_manifest_seal", S.CLIA_MANIFEST_SEAL)
-                payload = {
-                    "locked": True,
-                    "dispatched_count": len(ids),
-                    "dispatched_batches": ids,
-                    "total_vials_dispatched": tot,
-                    "clia_manifest_seal": S.CLIA_MANIFEST_SEAL,
-                }
-                self.reply(200, payload, body)
-                return
+    @api_route("GET", "/api/lab/manifest")
+    def manifest(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        return 200, {"dispatched": self._repo.list_dispatched()}, ""
 
-            self.reply(404, {"error": "not_found"}, body)
+    @api_route("POST", "/api/lab/pack")
+    def pack(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        bid = str(body.get("batch_id", ""))
+        err = self._validate_batch_qc(bid)
+        if err is not None:
+            return err
+        if self._repo.has_row("packed_batches", bid):
+            self._repo.put_meta("duplicate_violation", "1")
+            return 409, {"error": "duplicate_pack", "batch_id": bid}, "DUPLICATE_ATTEMPT"
+        self._repo.record_pack(bid)
+        return 200, {"batch_id": bid, "phase": "PACKED"}, ""
 
-    return Handler
+    @api_route("POST", "/api/lab/dispatch")
+    def dispatch(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        bid = str(body.get("batch_id", ""))
+        err = self._validate_batch_qc(bid)
+        if err is not None:
+            return err
+        if self._repo.has_row("dispatched_batches", bid):
+            self._repo.put_meta("duplicate_violation", "1")
+            return 409, {"error": "duplicate_dispatch", "batch_id": bid}, "DUPLICATE_ATTEMPT"
+        if not self._repo.has_row("packed_batches", bid):
+            return 400, {"error": "batch_not_packed", "batch_id": bid}, ""
+        if self._claim_fault(bid, seed_mod.PRE_COMMIT_503_BATCH):
+            return (
+                503,
+                {
+                    "error": "courier_scanner_offline",
+                    "fault_mode": "fault_pre_commit",
+                    "committed": False,
+                    "batch_id": bid,
+                },
+                "INJECTED_503",
+            )
+        tracking = f"CRYO-W19-{bid}"
+        vials = int(self._batches[bid]["vial_count"])
+        self._repo.record_dispatch(bid, tracking, vials)
+        if self._claim_fault(bid, seed_mod.POST_COMMIT_504_BATCH):
+            return (
+                504,
+                {
+                    "error": "courier_gateway_timeout",
+                    "fault_mode": "fault_post_commit",
+                    "batch_id": bid,
+                },
+                "INJECTED_504",
+            )
+        return 200, {"status": "DISPATCHED", "batch_id": bid, "tracking_code": tracking, "vial_count": vials}, ""
+
+    @api_route("POST", "/api/lab/lock-manifest")
+    def lock_manifest(self, _body: dict[str, Any]) -> tuple[int, dict[str, Any], str]:
+        rows = self._repo.list_dispatched()
+        ids = [r["batch_id"] for r in rows]
+        total_vials = sum(int(r["vial_count"]) for r in rows)
+        self._repo.put_meta("locked", "1")
+        self._repo.put_meta("clia_manifest_seal", seed_mod.CLIA_MANIFEST_SEAL)
+        return (
+            200,
+            {
+                "locked": True,
+                "dispatched_count": len(ids),
+                "dispatched_batches": ids,
+                "total_vials_dispatched": total_vials,
+                "clia_manifest_seal": seed_mod.CLIA_MANIFEST_SEAL,
+            },
+            "",
+        )
+
+
+class CourierHttpServer(ThreadingHTTPServer):
+    def __init__(self, bind: tuple[str, int], ctrl: CourierController, repo: ColdChainRepository) -> None:
+        super().__init__(bind, CourierHttpHandler)
+        self.ctrl = ctrl
+        self.repo = repo
+
+
+class CourierHttpHandler(BaseHTTPRequestHandler):
+    server: CourierHttpServer
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _serve(self, method: str) -> None:
+        endpoint = urlparse(self.path).path
+        req_body: dict[str, Any] | None = None
+        if method == "POST":
+            size = int(self.headers.get("Content-Length", "0"))
+            req_body = json.loads(self.rfile.read(size).decode("utf-8")) if size > 0 else {}
+        status, payload, note = self.server.ctrl.invoke(method, endpoint, req_body)
+        if endpoint != "/health":
+            self.server.repo.log_http(method, endpoint, status, req_body, note)
+        blob = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(blob)))
+        self.end_headers()
+        self.wfile.write(blob)
+
+    def do_GET(self) -> None:
+        self._serve("GET")
+
+    def do_POST(self) -> None:
+        self._serve("POST")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9025)
-    ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_handler(LabStore(a.db_path, a.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="Hospital lab cold-courier 2PC daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9025)
+    parser.add_argument("--db-path", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    args = parser.parse_args()
+    repo = ColdChainRepository(args.db_path, args.log_dir)
+    ctrl = CourierController(repo)
+    CourierHttpServer((args.host, args.port), ctrl, repo).serve_forever()
 
 
 if __name__ == "__main__":

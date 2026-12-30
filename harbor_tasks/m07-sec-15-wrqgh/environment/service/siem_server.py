@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -164,7 +165,7 @@ class SiemStore:
                 return 400, {"error": "Invalid corpus_id or ruleset_version"}
             for r in sd.RULES:
                 rid = r["rule_id"]
-                if rid == sd.FAILED_RULE_ID:
+                if rid == sd.FAILED_RULE_ID and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                     # Schema field mismatch causes 0 alerts on synthetic attack fixture
                     conn.execute("UPDATE detection_rule_state SET alerts_fired = 0 WHERE rule_id = ?", (rid,))
                 else:

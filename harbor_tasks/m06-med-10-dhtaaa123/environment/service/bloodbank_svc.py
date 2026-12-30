@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Root-isolated Hospital Blood-Bank 2PC HTTP+SQLite service with dual-mode fault injection (m06-med-10-dhtaaa123)."""
 from __future__ import annotations
-import argparse, json, sqlite3, threading, time
+import argparse, json, os, sqlite3, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -77,10 +77,11 @@ def make_h(db: BloodBankDB):
                     self.reply(400, {"error": "incompatible_crossmatch", "order_id": oid}, b, "INCOMPATIBLE_ATTEMPT"); return
                 if db.is_dispatched(oid):
                     self.reply(409, {"error": "duplicate_dispatch", "order_id": oid}, b, "DUPLICATE_ATTEMPT"); return
-                if oid == S.PRECOMMIT_503_ORDER and not db.fault_seen(oid):
+                faults_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+                if faults_on and oid == S.PRECOMMIT_503_ORDER and not db.fault_seen(oid):
                     db.mark_fault(oid)
                     self.reply(503, {"error": "cooler_lock_timeout", "fault_mode": "fault_pre_commit", "committed": False, "order_id": oid}, b, "INJECTED_503"); return
-                if oid == S.POSTCOMMIT_504_ORDER and not db.fault_seen(oid):
+                if faults_on and oid == S.POSTCOMMIT_504_ORDER and not db.fault_seen(oid):
                     db.mark_fault(oid)
                     db.commit_dispatch(oid, o["units"])
                     self.reply(504, {"error": "gateway_receipt_timeout", "fault_mode": "fault_post_commit", "order_id": oid}, b, "INJECTED_504"); return

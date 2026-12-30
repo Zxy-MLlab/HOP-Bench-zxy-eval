@@ -1,4 +1,6 @@
-"""Single generic stdio MCP tool. Only run in the disposable task container as agent."""
+"""Single generic stdio MCP terminal tool for HopJIT inside the task container."""
+
+from __future__ import annotations
 
 import json
 import os
@@ -13,9 +15,8 @@ DESCRIPTOR = {
     "name": "terminal",
     "description": (
         "Execute a Bash command as agent in the isolated task container, cwd /workspace. "
-        "Shell, Python and SQL are available. The filesystem and database persist across "
-        "calls, shell variables do not. Output includes exit status, stdout and stderr. "
-        "A nonzero exit status indicates failure. Timeout 60 seconds."
+        "Shell, Python, curl, git and SQLite are available. Filesystem and services persist across "
+        "calls, shell variables do not. Output includes exit_code, stdout and stderr. Timeout 60s."
     ),
     "inputSchema": {
         "type": "object",
@@ -26,12 +27,12 @@ DESCRIPTOR = {
 }
 
 
-def execute(command):
+def execute(command: str) -> dict:
     if not isinstance(command, str) or not command.strip():
         raise ValueError("Expected a nonempty command")
     env = {
         k: os.environ[k]
-        for k in ("HOME", "LANG", "PATH", "PGHOST", "PGDATABASE")
+        for k in ("HOME", "LANG", "PATH", "PGHOST", "PGDATABASE", "FX_URL", "GRANTS_URL", "SERVICE_URL", "WIRE_SOCK", "REFUND_URL", "DISPUTE_URL", "CARBON_GIT_URL", "CURVE_URL")
         if k in os.environ
     }
     env.update(HOME="/home/agent", LANG="C.UTF-8", PATH="/usr/local/bin:/usr/bin:/bin")
@@ -52,24 +53,16 @@ def execute(command):
         out, err = p.communicate()
         code, err = 124, err + b"\nTime limit exceeded."
 
-    def clip(raw):
-        return raw[:65536].decode(errors="replace") + (
-            "\n[truncated]" if len(raw) > 65536 else ""
-        )
+    def clip(raw: bytes) -> str:
+        return raw[:65536].decode(errors="replace") + ("\n[truncated]" if len(raw) > 65536 else "")
 
-    result = {
-        "receipt": uuid.uuid4().hex,
-        "exit_code": code,
-        "stdout": clip(out),
-        "stderr": clip(err),
-    }
     return {
-        "content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
+        "content": [{"type": "text", "text": json.dumps({"receipt": uuid.uuid4().hex, "exit_code": code, "stdout": clip(out), "stderr": clip(err)}, ensure_ascii=False)}],
         "isError": code != 0,
     }
 
 
-def serve():
+def serve() -> None:
     if pwd.getpwuid(os.getuid()).pw_name != "agent" or not Path("/.dockerenv").exists():
         raise RuntimeError("This tool is restricted to the benchmark container")
     for line in sys.stdin:
@@ -79,27 +72,22 @@ def serve():
         answer = {"jsonrpc": "2.0", "id": req["id"]}
         method, args = req["method"], req.get("params", {})
         if method == "initialize":
-            result = {
+            answer["result"] = {
                 "protocolVersion": args["protocolVersion"],
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "docker-terminal", "version": "1.0"},
+                "serverInfo": {"name": "hop-terminal", "version": "1.0"},
             }
         elif method == "tools/list":
-            result = {"tools": [DESCRIPTOR]}
+            answer["result"] = {"tools": [DESCRIPTOR]}
         elif method == "tools/call" and args.get("name") == "terminal":
             try:
-                result = execute(args["arguments"]["command"])
+                answer["result"] = execute(args["arguments"]["command"])
             except (OSError, ValueError, KeyError) as exc:
-                result = {
-                    "content": [{"type": "text", "text": str(exc)}],
-                    "isError": True,
-                }
+                answer["result"] = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
         elif method == "ping":
-            result = {}
+            answer["result"] = {}
         else:
             answer["error"] = {"code": -32601, "message": "Unknown method"}
-        if "error" not in answer:
-            answer["result"] = result
         print(json.dumps(answer), flush=True)
 
 

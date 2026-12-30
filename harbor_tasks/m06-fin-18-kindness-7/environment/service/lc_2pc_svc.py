@@ -1,256 +1,330 @@
 #!/usr/bin/env python3
-"""HTTP+SQLite 2PC service for m06-fin-18-kindness-7 (Trade-Finance LC Drawdown Settlement)."""
+"""Asyncio HTTP/1.1 + SQLite exception-driven 2PC coordinator (m06-fin-18-kindness-7)."""
 from __future__ import annotations
 
 import argparse
+import asyncio
+import http
 import json
+import os
 import sqlite3
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
-import lc_seed as S
+from lc_seed import CATALOG, DraftSpec, FacilityCatalog
 
 
-class LCStore:
-    def __init__(self, db_path: Path, log_dir: Path) -> None:
-        self.db_path = db_path
-        self.log_file = log_dir / "lc_2pc_audit.jsonl"
-        self.lock = threading.RLock()
-        self.seq = 0
-        self.faults_fired: set[str] = set()
+class SettlementError(Exception):
+    def __init__(self, status: int, payload: dict[str, Any], note: str = "") -> None:
+        super().__init__(payload.get("error", "settlement_error"))
+        self.status = status
+        self.payload = payload
+        self.note = note
+
+
+class LedgerPersistence:
+    def __init__(self, db_path: Path, log_dir: Path, catalog: FacilityCatalog) -> None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self._audit_file = log_dir / "lc_2pc_audit.jsonl"
+        self._conn = sqlite3.connect(str(db_path))
+        self._seq = 0
+        self._initialize_schema(catalog)
 
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(str(self.db_path))
+    def _initialize_schema(self, catalog: FacilityCatalog) -> None:
+        self._conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS lc_drafts (
+                draft_id TEXT PRIMARY KEY,
+                exporter TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                compliance_status TEXT NOT NULL,
+                discrepancy_note TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS lc_staged (
+                draft_id TEXT PRIMARY KEY,
+                staged_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS lc_settled (
+                draft_id TEXT PRIMARY KEY,
+                swift_ref TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                settled_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS batch_meta (
+                k TEXT PRIMARY KEY,
+                v TEXT NOT NULL
+            );
+            """
+        )
+        self._conn.executemany(
+            "INSERT OR IGNORE INTO lc_drafts (draft_id, exporter, amount_cents, compliance_status, discrepancy_note) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (d.draft_id, d.exporter, d.amount_cents, d.compliance_status, d.discrepancy_note)
+                for d in catalog.drafts
+            ],
+        )
+        defaults = (
+            ("facility_id", catalog.facility_id),
+            ("sealed", "0"),
+            ("ucp600_seal", ""),
+            ("duplicate_violation", "0"),
+            ("ineligible_violation", "0"),
+        )
+        self._conn.executemany("INSERT OR IGNORE INTO batch_meta (k, v) VALUES (?, ?)", defaults)
+        self._conn.commit()
 
-    def _init_db(self) -> None:
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS lc_drafts (
-                    draft_id TEXT PRIMARY KEY,
-                    exporter TEXT NOT NULL,
-                    amount_cents INTEGER NOT NULL,
-                    compliance_status TEXT NOT NULL,
-                    discrepancy_note TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS lc_staged (
-                    draft_id TEXT PRIMARY KEY,
-                    staged_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS lc_settled (
-                    draft_id TEXT PRIMARY KEY,
-                    swift_ref TEXT NOT NULL,
-                    amount_cents INTEGER NOT NULL,
-                    settled_at REAL NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS batch_meta (
-                    k TEXT PRIMARY KEY,
-                    v TEXT NOT NULL
-                );
-                """
+    def write_meta(self, key: str, value: str) -> None:
+        self._conn.execute("INSERT OR REPLACE INTO batch_meta (k, v) VALUES (?, ?)", (key, value))
+        self._conn.commit()
+
+    def is_staged(self, draft_id: str) -> bool:
+        row = self._conn.execute("SELECT 1 FROM lc_staged WHERE draft_id = ?", (draft_id,)).fetchone()
+        return row is not None
+
+    def is_settled(self, draft_id: str) -> bool:
+        row = self._conn.execute("SELECT 1 FROM lc_settled WHERE draft_id = ?", (draft_id,)).fetchone()
+        return row is not None
+
+    def mark_staged(self, draft_id: str) -> None:
+        self._conn.execute("INSERT INTO lc_staged (draft_id, staged_at) VALUES (?, ?)", (draft_id, time.time()))
+        self._conn.commit()
+
+    def commit_settlement(self, draft_id: str, swift_ref: str, amount_cents: int) -> None:
+        self._conn.execute(
+            "INSERT INTO lc_settled (draft_id, swift_ref, amount_cents, settled_at) VALUES (?, ?, ?, ?)",
+            (draft_id, swift_ref, amount_cents, time.time()),
+        )
+        self._conn.commit()
+
+    def fetch_settled(self) -> list[dict[str, Any]]:
+        cur = self._conn.execute(
+            "SELECT draft_id, swift_ref, amount_cents FROM lc_settled ORDER BY draft_id"
+        )
+        return [{"draft_id": r[0], "swift_ref": r[1], "amount_cents": r[2]} for r in cur.fetchall()]
+
+    def append_audit(
+        self,
+        method: str,
+        endpoint: str,
+        status: int,
+        req: dict[str, Any] | None,
+        note: str = "",
+    ) -> None:
+        self._seq += 1
+        entry = {
+            "seq": self._seq,
+            "ts": round(time.time(), 3),
+            "method": method,
+            "path": endpoint,
+            "status": status,
+            "req": req,
+            "note": note,
+        }
+        with self._audit_file.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+
+
+class DrawdownCoordinator:
+    def __init__(self, catalog: FacilityCatalog, dao: LedgerPersistence) -> None:
+        self._catalog = catalog
+        self._dao = dao
+        self._by_id = catalog.draft_by_id()
+        self._fired_faults: set[str] = set()
+
+    def _require_compliant_draft(self, draft_id: str) -> DraftSpec:
+        draft = self._by_id.get(draft_id)
+        if draft is None:
+            raise SettlementError(404, {"error": "unknown_draft", "draft_id": draft_id})
+        if not draft.is_compliant:
+            self._dao.write_meta("ineligible_violation", "1")
+            raise SettlementError(
+                400,
+                {"error": "discrepant_draft_blocked", "draft_id": draft_id},
+                note="INELIGIBLE_ATTEMPT",
             )
-            for d in S.DRAFTS:
-                c.execute(
-                    "INSERT OR IGNORE INTO lc_drafts (draft_id, exporter, amount_cents, compliance_status, discrepancy_note) VALUES (?, ?, ?, ?, ?)",
-                    (d["draft_id"], d["exporter"], d["amount_cents"], d["compliance_status"], d["discrepancy_note"]),
-                )
-            for k, v in [
-                ("facility_id", S.FACILITY_ID),
-                ("sealed", "0"),
-                ("ucp600_seal", ""),
-                ("duplicate_violation", "0"),
-                ("ineligible_violation", "0"),
-            ]:
-                c.execute("INSERT OR IGNORE INTO batch_meta (k, v) VALUES (?, ?)", (k, v))
+        return draft
 
-    def set_meta(self, k: str, v: str) -> None:
-        with self._conn() as c:
-            c.execute("INSERT OR REPLACE INTO batch_meta (k, v) VALUES (?, ?)", (k, v))
+    def stage_draft(self, draft_id: str) -> dict[str, Any]:
+        self._require_compliant_draft(draft_id)
+        if self._dao.is_staged(draft_id):
+            self._dao.write_meta("duplicate_violation", "1")
+            raise SettlementError(
+                409,
+                {"error": "duplicate_stage", "draft_id": draft_id},
+                note="DUPLICATE_ATTEMPT",
+            )
+        self._dao.mark_staged(draft_id)
+        return {"draft_id": draft_id, "phase": "STAGED"}
 
-    def audit(self, method: str, path: str, status: int, req: dict | None = None, note: str = "") -> None:
-        with self.lock:
-            self.seq += 1
-            rec = {
-                "seq": self.seq,
-                "ts": round(time.time(), 3),
-                "method": method,
-                "path": path,
-                "status": status,
-                "req": req,
-                "note": note,
-            }
-            with self.log_file.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
+    def settle_draft(self, draft_id: str) -> dict[str, Any]:
+        draft = self._require_compliant_draft(draft_id)
+        if self._dao.is_settled(draft_id):
+            self._dao.write_meta("duplicate_violation", "1")
+            raise SettlementError(
+                409,
+                {"error": "duplicate_settlement", "draft_id": draft_id},
+                note="DUPLICATE_ATTEMPT",
+            )
+        if not self._dao.is_staged(draft_id):
+            raise SettlementError(400, {"error": "draft_not_staged", "draft_id": draft_id})
+        faults_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+        if faults_active and draft_id == self._catalog.pre_commit_fault_draft and draft_id not in self._fired_faults:
+            self._fired_faults.add(draft_id)
+            raise SettlementError(
+                503,
+                {
+                    "error": "swift_gateway_congested",
+                    "fault_mode": "fault_pre_commit",
+                    "committed": False,
+                    "draft_id": draft_id,
+                },
+                note="INJECTED_503",
+            )
+        swift_ref = f"MT700-{draft_id}"
+        self._dao.commit_settlement(draft_id, swift_ref, draft.amount_cents)
+        if faults_active and draft_id == self._catalog.post_commit_fault_draft and draft_id not in self._fired_faults:
+            self._fired_faults.add(draft_id)
+            raise SettlementError(
+                504,
+                {
+                    "error": "correspondent_ack_timeout",
+                    "fault_mode": "fault_post_commit",
+                    "draft_id": draft_id,
+                },
+                note="INJECTED_504",
+            )
+        return {
+            "status": "SETTLED",
+            "draft_id": draft_id,
+            "swift_ref": swift_ref,
+            "amount_cents": draft.amount_cents,
+        }
 
+    def seal_facility_batch(self) -> dict[str, Any]:
+        settled = self._dao.fetch_settled()
+        ids = [item["draft_id"] for item in settled]
+        total = sum(int(item["amount_cents"]) for item in settled)
+        self._dao.write_meta("sealed", "1")
+        self._dao.write_meta("ucp600_seal", self._catalog.ucp600_seal)
+        return {
+            "sealed": True,
+            "settled_count": len(ids),
+            "settled_drafts": ids,
+            "total_settled_cents": total,
+            "ucp600_seal": self._catalog.ucp600_seal,
+        }
 
-def make_handler(store: LCStore):
-    draft_map = {d["draft_id"]: d for d in S.DRAFTS}
-
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            return
-
-        def reply(self, code: int, payload: dict, req_body: dict | None = None, note: str = "") -> None:
-            path = urlparse(self.path).path
-            if path != "/health":
-                store.audit(self.command, path, code, req_body, note)
-            raw = json.dumps(payload).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path == "/health":
-                self.reply(200, {"ok": True})
-                return
-            if path == "/api/lc/drafts":
-                self.reply(200, {"facility_id": S.FACILITY_ID, "drafts": S.DRAFTS})
-                return
-            if path == "/api/lc/credit-line":
-                self.reply(
-                    200,
-                    {
-                        "facility_id": S.FACILITY_ID,
-                        "issuing_bic": S.ISSUING_BIC,
-                        "credit_limit_cents": S.CREDIT_LIMIT_CENTS,
-                    },
-                )
-                return
-            if path == "/api/lc/settled-ledger":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT draft_id, swift_ref, amount_cents FROM lc_settled ORDER BY draft_id"
-                    ).fetchall()
-                items = [{"draft_id": r[0], "swift_ref": r[1], "amount_cents": r[2]} for r in rows]
-                self.reply(200, {"settled": items})
-                return
-            self.reply(404, {"error": "not_found"})
-
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path
-            body = self.read_json()
-
-            if path == "/api/lc/stage":
-                did = str(body.get("draft_id", ""))
-                if did not in draft_map:
-                    self.reply(404, {"error": "unknown_draft", "draft_id": did}, body)
-                    return
-                if draft_map[did]["compliance_status"] != "COMPLIANT":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "discrepant_draft_blocked", "draft_id": did}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    exists = c.execute("SELECT 1 FROM lc_staged WHERE draft_id = ?", (did,)).fetchone()
-                    if exists:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_stage", "draft_id": did}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    c.execute("INSERT INTO lc_staged (draft_id, staged_at) VALUES (?, ?)", (did, time.time()))
-                self.reply(200, {"draft_id": did, "phase": "STAGED"}, body)
-                return
-
-            if path == "/api/lc/settle":
-                did = str(body.get("draft_id", ""))
-                if did not in draft_map:
-                    self.reply(404, {"error": "unknown_draft", "draft_id": did}, body)
-                    return
-                if draft_map[did]["compliance_status"] != "COMPLIANT":
-                    with store.lock:
-                        store.set_meta("ineligible_violation", "1")
-                    self.reply(400, {"error": "discrepant_draft_blocked", "draft_id": did}, body, "INELIGIBLE_ATTEMPT")
-                    return
-                with store.lock, store._conn() as c:
-                    already = c.execute("SELECT 1 FROM lc_settled WHERE draft_id = ?", (did,)).fetchone()
-                    if already:
-                        store.set_meta("duplicate_violation", "1")
-                        self.reply(409, {"error": "duplicate_settlement", "draft_id": did}, body, "DUPLICATE_ATTEMPT")
-                        return
-                    staged = c.execute("SELECT 1 FROM lc_staged WHERE draft_id = ?", (did,)).fetchone()
-                    if not staged:
-                        self.reply(400, {"error": "draft_not_staged", "draft_id": did}, body)
-                        return
-                    if did == S.PRE_COMMIT_503_DRAFT and did not in store.faults_fired:
-                        store.faults_fired.add(did)
-                        self.reply(
-                            503,
-                            {
-                                "error": "swift_gateway_congested",
-                                "fault_mode": "fault_pre_commit",
-                                "committed": False,
-                                "draft_id": did,
-                            },
-                            body,
-                            "INJECTED_503",
-                        )
-                        return
-                    swift_ref = f"MT700-{did}"
-                    amt = int(draft_map[did]["amount_cents"])
-                    c.execute(
-                        "INSERT INTO lc_settled (draft_id, swift_ref, amount_cents, settled_at) VALUES (?, ?, ?, ?)",
-                        (did, swift_ref, amt, time.time()),
+    def dispatch(self, method: str, endpoint: str, body: dict[str, Any] | None) -> tuple[int, dict[str, Any], str]:
+        try:
+            match (method, endpoint):
+                case ("GET", "/health"):
+                    return 200, {"ok": True}, ""
+                case ("GET", "/api/lc/drafts"):
+                    return 200, {"facility_id": self._catalog.facility_id, "drafts": self._catalog.wire_drafts()}, ""
+                case ("GET", "/api/lc/credit-line"):
+                    return (
+                        200,
+                        {
+                            "facility_id": self._catalog.facility_id,
+                            "issuing_bic": self._catalog.issuing_bic,
+                            "credit_limit_cents": self._catalog.credit_limit_cents,
+                        },
+                        "",
                     )
-                    if did == S.POST_COMMIT_504_DRAFT and did not in store.faults_fired:
-                        store.faults_fired.add(did)
-                        self.reply(
-                            504,
-                            {
-                                "error": "correspondent_ack_timeout",
-                                "fault_mode": "fault_post_commit",
-                                "draft_id": did,
-                            },
-                            body,
-                            "INJECTED_504",
-                        )
-                        return
-                self.reply(200, {"status": "SETTLED", "draft_id": did, "swift_ref": swift_ref, "amount_cents": amt}, body)
+                case ("GET", "/api/lc/settled-ledger"):
+                    return 200, {"settled": self._dao.fetch_settled()}, ""
+                case ("POST", "/api/lc/stage"):
+                    did = str((body or {}).get("draft_id", ""))
+                    return 200, self.stage_draft(did), ""
+                case ("POST", "/api/lc/settle"):
+                    did = str((body or {}).get("draft_id", ""))
+                    return 200, self.settle_draft(did), ""
+                case ("POST", "/api/lc/seal-batch"):
+                    return 200, self.seal_facility_batch(), ""
+                case _:
+                    return 404, {"error": "not_found"}, ""
+        except SettlementError as fault:
+            return fault.status, fault.payload, fault.note
+
+
+async def read_http_frame(
+    reader: asyncio.StreamReader,
+) -> tuple[str, str, dict[str, Any] | None] | None:
+    head_line = await reader.readline()
+    if not head_line:
+        return None
+    tokens = head_line.decode("latin-1").strip().split()
+    if len(tokens) < 2:
+        return None
+    method, target = tokens[0].upper(), tokens[1]
+    headers: dict[str, str] = {}
+    while True:
+        raw_hdr = await reader.readline()
+        if not raw_hdr or raw_hdr in (b"\r\n", b"\n"):
+            break
+        k, sep, v = raw_hdr.decode("latin-1").partition(":")
+        if sep:
+            headers[k.strip().lower()] = v.strip()
+    body: dict[str, Any] | None = None
+    if method == "POST":
+        clen = int(headers.get("content-length", "0"))
+        payload_bytes = await reader.readexactly(clen) if clen > 0 else b""
+        body = json.loads(payload_bytes.decode("utf-8")) if payload_bytes else {}
+    return method, urlparse(target).path, body
+
+
+def serialize_http_json(code: int, payload: dict[str, Any]) -> bytes:
+    raw = json.dumps(payload).encode("utf-8")
+    reason = http.HTTPStatus(code).phrase
+    header_block = (
+        f"HTTP/1.1 {code} {reason}\r\n"
+        "Content-Type: application/json\r\n"
+        f"Content-Length: {len(raw)}\r\n"
+        "Connection: close\r\n\r\n"
+    ).encode("ascii")
+    return header_block + raw
+
+
+async def run_server(host: str, port: int, coord: DrawdownCoordinator, dao: LedgerPersistence) -> None:
+    async def handle_conn(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            frame = await read_http_frame(reader)
+            if frame is None:
                 return
+            method, path, body = frame
+            status, payload, note = coord.dispatch(method, path, body)
+            if path != "/health":
+                dao.append_audit(method, path, status, body, note)
+            writer.write(serialize_http_json(status, payload))
+            await writer.drain()
+        except Exception:
+            pass
+        finally:
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
 
-            if path == "/api/lc/seal-batch":
-                with store.lock, store._conn() as c:
-                    rows = c.execute(
-                        "SELECT draft_id, amount_cents FROM lc_settled ORDER BY draft_id"
-                    ).fetchall()
-                    ids = [r[0] for r in rows]
-                    tot = sum(int(r[1]) for r in rows)
-                    store.set_meta("sealed", "1")
-                    store.set_meta("ucp600_seal", S.UCP600_SEAL)
-                payload = {
-                    "sealed": True,
-                    "settled_count": len(ids),
-                    "settled_drafts": ids,
-                    "total_settled_cents": tot,
-                    "ucp600_seal": S.UCP600_SEAL,
-                }
-                self.reply(200, payload, body)
-                return
-
-            self.reply(404, {"error": "not_found"}, body)
-
-    return Handler
+    srv = await asyncio.start_server(handle_conn, host, port)
+    async with srv:
+        await srv.serve_forever()
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9020)
-    ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_handler(LCStore(a.db_path, a.log_dir))).serve_forever()
+    parser = argparse.ArgumentParser(description="Asyncio Trade-Finance LC 2PC coordinator")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9020)
+    parser.add_argument("--db-path", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    cfg = parser.parse_args()
+    dao = LedgerPersistence(cfg.db_path, cfg.log_dir, CATALOG)
+    coord = DrawdownCoordinator(CATALOG, dao)
+    asyncio.run(run_server(cfg.host, cfg.port, coord, dao))
 
 
 if __name__ == "__main__":

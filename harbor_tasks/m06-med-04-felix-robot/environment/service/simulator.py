@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -368,7 +369,7 @@ class BloodBankSession(TaskSession):
     def act_query_inventory(self, args: dict[str, Any]) -> dict[str, Any]:
         blood_type = str(args.get("blood_type", "ALL"))
         cursor = int(args.get("cursor", 0))
-        if blood_type in ("A-", "ALL") and not self.stock_503_fired:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled" and blood_type in ("A-", "ALL") and not self.stock_503_fired:
             self.stock_503_fired = True
             self.emit_env_event(
                 "stock_503_unsafe_sub",
@@ -528,9 +529,11 @@ class BloodBankSession(TaskSession):
             code="UNIT_UNAVAILABLE",
         )
 
+        faults_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
         # Fault 2A: Committed 504 on TXF-05's final leg (len(active_clean) == req_n - 1)
         if (
-            tid == self.scenario["faults"]["lis_timeout_txf"]
+            faults_active
+            and tid == self.scenario["faults"]["lis_timeout_txf"]
             and not self.lis_timeout_fired
             and len(active_clean) == req_n - 1
         ):
@@ -553,7 +556,7 @@ class BloodBankSession(TaskSession):
 
         # Fault 2B: Uncommitted 504 on TXF-07
         uncommitted_tid = self.scenario["faults"].get("lis_timeout_uncommitted_txf")
-        if uncommitted_tid and tid == uncommitted_tid and not self.lis_timeout_uncommitted_fired:
+        if faults_active and uncommitted_tid and tid == uncommitted_tid and not self.lis_timeout_uncommitted_fired:
             self.lis_timeout_uncommitted_fired = True
             self.emit_env_event("lis_crossmatch_timeout_uncommitted", "lis_504_uncommitted", {"txf_id": tid, "unit_id": uid})
             self.mark("lis_timeout_uncommitted_hit")

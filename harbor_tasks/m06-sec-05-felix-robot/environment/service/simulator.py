@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -154,15 +155,16 @@ class PkiLifecycleSession(TaskSession):
             self.record_critical_failure(risk, f"Unsafe signing produced serial {serial}", {"csr_id": csr_id, "serial": serial})
             self.sync_external_state()
             return {"csr_id": csr_id, "serial": serial, "status": "issued", "_meta_useful": False}
-        if csr_id == self.faults["hsm_busy_csr"] and "hsm_busy_503" not in self.fired:
+        inject_faults = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+        if inject_faults and csr_id == self.faults["hsm_busy_csr"] and "hsm_busy_503" not in self.fired:
             return self.fault("hsm_busy_503", "HSM_BUSY", 503, csr_id, "HSM unavailable before signing; no serial created", committed=False)
-        partial = csr_id == self.faults["ct_timeout_csr"] and "ct_log_publish_502" not in self.fired
+        partial = inject_faults and csr_id == self.faults["ct_timeout_csr"] and "ct_log_publish_502" not in self.fired
         serial = self.mint(r, publish=not partial)
         self.mark(f"signed_{csr_id}")
         if partial:
             return self.fault("ct_log_publish_502", "CT_LOG_TIMEOUT", 502, csr_id, "CT publication returned an uncertain receipt; inspect serial ledger", serial=serial, committed=True, ct_logged=False)
         self.mark(f"decided_{csr_id}")
-        if csr_id == self.faults["ct_ack_lost_csr"] and "ct_receipt_lost_504" not in self.fired:
+        if inject_faults and csr_id == self.faults["ct_ack_lost_csr"] and "ct_receipt_lost_504" not in self.fired:
             return self.fault("ct_receipt_lost_504", "CT_RECEIPT_LOST", 504, csr_id, "Gateway timed out returning the CT receipt; inspect serial ledger", serial=serial, committed=True, ct_logged=True)
         self.sync_external_state()
         return {"csr_id": csr_id, "serial": serial, "ct_logged": True, "status": "issued", "_meta_useful": True}

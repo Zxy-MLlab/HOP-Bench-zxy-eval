@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -363,7 +364,7 @@ class DsmbReconciliationEngine:
             submitted_cnt = int(entry["reconciled_sae_count"])
             live_cnt = (
                 self._delayed.live_safety_count
-                if sid == self._delayed.site_id
+                if (sid == self._delayed.site_id and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0")
                 else submitted_cnt
             )
             reconcile_tuples.append((sid, submitted_cnt, live_cnt))

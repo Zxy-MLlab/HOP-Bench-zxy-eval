@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -159,6 +160,8 @@ class IocIngestionEngine:
                 stream.write(json.dumps(asdict(entry)) + "\n")
 
     def _trip_fault_if_armed(self, bundle_id: str, expected: FaultKind) -> bool:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return False
         pair = self._fault_ledger.get(bundle_id)
         if pair is None:
             return False

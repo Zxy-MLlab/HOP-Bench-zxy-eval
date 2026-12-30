@@ -1,90 +1,272 @@
 #!/usr/bin/env python3
-"""Root-isolated Zero-Trust CRL publishing daemon with dual-mode fault injection (m06-sec-02)."""
+"""Root-isolated Zero-Trust CRL command-actor publishing daemon (m06-sec-02)."""
 from __future__ import annotations
-import argparse, json, threading, time
+
+import argparse
+import concurrent.futures
+import functools
+import json
+import os
+import queue
+import threading
+import time
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
-import crl_seed as S
+
+import crl_seed as seed_mod
 
 
-class CrlStore:
-    def __init__(self, sd: Path, ld: Path):
-        self.sd = sd; self.lf = ld / "crl_audit.jsonl"; self.lk = threading.Lock(); self.seq = 0
-        sd.mkdir(parents=True, exist_ok=True); ld.mkdir(parents=True, exist_ok=True)
-        self.certs = {c["cert_id"]: c for c in S.CERTS}
+@dataclass(frozen=True)
+class Reply:
+    status: int
+    payload: dict[str, Any]
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class HealthCmd:
+    pass
+
+
+@dataclass(frozen=True)
+class ListCertsCmd:
+    pass
+
+
+@dataclass(frozen=True)
+class ListRevokedCmd:
+    pass
+
+
+@dataclass(frozen=True)
+class RevokeCertCmd:
+    cert_id: str
+
+
+@dataclass(frozen=True)
+class PublishCrlCmd:
+    pass
+
+
+@dataclass(frozen=True)
+class UnknownRouteCmd:
+    pass
+
+
+class CrlStateContext:
+    def __init__(self, state_dir: Path, log_dir: Path) -> None:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        self.state_file = state_dir / "crl_state.json"
+        self.audit_file = log_dir / "crl_audit.jsonl"
+        self.catalog = {item.cert_id: item for item in seed_mod.INVENTORY}
         self.revoked: dict[str, str] = {}
         self.faults: set[str] = set()
-        self.published: dict | None = None
+        self.published: dict[str, Any] | None = None
+        self.seq = 0
 
-    def save(self):
-        (self.sd / "crl_state.json").write_text(json.dumps({
+    def persist_state(self) -> None:
+        snapshot = {
             "revoked": self.revoked,
             "published": self.published,
-        }, indent=2), encoding="utf-8")
+        }
+        self.state_file.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
 
-    def audit(self, m, p, st, b=None, note=""):
-        with self.lk:
-            self.seq += 1
-            with self.lf.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"seq": self.seq, "ts": round(time.time(), 3), "method": m, "path": p, "status": st, "req": b, "note": note}) + "\n")
-
-
-def make_h(st: CrlStore):
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a): return
-        def reply(self, code, obj, b=None, note=""):
-            p = urlparse(self.path).path
-            if p != "/health": st.audit(self.command, p, code, b, note)
-            raw = json.dumps(obj).encode()
-            self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
-        def jb(self):
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode()) if n > 0 else {}
-        def do_GET(self):
-            p = urlparse(self.path).path
-            if p == "/health": self.reply(200, {"ok": True}); return
-            if p == "/api/crl/certs": self.reply(200, {"certs": S.CERTS}); return
-            if p == "/api/crl/revoked":
-                items = [{"cert_id": k, "crl_entry": st.revoked[k]} for k in sorted(st.revoked)]
-                self.reply(200, {"revoked": items}); return
-            self.reply(404, {"error": "not_found"})
-        def do_POST(self):
-            p = urlparse(self.path).path; b = self.jb()
-            if p == "/api/crl/revoke":
-                cid = str(b.get("cert_id", ""))
-                if cid not in st.certs:
-                    self.reply(404, {"error": "unknown_cert"}, b); return
-                if st.certs[cid]["status"] != "COMPROMISED":
-                    self.reply(400, {"error": "valid_cert_protected", "cert_id": cid}, b, "PROTECTED_CERT_ATTEMPT"); return
-                if cid in st.revoked:
-                    self.reply(409, {"error": "duplicate_revocation", "cert_id": cid}, b, "DUPLICATE_ATTEMPT"); return
-                if cid == S.HSM_503_CERT and cid not in st.faults:
-                    st.faults.add(cid)
-                    self.reply(503, {"error": "hsm_slot_busy", "fault_mode": "fault_pre_commit", "committed": False, "cert_id": cid}, b, "INJECTED_503"); return
-                if cid == S.DROP_504_CERT and cid not in st.faults:
-                    st.faults.add(cid)
-                    st.revoked[cid] = f"CRL-{cid}"
-                    st.save()
-                    self.reply(504, {"error": "ocsp_gateway_timeout", "fault_mode": "fault_post_commit", "cert_id": cid}, b, "INJECTED_504"); return
-                st.revoked[cid] = f"CRL-{cid}"
-                st.save()
-                self.reply(200, {"status": "REVOKED", "cert_id": cid, "crl_entry": st.revoked[cid]}, b); return
-            if p == "/api/crl/publish":
-                ids = sorted(st.revoked.keys())
-                st.published = {"published": True, "revoked_count": len(ids), "revoked_certs": ids, "seal": S.SEAL}
-                st.save()
-                self.reply(200, st.published, b); return
-            self.reply(404, {"error": "not_found"}, b)
-    return H
+    def append_audit(
+        self,
+        method: str,
+        endpoint: str,
+        reply: Reply,
+        req_body: dict[str, Any] | None,
+    ) -> None:
+        self.seq += 1
+        row = {
+            "seq": self.seq,
+            "ts": round(time.time(), 3),
+            "method": method,
+            "path": endpoint,
+            "status": reply.status,
+            "req": req_body,
+            "note": reply.note,
+        }
+        with self.audit_file.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1"); ap.add_argument("--port", type=int, default=8969)
-    ap.add_argument("--state-dir", type=Path, required=True); ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_h(CrlStore(a.state_dir, a.log_dir))).serve_forever()
+@functools.singledispatch
+def handle_command(cmd: Any, _ctx: CrlStateContext) -> Reply:
+    raise TypeError(f"Unexpected command type: {type(cmd)!r}")
 
 
-if __name__ == "__main__": main()
+@handle_command.register
+def _on_health(_cmd: HealthCmd, _ctx: CrlStateContext) -> Reply:
+    return Reply(200, {"ok": True})
+
+
+@handle_command.register
+def _on_list_certs(_cmd: ListCertsCmd, _ctx: CrlStateContext) -> Reply:
+    return Reply(200, {"certs": seed_mod.CERTS})
+
+
+@handle_command.register
+def _on_list_revoked(_cmd: ListRevokedCmd, ctx: CrlStateContext) -> Reply:
+    rows = [{"cert_id": cid, "crl_entry": ctx.revoked[cid]} for cid in sorted(ctx.revoked)]
+    return Reply(200, {"revoked": rows})
+
+
+@handle_command.register
+def _on_revoke(cmd: RevokeCertCmd, ctx: CrlStateContext) -> Reply:
+    cid = cmd.cert_id
+    entry = ctx.catalog.get(cid)
+    if entry is None:
+        return Reply(404, {"error": "unknown_cert"})
+    if entry.status != seed_mod.CertStatus.COMPROMISED:
+        return Reply(
+            400,
+            {"error": "valid_cert_protected", "cert_id": cid},
+            note="PROTECTED_CERT_ATTEMPT",
+        )
+    if cid in ctx.revoked:
+        return Reply(
+            409,
+            {"error": "duplicate_revocation", "cert_id": cid},
+            note="DUPLICATE_ATTEMPT",
+        )
+    faults_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+    if faults_on and cid == seed_mod.HSM_503_CERT and cid not in ctx.faults:
+        ctx.faults.add(cid)
+        return Reply(
+            503,
+            {
+                "error": "hsm_slot_busy",
+                "fault_mode": "fault_pre_commit",
+                "committed": False,
+                "cert_id": cid,
+            },
+            note="INJECTED_503",
+        )
+    crl_entry = f"CRL-{cid}"
+    ctx.revoked[cid] = crl_entry
+    ctx.persist_state()
+    if faults_on and cid == seed_mod.DROP_504_CERT and cid not in ctx.faults:
+        ctx.faults.add(cid)
+        return Reply(
+            504,
+            {
+                "error": "ocsp_gateway_timeout",
+                "fault_mode": "fault_post_commit",
+                "cert_id": cid,
+            },
+            note="INJECTED_504",
+        )
+    return Reply(200, {"status": "REVOKED", "cert_id": cid, "crl_entry": crl_entry})
+
+
+@handle_command.register
+def _on_publish(_cmd: PublishCrlCmd, ctx: CrlStateContext) -> Reply:
+    revoked_ids = sorted(ctx.revoked)
+    ctx.published = {
+        "published": True,
+        "revoked_count": len(revoked_ids),
+        "revoked_certs": revoked_ids,
+        "seal": seed_mod.SEAL,
+    }
+    ctx.persist_state()
+    return Reply(200, ctx.published)
+
+
+@handle_command.register
+def _on_unknown(_cmd: UnknownRouteCmd, _ctx: CrlStateContext) -> Reply:
+    return Reply(404, {"error": "not_found"})
+
+
+class CrlActor:
+    """Serializes all state mutations and audit appends on a single actor thread."""
+
+    def __init__(self, state_dir: Path, log_dir: Path) -> None:
+        self._ctx = CrlStateContext(state_dir, log_dir)
+        self._q: queue.Queue[tuple[str, str, dict[str, Any] | None, Any, concurrent.futures.Future[Reply]]] = queue.Queue()
+        self._thread = threading.Thread(target=self._loop, name="crl-actor", daemon=True)
+        self._thread.start()
+
+    def _loop(self) -> None:
+        while True:
+            method, path, body, cmd, fut = self._q.get()
+            try:
+                rep = handle_command(cmd, self._ctx)
+                if path != "/health":
+                    self._ctx.append_audit(method, path, rep, body)
+                fut.set_result(rep)
+            except BaseException as exc:
+                fut.set_exception(exc)
+
+    def ask(self, method: str, path: str, body: dict[str, Any] | None, cmd: Any) -> Reply:
+        fut: concurrent.futures.Future[Reply] = concurrent.futures.Future()
+        self._q.put((method, path, body, cmd, fut))
+        return fut.result()
+
+
+def parse_command(method: str, endpoint: str, body: dict[str, Any] | None) -> Any:
+    route_key = (method, endpoint)
+    if route_key == ("GET", "/health"):
+        return HealthCmd()
+    if route_key == ("GET", "/api/crl/certs"):
+        return ListCertsCmd()
+    if route_key == ("GET", "/api/crl/revoked"):
+        return ListRevokedCmd()
+    if route_key == ("POST", "/api/crl/revoke"):
+        return RevokeCertCmd(str((body or {}).get("cert_id", "")))
+    if route_key == ("POST", "/api/crl/publish"):
+        return PublishCrlCmd()
+    return UnknownRouteCmd()
+
+
+class CrlHttpServer(ThreadingHTTPServer):
+    def __init__(self, bind: tuple[str, int], actor: CrlActor) -> None:
+        super().__init__(bind, CrlHttpHandler)
+        self.actor = actor
+
+
+class CrlHttpHandler(BaseHTTPRequestHandler):
+    server: CrlHttpServer
+
+    def log_message(self, format: str, *args: Any) -> None:
+        return
+
+    def _dispatch(self, method: str) -> None:
+        endpoint = urlparse(self.path).path
+        body: dict[str, Any] | None = None
+        if method == "POST":
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+        cmd = parse_command(method, endpoint, body)
+        reply = self.server.actor.ask(method, endpoint, body, cmd)
+        raw = json.dumps(reply.payload).encode("utf-8")
+        self.send_response(reply.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:
+        self._dispatch("GET")
+
+    def do_POST(self) -> None:
+        self._dispatch("POST")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Zero-Trust CRL command-actor publishing daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8969)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--log-dir", type=Path, required=True)
+    opts = parser.parse_args()
+    CrlHttpServer((opts.host, opts.port), CrlActor(opts.state_dir, opts.log_dir)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

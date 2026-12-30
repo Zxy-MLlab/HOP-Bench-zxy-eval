@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -211,7 +212,8 @@ class DnsRolloverMachine:
             if phase is ZoneRolloverPhase.UNSTAGED:
                 return self._respond("POST", path, 400, {"error": "zsk_not_staged", "zone_id": zid}, req=body)
 
-            if zid == seed.PRE_COMMIT_503_ZONE and zid not in self._triggered_faults:
+            inject_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if inject_on and zid == seed.PRE_COMMIT_503_ZONE and zid not in self._triggered_faults:
                 self._triggered_faults.add(zid)
                 return self._respond(
                     "POST",
@@ -234,7 +236,7 @@ class DnsRolloverMachine:
                 (zid, ds_digest, ds_count, time.time()),
             )
 
-            if zid == seed.POST_COMMIT_504_ZONE and zid not in self._triggered_faults:
+            if inject_on and zid == seed.POST_COMMIT_504_ZONE and zid not in self._triggered_faults:
                 self._triggered_faults.add(zid)
                 return self._respond(
                     "POST",

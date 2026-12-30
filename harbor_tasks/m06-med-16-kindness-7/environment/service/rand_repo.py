@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -104,6 +105,8 @@ class RandRepository:
             conn.close()
 
     def consume_fault(self, site_id: str, expected_target: str) -> bool:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return False
         if site_id == expected_target and site_id not in self._injected:
             self._injected.add(site_id)
             return True

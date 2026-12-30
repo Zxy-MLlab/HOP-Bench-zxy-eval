@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 from pathlib import Path
 import sqlite3
 import threading
@@ -55,6 +56,8 @@ def _check_kit_flags(db: sqlite3.Connection, kit_id: str) -> tuple[bool, bool]:
 
 
 def _consume_fault(env: SimpleNamespace, kit_id: str, phase: str) -> tuple[int, dict[str, Any], str] | None:
+    if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+        return None
     spec = FAULT_SPECS.get((kit_id, phase))
     if spec is None or kit_id in env.tripped:
         return None

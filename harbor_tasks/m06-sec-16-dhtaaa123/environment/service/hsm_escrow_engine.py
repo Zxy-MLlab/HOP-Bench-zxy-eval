@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum, IntEnum, auto
 import itertools
 import json
+import os
 from pathlib import Path
 import sqlite3
 import threading
@@ -256,7 +257,8 @@ class HsmEscrowEngine:
                 raise HsmDomainError(
                     400, {"error": "shard_not_wrapped", "shard_id": shard_id}
                 )
-            if shard_id == cfg.PRE_COMMIT_503_SHARD and shard_id not in self._fault_history:
+            faults_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if faults_active and shard_id == cfg.PRE_COMMIT_503_SHARD and shard_id not in self._fault_history:
                 self._fault_history.add(shard_id)
                 raise FaultSpec.PRE_COMMIT.build_error(shard_id)
             receipt = f"HSM-SEAL-{shard_id}-9029"
@@ -265,7 +267,7 @@ class HsmEscrowEngine:
                 "VALUES (?, ?, ?, ?)",
                 (shard_id, receipt, shard.weight_bits, time.time()),
             )
-            if shard_id == cfg.POST_COMMIT_504_SHARD and shard_id not in self._fault_history:
+            if faults_active and shard_id == cfg.POST_COMMIT_504_SHARD and shard_id not in self._fault_history:
                 self._fault_history.add(shard_id)
                 raise FaultSpec.POST_COMMIT.build_error(shard_id)
             return {

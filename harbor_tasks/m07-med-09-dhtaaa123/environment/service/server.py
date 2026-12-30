@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """M07 Public Clinical Outcome Index Sync with Silent Post-Publish Replica Drift (no spoiler flags)."""
-import argparse, hashlib, json, sqlite3, threading, time
+import argparse, hashlib, json, os, sqlite3, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -142,7 +142,7 @@ def make_handler(store: Store):
                         if r["validated"] != 1: self.send_json(409, {"error": "VALIDATION_REQUIRED_BEFORE_PUBLISH"}, req_body=body); return
                         if body.get("etag") != r["etag"]: self.send_json(409, {"error": "ETAG_MISMATCH"}, req_body=body); return
                         new_cnt = r["pub_count"] + 1
-                        drifted = 1 if (coh in ("COH-05", "COH-10") and new_cnt == 1) else 0
+                        drifted = 1 if (coh in ("COH-05", "COH-10") and new_cnt == 1 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0") else 0
                         if drifted: store.log_fault("silent_replica_drift", {"cohort": coh})
                         c.execute("UPDATE drafts SET published=1, pub_count=?, drifted=? WHERE cohort=?", (new_cnt, drifted, coh))
                         self.send_json(200, {"cohort": coh, "status": "PUBLISHED", "etag": r["etag"]}, req_body=body); return

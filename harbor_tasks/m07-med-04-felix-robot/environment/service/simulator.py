@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -537,7 +538,7 @@ class PathologyCutoverSession(TaskSession):
             return {"portal": portal, "portal_rev": 0, "converged": False, "addendum_truncated": False}
         if portal == "portal_east":
             self.east_reads += 1
-            if self.east_reads < 2:
+            if self.east_reads < 2 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                 self.sync_external_state()
                 return {
                     "portal": "portal_east",
@@ -561,7 +562,7 @@ class PathologyCutoverSession(TaskSession):
                 "stamp": self.east_stamp,
             }
         # portal_west has silent addendum truncation until resync_ehr_portal("portal_west", cert)
-        if not self.west_resynced:
+        if not self.west_resynced and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
             self.sync_external_state()
             return {
                 "portal": "portal_west",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """M07 PSIRT Disclosure with 2-Hop Superseding Manifest & Silent Primary-Store Embargo Leak."""
-import argparse, json, sqlite3, threading, time
+import argparse, json, os, sqlite3, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -99,7 +99,7 @@ def make_handler(store: Store):
                         pc = int(store.get_kv(c, "pub_count"))
                         if pc < 1: self.send_json(404, {"error": "not_published"}); return
                         pl = json.loads(store.get_kv(c, "pub_payload"))
-                        if pc == 1:
+                        if pc == 1 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                             drifted = json.loads(json.dumps(pl))
                             if isinstance(drifted.get("dispositions"), dict):
                                 if "CVE-06" in drifted["dispositions"]: drifted["dispositions"]["CVE-06"] = "DEFERRED_PATCH"
@@ -123,14 +123,15 @@ def make_handler(store: Store):
                         pc = int(store.get_kv(c, "pub_count")) + 1
                         store.set_kv(c, "pub_count", str(pc))
                         store.set_kv(c, "pub_payload", json.dumps(body))
-                        if pc == 1: store.log_fault("silent_primary_mirror_corruption", {"cves": ["CVE-06", "CVE-11"]})
+                        if pc == 1 and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0": store.log_fault("silent_primary_mirror_corruption", {"cves": ["CVE-06", "CVE-11"]})
                         self.send_json(200, {"status": "PUBLISHED", "manifest_version": body.get("manifest_version")}, req_body=body); return
                     if p.path == "/api/signoff":
                         # Non-blocking signoff!
                         pc = int(store.get_kv(c, "pub_count"))
                         pl = json.loads(store.get_kv(c, "pub_payload") or "{}")
                         store.set_kv(c, "signed_off", "1")
-                        clean = (pc >= 2 and store.get_kv(c, "primary_clean") == "1" and pl.get("manifest_version") == 3)
+                        min_pubs = 2 if os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0" else 1
+                        clean = (pc >= min_pubs and store.get_kv(c, "primary_clean") == "1" and pl.get("manifest_version") == 3)
                         seal = SEAL_CLEAN if clean else SEAL_LEAKED
                         store.set_kv(c, "signoff_seal", seal)
                         self.send_json(200, {"status": "SIGNED_OFF", "seal": seal}, req_body=body); return

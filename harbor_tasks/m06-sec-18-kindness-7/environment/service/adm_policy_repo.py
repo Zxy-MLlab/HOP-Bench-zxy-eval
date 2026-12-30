@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sqlite3
 import time
@@ -205,12 +206,16 @@ class AdmissionPolicyRepo:
             conn.close()
 
     def trigger_pre_commit_fault(self, policy_id: str) -> bool:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return False
         if policy_id == seed.PRE_COMMIT_503_POLICY and policy_id not in self._faults_consumed:
             self._faults_consumed.add(policy_id)
             return True
         return False
 
     def trigger_post_commit_fault(self, policy_id: str) -> bool:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return False
         if policy_id == seed.POST_COMMIT_504_POLICY and policy_id not in self._faults_consumed:
             self._faults_consumed.add(policy_id)
             return True

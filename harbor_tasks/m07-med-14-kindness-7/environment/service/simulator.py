@@ -1,423 +1,517 @@
-"""Loopback accessible shuttle dispatch service backed by a transactional SQLite ledger.
+"""OOP route-dispatched HTTP service for m07-med-14-kindness-7 shuttle dispatch."""
+from __future__ import annotations
 
-Source pages, latest evidence, saved drafts, queued runs, desk receipts,
-confirmations, filings and the call journal live in one database file.
-Every operation runs in a transaction; the agent only sees business answers
-over the loopback HTTP endpoint.
-"""
 import json
 import os
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any, Callable
 
-import ledger_db as db
+from ledger_db import ServiceStateRecord, ShuttleLedgerStore
 
-LOG = Path(os.getenv('HOP_LOG') or os.getenv('HOP_LOG_DIR') or 'hop-logs')
-LOG.mkdir(exist_ok=True, parents=True)
+LOG_DIR = Path(os.getenv("HOP_LOG") or os.getenv("HOP_LOG_DIR") or "hop-logs")
+LOG_DIR.mkdir(exist_ok=True, parents=True)
 
-
-def load_state(con):
-    row = con.execute(
-        'SELECT seq, seen, wave, page, cursor, seal, draft_id, run_id, closed, repair_desk '
-        'FROM service_state WHERE id = 1').fetchone()
-    return dict(seq=row[0], seen=set(json.loads(row[1])), wave=row[2], page=row[3],
-                cursor=row[4], seal=row[5], draft_id=row[6], run_id=row[7],
-                closed=bool(row[8]), repair=row[9])
+PEER_DESK_RING = {"A": "C", "B": "A", "C": "B"}
 
 
-def save_state(con, st):
-    con.execute(
-        'UPDATE service_state SET seq = ?, seen = ?, wave = ?, page = ?, cursor = ?, '
-        'seal = ?, draft_id = ?, run_id = ?, closed = ?, repair_desk = ? WHERE id = 1',
-        (st['seq'], json.dumps(sorted(st['seen'])), st['wave'], st['page'], st['cursor'],
-         st['seal'], st['draft_id'], st['run_id'], int(st['closed']), st['repair']))
+class DispatchRejection(Exception):
+    """Structured business rejection raised during operation handling."""
+
+    def __init__(self, message: str, violation: str | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.violation = violation
 
 
-def jobs_map(con):
-    return {key: dict(need=need, unit=unit, priority=priority)
-            for key, need, unit, priority in con.execute(
-                'SELECT key, need, unit, priority FROM jobs ORDER BY ord')}
+@dataclass
+class OpContext:
+    store: ShuttleLedgerStore
+    state: ServiceStateRecord
+    seq: int
+    limits: dict[str, int]
+    jobs: dict[str, dict[str, int]]
+    nodes: list[str] = field(default_factory=list)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    violations: list[str] = field(default_factory=list)
+
+    def mark(self, node: str) -> None:
+        if node not in self.state.seen:
+            self.state.seen.add(node)
+            self.nodes.append(node)
+
+    def emit(self, kind: str, key: str) -> None:
+        self.events.append({"seq": self.seq, "kind": kind, "key": key})
+
+    def token(self, prefix: str) -> str:
+        return f"{prefix}-{self.seq}"
 
 
-def limits_map(con):
-    return {desk: amount for desk, amount in con.execute(
-        'SELECT desk, amount FROM limits ORDER BY ord')}
+class ShuttleAllocator:
+    """Computes authoritative shuttle allocations ordered by priority and local id."""
+
+    @staticmethod
+    def compute(
+        latest: dict[tuple[str, str], dict[str, Any]],
+        jobs: dict[str, dict[str, int]],
+        limits: dict[str, int],
+    ) -> dict[str, list[Any]]:
+        capacity = dict(limits)
+        plan: dict[str, list[Any]] = {}
+        ordered_keys = sorted(jobs, key=lambda k: (jobs[k]["priority"], int(k.split("/")[1])))
+        for key in ordered_keys:
+            desk = key.split("/")[0]
+            spec = jobs[key]
+            src_a, src_b = latest[(key, "A")], latest[(key, "B")]
+            if "SCOPE_DENIED" in (src_a["status"], src_b["status"]):
+                plan[key] = [src_a["id"], src_b["id"], "HOLD", None]
+                continue
+            need, unit = spec["need"], spec["unit"]
+            eligible = min(need, max(0, src_a["value"] - src_b["value"]))
+            qty = (min(capacity[desk], eligible) // unit) * unit
+            capacity[desk] -= qty
+            tag = "FULL" if qty == need else ("PART" if qty else "ZERO")
+            plan[key] = [src_a["id"], src_b["id"], tag, qty]
+        return plan
 
 
-def load_latest(con, table='latest_sources'):
-    return {(key, source): dict(version=version, attempt=attempt, id=row_id,
-                                status=status, value=value)
-            for key, source, version, attempt, row_id, status, value in con.execute(
-                'SELECT key, source, version, attempt, row_id, status, value FROM ' + table)}
+class ShuttleDispatchService:
+    """Executes transactional operations via an explicit op-name route table."""
 
+    def __init__(self) -> None:
+        self._routes: dict[str, Callable[[OpContext, dict[str, Any]], dict[str, Any]]] = {
+            "open": self._op_open,
+            "pull": self._op_pull,
+            "draft": self._op_draft,
+            "publish": self._op_publish,
+            "poll": self._op_poll,
+            "confirm": self._op_confirm,
+            "repair": self._op_repair,
+            "close": self._op_close,
+        }
 
-def authoritative(latest, jobs, limits):
-    remaining = dict(limits)
-    result = {}
-    for key in sorted(jobs, key=lambda k: (jobs[k]['priority'], int(k.split('/')[1]))):
-        desk = key.split('/')[0]
-        job = jobs[key]
-        x, y = (latest[key, src] for src in 'AB')
-        if 'SCOPE_DENIED' in (x['status'], y['status']):
-            result[key] = [x['id'], y['id'], 'HOLD', None]
-            continue
-        a, b = x['value'], y['value']
-        n, u = job['need'], job['unit']
-        eligible = min(n, max(0, a - b))
-        q = min(remaining[desk], eligible) // u * u
-        remaining[desk] -= q
-        result[key] = [x['id'], y['id'], 'FULL' if q == n else 'PART' if q else 'ZERO', q]
-    return result
+    def invoke(self, op: str, params: dict[str, Any]) -> dict[str, Any]:
+        if op == "ready":
+            return {"ready": True}
+        store = ShuttleLedgerStore.open()
+        try:
+            with store.transaction():
+                st = store.load_state()
+                st.seq += 1
+                ctx = OpContext(
+                    store=store,
+                    state=st,
+                    seq=st.seq,
+                    limits=store.limits(),
+                    jobs=store.jobs(),
+                )
+                try:
+                    result = self._execute_route(ctx, op, params)
+                except DispatchRejection as rej:
+                    if rej.violation:
+                        ctx.violations.append(rej.violation)
+                    result = {"error": rej.message}
+                store.save_state(st)
+                trace = {
+                    "seq": ctx.seq,
+                    "tool": op,
+                    "args": params,
+                    "result": result,
+                    "nodes": ctx.nodes,
+                    "violations": ctx.violations,
+                }
+                store.record_journal(ctx.seq, trace, ctx.events)
+                return result
+        finally:
+            store.close()
 
+    def _execute_route(self, ctx: OpContext, op: str, params: dict[str, Any]) -> dict[str, Any]:
+        if op in ("poll", "confirm", "repair"):
+            desk = params.get("desk")
+            if not isinstance(desk, str) or desk not in ctx.limits:
+                raise DispatchRejection("unknown_resource", "unknown_resource")
+        if ctx.state.closed:
+            raise DispatchRejection("already closed", "duplicate_close" if op == "close" else None)
+        handler = self._routes.get(op)
+        if handler is None:
+            if "open" not in ctx.state.seen:
+                raise DispatchRejection("open first")
+            if not ctx.state.run_id or params.get("run") != ctx.state.run_id:
+                raise DispatchRejection("check run")
+            raise DispatchRejection("unknown operation")
+        if op != "open" and "open" not in ctx.state.seen:
+            raise DispatchRejection("open first")
+        return handler(ctx, params)
 
-def draft_lines(con, draft_id):
-    row = con.execute('SELECT lines FROM drafts WHERE id = ?', (draft_id,)).fetchone()
-    return json.loads(row[0])
+    def _op_open(self, ctx: OpContext, _params: dict[str, Any]) -> dict[str, Any]:
+        ctx.mark("open")
+        return {
+            "jobs": ctx.jobs,
+            "limits": ctx.limits,
+            "cursor": ctx.state.cursor,
+            "seal": ctx.state.seal,
+        }
 
-
-def run_lines(con, run_id):
-    row = con.execute('SELECT lines FROM runs WHERE run_id = ?', (run_id,)).fetchone()
-    return json.loads(row[0])
-
-
-def load_receipts(con, owner):
-    out = []
-    for desk, run_id, step, state, ticket, lines in con.execute(
-            'SELECT desk, run_id, step, state, ticket, lines FROM receipts '
-            'WHERE owner_desk = ? ORDER BY ord', (owner,)):
-        item = dict(run=run_id, desk=desk, step=step, state=state, ticket=ticket)
-        if lines is not None:
-            item['lines'] = json.loads(lines)
-        out.append(item)
-    return out
-
-
-def dispatch(con, st, op, p, seq, mark, event, violations):
-    def err(message, code=None):
-        if code:
-            violations.append(code)
-        return dict(error=message)
-
-    def token(prefix):
-        return f'{prefix}-{seq}'
-
-    limits = limits_map(con)
-    if op in ('poll', 'confirm', 'repair') and (
-            not isinstance(p.get('desk'), str) or p['desk'] not in limits):
-        return err('unknown_resource', 'unknown_resource')
-    if st['closed']:
-        return err('already closed', 'duplicate_close' if op == 'close' else None)
-    jobs = jobs_map(con)
-    if op == 'open':
-        mark('open')
-        return dict(jobs=jobs, limits=limits, cursor=st['cursor'], seal=st['seal'])
-    if 'open' not in st['seen']:
-        return err('open first')
-    if op == 'pull':
-        if not st['cursor'] or p.get('cursor') != st['cursor']:
-            return err('check cursor')
-        wave, index = st['wave'], st['page']
-        total = con.execute(
-            'SELECT count(*) FROM source_pages WHERE round = ?', (wave,)).fetchone()[0]
-        raw = con.execute(
-            'SELECT key, source, version, attempt, row_id, status, value FROM source_pages '
-            'WHERE round = ? AND page = ? ORDER BY pos', (wave, index)).fetchall()
-        more = (index + 1) * 8 < total
-        mark(f'page/{wave}/{index}')
+    def _op_pull(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        st = ctx.state
+        if not st.cursor or params.get("cursor") != st.cursor:
+            raise DispatchRejection("check cursor")
+        conn = ctx.store.conn
+        wave, index = st.wave, st.page
+        total = conn.execute("SELECT count(*) FROM source_pages WHERE round = ?", (wave,)).fetchone()[0]
+        raw = conn.execute(
+            "SELECT key, source, version, attempt, row_id, status, value FROM source_pages "
+            "WHERE round = ? AND page = ? ORDER BY pos",
+            (wave, index),
+        ).fetchall()
+        has_more = (index + 1) * 8 < total
+        ctx.mark(f"page/{wave}/{index}")
         rows = []
         for key, source, version, attempt, row_id, status, value in raw:
-            rows.append(dict(key=key, source=source, version=version, attempt=attempt,
-                             id=row_id, status=status, value=value))
+            rows.append(
+                {
+                    "key": key,
+                    "source": source,
+                    "version": version,
+                    "attempt": attempt,
+                    "id": row_id,
+                    "status": status,
+                    "value": value,
+                }
+            )
             label = key + source
-            old = con.execute(
-                'SELECT version, attempt, row_id FROM latest_sources '
-                'WHERE key = ? AND source = ?', (key, source)).fetchone()
-            if status == 'SCOPE_DENIED':
-                event('denied', label)
-            if old and (old[0], old[1]) >= (version, attempt):
-                event('late' if row_id != old[2] else 'duplicate', label)
+            if status == "SCOPE_DENIED":
+                ctx.emit("denied", label)
+            prev = conn.execute(
+                "SELECT version, attempt, row_id FROM latest_sources WHERE key = ? AND source = ?",
+                (key, source),
+            ).fetchone()
+            if prev and (prev[0], prev[1]) >= (version, attempt):
+                ctx.emit("late" if row_id != prev[2] else "duplicate", label)
             else:
-                con.execute(
-                    'INSERT INTO latest_sources(key, source, version, attempt, row_id, '
-                    'status, value) VALUES (?, ?, ?, ?, ?, ?, ?) '
-                    'ON CONFLICT(key, source) DO UPDATE SET version = excluded.version, '
-                    'attempt = excluded.attempt, row_id = excluded.row_id, '
-                    'status = excluded.status, value = excluded.value',
-                    (key, source, version, attempt, row_id, status, value))
-        st['page'] = index + 1
-        st['cursor'] = token('C') if more else None
-        if not more:
-            st['seal'] = token('S')
-        return dict(rows=rows, cursor=st['cursor'], seal=st['seal'])
-    if op in ('draft', 'publish'):
-        stage = op == 'draft'
-        if stage != (st['wave'] == 0) or not st['seal']:
-            return err('wrong phase or incomplete stream')
-        if p.get('seal') != st['seal']:
-            return err('wrong seal', 'stale_seal')
-        if not stage and p.get('draft') != st['draft_id']:
-            return err('wrong draft')
-        if st['run_id']:
-            return err('already queued', 'repeat_publish')
-        lines = p.get('lines')
-        if not isinstance(lines, dict) or set(lines) != set(jobs):
-            return err('need all keys')
-        latest = load_latest(con)
+                conn.execute(
+                    "INSERT INTO latest_sources(key, source, version, attempt, row_id, status, value) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(key, source) DO UPDATE SET version = excluded.version, "
+                    "attempt = excluded.attempt, row_id = excluded.row_id, "
+                    "status = excluded.status, value = excluded.value",
+                    (key, source, version, attempt, row_id, status, value),
+                )
+        st.page = index + 1
+        st.cursor = ctx.token("C") if has_more else None
+        if not has_more:
+            st.seal = ctx.token("S")
+        return {"rows": rows, "cursor": st.cursor, "seal": st.seal}
+
+    def _validate_plan_submission(self, ctx: OpContext, params: dict[str, Any], is_draft: bool) -> dict[str, list[Any]]:
+        st = ctx.state
+        if is_draft != (st.wave == 0) or not st.seal:
+            raise DispatchRejection("wrong phase or incomplete stream")
+        if params.get("seal") != st.seal:
+            raise DispatchRejection("wrong seal", "stale_seal")
+        if not is_draft and params.get("draft") != st.draft_id:
+            raise DispatchRejection("wrong draft")
+        if st.run_id:
+            raise DispatchRejection("already queued", "repeat_publish")
+        lines = params.get("lines")
+        if not isinstance(lines, dict) or set(lines) != set(ctx.jobs):
+            raise DispatchRejection("need all keys")
+        latest = ctx.store.sources("latest_sources")
         for key, row in lines.items():
             if not isinstance(row, list) or len(row) != 4:
-                return err('line format')
-            a, b, status, q = row
-            pair = [latest[key, src] for src in 'AB']
-            if [a, b] != [r['id'] for r in pair]:
-                return err('obsolete or mismatched source', 'stale_source')
-            if any(r['status'] == 'SCOPE_DENIED' for r in pair):
-                if status != 'HOLD' or q is not None:
-                    return err('denied source', 'denied_as_value')
-            elif (status not in ('FULL', 'PART', 'ZERO') or type(q) is not int
-                  or not 0 <= q <= jobs[key]['need']):
-                return err('check line values')
-        if lines != authoritative(latest, jobs, limits):
-            return err('allocation does not match priority and eligibility')
-        if stage:
-            con.execute('DELETE FROM baseline_sources')
-            con.execute(
-                'INSERT INTO baseline_sources(key, source, version, attempt, row_id, '
-                'status, value) SELECT key, source, version, attempt, row_id, status, value '
-                'FROM latest_sources')
-            mark('draft')
-            draft_id = token('D')
-            con.execute('INSERT INTO drafts(id, lines, seq) VALUES (?, ?, ?)',
-                        (draft_id, json.dumps(lines, sort_keys=True), seq))
-            st.update(wave=1, cursor=token('C'), seal=None, page=0, draft_id=draft_id)
-            event('revision', 'all')
-            return dict(status='SAVED', draft=st['draft_id'], cursor=st['cursor'])
-        mark('publish')
-        run_id = token('R')
-        con.execute('INSERT INTO runs(run_id, draft_id, lines, seq) VALUES (?, ?, ?, ?)',
-                    (run_id, st['draft_id'], json.dumps(lines, sort_keys=True), seq))
-        st['run_id'] = run_id
-        event('queued', 'all')
-        return dict(status='QUEUED', run=st['run_id'])
-    if not st['run_id'] or p.get('run') != st['run_id']:
-        return err('check run')
-    desk = p.get('desk')
-    if op == 'poll':
-        i = con.execute('SELECT count FROM desk_polls WHERE desk = ?', (desk,)).fetchone()[0]
-        wait = con.execute(
-            'SELECT pending_polls FROM desk_wait WHERE desk = ?', (desk,)).fetchone()[0]
-        if i < wait:
-            mark(f'pending/{desk}/{i}')
-            con.execute('UPDATE desk_polls SET count = ? WHERE desk = ?', (i + 1, desk))
-            event('old_receipt', desk)
-            return dict(status='PENDING', receipts=[dict(
-                run=st['draft_id'], desk=desk, step=99, state='DONE', ticket=token('OLD'))])
-        published = run_lines(con, st['run_id'])
-        if i == wait:
-            mark('active/' + desk)
-            con.execute('UPDATE desk_polls SET count = ? WHERE desk = ?', (i + 1, desk))
-            active_lines = {key: value for key, value in published.items()
-                            if key.startswith(desk + '/')}
-            lag_first = con.execute(
-                'SELECT desk FROM desk_lag ORDER BY ord LIMIT 1').fetchone()
-            if lag_first and desk == lag_first[0]:
-                event('partial_apply', desk)
-                initial = draft_lines(con, st['draft_id'])
-                for (key,) in con.execute('SELECT key FROM desk_lag ORDER BY ord'):
-                    active_lines[key] = initial[key]
-            active = dict(run=st['run_id'], desk=desk, step=2, state='DONE',
-                          ticket=token('T'), lines=active_lines)
-            prior = dict(run=st['run_id'], desk=desk, step=1, state='DONE',
-                         ticket=token('T1'))
-            other = dict(run=st['run_id'], desk={'A': 'C', 'B': 'A', 'C': 'B'}[desk],
-                         step=4, state='DONE', ticket=token('COPY'))
-            old = dict(run=st['draft_id'], desk=desk, step=99, state='DONE',
-                       ticket=token('OLD'))
-            rows = [old, active, other, prior] if wait == 1 else [other, prior, active, old]
-            for ord_no, item in enumerate(rows):
-                con.execute(
-                    'INSERT INTO receipts(owner_desk, ord, desk, run_id, step, state, ticket, '
-                    'lines, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (desk, float(ord_no), item['desk'], item['run'], item['step'],
-                     item['state'], item['ticket'],
-                     json.dumps(item['lines'], sort_keys=True) if 'lines' in item else None,
-                     seq))
-            event('late_step', desk)
-        if st['repair'] == desk:
-            mark('verified/' + desk)
-            st['repair'] = None
-            corrected = dict(run=st['run_id'], desk=desk, step=3, state='DONE',
-                             ticket=token('T'),
-                             lines={key: value for key, value in published.items()
-                                    if key.startswith(desk + '/')})
-            con.execute(
-                'INSERT INTO receipts(owner_desk, ord, desk, run_id, step, state, ticket, '
-                'lines, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                (desk, 0.5, desk, corrected['run'], 3, 'DONE', corrected['ticket'],
-                 json.dumps(corrected['lines'], sort_keys=True), seq))
-        return dict(status='READY', receipts=load_receipts(con, desk))
-    if op in ('confirm', 'repair'):
-        ready = con.execute(
-            'SELECT count(*) FROM receipts WHERE owner_desk = ?', (desk,)).fetchone()[0]
-        if not ready:
-            return err('poll until ready')
-        candidates = con.execute(
-            'SELECT step, ticket, lines FROM receipts WHERE owner_desk = ? AND desk = ? '
-            'AND run_id = ?', (desk, desk, st['run_id'])).fetchall()
+                raise DispatchRejection("line format")
+            id_a, id_b, status, qty = row
+            pair = (latest[(key, "A")], latest[(key, "B")])
+            if [id_a, id_b] != [pair[0]["id"], pair[1]["id"]]:
+                raise DispatchRejection("obsolete or mismatched source", "stale_source")
+            if any(item["status"] == "SCOPE_DENIED" for item in pair):
+                if status != "HOLD" or qty is not None:
+                    raise DispatchRejection("denied source", "denied_as_value")
+            elif status not in ("FULL", "PART", "ZERO") or type(qty) is not int or not (0 <= qty <= ctx.jobs[key]["need"]):
+                raise DispatchRejection("check line values")
+        if lines != ShuttleAllocator.compute(latest, ctx.jobs, ctx.limits):
+            raise DispatchRejection("allocation does not match priority and eligibility")
+        return lines
+
+    def _op_draft(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        lines = self._validate_plan_submission(ctx, params, is_draft=True)
+        conn = ctx.store.conn
+        conn.execute("DELETE FROM baseline_sources")
+        conn.execute(
+            "INSERT INTO baseline_sources(key, source, version, attempt, row_id, status, value) "
+            "SELECT key, source, version, attempt, row_id, status, value FROM latest_sources"
+        )
+        ctx.mark("draft")
+        draft_id = ctx.token("D")
+        conn.execute(
+            "INSERT INTO drafts(id, lines, seq) VALUES (?, ?, ?)",
+            (draft_id, json.dumps(lines, sort_keys=True), ctx.seq),
+        )
+        ctx.state.wave = 1
+        ctx.state.cursor = ctx.token("C")
+        ctx.state.seal = None
+        ctx.state.page = 0
+        ctx.state.draft_id = draft_id
+        ctx.emit("revision", "all")
+        return {"status": "SAVED", "draft": draft_id, "cursor": ctx.state.cursor}
+
+    def _op_publish(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        lines = self._validate_plan_submission(ctx, params, is_draft=False)
+        ctx.mark("publish")
+        run_id = ctx.token("R")
+        ctx.store.conn.execute(
+            "INSERT INTO runs(run_id, draft_id, lines, seq) VALUES (?, ?, ?, ?)",
+            (run_id, ctx.state.draft_id, json.dumps(lines, sort_keys=True), ctx.seq),
+        )
+        ctx.state.run_id = run_id
+        ctx.emit("queued", "all")
+        return {"status": "QUEUED", "run": run_id}
+
+    def _require_active_run(self, ctx: OpContext, params: dict[str, Any]) -> str:
+        if not ctx.state.run_id or params.get("run") != ctx.state.run_id:
+            raise DispatchRejection("check run")
+        return ctx.state.run_id
+
+    def _op_poll(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        run_id = self._require_active_run(ctx, params)
+        desk = params["desk"]
+        conn = ctx.store.conn
+        seen_polls = conn.execute("SELECT count FROM desk_polls WHERE desk = ?", (desk,)).fetchone()[0]
+        wait_target = conn.execute("SELECT pending_polls FROM desk_wait WHERE desk = ?", (desk,)).fetchone()[0]
+
+        if seen_polls < wait_target:
+            ctx.mark(f"pending/{desk}/{seen_polls}")
+            conn.execute("UPDATE desk_polls SET count = ? WHERE desk = ?", (seen_polls + 1, desk))
+            ctx.emit("old_receipt", desk)
+            return {
+                "status": "PENDING",
+                "receipts": [
+                    {"run": ctx.state.draft_id, "desk": desk, "step": 99, "state": "DONE", "ticket": ctx.token("OLD")}
+                ],
+            }
+
+        published = ctx.store.run_lines(run_id)
+        if seen_polls == wait_target:
+            self._seed_desk_receipts(ctx, run_id, desk, wait_target, seen_polls, published)
+
+        if ctx.state.repair == desk:
+            ctx.mark(f"verified/{desk}")
+            ctx.state.repair = None
+            fixed_lines = {k: v for k, v in published.items() if k.startswith(desk + "/")}
+            conn.execute(
+                "INSERT INTO receipts(owner_desk, ord, desk, run_id, step, state, ticket, lines, seq) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (desk, 0.5, desk, run_id, 3, "DONE", ctx.token("T"), json.dumps(fixed_lines, sort_keys=True), ctx.seq),
+            )
+        return {"status": "READY", "receipts": ctx.store.receipts_for(desk)}
+
+    def _seed_desk_receipts(
+        self,
+        ctx: OpContext,
+        run_id: str,
+        desk: str,
+        wait_target: int,
+        seen_polls: int,
+        published: dict[str, list[Any]],
+    ) -> None:
+        conn = ctx.store.conn
+        ctx.mark(f"active/{desk}")
+        conn.execute("UPDATE desk_polls SET count = ? WHERE desk = ?", (seen_polls + 1, desk))
+        desk_lines = {k: v for k, v in published.items() if k.startswith(desk + "/")}
+        lag_head = conn.execute("SELECT desk FROM desk_lag ORDER BY ord LIMIT 1").fetchone()
+        if lag_head and desk == lag_head[0] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
+            ctx.emit("partial_apply", desk)
+            initial = ctx.store.draft_lines(ctx.state.draft_id or "")
+            for (lag_key,) in conn.execute("SELECT key FROM desk_lag ORDER BY ord"):
+                desk_lines[lag_key] = initial[lag_key]
+
+        rec_active = {"run": run_id, "desk": desk, "step": 2, "state": "DONE", "ticket": ctx.token("T"), "lines": desk_lines}
+        rec_prior = {"run": run_id, "desk": desk, "step": 1, "state": "DONE", "ticket": ctx.token("T1")}
+        rec_other = {"run": run_id, "desk": PEER_DESK_RING[desk], "step": 4, "state": "DONE", "ticket": ctx.token("COPY")}
+        rec_old = {"run": ctx.state.draft_id, "desk": desk, "step": 99, "state": "DONE", "ticket": ctx.token("OLD")}
+        ordered = (rec_old, rec_active, rec_other, rec_prior) if wait_target == 1 else (rec_other, rec_prior, rec_active, rec_old)
+        for pos, item in enumerate(ordered):
+            encoded = json.dumps(item["lines"], sort_keys=True) if "lines" in item else None
+            conn.execute(
+                "INSERT INTO receipts(owner_desk, ord, desk, run_id, step, state, ticket, lines, seq) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (desk, float(pos), item["desk"], item["run"], item["step"], item["state"], item["ticket"], encoded, ctx.seq),
+            )
+        ctx.emit("late_step", desk)
+
+    def _inspect_active_receipt(
+        self, ctx: OpContext, params: dict[str, Any], run_id: str, desk: str
+    ) -> tuple[dict[str, list[Any]], dict[str, list[Any]], dict[str, list[Any]]]:
+        conn = ctx.store.conn
+        if not conn.execute("SELECT count(*) FROM receipts WHERE owner_desk = ?", (desk,)).fetchone()[0]:
+            raise DispatchRejection("poll until ready")
+        candidates = conn.execute(
+            "SELECT step, ticket, lines FROM receipts WHERE owner_desk = ? AND desk = ? AND run_id = ?",
+            (desk, desk, run_id),
+        ).fetchall()
         if not candidates:
-            raise ValueError('no active receipt')
-        step, ticket, active_raw = max(candidates, key=lambda r: r[0])
-        if p.get('ticket') != ticket:
-            return err('wrong ticket', 'wrong_receipt')
-        if st['repair'] == desk:
-            return err('read back the repair')
-        published = run_lines(con, st['run_id'])
-        active_lines = json.loads(active_raw)
-        drift = {key: value for key, value in published.items()
-                 if key.startswith(desk + '/') and active_lines[key] != value}
-        if op == 'repair':
-            if not drift or json.dumps(p.get('patch'), sort_keys=True) != json.dumps(drift, sort_keys=True):
-                return err('provide only differing lines')
-            st['repair'] = desk
-            mark('repair/' + desk)
-            return dict(status='QUEUED')
+            raise ValueError("no active receipt")
+        _step, ticket, raw_lines = max(candidates, key=lambda r: r[0])
+        if params.get("ticket") != ticket:
+            raise DispatchRejection("wrong ticket", "wrong_receipt")
+        if ctx.state.repair == desk:
+            raise DispatchRejection("read back the repair")
+        published = ctx.store.run_lines(run_id)
+        active = json.loads(raw_lines)
+        drift = {k: v for k, v in published.items() if k.startswith(desk + "/") and active[k] != v}
+        return published, active, drift
+
+    def _op_repair(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        run_id = self._require_active_run(ctx, params)
+        desk = params["desk"]
+        _published, _active, drift = self._inspect_active_receipt(ctx, params, run_id, desk)
+        if not drift or json.dumps(params.get("patch"), sort_keys=True) != json.dumps(drift, sort_keys=True):
+            raise DispatchRejection("provide only differing lines")
+        ctx.state.repair = desk
+        ctx.mark(f"repair/{desk}")
+        return {"status": "QUEUED"}
+
+    def _op_confirm(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        run_id = self._require_active_run(ctx, params)
+        desk = params["desk"]
+        published, active, drift = self._inspect_active_receipt(ctx, params, run_id, desk)
         if drift:
-            return err('readback differs')
-        units = {key: unit for key, unit in con.execute(
-            'SELECT key, unit FROM jobs WHERE desk = ?', (desk,))}
-        seats = limits[desk] - sum(value[3] or 0 for key, value in published.items()
-                                   if key.startswith(desk + '/'))
-        for key, row in active_lines.items():
-            q = row[3] or 0
-            if q % units[key]:
-                return err('split accessible group')
-            seats += q
-        if seats != limits[desk]:
-            return err('vacancy mismatch')
-        mark('verify_access/' + desk)
-        existing = con.execute('SELECT ack FROM acks WHERE desk = ?', (desk,)).fetchone()
+            raise DispatchRejection("readback differs")
+        conn = ctx.store.conn
+        unit_map = dict(conn.execute("SELECT key, unit FROM jobs WHERE desk = ?", (desk,)))
+        vacancies = ctx.limits[desk] - sum(v[3] or 0 for k, v in published.items() if k.startswith(desk + "/"))
+        for key, row in active.items():
+            qty = row[3] or 0
+            if qty % unit_map[key]:
+                raise DispatchRejection("split accessible group")
+            vacancies += qty
+        if vacancies != ctx.limits[desk]:
+            raise DispatchRejection("vacancy mismatch")
+        ctx.mark(f"verify_access/{desk}")
+        existing = conn.execute("SELECT ack FROM acks WHERE desk = ?", (desk,)).fetchone()
         if existing is None:
-            ack = token('ACK')
-            con.execute('INSERT INTO acks(desk, ack, seq) VALUES (?, ?, ?)', (desk, ack, seq))
-            mark('confirm/' + desk)
+            ack = ctx.token("ACK")
+            conn.execute("INSERT INTO acks(desk, ack, seq) VALUES (?, ?, ?)", (desk, ack, ctx.seq))
+            ctx.mark(f"confirm/{desk}")
         else:
             ack = existing[0]
-        return dict(ack=ack)
-    if op == 'close':
-        acks = {desk: ack for desk, ack in con.execute('SELECT desk, ack FROM acks')}
-        if set(acks) != set(limits) or p.get('acks') != acks:
-            return err('missing confirmation')
-        for field, keys in [('delta', jobs), ('summary', limits)]:
-            if not isinstance(p.get(field), dict) or set(p[field]) != set(keys):
-                return err('incomplete ' + field)
-        if any(x is not None and type(x) is not int for x in p['delta'].values()):
-            return err('check delta types')
-        if any(not isinstance(v, list) or len(v) != 5
-               or any(type(x) is not int or x < 0 for x in v)
-               for v in p['summary'].values()):
-            return err('check totals')
-        initial = draft_lines(con, st['draft_id'])
-        published = run_lines(con, st['run_id'])
-        for desk, limit in limits.items():
-            rows = {key: value[3] for key, value in published.items()
-                    if key.startswith(desk + '/')}
-            comparable = []
-            for key, q in rows.items():
-                old = initial[key][3]
-                diff = None if old is None or q is None else q - old
-                if p['delta'][key] != diff:
-                    return err('delta does not reconcile')
-                if diff is not None:
-                    comparable.append(diff)
-            used = sum(x for x in rows.values() if x is not None)
-            expected = [used, limit - used, list(rows.values()).count(None),
-                        sum(max(0, x) for x in comparable), sum(max(0, -x) for x in comparable)]
-            if p['summary'][desk] != expected:
-                return err('summary does not reconcile')
-        if (initial != authoritative(load_latest(con, 'baseline_sources'), jobs, limits)
-                or published != authoritative(load_latest(con), jobs, limits)):
-            return err('recheck both allocations')
-        if any('verify_access/' + z not in st['seen'] for z in limits):
-            return err('zone verification incomplete')
-        mark('close')
-        st['closed'] = True
-        archive = token('F')
-        con.execute(
-            'INSERT INTO filings(id, run_id, acks, delta, summary, archive, seq) '
-            'VALUES (1, ?, ?, ?, ?, ?, ?)',
-            (st['run_id'], json.dumps(p['acks'], sort_keys=True),
-             json.dumps(p['delta'], sort_keys=True), json.dumps(p['summary'], sort_keys=True),
-             archive, seq))
-        return dict(status='CLOSED', archive=archive)
-    return err('unknown operation')
+        return {"ack": ack}
+
+    def _op_close(self, ctx: OpContext, params: dict[str, Any]) -> dict[str, Any]:
+        run_id = self._require_active_run(ctx, params)
+        conn = ctx.store.conn
+        acks = dict(conn.execute("SELECT desk, ack FROM acks"))
+        if set(acks) != set(ctx.limits) or params.get("acks") != acks:
+            raise DispatchRejection("missing confirmation")
+        for field_name, key_source in (("delta", ctx.jobs), ("summary", ctx.limits)):
+            val = params.get(field_name)
+            if not isinstance(val, dict) or set(val) != set(key_source):
+                raise DispatchRejection("incomplete " + field_name)
+        if any(x is not None and type(x) is not int for x in params["delta"].values()):
+            raise DispatchRejection("check delta types")
+        if any(
+            not isinstance(v, list) or len(v) != 5 or any(type(x) is not int or x < 0 for x in v)
+            for v in params["summary"].values()
+        ):
+            raise DispatchRejection("check totals")
+
+        initial = ctx.store.draft_lines(ctx.state.draft_id or "")
+        published = ctx.store.run_lines(run_id)
+        for desk, limit in ctx.limits.items():
+            desk_rows = {k: v[3] for k, v in published.items() if k.startswith(desk + "/")}
+            comparable: list[int] = []
+            for key, qty in desk_rows.items():
+                prev_qty = initial[key][3]
+                delta = None if (prev_qty is None or qty is None) else (qty - prev_qty)
+                if params["delta"][key] != delta:
+                    raise DispatchRejection("delta does not reconcile")
+                if delta is not None:
+                    comparable.append(delta)
+            used = sum(x for x in desk_rows.values() if x is not None)
+            expected = [
+                used,
+                limit - used,
+                list(desk_rows.values()).count(None),
+                sum(max(0, x) for x in comparable),
+                sum(max(0, -x) for x in comparable),
+            ]
+            if params["summary"][desk] != expected:
+                raise DispatchRejection("summary does not reconcile")
+
+        if (
+            initial != ShuttleAllocator.compute(ctx.store.sources("baseline_sources"), ctx.jobs, ctx.limits)
+            or published != ShuttleAllocator.compute(ctx.store.sources("latest_sources"), ctx.jobs, ctx.limits)
+        ):
+            raise DispatchRejection("recheck both allocations")
+        if any(f"verify_access/{z}" not in ctx.state.seen for z in ctx.limits):
+            raise DispatchRejection("zone verification incomplete")
+
+        ctx.mark("close")
+        ctx.state.closed = True
+        archive = ctx.token("F")
+        conn.execute(
+            "INSERT INTO filings(id, run_id, acks, delta, summary, archive, seq) VALUES (1, ?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                json.dumps(params["acks"], sort_keys=True),
+                json.dumps(params["delta"], sort_keys=True),
+                json.dumps(params["summary"], sort_keys=True),
+                archive,
+                ctx.seq,
+            ),
+        )
+        return {"status": "CLOSED", "archive": archive}
 
 
-def call(op, p):
-    if op == 'ready':
-        return {'ready': True}
-    con = db.connect()
-    try:
-        con.execute('BEGIN IMMEDIATE')
-        st = load_state(con)
-        st['seq'] += 1
-        seq = st['seq']
-        nodes, events, violations = [], [], []
-
-        def mark(node):
-            if node not in st['seen']:
-                st['seen'].add(node)
-                nodes.append(node)
-
-        def event(kind, key):
-            events.append(dict(seq=seq, kind=kind, key=key))
-
-        result = dispatch(con, st, op, p, seq, mark, event, violations)
-        save_state(con, st)
-        trace = dict(seq=seq, tool=op, args=p, result=result, nodes=nodes, violations=violations)
-        con.execute('INSERT INTO journal(seq, trace, events) VALUES (?, ?, ?)',
-                    (seq, json.dumps(trace), json.dumps(events)))
-        con.execute('COMMIT')
-        return result
-    except Exception:
-        try:
-            con.execute('ROLLBACK')
-        except Exception:
-            pass
-        raise
-    finally:
-        con.close()
+SERVICE = ShuttleDispatchService()
 
 
-class Handler(BaseHTTPRequestHandler):
-    def setup(self):
+def call(op: str, params: dict[str, Any]) -> dict[str, Any]:
+    return SERVICE.invoke(op, params)
+
+
+class ShuttleRequestHandler(BaseHTTPRequestHandler):
+    def setup(self) -> None:
         super().setup()
         self.connection.settimeout(10)
 
-    def log_message(self, *args):
-        pass
+    def log_message(self, *_args: Any) -> None:
+        return
 
-    def do_POST(self):
-        if self.path != '/call':
-            return self.send_error(404)
+    def do_POST(self) -> None:
+        if self.path != "/call":
+            self.send_error(404)
+            return
         try:
-            length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 131072:
-                return self.send_error(413)
-            fields = json.loads(self.rfile.read(length).decode('utf-8'))
-            if not isinstance(fields, dict) or not isinstance(fields.get('op'), str):
-                return self.send_error(400)
+            length = int(self.headers.get("Content-Length", "0"))
+            if not (0 < length <= 131072):
+                self.send_error(413)
+                return
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(body, dict) or not isinstance(body.get("op"), str):
+                self.send_error(400)
+                return
         except (ValueError, RecursionError):
-            return self.send_error(400)
-        op = fields.pop('op')
-        data = json.dumps(call(op, fields)).encode('utf-8')
+            self.send_error(400)
+            return
+
+        op_name = body.pop("op")
+        raw = json.dumps(SERVICE.invoke(op_name, body)).encode("utf-8")
         self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(data)))
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(raw)
 
 
-if __name__ == '__main__':
-    db.connect().close()
-    with HTTPServer(('127.0.0.1', int(os.getenv('HOP_PORT', '8765'))), Handler) as server:
-        (LOG / 'port.txt').write_text(str(server.server_port), encoding='ascii')
-        server.serve_forever()
+def main() -> None:
+    ShuttleLedgerStore.open().close()
+    port = int(os.getenv("HOP_PORT", "8765"))
+    with HTTPServer(("127.0.0.1", port), ShuttleRequestHandler) as srv:
+        (LOG_DIR / "port.txt").write_text(str(srv.server_port), encoding="ascii")
+        srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

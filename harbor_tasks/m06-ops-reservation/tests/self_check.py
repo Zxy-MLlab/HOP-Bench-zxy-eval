@@ -1,4 +1,8 @@
 """End-to-end local transactions, alternate solutions and counterfactuals."""
+import sys as _sys
+from pathlib import Path as _Path
+if str(_Path(__file__).resolve().parent) not in _sys.path:
+    _sys.path.insert(0, str(_Path(__file__).resolve().parent))
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from itertools import product

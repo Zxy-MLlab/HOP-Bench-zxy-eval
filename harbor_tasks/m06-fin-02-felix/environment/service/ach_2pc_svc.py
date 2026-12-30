@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -159,7 +160,8 @@ def make_handler(store: AchStore):
                     if not res or res["reservation_id"] != res_id:
                         self.reply(400, {"error": "missing_or_invalid_reservation", "item_id": iid}, body)
                         return
-                    if iid == S.PRE_COMMIT_503_ITEM and iid not in store.faults_fired:
+                    inject_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+                    if inject_on and iid == S.PRE_COMMIT_503_ITEM and iid not in store.faults_fired:
                         store.faults_fired.add(iid)
                         self.reply(
                             503,
@@ -174,7 +176,7 @@ def make_handler(store: AchStore):
                         (iid, res_id, trace_no, item["amount_cents"], item["employee_name"]),
                     )
                     conn.execute("UPDATE ach_reservations SET state='COMMITTED' WHERE item_id=?", (iid,))
-                    if iid == S.POST_COMMIT_504_ITEM and iid not in store.faults_fired:
+                    if inject_on and iid == S.POST_COMMIT_504_ITEM and iid not in store.faults_fired:
                         store.faults_fired.add(iid)
                         self.reply(
                             504,

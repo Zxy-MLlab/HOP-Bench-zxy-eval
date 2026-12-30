@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -126,7 +127,8 @@ def commit_refund(
         ).fetchone()
         if not hold_row or hold_row["hold_token"] != hold_token:
             return 400, {"error": "missing_or_invalid_hold", "case_id": case_id}, ""
-        if case_id == seed.PRE_COMMIT_503_CASE and case_id not in rt["fired"]:
+        inject_faults = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+        if inject_faults and case_id == seed.PRE_COMMIT_503_CASE and case_id not in rt["fired"]:
             rt["fired"].add(case_id)
             return (
                 503,
@@ -145,7 +147,7 @@ def commit_refund(
             (case_id, hold_token, arn_code, case["refund_cents"], case["merchant_id"]),
         )
         conn.execute("UPDATE cbk_holds SET status='REFUNDED' WHERE case_id=?", (case_id,))
-        if case_id == seed.POST_COMMIT_504_CASE and case_id not in rt["fired"]:
+        if inject_faults and case_id == seed.POST_COMMIT_504_CASE and case_id not in rt["fired"]:
             rt["fired"].add(case_id)
             return (
                 504,

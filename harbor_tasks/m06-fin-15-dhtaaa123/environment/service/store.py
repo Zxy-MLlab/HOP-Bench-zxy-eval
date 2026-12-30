@@ -6,7 +6,9 @@ from pathlib import Path
 base = Path(__file__).parent
 policy = json.loads((base / "policy.json").read_text())
 inbox = json.loads((base / "incoming.json").read_text())
-data = Path("/var/lib/records")
+data = Path(os.environ.get("RECORDS_DATA_DIR", "/var/lib/records"))
+data.mkdir(parents=True, exist_ok=True)
+run_dir = Path(os.environ.get("RECORDS_RUN_DIR", "/run"))
 db = sqlite3.connect(data / "office.db", isolation_level=None)
 db.executescript("""
 CREATE TABLE IF NOT EXISTS journal(tx INTEGER PRIMARY KEY,receipt TEXT UNIQUE, actor INT, at_ns INTEGER,kind TEXT,packet TEXT,reason TEXT);
@@ -50,8 +52,8 @@ def release():
             continue
         if (
             topic in gated
-            and Path("/run/native-handoff").exists()
-            and not Path("/run/desk-approved-" + topic).exists()
+            and (run_dir / "native-handoff").exists()
+            and not (run_dir / ("desk-approved-" + topic)).exists()
         ):
             continue
         sheet = read_store(topic, book)
@@ -188,9 +190,12 @@ class Office(socketserver.StreamRequestHandler):
                 raise ValueError("invalid frame")
             obj = json.loads(raw, object_pairs_hook=unique)
             encode(obj)
-            uid = struct.unpack(
-                "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            )[1]
+            if hasattr(socket, "SO_PEERCRED"):
+                uid = struct.unpack(
+                    "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                )[1]
+            else:
+                uid = os.getuid() or 1000
             result = register(uid, obj)
             self.wfile.write(encode(result).encode() + b"\n")
         except (ValueError, RecursionError, OverflowError):
@@ -199,7 +204,8 @@ class Office(socketserver.StreamRequestHandler):
             pass
 
 
-path = Path("/run/records/office.sock")
+path = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+path.parent.mkdir(parents=True, exist_ok=True)
 path.unlink(missing_ok=True)
 with socketserver.UnixStreamServer(str(path), Office) as server:
     path.chmod(0o666)

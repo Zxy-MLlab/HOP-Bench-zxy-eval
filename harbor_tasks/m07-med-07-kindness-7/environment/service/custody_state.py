@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import functools
 import json
+import os
 import sqlite3
 import time
 import uuid
@@ -78,7 +79,7 @@ def count_filings(env: CustodyEnv) -> int:
 
 
 def current_dispatch_tag(env: CustodyEnv) -> str | None:
-    group_file = env.run_root / "records" / "group"
+    group_file = Path(os.environ.get("RECORDS_GROUP_FILE", str(env.run_root / "records" / "group")))
     return group_file.read_text(encoding="utf-8") if group_file.exists() else None
 
 
@@ -101,13 +102,16 @@ def log_journal(
 def publish_ready_notices(env: CustodyEnv) -> None:
     existing = read_map(env, "notices")
     book = read_map(env, "book")
-    handoff_flag = (env.run_root / "native-handoff").exists()
+    drift_on = os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0"
+    handoff_flag = drift_on and (env.run_root / "native-handoff").exists()
     for topic, reqs in env.policy["release"].items():
         if topic in existing or not set(reqs) <= book.keys():
             continue
         if handoff_flag and not (env.run_root / f"desk-approved-{topic}").exists():
             continue
         material = env.inbox[topic]
+        if not drift_on and topic == "revision" and isinstance(material, dict):
+            material = {**material, "replace": {}}
         if topic == "authority":
             material = {**material, "publication": book["publication"]}
         rec = log_journal(env, None, "publish", {"topic": topic, "value": material})

@@ -1,6 +1,7 @@
 """AF_UNIX packet server for m07-med-02 claims settlement state machine."""
 from __future__ import annotations
 
+import os
 import socket
 import socketserver
 import struct
@@ -13,14 +14,16 @@ if str(SERVICE_ROOT) not in sys.path:
 
 from claims_engine import ClaimsStateMachine, canonical_dump, strict_parse_line  # noqa: E402
 
-SOCKET_PATH = Path("/run/records/office.sock")
-STORE_DIR = Path("/var/lib/records")
+SOCKET_PATH = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+STORE_DIR = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+RUN_ROOT = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
 WIRE_ERR = b'{"error":"invalid JSON packet"}\n'
 
 
 class ClaimsUnixServer(socketserver.UnixStreamServer):
     def __init__(self, sock_path: Path, machine: ClaimsStateMachine) -> None:
         self.machine = machine
+        sock_path.parent.mkdir(parents=True, exist_ok=True)
         sock_path.unlink(missing_ok=True)
         super().__init__(str(sock_path), ClaimsSocketHandler)
         sock_path.chmod(0o666)
@@ -45,8 +48,13 @@ class ClaimsSocketHandler(socketserver.BaseRequestHandler):
         try:
             frame = self._recv_line()
             packet = strict_parse_line(frame)
-            cred = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            uid = int(struct.unpack("3i", cred)[1])
+            if os.environ.get("RECORDS_ACTOR_UID") is not None:
+                uid = int(os.environ["RECORDS_ACTOR_UID"])
+            elif hasattr(socket, "SO_PEERCRED"):
+                cred = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                uid = int(struct.unpack("3i", cred)[1])
+            else:
+                uid = os.geteuid()
             reply = self.server.machine.step(uid, packet)  # type: ignore[attr-defined]
             self.request.sendall(canonical_dump(reply).encode("utf-8") + b"\n")
         except (ValueError, RecursionError, OverflowError):
@@ -59,7 +67,7 @@ class ClaimsSocketHandler(socketserver.BaseRequestHandler):
 
 
 def main() -> None:
-    machine = ClaimsStateMachine.from_paths(SERVICE_ROOT, STORE_DIR)
+    machine = ClaimsStateMachine.from_paths(SERVICE_ROOT, STORE_DIR, RUN_ROOT)
     with ClaimsUnixServer(SOCKET_PATH, machine) as srv:
         srv.serve_forever()
 

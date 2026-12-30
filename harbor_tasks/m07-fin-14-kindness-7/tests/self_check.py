@@ -1,4 +1,8 @@
 """Run independent loopback services, including abrupt termination after durable writes."""
+import sys as _sys
+from pathlib import Path as _Path
+if str(_Path(__file__).resolve().parent) not in _sys.path:
+    _sys.path.insert(0, str(_Path(__file__).resolve().parent))
 import json,os,sys,subprocess,tempfile,time,http.client
 from decimal import Decimal, ROUND_HALF_EVEN
 from graphlib import TopologicalSorter

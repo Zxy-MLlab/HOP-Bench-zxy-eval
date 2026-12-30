@@ -1,13 +1,117 @@
 """Offline checks on an actual successful snapshot, no simulated client evidence."""
 
-import copy, json, sys
+import copy, json, os, shutil, socket, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verifier import score, load, dump, replay, failures
 
+
+def _build_live_snapshot():
+    task_root = Path(__file__).resolve().parent.parent
+    env_dir = task_root / "environment"
+    store_script = env_dir / "service" / "store.py"
+    oracle_script = task_root / "solution" / "oracle.py"
+    public_dir = env_dir / "public"
+
+    with tempfile.TemporaryDirectory(prefix="m07_") as td:
+        tmp = Path(td)
+        records_dir = tmp / "records"
+        records_dir.mkdir(parents=True, exist_ok=True)
+        sock_path = tmp / "office.sock"
+        group_file = tmp / "group"
+        run_root = tmp / "run"
+        run_root.mkdir(parents=True, exist_ok=True)
+        archive_dir = tmp / "archive"
+        shutil.copytree(public_dir, archive_dir)
+
+        svc_env = dict(os.environ)
+        svc_env.update(
+            RECORDS_DIR=str(records_dir),
+            RECORDS_SOCK=str(sock_path),
+            RECORDS_GROUP_FILE=str(group_file),
+            RECORDS_RUN_ROOT=str(run_root),
+            RECORDS_ACTOR_UID="1000",
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-IB", str(store_script)],
+            env=svc_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            deadline = time.monotonic() + 5.0
+            ready = False
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    err = proc.stderr.read().decode("utf-8", errors="replace")
+                    raise RuntimeError(f"store.py exited early ({proc.returncode}): {err}")
+                if sock_path.exists():
+                    try:
+                        with socket.socket(socket.AF_UNIX) as probe:
+                            probe.settimeout(1.0)
+                            probe.connect(str(sock_path))
+                            probe.sendall(b"null\n")
+                            if probe.makefile("rb").readline():
+                                ready = True
+                                break
+                    except OSError:
+                        pass
+                time.sleep(0.05)
+            if not ready:
+                raise RuntimeError("store.py socket did not become ready in time")
+
+            runner = (
+                "import sys; from pathlib import Path\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "code = Path(sys.argv[2]).read_text(encoding='utf-8')\n"
+                "code = code.replace('/workspace/archive/opening.json', sys.argv[3])\n"
+                "exec(compile(code, sys.argv[2], 'exec'), {'__name__': '__main__', '__file__': sys.argv[2]})\n"
+            )
+            oracle_env = dict(os.environ)
+            oracle_env["RECORDS_SOCK"] = str(sock_path)
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    "-c",
+                    runner,
+                    str(env_dir),
+                    str(oracle_script),
+                    str(archive_dir / "opening.json"),
+                ],
+                cwd=str(tmp),
+                env=oracle_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(f"oracle.py failed ({res.returncode}): {res.stderr}\n{res.stdout}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+        db_file = records_dir / "office.db"
+        with sqlite3.connect(f"file:{db_file}?mode=ro", uri=True) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            return {
+                table: [dict(r) for r in db.execute(f"SELECT * FROM {table} ORDER BY tx")]
+                for table in ("journal", "book", "notices", "deliveries")
+            }
+
+
 if __name__ == "__main__":
-    s = json.loads(Path(sys.argv[1]).read_text())
+    if len(sys.argv) >= 2:
+        s = json.loads(Path(sys.argv[1]).read_text())
+    else:
+        s = _build_live_snapshot()
     result = score(s)
     assert result["reward"] == 1
     assert result["metrics"]["accuracy"] == 1 and result["counts"]["accuracy"] == [1,1]

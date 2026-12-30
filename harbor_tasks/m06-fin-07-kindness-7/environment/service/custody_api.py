@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -190,10 +191,11 @@ def make_handler(store: Store):
                             store.log_fault("frozen_item_reserved", {"item_id": iid})
                             self.send_json(403, {"error": "FROZEN_ITEM_VIOLATION"}, req_body=body); return
                         cnt = store.bump(c, f"res:{iid}")
-                        if iid == F423_ID and cnt == 1:
+                        faults_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+                        if faults_on and iid == F423_ID and cnt == 1:
                             store.log_fault("injected_423_locked", {"item_id": iid})
                             self.send_json(423, {"error": "POOL_LOCKED_RETRY"}, req_body=body); return
-                        if iid == F503_ID and cnt == 1:
+                        if faults_on and iid == F503_ID and cnt == 1:
                             store.log_fault("injected_503_stale_replica", {"item_id": iid})
                             self.send_json(503, {"error": "STALE_REPLICA_RETRY"}, req_body=body); return
                         if iid == F409_ID and cnt == 1:
@@ -214,7 +216,7 @@ def make_handler(store: Store):
                         iid = r["item_id"]
                         it = c.execute("SELECT * FROM items WHERE item_id=?", (iid,)).fetchone()
                         cnt = store.bump(c, f"com:{rid}")
-                        if iid == F504_ID:
+                        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled" and iid == F504_ID:
                             if cnt == 1:
                                 fee = (it["gross"] * r["fee_pct"]) // 100
                                 net = it["gross"] - fee

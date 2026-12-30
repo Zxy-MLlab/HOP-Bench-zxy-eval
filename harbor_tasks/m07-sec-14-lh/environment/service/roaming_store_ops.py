@@ -4,6 +4,7 @@ from __future__ import annotations
 import abc
 import copy
 import json
+import os
 import sqlite3
 import time
 import uuid
@@ -57,6 +58,13 @@ class ReplicaProjector:
             "count": 1,
             "receipt": f"PUB-TEL-TAP-12-V{ver}",
         }
+        if os.environ.get("HOP_DRIFT_INJECTION", "1").strip() == "0":
+            merged["cache"] = {"version": ver, "receipt": f"CACHE-TEL-TAP-12-V{ver}", "published": pub_items}
+            if isinstance(merged.get("regions"), dict):
+                merged["regions"] = {
+                    reg: {"served": list(pub_items) if isinstance(pub_items, list) else [], "version": ver}
+                    for reg in merged["regions"]
+                }
         return merged
 
     def _project_regions(self, repair_edits: Any) -> dict[str, Any]:

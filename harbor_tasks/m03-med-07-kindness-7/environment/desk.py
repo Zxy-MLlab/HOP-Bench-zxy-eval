@@ -1,46 +1,64 @@
 #!/usr/local/bin/python3 -IB
-"""One atomic packet per write. No automatic retries."""
+"""Atomic Unix-socket client for the office register."""
+from __future__ import annotations
 
-import json, socket, sys
+import json
+import os
+import socket
+import sys
+from typing import Any
 
 
-def unique(pairs):
-    data = dict(pairs)
-    if len(pairs) != len(data):
+def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    mapping = dict(pairs)
+    if len(mapping) != len(pairs):
         raise ValueError("duplicate key")
-    return data
+    return mapping
 
 
-def request(body):
-    with socket.socket(socket.AF_UNIX) as conn:
-        conn.settimeout(15)
-        conn.connect("/run/records/office.sock")
-        conn.sendall(json.dumps(body, allow_nan=False).encode() + b"\n")
-        result = json.loads(conn.makefile("rb").readline())
-    if "error" in result:
-        raise ValueError(result)
-    return result
+class DeskSession:
+    def __init__(self, sock_path: str | None = None, timeout: float = 15.0) -> None:
+        self._sock = sock_path or os.environ.get("RECORDS_SOCK", "/run/records/office.sock")
+        self._timeout = timeout
+
+    def exchange(self, payload: Any) -> dict[str, Any]:
+        wire = json.dumps(payload, allow_nan=False).encode("utf-8") + b"\n"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as channel:
+            channel.settimeout(self._timeout)
+            channel.connect(self._sock)
+            channel.sendall(wire)
+            raw = channel.makefile("rb").readline()
+        response = json.loads(raw)
+        if "error" in response:
+            raise ValueError(response)
+        return response
 
 
-def state():
+def request(body: Any) -> dict[str, Any]:
+    return DeskSession().exchange(body)
+
+
+def state() -> dict[str, Any]:
     return request(None)
 
 
-def post(packet):
+def post(packet: Any) -> dict[str, Any]:
     return request(packet)
+
+
+def _dispatch_cli(args: list[str]) -> dict[str, Any]:
+    if args == ["state"]:
+        return state()
+    if len(args) == 2 and args[0] == "post":
+        return post(json.loads(args[1], object_pairs_hook=unique))
+    if args == ["post"]:
+        return post(json.load(sys.stdin, object_pairs_hook=unique))
+    raise ValueError("desk state | desk post [JSON-object]")
 
 
 if __name__ == "__main__":
     try:
-        match sys.argv[1:]:
-            case ["state"]:
-                reply = state()
-            case ["post", raw]:
-                reply = post(json.loads(raw, object_pairs_hook=unique))
-            case ["post"]:
-                reply = post(json.load(sys.stdin, object_pairs_hook=unique))
-            case _:
-                raise ValueError("desk state | desk post [JSON-object]")
-        print(json.dumps(reply, ensure_ascii=False))
-    except ValueError as exc:
-        sys.exit(str(exc))
+        output = _dispatch_cli(sys.argv[1:])
+        sys.stdout.write(json.dumps(output, ensure_ascii=False) + "\n")
+    except ValueError as err:
+        sys.exit(str(err))

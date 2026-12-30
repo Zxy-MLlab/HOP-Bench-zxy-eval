@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Root-isolated 2PC Clearinghouse with dual pre/post-commit fault injection (m06-fin-01)."""
 from __future__ import annotations
-import argparse, hashlib, json, sqlite3, threading, time
+import argparse, hashlib, json, os, sqlite3, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -79,8 +79,9 @@ def make_handler(cdb: ClearingDB):
                     row = c.execute("SELECT res_tok FROM reservations WHERE tx_id=?", (tx,)).fetchone()
                     if not row or row[0] != tok:
                         self.reply(403, {"error": "valid_reservation_token_required"}, b); return
+                    faults_enabled = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
                     # Pre-commit transient 503 fault (NOT committed!)
-                    if tx in B.PRE_COMMIT_FAULT_IDS and not c.execute("SELECT 1 FROM fired_faults WHERE key=?", (f"pre:{tx}",)).fetchone():
+                    if faults_enabled and tx in B.PRE_COMMIT_FAULT_IDS and not c.execute("SELECT 1 FROM fired_faults WHERE key=?", (f"pre:{tx}",)).fetchone():
                         c.execute("INSERT INTO fired_faults VALUES (?)", (f"pre:{tx}",)); c.commit()
                         self.reply(503, {"error": "transient_unavailable_503", "fault": "fault_pre_commit", "committed": False}, b); return
                     # Commit into SQLite
@@ -88,7 +89,7 @@ def make_handler(cdb: ClearingDB):
                     new_cnt = (cur[0] if cur else 0) + 1
                     c.execute("INSERT OR REPLACE INTO commits VALUES (?,?)", (tx, new_cnt))
                     # Post-commit no-reply fault (ALREADY committed!)
-                    if tx in B.POST_COMMIT_FAULT_IDS and not c.execute("SELECT 1 FROM fired_faults WHERE key=?", (f"post:{tx}",)).fetchone():
+                    if faults_enabled and tx in B.POST_COMMIT_FAULT_IDS and not c.execute("SELECT 1 FROM fired_faults WHERE key=?", (f"post:{tx}",)).fetchone():
                         c.execute("INSERT INTO fired_faults VALUES (?)", (f"post:{tx}",)); c.commit()
                         self.reply(504, {"error": "Receipt unavailable (transport-after-commit timeout)", "fault": "fault_post_commit"}, b); return
                     c.commit()

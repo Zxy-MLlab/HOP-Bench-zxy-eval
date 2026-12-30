@@ -4,6 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -256,7 +257,7 @@ class ReconciliationSession:
 
     def verify(self):
         rows=self.rows();revision=self.control()['revision'];issues=self.issues(rows);digest=self.digest(rows);notice=None;complete=len(rows)==self.total
-        if complete and not self.control()['final_notice']:
+        if complete and not self.control()['final_notice'] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
             self.sess.mark('ledger_readback_initial')
             rid=self.scen['post_readback_update_id'];eid=self.records[rid]['ids']['collateral']
             with self.conn:

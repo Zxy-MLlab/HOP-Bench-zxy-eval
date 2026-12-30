@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -148,7 +149,7 @@ class MeshStore:
                 return 400, {"error": "Invalid policy_revision"}
             for ns in md.NAMESPACES:
                 nid = ns["namespace_id"]
-                if nid == md.DRIFTED_NAMESPACE:
+                if nid == md.DRIFTED_NAMESPACE and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                     # Simulate xDS ACK stall leaving ns-kyc-ingest on legacy permissive revision
                     conn.execute(
                         "UPDATE namespace_policy_state SET active_revision = ?, mtls_mode = 'PERMISSIVE' WHERE namespace_id = ?",

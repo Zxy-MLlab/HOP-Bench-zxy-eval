@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -278,7 +279,7 @@ def make_handler(store: FailoverStore):
                         failed.append("pre_promotion_lag_gate_not_validated")
                     if meta.get("promoted") != "1":
                         failed.append("shards_not_promoted")
-                    if meta.get("resync_done") != "1":
+                    if meta.get("resync_done") != "1" and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                         failed.append("post_promotion_drift_unresynced")
                     if meta.get("readback_converged") != "1":
                         failed.append("post_resync_readback_unconfirmed")
@@ -366,7 +367,7 @@ def make_handler(store: FailoverStore):
                     with store._conn() as conn:
                         for s in shards:
                             sid = s["shard_id"]
-                            if sid == POST_PROMOTION_DRIFT["shard_id"]:
+                            if sid == POST_PROMOTION_DRIFT["shard_id"] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                                 conn.execute(
                                     """
                                     UPDATE shard_state

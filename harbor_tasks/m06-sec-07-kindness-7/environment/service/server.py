@@ -143,8 +143,9 @@ class ArchiveVault:
                 bm = conn.execute("SELECT confirmed FROM batch_meta WHERE batch = ?", (batch,)).fetchone()
                 if bm and bm["confirmed"]:
                     return HTTPStatus.FORBIDDEN, {"error": "batch_already_confirmed_immutable"}, {}
+                faults_enabled = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
                 # ARC-N3: 1st call -> 429; 2nd call -> partial commit (first 2 shards) + 503!
-                if batch == "ARC-N3":
+                if faults_enabled and batch == "ARC-N3":
                     hit = self._bump(conn, "post_n3")
                     if hit == 1:
                         conn.commit()
@@ -159,7 +160,7 @@ class ArchiveVault:
                         return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "service_unavailable"}, {}
 
                 # ARC-N4: 1st call -> standby peer commits SH-401 concurrently & returns 409 Conflict!
-                if batch == "ARC-N4":
+                if faults_enabled and batch == "ARC-N4":
                     meta = conn.execute("SELECT peer_conflict_triggered FROM batch_meta WHERE batch = ?", (batch,)).fetchone()
                     if not meta["peer_conflict_triggered"]:
                         conn.execute("UPDATE batch_meta SET peer_conflict_triggered = 1 WHERE batch = ?", (batch,))

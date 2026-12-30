@@ -1,13 +1,98 @@
 """Offline checks on an actual successful snapshot, no simulated client evidence."""
 
-import copy, json, sys
+import copy, json, os, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verifier import score, load, dump, replay, failures
 
+
+def _capture_oracle_snapshot():
+    task_dir = Path(__file__).resolve().parent.parent
+    env_dir = task_dir / "environment"
+    public_dir = env_dir / "public"
+    store_py = env_dir / "service" / "store.py"
+    oracle_py = task_dir / "solution" / "oracle.py"
+    tmp_base = "/tmp" if Path("/tmp").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=tmp_base, prefix="m03sc_") as tmp:
+        root = Path(tmp)
+        data_dir = root / "data"
+        sock_path = root / "office.sock"
+        work_dir = root / "work"
+        data_dir.mkdir()
+        work_dir.mkdir()
+        (work_dir / "archive").symlink_to(public_dir)
+        srv_env = os.environ.copy()
+        srv_env.update(
+            RECORDS_DIR=str(data_dir),
+            RECORDS_SOCK=str(sock_path),
+            RECORDS_GROUP_FILE=str(root / "group"),
+            RECORDS_ARCHIVE_DIR=str(public_dir),
+            RECORDS_RUN_DIR=str(root / "run"),
+            RECORDS_ACTOR_UID="1000",
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-IB", str(store_py)],
+            env=srv_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    out, err = proc.communicate()
+                    raise RuntimeError(f"store exited early ({proc.returncode}): {out} {err}")
+                if sock_path.exists():
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("timed out waiting for store socket")
+            runner = (
+                "import builtins, os, runpy, sys\n"
+                f"sys.path.insert(0, {str(env_dir)!r})\n"
+                f"_pub = {str(public_dir)!r}\n"
+                "_orig_open = builtins.open\n"
+                "def _open(file, *a, **kw):\n"
+                "    if isinstance(file, (str, os.PathLike)):\n"
+                "        p = os.fspath(file)\n"
+                "        if p.startswith('/workspace/archive/'):\n"
+                "            file = os.path.join(_pub, p[len('/workspace/archive/'):])\n"
+                "    return _orig_open(file, *a, **kw)\n"
+                "builtins.open = _open\n"
+                f"runpy.run_path({str(oracle_py)!r}, run_name='__main__')\n"
+            )
+            ora_env = os.environ.copy()
+            ora_env["RECORDS_SOCK"] = str(sock_path)
+            res = subprocess.run(
+                [sys.executable, "-IB", "-c", runner],
+                cwd=str(work_dir),
+                env=ora_env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(f"oracle failed ({res.returncode}): {res.stdout}\n{res.stderr}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        with sqlite3.connect(str(data_dir / "office.db")) as db:
+            db.row_factory = sqlite3.Row
+            assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            return {
+                table: [dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")]
+                for table in ("journal", "book", "notices", "deliveries")
+            }
+
+
 if __name__ == "__main__":
-    s = json.loads(Path(sys.argv[1]).read_text())
+    s = json.loads(Path(sys.argv[1]).read_text()) if len(sys.argv) > 1 else _capture_oracle_snapshot()
     result = score(s)
     assert result["reward"] == 1
     assert result["metrics"]["accuracy"] == 1 and result["counts"]["accuracy"] == [1,1]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 import uuid
@@ -185,7 +186,8 @@ class SqliteWitnessRepository:
 
     def append_journal(self, actor: int | None, kind: str, packet: Any, reason: str = "") -> JournalStamp:
         rcpt = uuid.uuid4().hex
-        grp_path = self._run_root / "records" / "group"
+        grp_override = os.environ.get("RECORDS_GROUP_FILE")
+        grp_path = Path(grp_override) if grp_override else (self._run_root / "records" / "group")
         dispatch = grp_path.read_text(encoding="utf-8") if grp_path.exists() else None
         tx_id = self._conn.execute(
             "INSERT INTO journal(receipt,actor,at_ns,kind,packet,reason,dispatch) VALUES (?,?,?,?,?,?,?)",

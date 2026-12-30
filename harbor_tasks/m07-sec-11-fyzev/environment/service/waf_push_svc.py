@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -211,7 +212,7 @@ class WafPushStore:
                 tpath = str(r["target_path"])
                 act = str(r["action"])
                 # Inject live false-positive spike on WAF-906
-                live_fp = NOISY_SPIKE_FP if rid == NOISY_RULE_ID else RULE_FP_BY_ID.get(rid, 0.25)
+                live_fp = NOISY_SPIKE_FP if (rid == NOISY_RULE_ID and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0") else RULE_FP_BY_ID.get(rid, 0.25)
                 conn.execute(
                     """
                     INSERT INTO deployed_rules(rule_id, target_path, action, live_fp_rate_pct, adjusted)

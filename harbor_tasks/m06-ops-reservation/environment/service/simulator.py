@@ -196,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,RecursionError):
             return self.send_error(400)
         op = args.pop("op")
-        fault_mode = os.getenv("HOP_FAULT_INJECTION_MODE", "dual_mode_strict")
+        fault_mode = os.getenv("HOP_FAULT_INJECTION_MODE", "dual_mode_strict").strip().lower()
         # Dual-mode M06 runtime fault injection:
         # 1) Pre-commit transient HTTP 503 on first hold (no commit performed)
         if fault_mode != "disabled" and op == "hold":

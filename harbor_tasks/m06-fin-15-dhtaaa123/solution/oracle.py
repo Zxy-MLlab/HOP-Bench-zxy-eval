@@ -1,5 +1,5 @@
 """Dynamic solver for 2024 Treasury curve archival with crash recovery."""
-import json
+import json, os
 from pathlib import Path
 from desk import post, state
 
@@ -17,7 +17,7 @@ def summarize(rows, ep):
 
 
 def main():
-    op = json.loads(Path("/workspace/archive/opening.json").read_text())
+    op = json.loads((Path(os.environ.get("ARCHIVE_DIR", "/workspace/archive")) / "opening.json").read_text())
     batches = op["batches"]
     post({"send": {k: len(batches[k]["committed_prefix"]) for k in sorted(batches)}})
     outage = state()["notices"]["outage"]["parser_exits"]

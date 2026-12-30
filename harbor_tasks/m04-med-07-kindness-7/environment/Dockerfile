@@ -20,7 +20,11 @@ COPY launcher/ /opt/desk-harness/
 RUN chmod 755 /opt/harness_config /opt/desk-harness \
  && chmod 644 /opt/harness_config/* /opt/desk-harness/* \
  && chmod 755 /opt/desk-harness/launch.py \
- && ln -s /opt/desk-harness/launch.py /usr/local/bin/desk-harness \
+ && ln -sf /opt/desk-harness/launch.py /usr/local/bin/desk-harness && ln -sf /opt/desk-harness/launch.py /usr/local/bin/hop-harness \
  && desk-harness --check >/dev/null
+# HOP_TERMINAL_ALIAS: hop.yaml terminal tool path resolves for every launcher layout
+RUN src=$( [ -f /opt/hop-harness/terminal.py ] && echo /opt/hop-harness || echo /opt/desk-launcher ) \
+    && for d in /opt/desk-launcher /opt/desk-harness /opt/hop-harness; do [ -e "$d" ] || ln -s "$src" "$d"; done \
+    && test -f /opt/desk-launcher/terminal.py && test -f /opt/desk-harness/terminal.py
 ENTRYPOINT ["/opt/desk/start_services.sh"]
 CMD ["sleep", "infinity"]

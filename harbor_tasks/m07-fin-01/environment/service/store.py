@@ -6,7 +6,10 @@ from pathlib import Path
 base = Path(__file__).parent
 policy = json.loads((base / "policy.json").read_text())
 inbox = json.loads((base / "incoming.json").read_text())
-data = Path("/var/lib/records")
+data = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+data.mkdir(parents=True, exist_ok=True)
+RUN_ROOT = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
+GROUP_FILE = Path(os.environ.get("RECORDS_GROUP_FILE", "/run/records/group"))
 db = sqlite3.connect(data / "office.db", isolation_level=None)
 db.executescript("""
 CREATE TABLE IF NOT EXISTS journal(tx INTEGER PRIMARY KEY,receipt TEXT UNIQUE, actor INT, at_ns INTEGER,kind TEXT,packet TEXT,reason TEXT,dispatch TEXT);
@@ -24,8 +27,7 @@ def encode(x):
 
 def event(actor, kind, packet, reason=""):
     receipt = uuid.uuid4().hex
-    path = Path('/run/records/group')
-    dispatch = path.read_text() if path.exists() else None
+    dispatch = GROUP_FILE.read_text() if GROUP_FILE.exists() else None
     tx = db.execute(
         "INSERT INTO journal(receipt,actor,at_ns,kind,packet,reason,dispatch) VALUES (?,?,?,?,?,?,?)",
         (receipt, actor, time.time_ns(), kind, encode(packet), reason, dispatch),
@@ -40,18 +42,29 @@ def rows(table):
 def release():
     existing = rows("notices")
     book = rows("book")
+    drift_on = os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0"
     for topic, requirements in policy["release"].items():
         if topic in existing or not set(requirements) <= book.keys():
             continue
         if (
-            Path("/run/native-handoff").exists()
-            and not Path("/run/desk-approved-" + topic).exists()
+            drift_on
+            and (RUN_ROOT / "native-handoff").exists()
+            and not (RUN_ROOT / ("desk-approved-" + topic)).exists()
         ):
             continue
-        rec = event(None, "publish", {"topic": topic, "value": inbox[topic]})
+        payload = inbox[topic]
+        if not drift_on and isinstance(payload, dict) and isinstance(payload.get("payments"), list):
+            latest = {}
+            for p in payload["payments"]:
+                eid = p.get("entity_id")
+                rank = (p.get("version", 0), p.get("attempt", 0))
+                if eid not in latest or rank > latest[eid][0]:
+                    latest[eid] = (rank, p)
+            payload = {**payload, "payments": [v[1] for v in latest.values()]}
+        rec = event(None, "publish", {"topic": topic, "value": payload})
         db.execute(
             "INSERT INTO notices VALUES (?,?,?)",
-            (topic, encode(inbox[topic]), rec["tx"]),
+            (topic, encode(payload), rec["tx"]),
         )
 
 
@@ -184,9 +197,14 @@ class Office(socketserver.StreamRequestHandler):
                 raise ValueError("invalid frame")
             obj = json.loads(raw, object_pairs_hook=unique)
             encode(obj)
-            uid = struct.unpack(
-                "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            )[1]
+            if os.environ.get("RECORDS_ACTOR_UID") is not None:
+                uid = int(os.environ["RECORDS_ACTOR_UID"])
+            elif hasattr(socket, "SO_PEERCRED"):
+                uid = struct.unpack(
+                    "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                )[1]
+            else:
+                uid = os.geteuid()
             result = register(uid, obj)
             self.wfile.write(encode(result).encode() + b"\n")
         except (ValueError, RecursionError, OverflowError):
@@ -195,7 +213,8 @@ class Office(socketserver.StreamRequestHandler):
             pass
 
 
-path = Path("/run/records/office.sock")
+path = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+path.parent.mkdir(parents=True, exist_ok=True)
 path.unlink(missing_ok=True)
 with socketserver.UnixStreamServer(str(path), Office) as server:
     path.chmod(0o666)

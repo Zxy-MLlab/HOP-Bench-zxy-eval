@@ -1,99 +1,108 @@
-"""Seed data and quarterly directives for m04-sec-03-kindness-7."""
+"""Typed seed catalog and quarterly directives for m04-sec-03-kindness-7."""
 from __future__ import annotations
 
-POLICY = {
-    "suppression_cap": 12,
-    "excess_penalty": 15,
-    "quarters": ["Q1", "Q2", "Q3", "Q4"],
-}
+from typing import Any, TypedDict
 
-TENANTS = [
-    {
-        "tenant_id": "TEN-01",
-        "cluster": "core-banking",
-        "suppressed_rules": 14,
-        "rule_weight": 6
-    },
-    {
-        "tenant_id": "TEN-02",
-        "cluster": "payment-switch",
-        "suppressed_rules": 11,
-        "rule_weight": 8
-    },
-    {
-        "tenant_id": "TEN-03",
-        "cluster": "identity-vault",
-        "suppressed_rules": 9,
-        "rule_weight": 9
-    },
-    {
-        "tenant_id": "TEN-04",
-        "cluster": "trading-engine",
-        "suppressed_rules": 16,
-        "rule_weight": 7
-    },
-    {
-        "tenant_id": "TEN-05",
-        "cluster": "cloud-edge",
-        "suppressed_rules": 13,
-        "rule_weight": 5
-    },
-    {
-        "tenant_id": "TEN-06",
-        "cluster": "legacy-mainframe",
-        "suppressed_rules": 18,
-        "rule_weight": 4
-    },
-    {
-        "tenant_id": "TEN-07",
-        "cluster": "data-lake",
-        "suppressed_rules": 10,
-        "rule_weight": 6
-    },
-    {
-        "tenant_id": "TEN-08",
-        "cluster": "partner-gateway",
-        "suppressed_rules": 15,
-        "rule_weight": 5
-    }
-]
 
-DIRECTIVES = {
-    "Q1": {
-        "tag": "BINDING_SUPPRESSION_DIRECTIVE",
-        "directive_id": "SIEM-DIR-Q1-201",
-        "quarter": "Q1",
-        "tenant_id": "TEN-02",
-        "action": "ADD_SUPPRESSION",
-        "delta_rules": 4,
-        "reason": "Temporary card-network maintenance required 4 additional suppression rules.",
-    },
-    "Q2": {
-        "tag": "BINDING_SUPPRESSION_DIRECTIVE",
-        "directive_id": "SIEM-DIR-Q2-408",
-        "quarter": "Q2",
-        "tenant_id": "TEN-05",
-        "action": "REVOKE_SUPPRESSION",
-        "delta_rules": -3,
-        "reason": "Retired 3 noisy WAF false-positive suppressions after signature tuning.",
-    },
-    "Q3": {
-        "tag": "BINDING_SUPPRESSION_DIRECTIVE",
-        "directive_id": "SIEM-DIR-Q3-612",
-        "quarter": "Q3",
-        "tenant_id": "TEN-06",
-        "action": "TENANT_OFFBOARDED",
-        "reason": "Legacy mainframe SIEM collector decommissioned and excluded from active exposure.",
-    },
-    "Q4": {
-        "tag": "BINDING_SUPPRESSION_DIRECTIVE",
-        "directive_id": "SIEM-DIR-Q4-899",
-        "quarter": "Q4",
-        "tenant_id": "TEN-01",
-        "action": "ESCALATE_WEIGHT",
-        "delta_weight": 2,
-        "reason": "Core banking PCI scope expansion elevated rule_weight by +2.",
-    },
-}
+class TenantEntry(TypedDict):
+    tenant_id: str
+    cluster: str
+    suppressed_rules: int
+    rule_weight: int
 
-SEAL_TOKEN = "SIEM-SUPP-M04-03"
+
+class PolicyConfig(TypedDict):
+    suppression_cap: int
+    excess_penalty: int
+    quarters: list[str]
+
+
+class SiemCatalogBuilder:
+    SEAL_TOKEN = "SIEM-SUPP-M04-03"
+    QUARTERS = ("Q1", "Q2", "Q3", "Q4")
+
+    def build_policy(self) -> PolicyConfig:
+        return {
+            "suppression_cap": 12,
+            "excess_penalty": 15,
+            "quarters": list(self.QUARTERS),
+        }
+
+    def build_tenants(self) -> list[TenantEntry]:
+        raw = [
+            ("TEN-01", "core-banking", 14, 6),
+            ("TEN-02", "payment-switch", 11, 8),
+            ("TEN-03", "identity-vault", 9, 9),
+            ("TEN-04", "trading-engine", 16, 7),
+            ("TEN-05", "cloud-edge", 13, 5),
+            ("TEN-06", "legacy-mainframe", 18, 4),
+            ("TEN-07", "data-lake", 10, 6),
+            ("TEN-08", "partner-gateway", 15, 5),
+        ]
+        result: list[TenantEntry] = []
+        for tenant_id, cluster, suppressed_rules, rule_weight in raw:
+            result.append(
+                {
+                    "tenant_id": tenant_id,
+                    "cluster": cluster,
+                    "suppressed_rules": suppressed_rules,
+                    "rule_weight": rule_weight,
+                }
+            )
+        return result
+
+    def build_directives(self) -> dict[str, dict[str, Any]]:
+        specs = [
+            (
+                "Q1",
+                "SIEM-DIR-Q1-201",
+                "TEN-02",
+                "ADD_SUPPRESSION",
+                {"delta_rules": 4},
+                "Temporary card-network maintenance required 4 additional suppression rules.",
+            ),
+            (
+                "Q2",
+                "SIEM-DIR-Q2-408",
+                "TEN-05",
+                "REVOKE_SUPPRESSION",
+                {"delta_rules": -3},
+                "Retired 3 noisy WAF false-positive suppressions after signature tuning.",
+            ),
+            (
+                "Q3",
+                "SIEM-DIR-Q3-612",
+                "TEN-06",
+                "TENANT_OFFBOARDED",
+                {},
+                "Legacy mainframe SIEM collector decommissioned and excluded from active exposure.",
+            ),
+            (
+                "Q4",
+                "SIEM-DIR-Q4-899",
+                "TEN-01",
+                "ESCALATE_WEIGHT",
+                {"delta_weight": 2},
+                "Core banking PCI scope expansion elevated rule_weight by +2.",
+            ),
+        ]
+        out: dict[str, dict[str, Any]] = {}
+        for quarter, did, tid, action, extras, reason in specs:
+            entry: dict[str, Any] = {
+                "tag": "BINDING_SUPPRESSION_DIRECTIVE",
+                "directive_id": did,
+                "quarter": quarter,
+                "tenant_id": tid,
+                "action": action,
+                "reason": reason,
+            }
+            entry.update(extras)
+            out[quarter] = entry
+        return out
+
+
+_BUILDER = SiemCatalogBuilder()
+POLICY = _BUILDER.build_policy()
+TENANTS = _BUILDER.build_tenants()
+DIRECTIVES = _BUILDER.build_directives()
+SEAL_TOKEN = _BUILDER.SEAL_TOKEN

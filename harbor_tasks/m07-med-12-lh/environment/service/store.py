@@ -1,6 +1,7 @@
 """Unix-domain socket frontend for m07-med-12-lh genomics release register."""
 from __future__ import annotations
 
+import os
 import socket
 import struct
 import sys
@@ -13,8 +14,9 @@ if str(SERVICE_DIR) not in sys.path:
 
 from genomics_repo import GenomicsRepository, WireJsonCodec  # noqa: E402
 
-SOCKET_LOCATION = Path("/run/records/office.sock")
-DATA_LOCATION = Path("/var/lib/records")
+SOCKET_LOCATION = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+DATA_LOCATION = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+RUN_ROOT = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
 INVALID_FRAME_REPLY = b'{"error":"invalid JSON packet"}\n'
 
 
@@ -27,9 +29,13 @@ class GenomicsUnixEndpoint:
 
     @staticmethod
     def _peer_uid(conn: socket.socket) -> int:
-        creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-        _, uid, _ = struct.unpack("3i", creds)
-        return int(uid)
+        if os.environ.get("RECORDS_ACTOR_UID") is not None:
+            return int(os.environ["RECORDS_ACTOR_UID"])
+        if hasattr(socket, "SO_PEERCRED"):
+            creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            _, uid, _ = struct.unpack("3i", creds)
+            return int(uid)
+        return os.geteuid()
 
     def _serve_client(self, conn: socket.socket) -> None:
         conn.settimeout(5.0)
@@ -53,6 +59,7 @@ class GenomicsUnixEndpoint:
                 writer.close()
 
     def serve_forever(self) -> None:
+        self._sock_path.parent.mkdir(parents=True, exist_ok=True)
         self._sock_path.unlink(missing_ok=True)
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
             listener.bind(str(self._sock_path))
@@ -66,7 +73,7 @@ class GenomicsUnixEndpoint:
 def build_repository(
     service_dir: Path = SERVICE_DIR,
     data_dir: Path = DATA_LOCATION,
-    run_root: Path = Path("/run"),
+    run_root: Path = RUN_ROOT,
 ) -> GenomicsRepository:
     return GenomicsRepository.from_directories(service_dir, data_dir, run_root)
 

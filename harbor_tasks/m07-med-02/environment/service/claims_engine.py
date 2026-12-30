@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 import uuid
@@ -123,7 +124,7 @@ class ClaimsStateMachine:
 
     def _emit_journal(self, actor: int | None, kind: str, packet: Any, reason: str = "") -> dict[str, Any]:
         rcpt = uuid.uuid4().hex
-        grp = self._run_root / "records" / "group"
+        grp = Path(os.environ.get("RECORDS_GROUP_FILE", str(self._run_root / "records" / "group")))
         dispatch = grp.read_text(encoding="utf-8") if grp.exists() else None
         tx_num = self._db.execute(
             "INSERT INTO journal(receipt,actor,at_ns,kind,packet,reason,dispatch) VALUES (?,?,?,?,?,?,?)",
@@ -134,7 +135,8 @@ class ClaimsStateMachine:
     def _sync_notices(self) -> None:
         notices = self._table_entries("notices")
         book = self._table_entries("book")
-        gated = (self._run_root / "native-handoff").exists()
+        drift_on = os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0"
+        gated = drift_on and (self._run_root / "native-handoff").exists()
         for topic, deps in self._policy["release"].items():
             if topic in notices or not set(deps) <= book.keys():
                 continue
@@ -143,6 +145,8 @@ class ClaimsStateMachine:
             content = self._inbox[topic]
             if topic == "authority":
                 content = {**content, "primary": book["publish"]}
+                if not drift_on and isinstance(book["publish"], dict) and isinstance(book["publish"].get("decisions"), dict):
+                    content["received"] = dict(book["publish"]["decisions"])
             ev = self._emit_journal(None, "publish", {"topic": topic, "value": content})
             self._db.execute(
                 "INSERT INTO notices VALUES (?,?,?)",

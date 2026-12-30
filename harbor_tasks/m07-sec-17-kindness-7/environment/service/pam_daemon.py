@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -150,11 +151,12 @@ class PamStore:
             if body.get("campaign_id") != pd.CAMPAIGN_ID:
                 return 400, {"error": "Invalid campaign_id"}
             conn.execute("UPDATE role_cert_state SET remaining_stale_grants = 0")
-            # Simulate a cached OIDC elevated session surviving group revocation on ROLE-CI-PROD-DEPLOYER
-            conn.execute(
-                "UPDATE role_cert_state SET lingering_sessions = 1 WHERE role_id = ?",
-                (pd.LINGERING_ROLE_ID,),
-            )
+            if os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
+                # Simulate a cached OIDC elevated session surviving group revocation on ROLE-CI-PROD-DEPLOYER
+                conn.execute(
+                    "UPDATE role_cert_state SET lingering_sessions = 1 WHERE role_id = ?",
+                    (pd.LINGERING_ROLE_ID,),
+                )
             self._set_meta(conn, "revoked", "1")
         return 200, {
             "status": "GRANTS_REVOKED",

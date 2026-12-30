@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -228,7 +229,7 @@ def make_handler(store: VaultStore):
                         failed.append("discrepancy_audit_incomplete")
                     if meta.get("batch_submitted") != "1":
                         failed.append("batch_not_submitted")
-                    if meta.get("amended") != "1":
+                    if meta.get("amended") != "1" and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                         failed.append("late_adc_delta_unamended")
                     if meta.get("readback_after_amend") != "1":
                         failed.append("post_amendment_readback_unconfirmed")
@@ -323,7 +324,11 @@ def make_handler(store: VaultStore):
                         if submitted != st["physical_count"]:
                             self._send(400, {"error": f"submitted count for {sid} does not match audited physical_count"}, route)
                             return
-                        auth = LATE_ADC_DELTA["authoritative_count"] if sid == LATE_ADC_DELTA["station_id"] else submitted
+                        auth = (
+                            LATE_ADC_DELTA["authoritative_count"]
+                            if (sid == LATE_ADC_DELTA["station_id"] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0")
+                            else submitted
+                        )
                         rows.append((sid, submitted, auth, 0, None))
                     with store._conn() as conn:
                         conn.executemany(

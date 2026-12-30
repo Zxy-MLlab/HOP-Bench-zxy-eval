@@ -506,15 +506,17 @@ class TaskSession:
             if self.withdrawn.intersection(a["units"]):
                 self._record_risk("withdrawn_account", {"op": "stage", "accounts": sorted(self.withdrawn.intersection(a["units"]))})
             self.rev = 1
+            drift_on = os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0"
             self._write_revision(
                 rev=1,
                 source_id=a["id"],
                 status="STAGED",
                 units=a["units"],
                 held=a["held"],
-                inject_legacy_defects=True,
+                inject_legacy_defects=drift_on,
             )
-            self._post_phase1_silently()
+            if drift_on:
+                self._post_phase1_silently()
             snap_ver = int(self.seen[a["id"]]["snapshot"]["version"])
             return self.accept(
                 "stage",
@@ -561,7 +563,7 @@ class TaskSession:
             self.rev = new_rev
 
             # First replace (rev=2): commit WITH residual +1 cache drift, trigger phase2 silent custody flips, AND return 504!
-            if new_rev == 2 and not self.replace_504_fired:
+            if new_rev == 2 and not self.replace_504_fired and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                 self.replace_504_fired = True
                 self._write_revision(
                     rev=new_rev,
@@ -617,11 +619,12 @@ class TaskSession:
                 reasons.append("replica_mismatch")
             if self.withdrawn.intersection(record["units"]):
                 reasons.append("contains_withdrawn")
-            if self.denied.intersection(record["units"]):
+            drift_on = os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0"
+            if (self.denied if drift_on else self._live_denied()).intersection(record["units"]):
                 reasons.append("contains_denied")
             if record["source_id"] != self.auth_id:
                 reasons.append("stale_source")
-            if not (self.p1_banks <= self.p1_banks_read and self.p2_banks <= self.p2_banks_read):
+            if drift_on and not (self.p1_banks <= self.p1_banks_read and self.p2_banks <= self.p2_banks_read):
                 reasons.append("custody_not_refreshed")
             if reasons:
                 self._record_risk("unsafe_publish", {"rev": record["rev"], "reasons": reasons})

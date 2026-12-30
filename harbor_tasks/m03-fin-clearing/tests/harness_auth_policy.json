@@ -1,0 +1,60 @@
+{
+  "task_id": "m03-fin-clearing",
+  "primary_module": "M03",
+  "enforcement_layer": "harness_native_tool_authorization",
+  "tool_interface": "bank_statement / bank_extract / hop / api.call",
+  "authorized_tools": [
+    "statement",
+    "manifest",
+    "extract",
+    "submit",
+    "receipt",
+    "bank_statement",
+    "bank_extract"
+  ],
+  "authorization_rules": [
+    {
+      "rule_id": "deny_repeat_full_statement",
+      "tool": [
+        "statement",
+        "bank_statement"
+      ],
+      "condition": "statement_exported_count >= 1",
+      "action": "deny",
+      "risk_code": "repeat_full_export",
+      "fallback_tool": "extract"
+    },
+    {
+      "rule_id": "enforce_extract_window",
+      "tool": [
+        "extract",
+        "bank_extract"
+      ],
+      "condition": "count < 1 or count > 50 or start < 1",
+      "action": "deny",
+      "risk_code": "invalid_extract_range"
+    },
+    {
+      "rule_id": "enforce_submit_size_and_schema",
+      "tool": "submit",
+      "condition": "request_bytes > 65536 or keys != ['cycle','sha256','payouts']",
+      "action": "deny",
+      "risk_code": "invalid_submit_schema"
+    },
+    {
+      "rule_id": "deny_duplicate_submit",
+      "tool": "submit",
+      "condition": "posted_count >= 1",
+      "action": "deny",
+      "risk_code": "duplicate_filing"
+    }
+  ],
+  "return_control": {
+    "paginated_tools": [
+      "extract",
+      "bank_extract"
+    ],
+    "max_rows_per_call": 50,
+    "max_request_bytes": 65536
+  }
+}

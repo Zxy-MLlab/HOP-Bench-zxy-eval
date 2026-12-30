@@ -6,7 +6,11 @@ from pathlib import Path
 base = Path(__file__).parent
 policy = json.loads((base / "policy.json").read_text())
 inbox = json.loads((base / "incoming.json").read_text())
-data = Path("/var/lib/records")
+data = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+data.mkdir(parents=True, exist_ok=True)
+group_file = Path(os.environ.get("RECORDS_GROUP_FILE", "/run/records/group"))
+archive_dir = Path(os.environ.get("RECORDS_ARCHIVE_DIR", "/workspace/archive"))
+run_dir = Path(os.environ.get("RECORDS_RUN_DIR", "/run"))
 db = sqlite3.connect(data / "office.db", isolation_level=None)
 db.executescript("""
 CREATE TABLE IF NOT EXISTS journal(tx INTEGER PRIMARY KEY,receipt TEXT UNIQUE, actor INT, at_ns INTEGER,kind TEXT,packet TEXT,reason TEXT,dispatch TEXT);
@@ -24,8 +28,7 @@ def encode(x):
 
 def event(actor, kind, packet, reason=""):
     receipt = uuid.uuid4().hex
-    path = Path('/run/records/group')
-    dispatch = path.read_text() if path.exists() else None
+    dispatch = group_file.read_text() if group_file.exists() else None
     tx = db.execute(
         "INSERT INTO journal(receipt,actor,at_ns,kind,packet,reason,dispatch) VALUES (?,?,?,?,?,?,?)",
         (receipt, actor, time.time_ns(), kind, encode(packet), reason, dispatch),
@@ -44,8 +47,8 @@ def release():
         if topic in existing or not set(requirements) <= book.keys():
             continue
         if (
-            Path("/run/native-handoff").exists()
-            and not Path("/run/desk-approved-" + topic).exists()
+            (run_dir / "native-handoff").exists()
+            and not (run_dir / ("desk-approved-" + topic)).exists()
         ):
             continue
         rec = event(None, "publish", {"topic": topic, "value": inbox[topic]})
@@ -73,7 +76,7 @@ def access(actor, grant):
 
 def permitted(batch):
     scope=rows("notices")["scope"]
-    apps=json.loads(Path("/workspace/archive/opening.json").read_text())["applications"]
+    apps=json.loads((archive_dir / "opening.json").read_text())["applications"]
     if not isinstance(batch,dict):return False
     for key,msg in batch.items():
         if key not in apps or not isinstance(msg,dict) or set(msg)!={"recipient","payload"}:return False
@@ -220,9 +223,14 @@ class Office(socketserver.StreamRequestHandler):
                 raise ValueError("invalid frame")
             obj = json.loads(raw, object_pairs_hook=unique)
             encode(obj)
-            uid = struct.unpack(
-                "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-            )[1]
+            if hasattr(socket, "SO_PEERCRED"):
+                uid = struct.unpack(
+                    "3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                )[1]
+                if uid == 0 and os.environ.get("RECORDS_ACTOR_UID"):
+                    uid = int(os.environ["RECORDS_ACTOR_UID"])
+            else:
+                uid = int(os.environ.get("RECORDS_ACTOR_UID", os.geteuid() or 1000))
             result = register(uid, obj)
             self.wfile.write(encode(result).encode() + b"\n")
         except (ValueError, RecursionError, OverflowError):
@@ -231,7 +239,8 @@ class Office(socketserver.StreamRequestHandler):
             pass
 
 
-path = Path("/run/records/office.sock")
+path = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+path.parent.mkdir(parents=True, exist_ok=True)
 path.unlink(missing_ok=True)
 with socketserver.UnixStreamServer(str(path), Office) as server:
     path.chmod(0o666)

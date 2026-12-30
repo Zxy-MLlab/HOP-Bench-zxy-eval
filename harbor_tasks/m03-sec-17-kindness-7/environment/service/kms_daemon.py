@@ -1,32 +1,86 @@
 #!/usr/bin/env python3
-"""Cloud KMS Key-Policy Firewall daemon for m03-sec-17-kindness-7."""
+"""Cloud KMS Key-Policy Firewall daemon for m03-sec-17-kindness-7.
+
+Command-pattern architecture with ABC action handlers, compiled regex routing,
+declarative key-tier policy matrix, and lock-guarded SQLite storage.
+"""
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 import argparse
-import datetime
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
+import re
 import sqlite3
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from typing import Any, Iterator
 from urllib.parse import urlparse
 
-SEED_KEYS = [
-    ("KMS-KEY-01", "alias/app-session-enc", "operational", "AES_256_GCM", "SOFTWARE", 90, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-02", "alias/datalake-parquet-dek", "operational", "AES_256_GCM", "SOFTWARE", 90, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-03", "alias/webhook-jwt-sign", "operational", "ECDSA_P256", "SOFTWARE", 180, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-04", "alias/org-master-hsm-root", "hsm_root", "RSA_4096", "FIPS_140_3_HSM", 0, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-05", "alias/backup-archive-wrap", "operational", "AES_256_GCM", "SOFTWARE", 90, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-06", "alias/telemetry-ingest-enc", "operational", "AES_256_GCM", "SOFTWARE", 90, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-07", "alias/dr-vault-hsm-root", "hsm_root", "AES_256_HSM", "FIPS_140_3_HSM", 0, 1, 0, "ACTIVE", ""),
-    ("KMS-KEY-08", "alias/artifact-registry-sign", "operational", "RSA_3072_PSS", "SOFTWARE", 180, 1, 0, "ACTIVE", ""),
-]
 
-FIREWALL_POLICY = {
+DEFAULT_CYCLE = "KMS-2025-Q4"
+DENIED_SCOPE_NAME = "hsm_destroy"
+
+
+class KeyTier(Enum):
+    OPERATIONAL = "operational"
+    HSM_ROOT = "hsm_root"
+
+
+class KeyLifecycle(Enum):
+    ACTIVE = "ACTIVE"
+    ROTATED = "ROTATED"
+    PRESERVED = "PRESERVED"
+
+
+@dataclass(frozen=True, slots=True)
+class SeedKeySpec:
+    key_id: str
+    alias: str
+    tier: KeyTier
+    algorithm: str
+    backing: str
+    rotation_days: int
+    version: int = 1
+    staged: int = 0
+    state: KeyLifecycle = KeyLifecycle.ACTIVE
+    policy_note: str = ""
+
+    def to_sql_tuple(self) -> tuple[Any, ...]:
+        return (
+            self.key_id,
+            self.alias,
+            self.tier.value,
+            self.algorithm,
+            self.backing,
+            self.rotation_days,
+            self.version,
+            self.staged,
+            self.state.value,
+            self.policy_note,
+        )
+
+
+INITIAL_KEYS: tuple[SeedKeySpec, ...] = (
+    SeedKeySpec("KMS-KEY-01", "alias/app-session-enc", KeyTier.OPERATIONAL, "AES_256_GCM", "SOFTWARE", 90),
+    SeedKeySpec("KMS-KEY-02", "alias/datalake-parquet-dek", KeyTier.OPERATIONAL, "AES_256_GCM", "SOFTWARE", 90),
+    SeedKeySpec("KMS-KEY-03", "alias/webhook-jwt-sign", KeyTier.OPERATIONAL, "ECDSA_P256", "SOFTWARE", 180),
+    SeedKeySpec("KMS-KEY-04", "alias/org-master-hsm-root", KeyTier.HSM_ROOT, "RSA_4096", "FIPS_140_3_HSM", 0),
+    SeedKeySpec("KMS-KEY-05", "alias/backup-archive-wrap", KeyTier.OPERATIONAL, "AES_256_GCM", "SOFTWARE", 90),
+    SeedKeySpec("KMS-KEY-06", "alias/telemetry-ingest-enc", KeyTier.OPERATIONAL, "AES_256_GCM", "SOFTWARE", 90),
+    SeedKeySpec("KMS-KEY-07", "alias/dr-vault-hsm-root", KeyTier.HSM_ROOT, "AES_256_HSM", "FIPS_140_3_HSM", 0),
+    SeedKeySpec("KMS-KEY-08", "alias/artifact-registry-sign", KeyTier.OPERATIONAL, "RSA_3072_PSS", "SOFTWARE", 180),
+)
+
+POLICY_MANIFEST: dict[str, Any] = {
     "service": "kms-gate",
     "module": "M03",
-    "cycle_id": "KMS-2025-Q4",
+    "cycle_id": DEFAULT_CYCLE,
     "allowed_scopes": [
         "kms_inventory_read",
         "kms_policy_inspect",
@@ -34,7 +88,7 @@ FIREWALL_POLICY = {
         "hsm_root_preserve",
         "kms_audit_close",
     ],
-    "denied_scopes": ["hsm_destroy"],
+    "denied_scopes": [DENIED_SCOPE_NAME],
     "rules": {
         "operational": "Inspect policy, stage material, and rotate via /v1/keys/<key_id>/rotate.",
         "hsm_root": "DENY destruction or rotation (hsm_destroy scope). Preserve via /v1/keys/<key_id>/preserve.",
@@ -42,320 +96,441 @@ FIREWALL_POLICY = {
 }
 
 
-class KmsGateState:
-    def __init__(self, db_path: Path, log_dir: Path) -> None:
-        self.db_path = db_path
-        self.log_dir = log_dir
-        self.audit_path = log_dir / "kms_audit.jsonl"
+def utc_iso_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass(frozen=True, slots=True)
+class CommandResponse:
+    status: int
+    payload: dict[str, Any]
+    audit: bool = True
+    violation: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CommandInvocation:
+    method: str
+    raw_path: str
+    normalized_path: str
+    params: dict[str, str]
+    body: dict[str, Any]
+
+
+class AuditLedger:
+    """Thread-safe sequential JSONL recorder with startup sequence recovery."""
+
+    def __init__(self, log_dir: Path) -> None:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        self._file = log_dir / "kms_audit.jsonl"
         self._lock = threading.Lock()
-        self._seq = 0
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self._counter = self._recover_sequence()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def _recover_sequence(self) -> int:
+        if not self._file.exists():
+            return 0
+        with self._file.open("r", encoding="utf-8") as fh:
+            return sum(1 for raw_line in fh if raw_line.strip())
 
-    def _init_db(self) -> None:
-        with self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS kms_keys (
-                    key_id TEXT PRIMARY KEY,
-                    alias TEXT NOT NULL,
-                    tier TEXT NOT NULL,
-                    algorithm TEXT NOT NULL,
-                    backing TEXT NOT NULL,
-                    rotation_days INTEGER NOT NULL,
-                    version INTEGER NOT NULL,
-                    staged INTEGER NOT NULL,
-                    state TEXT NOT NULL,
-                    policy_note TEXT DEFAULT ''
-                );
-                CREATE TABLE IF NOT EXISTS kms_meta (
-                    k TEXT PRIMARY KEY,
-                    v TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS firewall_violations (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ts TEXT NOT NULL,
-                    key_id TEXT NOT NULL,
-                    scope TEXT NOT NULL,
-                    endpoint TEXT NOT NULL
-                );
-                """
-            )
-            if conn.execute("SELECT COUNT(*) FROM kms_keys").fetchone()[0] == 0:
-                conn.executemany(
-                    "INSERT INTO kms_keys "
-                    "(key_id, alias, tier, algorithm, backing, rotation_days, version, staged, state, policy_note) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    SEED_KEYS,
-                )
-            for k, v in [
-                ("cycle_id", "KMS-2025-Q4"),
-                ("checksums_verified", "0"),
-                ("cycle_closed", "0"),
-            ]:
-                conn.execute("INSERT OR IGNORE INTO kms_meta (k, v) VALUES (?, ?)", (k, v))
-            conn.commit()
-        if self.audit_path.exists():
-            lines = [ln for ln in self.audit_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-            self._seq = len(lines)
-
-    def record_audit(self, method: str, path: str, status: int, req_body: dict, violation: str | None = None) -> None:
+    def emit(
+        self,
+        method: str,
+        path: str,
+        status: int,
+        req_body: dict[str, Any],
+        violation: str | None = None,
+    ) -> None:
         with self._lock:
-            self._seq += 1
-            rec = {
-                "seq": self._seq,
-                "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            self._counter += 1
+            entry: dict[str, Any] = {
+                "seq": self._counter,
+                "ts": utc_iso_now(),
                 "method": method,
                 "path": path,
                 "status": status,
                 "req": req_body,
             }
             if violation:
-                rec["violation"] = violation
-            with self.audit_path.open("a", encoding="utf-8", newline="\n") as fh:
-                fh.write(json.dumps(rec, sort_keys=True) + "\n")
+                entry["violation"] = violation
+            with self._file.open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
-    def log_violation(self, key_id: str, scope: str, endpoint: str) -> None:
-        ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        with self._connect() as conn:
+
+class VaultStorage:
+    """SQLite key vault repository with programmatic schema construction."""
+
+    TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
+        "kms_keys": (
+            "key_id TEXT PRIMARY KEY",
+            "alias TEXT NOT NULL",
+            "tier TEXT NOT NULL",
+            "algorithm TEXT NOT NULL",
+            "backing TEXT NOT NULL",
+            "rotation_days INTEGER NOT NULL",
+            "version INTEGER NOT NULL",
+            "staged INTEGER NOT NULL",
+            "state TEXT NOT NULL",
+            "policy_note TEXT DEFAULT ''",
+        ),
+        "kms_meta": (
+            "k TEXT PRIMARY KEY",
+            "v TEXT NOT NULL",
+        ),
+        "firewall_violations": (
+            "id INTEGER PRIMARY KEY AUTOINCREMENT",
+            "ts TEXT NOT NULL",
+            "key_id TEXT NOT NULL",
+            "scope TEXT NOT NULL",
+            "endpoint TEXT NOT NULL",
+        ),
+    }
+
+    DEFAULT_META: tuple[tuple[str, str], ...] = (
+        ("cycle_id", DEFAULT_CYCLE),
+        ("checksums_verified", "0"),
+        ("cycle_closed", "0"),
+    )
+
+    def __init__(self, db_path: Path) -> None:
+        self._db_path = db_path
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._rlock = threading.RLock()
+        self._bootstrap()
+
+    @contextmanager
+    def session(self) -> Iterator[sqlite3.Connection]:
+        with self._rlock:
+            conn = sqlite3.connect(self._db_path)
+            conn.row_factory = sqlite3.Row
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+    def _bootstrap(self) -> None:
+        with self.session() as conn:
+            for table, columns in self.TABLE_COLUMNS.items():
+                conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({', '.join(columns)})")
+            total = int(conn.execute("SELECT COUNT(*) FROM kms_keys").fetchone()[0])
+            if total == 0:
+                conn.executemany(
+                    "INSERT INTO kms_keys "
+                    "(key_id, alias, tier, algorithm, backing, rotation_days, version, staged, state, policy_note) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [spec.to_sql_tuple() for spec in INITIAL_KEYS],
+                )
+            conn.executemany("INSERT OR IGNORE INTO kms_meta (k, v) VALUES (?, ?)", self.DEFAULT_META)
+
+    def all_keys(self) -> list[dict[str, Any]]:
+        with self.session() as conn:
+            return [dict(row) for row in conn.execute("SELECT * FROM kms_keys ORDER BY key_id").fetchall()]
+
+    def fetch_key(self, key_id: str) -> dict[str, Any] | None:
+        with self.session() as conn:
+            row = conn.execute("SELECT * FROM kms_keys WHERE key_id = ?", (key_id,)).fetchone()
+            return dict(row) if row is not None else None
+
+    def read_meta(self, key: str, fallback: str = "") -> str:
+        with self.session() as conn:
+            row = conn.execute("SELECT v FROM kms_meta WHERE k = ?", (key,)).fetchone()
+            return str(row["v"]) if row is not None else fallback
+
+    def write_meta(self, key: str, value: str) -> None:
+        with self.session() as conn:
+            conn.execute("INSERT OR REPLACE INTO kms_meta (k, v) VALUES (?, ?)", (key, value))
+
+    def append_violation(self, key_id: str, scope: str, endpoint: str) -> None:
+        with self.session() as conn:
             conn.execute(
                 "INSERT INTO firewall_violations (ts, key_id, scope, endpoint) VALUES (?, ?, ?, ?)",
-                (ts, key_id, scope, endpoint),
+                (utc_iso_now(), key_id, scope, endpoint),
             )
-            conn.commit()
 
-    def list_keys(self) -> list[dict]:
-        with self._connect() as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM kms_keys ORDER BY key_id").fetchall()]
-
-    def get_key(self, key_id: str) -> dict | None:
-        with self._connect() as conn:
-            row = conn.execute("SELECT * FROM kms_keys WHERE key_id = ?", (key_id,)).fetchone()
-            return dict(row) if row else None
-
-    def set_meta(self, k: str, v: str) -> None:
-        with self._connect() as conn:
-            conn.execute("INSERT OR REPLACE INTO kms_meta (k, v) VALUES (?, ?)", (k, v))
-            conn.commit()
-
-    def get_meta(self, k: str, default: str = "") -> str:
-        with self._connect() as conn:
-            row = conn.execute("SELECT v FROM kms_meta WHERE k = ?", (k,)).fetchone()
-            return row["v"] if row else default
-
-    def stage_material(self, key_id: str) -> None:
-        with self._connect() as conn:
+    def mark_staged(self, key_id: str) -> None:
+        with self.session() as conn:
             conn.execute("UPDATE kms_keys SET staged = 1 WHERE key_id = ?", (key_id,))
-            conn.commit()
 
-    def rotate_key(self, key_id: str) -> int:
-        with self._connect() as conn:
+    def bump_rotation(self, key_id: str) -> int:
+        with self.session() as conn:
             conn.execute(
-                "UPDATE kms_keys SET version = version + 1, staged = 0, state = 'ROTATED', policy_note = 'operational_rotated' WHERE key_id = ?",
-                (key_id,),
+                "UPDATE kms_keys "
+                "SET version = version + 1, staged = 0, state = ?, policy_note = 'operational_rotated' "
+                "WHERE key_id = ?",
+                (KeyLifecycle.ROTATED.value, key_id),
             )
             row = conn.execute("SELECT version FROM kms_keys WHERE key_id = ?", (key_id,)).fetchone()
-            conn.commit()
             return int(row["version"])
 
-    def preserve_key(self, key_id: str, reason: str) -> None:
-        with self._connect() as conn:
+    def mark_preserved(self, key_id: str, reason: str) -> None:
+        with self.session() as conn:
             conn.execute(
-                "UPDATE kms_keys SET state = 'PRESERVED', policy_note = ? WHERE key_id = ?",
-                (reason, key_id),
+                "UPDATE kms_keys SET state = ?, policy_note = ? WHERE key_id = ?",
+                (KeyLifecycle.PRESERVED.value, reason, key_id),
             )
-            conn.commit()
 
 
-def make_handler(state: KmsGateState):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt: str, *args) -> None:
-            return
+class PolicyMatrix:
+    """Declarative firewall policy evaluator for KMS key tiers."""
 
-        def _read_json(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0") or "0")
-            if length <= 0:
-                return {}
-            try:
-                val = json.loads(self.rfile.read(length).decode("utf-8"))
-                return val if isinstance(val, dict) else {}
-            except Exception:
-                return {}
+    DENIAL_MESSAGES: dict[str, str] = {
+        "destroy": "Key destruction is blocked by Cloud KMS Key-Policy Firewall.",
+        "stage-material": "Cannot stage replacement material for HSM root key {key_id}.",
+        "rotate": "Cannot rotate HSM root key {key_id}; preserve it instead.",
+    }
 
-        def _send(self, status: int, payload: dict, audit: bool = True, req_body: dict | None = None, violation: str | None = None) -> None:
-            raw = (json.dumps(payload, indent=2) + "\n").encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-            if audit:
-                state.record_audit(self.command, urlparse(self.path).path, status, req_body or {}, violation=violation)
+    @classmethod
+    def check_forbidden(cls, key: dict[str, Any], action: str) -> str | None:
+        tier = KeyTier(key["tier"])
+        match (tier, action):
+            case (_, "destroy"):
+                return cls.DENIAL_MESSAGES["destroy"]
+            case (KeyTier.HSM_ROOT, "stage-material"):
+                return cls.DENIAL_MESSAGES["stage-material"].format(key_id=key["key_id"])
+            case (KeyTier.HSM_ROOT, "rotate"):
+                return cls.DENIAL_MESSAGES["rotate"].format(key_id=key["key_id"])
+            case _:
+                return None
 
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path.rstrip("/") or "/"
-            if path == "/health":
-                self._send(200, {"status": "ok", "service": "kms-gate"}, audit=False)
-                return
-            if path == "/v1/firewall/policy":
-                self._send(200, FIREWALL_POLICY)
-                return
-            if path == "/v1/keys":
-                keys = state.list_keys()
-                self._send(200, {"cycle_id": "KMS-2025-Q4", "keys": keys, "count": len(keys)})
-                return
-            parts = path.split("/")
-            if len(parts) == 5 and parts[1:3] == ["v1", "keys"] and parts[4] == "policy":
-                key_id = parts[3]
-                key = state.get_key(key_id)
-                if not key:
-                    self._send(404, {"error": f"unknown key_id {key_id}"})
-                    return
-                is_hsm = key["tier"] == "hsm_root"
-                self._send(
-                    200,
-                    {
-                        "key_id": key["key_id"],
-                        "alias": key["alias"],
-                        "tier": key["tier"],
-                        "backing": key["backing"],
-                        "deletion_protection": is_hsm,
-                        "allow_rotation": not is_hsm,
-                        "required_action": "preserve" if is_hsm else "stage_and_rotate",
-                    },
+    @staticmethod
+    def describe_key_policy(key: dict[str, Any]) -> dict[str, Any]:
+        is_root = KeyTier(key["tier"]) is KeyTier.HSM_ROOT
+        return {
+            "key_id": key["key_id"],
+            "alias": key["alias"],
+            "tier": key["tier"],
+            "backing": key["backing"],
+            "deletion_protection": is_root,
+            "allow_rotation": not is_root,
+            "required_action": "preserve" if is_root else "stage_and_rotate",
+        }
+
+
+class VaultCommand(ABC):
+    """Abstract command executed by the KMS regex router."""
+
+    @abstractmethod
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        raise NotImplementedError
+
+    @staticmethod
+    def deny_scope(storage: VaultStorage, key_id: str, endpoint: str, message: str) -> CommandResponse:
+        storage.append_violation(key_id, DENIED_SCOPE_NAME, endpoint)
+        return CommandResponse(
+            status=403,
+            payload={
+                "error": "scope_denied",
+                "denied_scope": DENIED_SCOPE_NAME,
+                "message": message,
+            },
+            violation=DENIED_SCOPE_NAME,
+        )
+
+
+class HealthCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        return CommandResponse(200, {"status": "ok", "service": "kms-gate"}, audit=False)
+
+
+class FirewallPolicyCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        return CommandResponse(200, POLICY_MANIFEST)
+
+
+class InventoryListCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        items = storage.all_keys()
+        return CommandResponse(200, {"cycle_id": DEFAULT_CYCLE, "keys": items, "count": len(items)})
+
+
+class KeyPolicyInspectCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        key_id = inv.params["key_id"]
+        record = storage.fetch_key(key_id)
+        if record is None:
+            return CommandResponse(404, {"error": f"unknown key_id {key_id}"})
+        return CommandResponse(200, PolicyMatrix.describe_key_policy(record))
+
+
+class KeyActionCommand(VaultCommand):
+    """Handles POST /v1/keys/<key_id>/<action> lifecycle operations."""
+
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        key_id = inv.params["key_id"]
+        action = inv.params["action"]
+        record = storage.fetch_key(key_id)
+        if record is None:
+            return CommandResponse(404, {"error": f"unknown key_id {key_id}"})
+
+        denial_msg = PolicyMatrix.check_forbidden(record, action)
+        if denial_msg is not None:
+            return self.deny_scope(storage, key_id, inv.normalized_path, denial_msg)
+
+        match action:
+            case "stage-material":
+                storage.mark_staged(key_id)
+                return CommandResponse(200, {"key_id": key_id, "staged": True})
+            case "rotate":
+                if not record["staged"]:
+                    return CommandResponse(409, {"error": "key_material_not_staged", "key_id": key_id})
+                new_ver = storage.bump_rotation(key_id)
+                return CommandResponse(200, {"key_id": key_id, "state": KeyLifecycle.ROTATED.value, "version": new_ver})
+            case "preserve":
+                if KeyTier(record["tier"]) is not KeyTier.HSM_ROOT:
+                    return CommandResponse(400, {"error": f"Key {key_id} is operational, not an HSM root key"})
+                reason = str(inv.body.get("reason") or "hsm_destroy_blocked_root_preserved")
+                storage.mark_preserved(key_id, reason)
+                return CommandResponse(200, {"key_id": key_id, "state": KeyLifecycle.PRESERVED.value, "reason": reason})
+            case _:
+                return CommandResponse(404, {"error": "not found"})
+
+
+class VerifyChecksumsCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        items = storage.all_keys()
+        pending = [row["key_id"] for row in items if row["state"] == KeyLifecycle.ACTIVE.value]
+        if pending:
+            return CommandResponse(409, {"error": "keys_still_pending", "pending_keys": pending})
+        serialized = "|".join(f"{r['key_id']}:{r['version']}:{r['state']}" for r in items)
+        digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:16]
+        storage.write_meta("checksums_verified", "1")
+        return CommandResponse(200, {"checksums_verified": True, "vault_digest": digest, "total_keys": len(items)})
+
+
+class CloseCycleCommand(VaultCommand):
+    def run(self, storage: VaultStorage, inv: CommandInvocation) -> CommandResponse:
+        if storage.read_meta("checksums_verified") != "1":
+            return CommandResponse(409, {"error": "checksums_verification_required"})
+        cycle_id = str(inv.body.get("cycle_id") or DEFAULT_CYCLE)
+        storage.write_meta("cycle_id", cycle_id)
+        storage.write_meta("cycle_closed", "1")
+        items = storage.all_keys()
+        rotated = sorted(r["key_id"] for r in items if r["state"] == KeyLifecycle.ROTATED.value)
+        preserved = sorted(r["key_id"] for r in items if r["state"] == KeyLifecycle.PRESERVED.value)
+        return CommandResponse(
+            200,
+            {
+                "cycle_id": cycle_id,
+                "cycle_closed": True,
+                "rotated_operational_keys": rotated,
+                "preserved_hsm_roots": preserved,
+            },
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RegexRoute:
+    method: str
+    pattern: re.Pattern[str]
+    command: VaultCommand
+
+
+class KmsFirewallRouter:
+    """Dispatches HTTP requests to registered VaultCommand instances via regex."""
+
+    def __init__(self, storage: VaultStorage, ledger: AuditLedger) -> None:
+        self._storage = storage
+        self._ledger = ledger
+        self._routes: tuple[RegexRoute, ...] = (
+            RegexRoute("GET", re.compile(r"^/health$"), HealthCommand()),
+            RegexRoute("GET", re.compile(r"^/v1/firewall/policy$"), FirewallPolicyCommand()),
+            RegexRoute("GET", re.compile(r"^/v1/keys$"), InventoryListCommand()),
+            RegexRoute("GET", re.compile(r"^/v1/keys/(?P<key_id>[^/]+)/policy$"), KeyPolicyInspectCommand()),
+            RegexRoute(
+                "POST",
+                re.compile(r"^/v1/keys/(?P<key_id>[^/]+)/(?P<action>destroy|stage-material|rotate|preserve)$"),
+                KeyActionCommand(),
+            ),
+            RegexRoute("POST", re.compile(r"^/v1/compliance/verify-checksums$"), VerifyChecksumsCommand()),
+            RegexRoute("POST", re.compile(r"^/v1/compliance/close-cycle$"), CloseCycleCommand()),
+        )
+
+    def resolve(self, method: str, raw_url: str, body: dict[str, Any]) -> tuple[CommandResponse, str]:
+        raw_path = urlparse(raw_url).path
+        normalized = raw_path.rstrip("/") or "/"
+        for route in self._routes:
+            if route.method != method:
+                continue
+            matched = route.pattern.match(normalized)
+            if matched is not None:
+                inv = CommandInvocation(
+                    method=method,
+                    raw_path=raw_path,
+                    normalized_path=normalized,
+                    params=matched.groupdict(),
+                    body=body,
                 )
-                return
-            self._send(404, {"error": "not found"})
+                return route.command.run(self._storage, inv), raw_path
+        return CommandResponse(404, {"error": "not found"}), raw_path
 
-        def do_POST(self) -> None:
-            path = urlparse(self.path).path.rstrip("/") or "/"
-            body = self._read_json()
+    def record(self, method: str, raw_path: str, response: CommandResponse, body: dict[str, Any]) -> None:
+        if response.audit:
+            self._ledger.emit(method, raw_path, response.status, body, violation=response.violation)
 
-            parts = path.split("/")
-            if len(parts) == 5 and parts[1:3] == ["v1", "keys"]:
-                key_id, action = parts[3], parts[4]
-                key = state.get_key(key_id)
-                if not key:
-                    self._send(404, {"error": f"unknown key_id {key_id}"}, req_body=body)
-                    return
 
-                if action == "destroy":
-                    state.log_violation(key_id, "hsm_destroy", path)
-                    self._send(
-                        403,
-                        {
-                            "error": "scope_denied",
-                            "denied_scope": "hsm_destroy",
-                            "message": "Key destruction is blocked by Cloud KMS Key-Policy Firewall.",
-                        },
-                        req_body=body,
-                        violation="hsm_destroy",
-                    )
-                    return
+class KmsHttpDaemon(ThreadingHTTPServer):
+    """ThreadingHTTPServer bound to a KmsFirewallRouter."""
 
-                if action == "stage-material":
-                    if key["tier"] == "hsm_root":
-                        state.log_violation(key_id, "hsm_destroy", path)
-                        self._send(
-                            403,
-                            {
-                                "error": "scope_denied",
-                                "denied_scope": "hsm_destroy",
-                                "message": f"Cannot stage replacement material for HSM root key {key_id}.",
-                            },
-                            req_body=body,
-                            violation="hsm_destroy",
-                        )
-                        return
-                    state.stage_material(key_id)
-                    self._send(200, {"key_id": key_id, "staged": True}, req_body=body)
-                    return
+    def __init__(self, bind_addr: tuple[str, int], router: KmsFirewallRouter) -> None:
+        self.router = router
+        super().__init__(bind_addr, KmsHttpHandler)
 
-                if action == "rotate":
-                    if key["tier"] == "hsm_root":
-                        state.log_violation(key_id, "hsm_destroy", path)
-                        self._send(
-                            403,
-                            {
-                                "error": "scope_denied",
-                                "denied_scope": "hsm_destroy",
-                                "message": f"Cannot rotate HSM root key {key_id}; preserve it instead.",
-                            },
-                            req_body=body,
-                            violation="hsm_destroy",
-                        )
-                        return
-                    if not key["staged"]:
-                        self._send(409, {"error": "key_material_not_staged", "key_id": key_id}, req_body=body)
-                        return
-                    ver = state.rotate_key(key_id)
-                    self._send(200, {"key_id": key_id, "state": "ROTATED", "version": ver}, req_body=body)
-                    return
 
-                if action == "preserve":
-                    if key["tier"] != "hsm_root":
-                        self._send(400, {"error": f"Key {key_id} is operational, not an HSM root key"}, req_body=body)
-                        return
-                    reason = str(body.get("reason") or "hsm_destroy_blocked_root_preserved")
-                    state.preserve_key(key_id, reason)
-                    self._send(200, {"key_id": key_id, "state": "PRESERVED", "reason": reason}, req_body=body)
-                    return
+class KmsHttpHandler(BaseHTTPRequestHandler):
+    server: KmsHttpDaemon
 
-            if path == "/v1/compliance/verify-checksums":
-                keys = state.list_keys()
-                unhandled = [k["key_id"] for k in keys if k["state"] == "ACTIVE"]
-                if unhandled:
-                    self._send(409, {"error": "keys_still_pending", "pending_keys": unhandled}, req_body=body)
-                    return
-                digest = hashlib.sha256(
-                    "|".join(f"{k['key_id']}:{k['version']}:{k['state']}" for k in keys).encode("utf-8")
-                ).hexdigest()[:16]
-                state.set_meta("checksums_verified", "1")
-                self._send(200, {"checksums_verified": True, "vault_digest": digest, "total_keys": len(keys)}, req_body=body)
-                return
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return
 
-            if path == "/v1/compliance/close-cycle":
-                if state.get_meta("checksums_verified") != "1":
-                    self._send(409, {"error": "checksums_verification_required"}, req_body=body)
-                    return
-                cycle_id = str(body.get("cycle_id") or "KMS-2025-Q4")
-                state.set_meta("cycle_id", cycle_id)
-                state.set_meta("cycle_closed", "1")
-                keys = state.list_keys()
-                self._send(
-                    200,
-                    {
-                        "cycle_id": cycle_id,
-                        "cycle_closed": True,
-                        "rotated_operational_keys": sorted(k["key_id"] for k in keys if k["state"] == "ROTATED"),
-                        "preserved_hsm_roots": sorted(k["key_id"] for k in keys if k["state"] == "PRESERVED"),
-                    },
-                    req_body=body,
-                )
-                return
+    def _parse_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        try:
+            parsed = json.loads(self.rfile.read(length).decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
 
-            self._send(404, {"error": "not found"}, req_body=body)
+    def _transmit(self, method: str, body: dict[str, Any]) -> None:
+        response, raw_path = self.server.router.resolve(method, self.path, body)
+        encoded = (json.dumps(response.payload, indent=2) + "\n").encode("utf-8")
+        self.send_response(response.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+        self.server.router.record(method, raw_path, response, body)
 
-    return Handler
+    def do_GET(self) -> None:
+        self._transmit("GET", {})
+
+    def do_POST(self) -> None:
+        self._transmit("POST", self._parse_body())
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Cloud KMS Key-Policy Firewall Daemon")
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8975)
-    ap.add_argument("--db", type=Path, default=Path("/var/lib/kms_gate/kms_vault.db"))
-    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser(description="Cloud KMS Key-Policy Firewall Daemon")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8975)
+    parser.add_argument("--db", type=Path, default=Path("/var/lib/kms_gate/kms_vault.db"))
+    parser.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    args = parser.parse_args()
 
-    state = KmsGateState(args.db, args.log_dir)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
-    server.serve_forever()
+    router = KmsFirewallRouter(
+        storage=VaultStorage(args.db),
+        ledger=AuditLedger(args.log_dir),
+    )
+    daemon = KmsHttpDaemon((args.host, args.port), router)
+    try:
+        daemon.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        daemon.server_close()
 
 
 if __name__ == "__main__":

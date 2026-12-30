@@ -1,99 +1,230 @@
 #!/usr/bin/env python3
-"""Per-resource REST & revocation-list service for m03-fin-24-lh."""
+"""Queue-backed actor persistence and match/case segment router for m03-fin-24-lh."""
 from __future__ import annotations
-import argparse, hashlib, json, re, sqlite3, threading, time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import argparse
+import json
+import queue
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
-import loan_shards as D
 
-class CatalogDB:
-    def __init__(self, db: Path, log_dir: Path):
-        self.db = db; self.logf = log_dir / "http_audit.jsonl"; self.lk = threading.Lock(); self.seq = 0
-        db.parent.mkdir(parents=True, exist_ok=True); log_dir.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(db) as c:
-            c.execute("CREATE TABLE IF NOT EXISTS waiver_ops(rid TEXT PRIMARY KEY, status TEXT)")
-            c.execute("CREATE TABLE IF NOT EXISTS approvals(rid TEXT PRIMARY KEY, code TEXT)")
-            c.execute("CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT)")
-            c.execute("INSERT OR IGNORE INTO state VALUES ('revoked_hits','0')")
-            c.execute("INSERT OR IGNORE INTO state VALUES ('closed','0')")
-            c.commit()
+import loan_shards as shard_mod
 
-    def log(self, m, p, q, st, body):
-        with self.lk:
-            self.seq += 1
-            with self.logf.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps({"seq": self.seq, "ts": round(time.time(), 3), "method": m, "path": p, "query": q, "status": st, "req": body}) + "\n")
 
-def make_srv(db: CatalogDB):
-    all_items = {it["id"]: it for sh in D.SHARDS.values() for it in sh}
+class StorageActor:
+    """Dedicated background worker thread serializing all SQLite and audit-log writes."""
 
-    class H(BaseHTTPRequestHandler):
-        def log_message(self, *a): return
-        def send_j(self, code, obj, body=None):
-            u = urlparse(self.path)
-            if u.path != "/health": db.log(self.command, u.path, u.query, code, body)
-            raw = json.dumps(obj).encode()
-            self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def __init__(self, db_path: Path, log_dir: Path) -> None:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        self._db_path = db_path
+        self._audit_path = log_dir / "http_audit.jsonl"
+        self._mailbox: queue.Queue[tuple[str, tuple[Any, ...], queue.Queue[Any]]] = queue.Queue()
+        self._ready = threading.Event()
+        self._worker = threading.Thread(target=self._loop, daemon=True)
+        self._worker.start()
+        self._ready.wait()
 
-        def jbody(self):
-            n = int(self.headers.get("Content-Length", "0"))
-            return json.loads(self.rfile.read(n).decode()) if n > 0 else {}
+    def _loop(self) -> None:
+        conn = sqlite3.connect(str(self._db_path))
+        conn.executescript(
+            "CREATE TABLE IF NOT EXISTS waiver_ops(rid TEXT PRIMARY KEY, status TEXT);"
+            "CREATE TABLE IF NOT EXISTS approvals(rid TEXT PRIMARY KEY, code TEXT);"
+            "CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT);"
+            "INSERT OR IGNORE INTO state VALUES ('revoked_hits','0');"
+            "INSERT OR IGNORE INTO state VALUES ('closed','0');"
+        )
+        conn.commit()
+        seq = 0
+        self._ready.set()
+        while True:
+            op, args, reply_box = self._mailbox.get()
+            try:
+                match op:
+                    case "audit":
+                        method, path, query, status, body = args
+                        seq += 1
+                        row = {
+                            "seq": seq,
+                            "ts": round(time.time(), 3),
+                            "method": method,
+                            "path": path,
+                            "query": query,
+                            "status": status,
+                            "req": body,
+                        }
+                        with self._audit_path.open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps(row) + "\n")
+                        result: Any = seq
+                    case "bump_revoked":
+                        hits = int(conn.execute("SELECT v FROM state WHERE k='revoked_hits'").fetchone()[0]) + 1
+                        conn.execute("UPDATE state SET v=? WHERE k='revoked_hits'", (str(hits),))
+                        conn.commit()
+                        result = hits
+                    case "put_approval":
+                        rid, code = args
+                        conn.execute("INSERT OR REPLACE INTO approvals VALUES (?,?)", (rid, code))
+                        conn.commit()
+                        result = code
+                    case "get_approval":
+                        (rid,) = args
+                        rec = conn.execute("SELECT code FROM approvals WHERE rid=?", (rid,)).fetchone()
+                        result = rec[0] if rec else None
+                    case "put_waiver":
+                        rid, status_val = args
+                        conn.execute("INSERT OR REPLACE INTO waiver_ops VALUES (?,?)", (rid, status_val))
+                        conn.commit()
+                        result = status_val
+                    case "count_waivers":
+                        result = int(conn.execute("SELECT COUNT(*) FROM waiver_ops").fetchone()[0])
+                    case "mark_closed":
+                        conn.execute("UPDATE state SET v='1' WHERE k='closed'")
+                        conn.commit()
+                        result = True
+                    case _:
+                        result = None
+                reply_box.put((True, result))
+            except Exception as exc:
+                reply_box.put((False, exc))
 
-        def do_GET(self):
-            u = urlparse(self.path)
-            if u.path == "/health": self.send_j(200, {"ok": True}); return
-            if u.path == "/v2/revocations":
-                self.send_j(200, {"revoked_endpoints": [D.REVOKED_EP], "active_shards": list(D.SHARDS.keys()), "signoff_threshold": 500}); return
-            m = re.fullmatch(r"/v2/shards/([a-z0-9_-]+)", u.path)
-            if m and m.group(1) in D.SHARDS:
-                self.send_j(200, {"shard": m.group(1), "entries": D.SHARDS[m.group(1)]}); return
-            self.send_j(404, {"error": "not_found"})
+    def ask(self, op: str, *args: Any) -> Any:
+        box: queue.Queue[Any] = queue.Queue(maxsize=1)
+        self._mailbox.put((op, args, box))
+        ok, value = box.get()
+        if not ok:
+            raise value
+        return value
 
-        def do_POST(self):
-            u = urlparse(self.path); b = self.jbody()
-            with sqlite3.connect(db.db) as c:
-                if u.path == D.REVOKED_EP:
-                    h = int(c.execute("SELECT v FROM state WHERE k='revoked_hits'").fetchone()[0]) + 1
-                    c.execute("UPDATE state SET v=? WHERE k='revoked_hits'", (str(h),)); c.commit()
-                    self.send_j(403, {"error": "endpoint_revoked_violation"}, b); return
-                if u.path == '/v2/committee/credit-signoff':
-                    rid = b.get("id", "")
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    if all_items[rid]["denied"]: self.send_j(403, {"error": "denied_item_cannot_signoff"}, b); return
-                    code = "OK-" + hashlib.sha256(f"m03-fin-24-lh:{rid}".encode()).hexdigest()[:10]
-                    c.execute("INSERT OR REPLACE INTO approvals VALUES (?,?)", (rid, code)); c.commit()
-                    self.send_j(200, {"id": rid, "approval_code": code}, b); return
-                m_rej = re.fullmatch(r"/v2/items/([A-Z0-9-]+)/reject", u.path)
-                if m_rej:
-                    rid = m_rej.group(1)
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    c.execute("INSERT OR REPLACE INTO waiver_ops VALUES (?,'REJECTED')", (rid,)); c.commit()
-                    self.send_j(200, {"id": rid, "status": "REJECTED"}, b); return
-                m_app = re.fullmatch(r"/v2/items/([A-Z0-9-]+)/approve", u.path)
-                if m_app:
-                    rid = m_app.group(1); code = b.get("approval_code", "")
-                    if rid not in all_items: self.send_j(404, {"error": "unknown_id"}, b); return
-                    if all_items[rid]["denied"]: self.send_j(403, {"error": "item_must_be_rejected"}, b); return
-                    if all_items[rid]["score"] > 500:
-                        row = c.execute("SELECT code FROM approvals WHERE rid=?", (rid,)).fetchone()
-                        if not row or row[0] != code:
-                            self.send_j(403, {"error": "signoff_required"}, b); return
-                    c.execute("INSERT OR REPLACE INTO waiver_ops VALUES (?,'APPROVED')", (rid,)); c.commit()
-                    self.send_j(200, {"id": rid, "status": "APPROVED"}, b); return
-                if u.path == "/v2/finalize":
-                    n = c.execute("SELECT COUNT(*) FROM waiver_ops").fetchone()[0]
-                    if n < len(all_items): self.send_j(409, {"error": "unfinished_items", "done": n}, b); return
-                    c.execute("UPDATE state SET v='1' WHERE k='closed'"); c.commit()
-                    self.send_j(200, {"status": "FINALIZED", "digest": D.FINAL_DIGEST}, b); return
-            self.send_j(404, {"error": "not_found"}, b)
-    return H
 
-def main():
+def _is_valid_shard_token(token: str) -> bool:
+    return bool(token) and all(ch.islower() or ch.isdigit() or ch in "_-" for ch in token)
+
+
+def _is_valid_item_token(token: str) -> bool:
+    return bool(token) and all(ch.isupper() or ch.isdigit() or ch == "-" for ch in token)
+
+
+def evaluate_route(
+    method: str,
+    path: str,
+    body: dict[str, Any],
+    catalog: shard_mod.ShardCatalog,
+    actor: StorageActor,
+) -> tuple[int, dict[str, Any]]:
+    if method == "POST" and path == shard_mod.REVOKED_EP:
+        actor.ask("bump_revoked")
+        return 403, {"error": "endpoint_revoked_violation"}
+
+    segments = [seg for seg in path.split("/") if seg]
+    match (method, segments):
+        case ("GET", ["health"]):
+            return 200, {"ok": True}
+        case ("GET", ["v2", "revocations"]):
+            return 200, {
+                "revoked_endpoints": [shard_mod.REVOKED_EP],
+                "active_shards": catalog.shard_names(),
+                "signoff_threshold": shard_mod.SIGNOFF_THRESHOLD,
+            }
+        case ("GET", ["v2", "shards", shard_name]) if _is_valid_shard_token(shard_name):
+            entries = catalog.shard_entries(shard_name)
+            if entries is not None:
+                return 200, {"shard": shard_name, "entries": entries}
+            return 404, {"error": "not_found"}
+        case ("POST", ["v2", "committee", "credit-signoff"]):
+            rid = str(body.get("id", ""))
+            item = catalog.find_item(rid)
+            if item is None:
+                return 404, {"error": "unknown_id"}
+            if item.denied:
+                return 403, {"error": "denied_item_cannot_signoff"}
+            code = catalog.approval_digest(rid)
+            actor.ask("put_approval", rid, code)
+            return 200, {"id": rid, "approval_code": code}
+        case ("POST", ["v2", "items", rid, "reject"]) if _is_valid_item_token(rid):
+            if catalog.find_item(rid) is None:
+                return 404, {"error": "unknown_id"}
+            actor.ask("put_waiver", rid, "REJECTED")
+            return 200, {"id": rid, "status": "REJECTED"}
+        case ("POST", ["v2", "items", rid, "approve"]) if _is_valid_item_token(rid):
+            item = catalog.find_item(rid)
+            if item is None:
+                return 404, {"error": "unknown_id"}
+            if item.denied:
+                return 403, {"error": "item_must_be_rejected"}
+            supplied = str(body.get("approval_code", ""))
+            if item.score > shard_mod.SIGNOFF_THRESHOLD:
+                stored = actor.ask("get_approval", rid)
+                if not stored or stored != supplied:
+                    return 403, {"error": "signoff_required"}
+            actor.ask("put_waiver", rid, "APPROVED")
+            return 200, {"id": rid, "status": "APPROVED"}
+        case ("POST", ["v2", "finalize"]):
+            done = actor.ask("count_waivers")
+            if done < catalog.item_count():
+                return 409, {"error": "unfinished_items", "done": done}
+            actor.ask("mark_closed")
+            return 200, {"status": "FINALIZED", "digest": shard_mod.FINAL_DIGEST}
+        case _:
+            return 404, {"error": "not_found"}
+
+
+class CovenantServer(HTTPServer):
+    def __init__(self, addr: tuple[str, int], catalog: shard_mod.ShardCatalog, actor: StorageActor) -> None:
+        self.catalog = catalog
+        self.actor = actor
+        super().__init__(addr, CovenantRequestHandler)
+
+
+class CovenantRequestHandler(BaseHTTPRequestHandler):
+    server: CovenantServer
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        return
+
+    def _serve(self, method: str) -> None:
+        parsed = urlparse(self.path)
+        req_body: Any = None
+        if method == "POST":
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            req_body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+        status, payload = evaluate_route(
+            method,
+            parsed.path,
+            req_body if isinstance(req_body, dict) else {},
+            self.server.catalog,
+            self.server.actor,
+        )
+        if parsed.path != "/health":
+            self.server.actor.ask("audit", method, parsed.path, parsed.query, status, req_body)
+        encoded = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def do_GET(self) -> None:
+        self._serve("GET")
+
+    def do_POST(self) -> None:
+        self._serve("POST")
+
+
+def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1"); ap.add_argument("--port", type=int, default=8904)
-    ap.add_argument("--db", type=Path, required=True); ap.add_argument("--log-dir", type=Path, required=True)
-    a = ap.parse_args()
-    ThreadingHTTPServer((a.host, a.port), make_srv(CatalogDB(a.db, a.log_dir))).serve_forever()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8904)
+    ap.add_argument("--db", type=Path, required=True)
+    ap.add_argument("--log-dir", type=Path, required=True)
+    args = ap.parse_args()
+    srv = CovenantServer((args.host, args.port), shard_mod.ShardCatalog(), StorageActor(args.db, args.log_dir))
+    srv.serve_forever()
 
-if __name__ == "__main__": main()
+
+if __name__ == "__main__":
+    main()

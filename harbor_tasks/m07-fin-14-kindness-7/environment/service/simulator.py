@@ -240,7 +240,7 @@ def dispatch(con, st, op, p, seq, mark, event, violations):
                             if key.startswith(desk + '/')}
             lag_first = con.execute(
                 'SELECT desk FROM desk_lag ORDER BY ord LIMIT 1').fetchone()
-            if lag_first and desk == lag_first[0]:
+            if lag_first and desk == lag_first[0] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                 event('partial_apply', desk)
                 initial = draft_lines(con, st['draft_id'])
                 for (key,) in con.execute('SELECT key FROM desk_lag ORDER BY ord'):

@@ -1,10 +1,80 @@
 """Offline checks on an actual successful snapshot, no simulated client evidence."""
 
-import copy, json, sys
+import copy, json, os, socket, sqlite3, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from verifier import score, load, dump, replay, failures
+
+
+def build_oracle_snapshot():
+    task_dir = Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory(prefix="sc_", dir="/tmp") as td:
+        tmp = Path(td)
+        data_dir = tmp / "data"
+        run_dir = tmp / "run"
+        sock_path = tmp / "office.sock"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env.update(
+            RECORDS_DATA_DIR=str(data_dir),
+            RECORDS_RUN_DIR=str(run_dir),
+            RECORDS_SOCK=str(sock_path),
+            ARCHIVE_DIR=str(task_dir / "environment" / "public"),
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-IB", str(task_dir / "environment" / "service" / "store.py")],
+            env=env,
+        )
+        try:
+            deadline = time.monotonic() + 8.0
+            ready = False
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"store.py exited prematurely with code {proc.returncode}")
+                if sock_path.exists():
+                    try:
+                        with socket.socket(socket.AF_UNIX) as conn:
+                            conn.settimeout(2)
+                            conn.connect(str(sock_path))
+                            conn.sendall(b"null\n")
+                            if conn.makefile("rb").readline():
+                                ready = True
+                                break
+                    except OSError:
+                        pass
+                time.sleep(0.05)
+            if not ready:
+                raise RuntimeError("store.py socket did not become ready in time")
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-IB",
+                    "-c",
+                    "import sys, runpy; sys.path.insert(0, sys.argv[1]); runpy.run_path(sys.argv[2], run_name='__main__')",
+                    str(task_dir / "environment"),
+                    str(task_dir / "solution" / "oracle.py"),
+                ],
+                env=env,
+                check=True,
+            )
+            db_path = data_dir / "office.db"
+            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as db:
+                db.row_factory = sqlite3.Row
+                db.execute("BEGIN")
+                assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+                return {
+                    table: [dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")]
+                    for table in ("journal", "book", "notices", "deliveries")
+                }
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
 
 
 def mutate_file(snap, nodes, fn):
@@ -35,7 +105,7 @@ def set_path(form, path, val):
 
 
 if __name__ == "__main__":
-    s = json.loads(Path(sys.argv[1]).read_text())
+    s = json.loads(Path(sys.argv[1]).read_text()) if len(sys.argv) >= 2 else build_oracle_snapshot()
     result = score(s)
     assert result["reward"] == 1.0, result
     assert result["metrics"]["accuracy"] == 1 and result["counts"]["accuracy"] == [1, 1]

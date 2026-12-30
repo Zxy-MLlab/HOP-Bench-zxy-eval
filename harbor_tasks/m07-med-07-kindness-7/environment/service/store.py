@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import struct
 import sys
@@ -19,15 +20,20 @@ from custody_state import (  # noqa: E402
     serialize_json,
 )
 
-SOCK_PATH = Path("/run/records/office.sock")
-DATA_DIR = Path("/var/lib/records")
+SOCK_PATH = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+DATA_DIR = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+RUN_ROOT = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
 BAD_PACKET_WIRE = b'{"error":"invalid JSON packet"}\n'
 
 
 def _peer_uid_from_writer(writer: asyncio.StreamWriter) -> int:
-    sock = writer.get_extra_info("socket")
-    cred = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-    return int(struct.unpack("3i", cred)[1])
+    if os.environ.get("RECORDS_ACTOR_UID") is not None:
+        return int(os.environ["RECORDS_ACTOR_UID"])
+    if hasattr(socket, "SO_PEERCRED"):
+        sock = writer.get_extra_info("socket")
+        cred = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        return int(struct.unpack("3i", cred)[1])
+    return os.geteuid()
 
 
 async def _read_bounded_line(reader: asyncio.StreamReader, limit: int = 1048577) -> bytes:
@@ -74,8 +80,9 @@ def _make_client_callback(
 
 
 async def serve_async(sock_path: Path = SOCK_PATH) -> None:
-    env = open_custody_env(HERE, DATA_DIR)
+    env = open_custody_env(HERE, DATA_DIR, RUN_ROOT)
     dispatch = build_pipeline(env)
+    sock_path.parent.mkdir(parents=True, exist_ok=True)
     sock_path.unlink(missing_ok=True)
     server = await asyncio.start_unix_server(_make_client_callback(dispatch), path=str(sock_path))
     sock_path.chmod(0o666)

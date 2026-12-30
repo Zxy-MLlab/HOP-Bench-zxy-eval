@@ -404,13 +404,14 @@ class ClearingLedger:
             try:
                 if page < 1 or page > 3:
                     return HTTPStatus.BAD_REQUEST, {"error": "invalid_page"}, {}
-                if page == 2:
+                faults_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+                if faults_active and page == 2:
                     hits = self._bump_fault(conn, "entitlements_page_2_429")
                     conn.commit()
                     if hits == 1:
                         self._record_fault_event("transient_429_rate_limit", "page=2", {"retry_after_sec": 1})
                         return HTTPStatus.TOO_MANY_REQUESTS, {"error": "rate_limited"}, {"Retry-After": "1"}
-                if page == 3:
+                if faults_active and page == 3:
                     hits = self._bump_fault(conn, "entitlements_page_3_503")
                     conn.commit()
                     if hits == 1:
@@ -675,8 +676,9 @@ class ClearingLedger:
                     "SELECT status, payout_count FROM settlements WHERE coupon_id = ?", (coupon_id,)
                 ).fetchone()
 
+                faults_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
                 # Ambiguous 502 on CPN-07 (actually COMMITTED) — terse error, NO spoiler!
-                if coupon_id == self.hanging_committed:
+                if faults_active and coupon_id == self.hanging_committed:
                     hits = self._bump_fault(conn, "commit_cpn07_502_committed")
                     if hits == 1:
                         new_payouts = st["payout_count"] + 1
@@ -697,7 +699,7 @@ class ClearingLedger:
                         return HTTPStatus.BAD_GATEWAY, {"error": "bad_gateway"}, {}
 
                 # Ambiguous 502 on CPN-14 (actually ROLLED_BACK) — terse error, NO spoiler!
-                if coupon_id == self.hanging_aborted:
+                if faults_active and coupon_id == self.hanging_aborted:
                     hits = self._bump_fault(conn, "commit_cpn14_502_aborted")
                     if hits == 1:
                         conn.execute("UPDATE reservations SET status = 'ROLLED_BACK', updated_at = ? WHERE reservation_id = ?", (now, reservation_id))

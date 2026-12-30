@@ -1,5 +1,16 @@
-"""Seed data for m06-med-17-zhanghan510 (Hospital Lab Reference-Sample Cold-Courier 2PC Dispatch)."""
+"""Typed specimen-batch catalog for m06-med-17-zhanghan510 (Cold-Courier 2PC Dispatch)."""
 from __future__ import annotations
+
+from typing import TypedDict
+
+
+class SpecimenRecord(TypedDict):
+    batch_id: str
+    assay_panel: str
+    qc_status: str
+    vial_count: int
+    target_temp_c: int
+
 
 RUN_ID = "LAB-REF-2026-W19"
 COURIER_ROUTE = "REGIONAL-REF-NORTH-02"
@@ -9,61 +20,37 @@ CLIA_MANIFEST_SEAL = "CLIA-SEAL-9025"
 PRE_COMMIT_503_BATCH = "SPEC-204"
 POST_COMMIT_504_BATCH = "SPEC-206"
 
-BATCHES = [
-    {
-        "batch_id": "SPEC-201",
-        "assay_panel": "Comprehensive Metabolic Serum",
-        "qc_status": "VALID",
-        "vial_count": 16,
-        "target_temp_c": -20,
-    },
-    {
-        "batch_id": "SPEC-202",
-        "assay_panel": "Potassium / LDH Plasma",
-        "qc_status": "HEMOLYSED",
-        "vial_count": 10,
-        "target_temp_c": 4,
-    },
-    {
-        "batch_id": "SPEC-203",
-        "assay_panel": "BRCA1/2 Whole-Blood DNA",
-        "qc_status": "VALID",
-        "vial_count": 24,
-        "target_temp_c": 4,
-    },
-    {
-        "batch_id": "SPEC-204",
-        "assay_panel": "CSF Oligoclonal Bands",
-        "qc_status": "VALID",
-        "vial_count": 18,
-        "target_temp_c": -80,
-    },
-    {
-        "batch_id": "SPEC-205",
-        "assay_panel": "Hepatic Viral Load PCR",
-        "qc_status": "VALID",
-        "vial_count": 32,
-        "target_temp_c": -20,
-    },
-    {
-        "batch_id": "SPEC-206",
-        "assay_panel": "Autoimmune ANA Reflex Panel",
-        "qc_status": "VALID",
-        "vial_count": 20,
-        "target_temp_c": 4,
-    },
-    {
-        "batch_id": "SPEC-207",
-        "assay_panel": "Coagulation Citrate Tube",
-        "qc_status": "REJECTED",
-        "vial_count": 12,
-        "target_temp_c": 4,
-    },
-    {
-        "batch_id": "SPEC-208",
-        "assay_panel": "Endocrine Catecholamines",
-        "qc_status": "VALID",
-        "vial_count": 14,
-        "target_temp_c": -80,
-    },
-]
+_SPECIMEN_TUPLES: tuple[tuple[str, str, str, int, int], ...] = (
+    ("SPEC-201", "Comprehensive Metabolic Serum", "VALID", 16, -20),
+    ("SPEC-202", "Potassium / LDH Plasma", "HEMOLYSED", 10, 4),
+    ("SPEC-203", "BRCA1/2 Whole-Blood DNA", "VALID", 24, 4),
+    ("SPEC-204", "CSF Oligoclonal Bands", "VALID", 18, -80),
+    ("SPEC-205", "Hepatic Viral Load PCR", "VALID", 32, -20),
+    ("SPEC-206", "Autoimmune ANA Reflex Panel", "VALID", 20, 4),
+    ("SPEC-207", "Coagulation Citrate Tube", "REJECTED", 12, 4),
+    ("SPEC-208", "Endocrine Catecholamines", "VALID", 14, -80),
+)
+
+
+def build_specimen_batches() -> list[SpecimenRecord]:
+    out: list[SpecimenRecord] = []
+    for batch_id, assay_panel, qc_status, vial_count, target_temp_c in _SPECIMEN_TUPLES:
+        out.append(
+            {
+                "batch_id": batch_id,
+                "assay_panel": assay_panel,
+                "qc_status": qc_status,
+                "vial_count": vial_count,
+                "target_temp_c": target_temp_c,
+            }
+        )
+    return out
+
+
+BATCHES: list[SpecimenRecord] = build_specimen_batches()
+TEMP_BANDS_C: dict[str, list[int]] = {
+    "refrigerated": [2, 8],
+    "frozen": [-25, -15],
+    "ultra_low": [-85, -70],
+}
+DRY_ICE_KG_AVAILABLE = 45

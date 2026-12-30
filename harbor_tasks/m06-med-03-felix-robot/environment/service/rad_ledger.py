@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -174,7 +175,8 @@ class RadLedger:
                 (order_id,),
             ).fetchone():
                 return LedgerOutcome(400, {"error": "syringe_not_allocated", "order_id": order_id})
-            if order_id == seed.PRE_COMMIT_503_ORDER and order_id not in self._tripped:
+            inject_enabled = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if inject_enabled and order_id == seed.PRE_COMMIT_503_ORDER and order_id not in self._tripped:
                 self._tripped.add(order_id)
                 return LedgerOutcome(
                     503,
@@ -192,7 +194,7 @@ class RadLedger:
                 "(order_id, dispatch_ticket, volume_ml, dispatched_at) VALUES (?, ?, ?, ?)",
                 (order_id, ticket, rec.volume_ml, time.time()),
             )
-            if order_id == seed.POST_COMMIT_504_ORDER and order_id not in self._tripped:
+            if inject_enabled and order_id == seed.POST_COMMIT_504_ORDER and order_id not in self._tripped:
                 self._tripped.add(order_id)
                 return LedgerOutcome(
                     504,

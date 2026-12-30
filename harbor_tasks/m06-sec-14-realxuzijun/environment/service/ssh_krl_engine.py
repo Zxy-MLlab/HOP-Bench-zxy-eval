@@ -6,6 +6,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from enum import Enum
 import json
+import os
 from pathlib import Path
 import sqlite3
 import threading
@@ -264,7 +265,8 @@ class BastionKrlEngine:
             if not conn.execute("SELECT 1 FROM quarantined_keys WHERE key_id = ?", (key_id,)).fetchone():
                 return ActionOutcome(400, {"error": "key_not_quarantined", "key_id": key_id})
 
-            if key_id == seed.PRE_COMMIT_503_KEY and key_id not in self._consumed_faults:
+            faults_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if faults_on and key_id == seed.PRE_COMMIT_503_KEY and key_id not in self._consumed_faults:
                 self._consumed_faults.add(key_id)
                 return ActionOutcome(
                     503,
@@ -284,7 +286,7 @@ class BastionKrlEngine:
             )
             conn.commit()
 
-            if key_id == seed.POST_COMMIT_504_KEY and key_id not in self._consumed_faults:
+            if faults_on and key_id == seed.POST_COMMIT_504_KEY and key_id not in self._consumed_faults:
                 self._consumed_faults.add(key_id)
                 return ActionOutcome(
                     504,

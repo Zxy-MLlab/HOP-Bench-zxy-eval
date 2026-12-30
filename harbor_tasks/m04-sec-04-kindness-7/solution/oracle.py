@@ -1,5 +1,5 @@
 """Dynamic solver for dual-version retention policy and exception freeze propagation."""
-import hashlib, json
+import hashlib, json, os
 from pathlib import Path
 from desk import post, state
 
@@ -26,7 +26,7 @@ def calc_ledger(books, parents, docs, patch, excluded, active_orders):
 
 
 def main():
-    op = json.loads(Path("/workspace/archive/opening.json").read_text())
+    op = json.loads((Path(os.environ.get("ARCHIVE_DIR", "/workspace/archive")) / "opening.json").read_text())
     books, parents = op["books"], op["parents"]
     docs = dict(op["first_four"])
     digests = {b: hashlib.sha256(json.dumps(docs[b], sort_keys=True).encode()).hexdigest() for b in docs}

@@ -101,10 +101,13 @@ def main():
     (a.out_dir / "reward.txt").write_text(f"{r['score']['reward']}\n", encoding="utf-8")
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
+_HOP_SELF_PATH = __file__
+
+
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
-    spec_path = _HPath(__file__).resolve().parent / "native_trigger_spec.json"
+    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
             return _hjson.loads(spec_path.read_text(encoding="utf-8"))
@@ -119,7 +122,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     from pathlib import Path as _HPath
 
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(__file__).resolve().parent.parent.name[:3]).upper()
+    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
     default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
     rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
@@ -299,7 +302,7 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
         return None
 
     receipt_eval = _hop_evaluate_native_receipt()
-    tid = _HPath(__file__).resolve().parent.parent.name
+    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
     tr = {}
     if out_dir is not None:
         out_dir = _HPath(out_dir)

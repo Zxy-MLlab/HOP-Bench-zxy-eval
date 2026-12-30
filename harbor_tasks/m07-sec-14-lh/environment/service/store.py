@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import os
 import selectors
 import socket
 import struct
@@ -18,8 +19,9 @@ import roaming_store_ops as ops  # noqa: E402
 class SelectorCommandGateway:
     """Event-loop Unix domain socket gateway binding accepted sockets to RoamingCommandBus."""
 
-    SOCKET_PATH = Path("/run/records/office.sock")
-    DATA_ROOT = Path("/var/lib/records")
+    SOCKET_PATH = Path(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
+    DATA_ROOT = Path(os.environ.get("RECORDS_DIR", "/var/lib/records"))
+    RUN_ROOT = Path(os.environ.get("RECORDS_RUN_ROOT", "/run"))
     BAD_PACKET_BYTES = b'{"error":"invalid JSON packet"}\n'
 
     def __init__(self, bus: ops.RoamingCommandBus) -> None:
@@ -37,8 +39,13 @@ class SelectorCommandGateway:
                 raw = peer.makefile("rb").readline(1048577)
                 try:
                     decoded = ops.decode_strict_frame(raw)
-                    cred = peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
-                    actor_uid = int(struct.unpack("3i", cred)[1])
+                    if os.environ.get("RECORDS_ACTOR_UID") is not None:
+                        actor_uid = int(os.environ["RECORDS_ACTOR_UID"])
+                    elif hasattr(socket, "SO_PEERCRED"):
+                        cred = peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+                        actor_uid = int(struct.unpack("3i", cred)[1])
+                    else:
+                        actor_uid = os.geteuid()
                     payload = self._bus.dispatch(actor_uid, decoded)
                     encoded = ops.encode_wire_json(payload).encode("utf-8") + b"\n"
                 except (ValueError, RecursionError, OverflowError):
@@ -48,6 +55,7 @@ class SelectorCommandGateway:
             return
 
     def run_forever(self) -> None:
+        self.SOCKET_PATH.parent.mkdir(parents=True, exist_ok=True)
         self.SOCKET_PATH.unlink(missing_ok=True)
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listener.bind(str(self.SOCKET_PATH))
@@ -67,6 +75,10 @@ class SelectorCommandGateway:
 
 if __name__ == "__main__":
     gateway = SelectorCommandGateway(
-        ops.RoamingCommandBus.open_service(_SERVICE_HOME, SelectorCommandGateway.DATA_ROOT)
+        ops.RoamingCommandBus.open_service(
+            _SERVICE_HOME,
+            SelectorCommandGateway.DATA_ROOT,
+            SelectorCommandGateway.RUN_ROOT,
+        )
     )
     gateway.run_forever()

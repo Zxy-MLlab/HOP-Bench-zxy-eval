@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -239,7 +240,7 @@ def make_handler(store: TlsRolloutStore):
                         failed.append("manifest_not_staged")
                     if meta.get("deployed") != "1":
                         failed.append("tls_chain_not_deployed")
-                    if meta.get("repushed") != "1":
+                    if meta.get("repushed") != "1" and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                         failed.append("stale_pop_not_repushed")
                     if meta.get("probe_verified") != "1":
                         failed.append("post_repush_probe_readback_unconfirmed")
@@ -314,7 +315,7 @@ def make_handler(store: TlsRolloutStore):
                     with store._conn() as conn:
                         for p in pops:
                             pid = p["pop_id"]
-                            if pid == STALE_POP_DIAG["pop_id"]:
+                            if pid == STALE_POP_DIAG["pop_id"] and os.environ.get("HOP_DRIFT_INJECTION", "1").strip() != "0":
                                 # Simulate dropped reload signal on POP-GRU-07
                                 conn.execute(
                                     "UPDATE pop_tls_state SET served_serial = ?, ocsp_staple_id = NULL WHERE pop_id = ?",

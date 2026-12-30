@@ -1,7 +1,7 @@
 #!/usr/local/bin/python3 -IB
 """One atomic packet per write. No automatic retries."""
 
-import json, socket, sys
+import json, os, socket, sys
 
 
 def unique(pairs):
@@ -14,7 +14,7 @@ def unique(pairs):
 def request(body):
     with socket.socket(socket.AF_UNIX) as conn:
         conn.settimeout(15)
-        conn.connect("/run/records/office.sock")
+        conn.connect(os.environ.get("RECORDS_SOCK", "/run/records/office.sock"))
         conn.sendall(json.dumps(body, allow_nan=False).encode() + b"\n")
         result = json.loads(conn.makefile("rb").readline())
     if "error" in result:

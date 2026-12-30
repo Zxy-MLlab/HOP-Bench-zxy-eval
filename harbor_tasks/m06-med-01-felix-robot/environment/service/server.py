@@ -189,7 +189,7 @@ class PharmacyLedger:
             try:
                 if page not in (1, 2):
                     return HTTPStatus.BAD_REQUEST, {"error": "invalid_page"}, {}
-                if page == 2 and self._bump(conn, "orders_p2_503") == 1:
+                if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled" and page == 2 and self._bump(conn, "orders_p2_503") == 1:
                     conn.commit()
                     self._fault("transient_503_orders", "page=2", {})
                     return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "service_unavailable"}, {}
@@ -314,7 +314,8 @@ class PharmacyLedger:
                 now = utc_now()
                 o = conn.execute("SELECT auth_mg FROM orders WHERE order_id = ?", (oid,)).fetchone()
                 d = conn.execute("SELECT dispense_count FROM dispenses WHERE order_id = ?", (oid,)).fetchone()
-                if oid == AMBIGUOUS_COMMIT_ORDER and self._bump(conn, "commit_med05_502") == 1:
+                faults_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+                if faults_on and oid == AMBIGUOUS_COMMIT_ORDER and self._bump(conn, "commit_med05_502") == 1:
                     cnt = d["dispense_count"] + 1
                     conn.execute("UPDATE reservations SET status = 'DISPENSED', updated_at = ? WHERE reservation_id = ?", (now, rid))
                     conn.execute("UPDATE dispenses SET status = 'DISPENSED', dispense_count = ?, last_reservation_id = ?, version_token = ?, dose_mg = ?, updated_at = ? WHERE order_id = ?", (cnt, rid, res["version_token"], res["dose_mg"], now, oid))
@@ -322,7 +323,7 @@ class PharmacyLedger:
                     conn.commit()
                     self._fault("ambiguous_502_committed", oid, {"reservation_id": rid})
                     return HTTPStatus.BAD_GATEWAY, {"error": "bad_gateway"}, {}
-                if oid == AMBIGUOUS_ABORT_ORDER and self._bump(conn, "commit_med12_502") == 1:
+                if faults_on and oid == AMBIGUOUS_ABORT_ORDER and self._bump(conn, "commit_med12_502") == 1:
                     conn.execute("UPDATE reservations SET status = 'ROLLED_BACK', updated_at = ? WHERE reservation_id = ?", (now, rid))
                     conn.execute("UPDATE dispenses SET status = 'ROLLED_BACK', last_reservation_id = ?, updated_at = ? WHERE order_id = ?", (rid, now, oid))
                     conn.commit()

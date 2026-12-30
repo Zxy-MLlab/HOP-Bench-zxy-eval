@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -172,7 +173,8 @@ class ApplyRuleCmd(WafCommand):
                 (self._rule_id,),
             ).fetchone():
                 return 400, {"error": "rule_not_staged", "rule_id": self._rule_id}, ""
-            if self._rule_id == seed.PRE_COMMIT_503_RULE and self._rule_id not in ctx.fired_rules:
+            fault_active = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if fault_active and self._rule_id == seed.PRE_COMMIT_503_RULE and self._rule_id not in ctx.fired_rules:
                 ctx.fired_rules.add(self._rule_id)
                 return (
                     503,
@@ -191,7 +193,7 @@ class ApplyRuleCmd(WafCommand):
                 "VALUES (?, ?, ?, ?)",
                 (self._rule_id, edge_rev, hosts, time.time()),
             )
-            if self._rule_id == seed.POST_COMMIT_504_RULE and self._rule_id not in ctx.fired_rules:
+            if fault_active and self._rule_id == seed.POST_COMMIT_504_RULE and self._rule_id not in ctx.fired_rules:
                 ctx.fired_rules.add(self._rule_id)
                 return (
                     504,

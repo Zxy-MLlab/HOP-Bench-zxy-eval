@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import itertools
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -35,6 +36,8 @@ class FaultSwitch:
         self._spent: set[str] = set()
 
     def check_pre_commit(self, lot_id: str) -> None:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return
         if lot_id == S.PRE_COMMIT_503_LOT and lot_id not in self._spent:
             self._spent.add(lot_id)
             raise _ClearingFault(
@@ -49,6 +52,8 @@ class FaultSwitch:
             )
 
     def check_post_commit(self, lot_id: str) -> None:
+        if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
+            return
         if lot_id == S.POST_COMMIT_504_LOT and lot_id not in self._spent:
             self._spent.add(lot_id)
             raise _ClearingFault(

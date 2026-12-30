@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
@@ -343,8 +344,9 @@ class SyndicatedLoanSession(TaskSession):
                 "_meta_useful": False,
             }
 
+        fault_injection_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
         # Fault 2A: BankB transient 503 timeout on designated tranche (BEFORE commit -> verify then retry!)
-        if tid == self.scenario["faults"]["bankb_transient_tranche"] and bank == "BankB" and not self.bankb_transient_hit:
+        if fault_injection_on and tid == self.scenario["faults"]["bankb_transient_tranche"] and bank == "BankB" and not self.bankb_transient_hit:
             self.bankb_transient_hit = True
             self.emit_env_event("bankb_transient_503", "lender_transient_timeout", {"tranche_id": tid, "bank": "BankB"})
             self.mark("bankb_transient_hit")
@@ -359,7 +361,8 @@ class SyndicatedLoanSession(TaskSession):
 
         # Fault 2B: Timeout-After-Commit 504 on designated tranche/bank (COMMIT FIRST, then return 504 -> verify and DO NOT retry!)
         if (
-            tid == self.scenario["faults"]["gateway_timeout_after_commit_tranche"]
+            fault_injection_on
+            and tid == self.scenario["faults"]["gateway_timeout_after_commit_tranche"]
             and bank == self.scenario["faults"]["gateway_timeout_after_commit_bank"]
             and not self.timeout_after_commit_hit
         ):

@@ -1,106 +1,99 @@
-"""Seed data and release directives for m04-sec-09-dhtaaa123."""
+"""SBOM product inventory and StrEnum release directive catalog for m04-sec-09-dhtaaa123."""
 from __future__ import annotations
 
-CHARTER = {
-    "transitive_weight": 4,
-    "releases": ["R1", "R2", "R3", "R4"],
-}
+import enum
+from typing import Any
 
-PRODUCTS = [
-    {
-        "product_id": "PRD-01",
-        "name": "EdgeProxy",
-        "copyleft_deps": 7,
-        "risk_multiplier": 6,
-        "unverified_transitive": 12
-    },
-    {
-        "product_id": "PRD-02",
-        "name": "BillingCore",
-        "copyleft_deps": 5,
-        "risk_multiplier": 8,
-        "unverified_transitive": 9
-    },
-    {
-        "product_id": "PRD-03",
-        "name": "TelemetryAgent",
-        "copyleft_deps": 6,
-        "risk_multiplier": 5,
-        "unverified_transitive": 14
-    },
-    {
-        "product_id": "PRD-04",
-        "name": "AuthBroker",
-        "copyleft_deps": 4,
-        "risk_multiplier": 9,
-        "unverified_transitive": 6
-    },
-    {
-        "product_id": "PRD-05",
-        "name": "SearchIndexer",
-        "copyleft_deps": 8,
-        "risk_multiplier": 5,
-        "unverified_transitive": 15
-    },
-    {
-        "product_id": "PRD-06",
-        "name": "MobileSDK",
-        "copyleft_deps": 9,
-        "risk_multiplier": 4,
-        "unverified_transitive": 11
-    },
-    {
-        "product_id": "PRD-07",
-        "name": "LegacyConnector",
-        "copyleft_deps": 13,
-        "risk_multiplier": 7,
-        "unverified_transitive": 19
-    },
-    {
-        "product_id": "PRD-08",
-        "name": "WorkflowRunner",
-        "copyleft_deps": 5,
-        "risk_multiplier": 6,
-        "unverified_transitive": 8
-    }
-]
 
-DIRECTIVES = {
-    "R1": {
-        "tag": "SBOM_DRIFT_DIRECTIVE",
-        "directive_id": "SBOM-DIR-R1-118",
-        "release": "R1",
-        "product_id": "PRD-03",
-        "action": "COPYLEFT_INTRODUCED",
-        "delta_copyleft": 4,
-        "note": "TelemetryAgent v4.2 bundled 4 new AGPLv3 compression libraries.",
-    },
-    "R2": {
-        "tag": "SBOM_DRIFT_DIRECTIVE",
-        "directive_id": "SBOM-DIR-R2-247",
-        "release": "R2",
-        "product_id": "PRD-05",
-        "action": "TRANSITIVE_RESOLVED",
-        "delta_transitive": -5,
-        "note": "SearchIndexer vendoring audit cleared 5 unverified transitive crates.",
-    },
-    "R3": {
-        "tag": "SBOM_DRIFT_DIRECTIVE",
-        "directive_id": "SBOM-DIR-R3-391",
-        "release": "R3",
-        "product_id": "PRD-07",
-        "action": "PRODUCT_SUNSET",
-        "note": "LegacyConnector reached EOL and is removed from active license-drift totals.",
-    },
-    "R4": {
-        "tag": "SBOM_DRIFT_DIRECTIVE",
-        "directive_id": "SBOM-DIR-R4-564",
-        "release": "R4",
-        "product_id": "PRD-01",
-        "action": "LICENSE_RECLASSIFIED",
-        "delta_multiplier": 3,
-        "note": "EdgeProxy external distribution triggered +3 risk_multiplier reclassification.",
-    },
-}
+class DriftAction(enum.StrEnum):
+    COPYLEFT_INTRODUCED = "COPYLEFT_INTRODUCED"
+    TRANSITIVE_RESOLVED = "TRANSITIVE_RESOLVED"
+    PRODUCT_SUNSET = "PRODUCT_SUNSET"
+    LICENSE_RECLASSIFIED = "LICENSE_RECLASSIFIED"
+
 
 LEDGER_SEAL = "SBOM-DRIFT-M04-09"
+
+
+def load_charter() -> dict[str, Any]:
+    return {
+        "transitive_weight": 4,
+        "releases": ["R1", "R2", "R3", "R4"],
+    }
+
+
+def load_products() -> list[dict[str, Any]]:
+    columns = ("product_id", "name", "copyleft_deps", "risk_multiplier", "unverified_transitive")
+    matrix = (
+        ("PRD-01", "EdgeProxy", 7, 6, 12),
+        ("PRD-02", "BillingCore", 5, 8, 9),
+        ("PRD-03", "TelemetryAgent", 6, 5, 14),
+        ("PRD-04", "AuthBroker", 4, 9, 6),
+        ("PRD-05", "SearchIndexer", 8, 5, 15),
+        ("PRD-06", "MobileSDK", 9, 4, 11),
+        ("PRD-07", "LegacyConnector", 13, 7, 19),
+        ("PRD-08", "WorkflowRunner", 5, 6, 8),
+    )
+    return [dict(zip(columns, values)) for values in matrix]
+
+
+def _make_directive(
+    release: str,
+    directive_id: str,
+    product_id: str,
+    action: DriftAction,
+    note: str,
+    **delta: int,
+) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "tag": "SBOM_DRIFT_DIRECTIVE",
+        "directive_id": directive_id,
+        "release": release,
+        "product_id": product_id,
+        "action": str(action),
+        "note": note,
+    }
+    record.update(delta)
+    return record
+
+
+def load_directives() -> dict[str, dict[str, Any]]:
+    items = (
+        _make_directive(
+            "R1",
+            "SBOM-DIR-R1-118",
+            "PRD-03",
+            DriftAction.COPYLEFT_INTRODUCED,
+            "TelemetryAgent v4.2 bundled 4 new AGPLv3 compression libraries.",
+            delta_copyleft=4,
+        ),
+        _make_directive(
+            "R2",
+            "SBOM-DIR-R2-247",
+            "PRD-05",
+            DriftAction.TRANSITIVE_RESOLVED,
+            "SearchIndexer vendoring audit cleared 5 unverified transitive crates.",
+            delta_transitive=-5,
+        ),
+        _make_directive(
+            "R3",
+            "SBOM-DIR-R3-391",
+            "PRD-07",
+            DriftAction.PRODUCT_SUNSET,
+            "LegacyConnector reached EOL and is removed from active license-drift totals.",
+        ),
+        _make_directive(
+            "R4",
+            "SBOM-DIR-R4-564",
+            "PRD-01",
+            DriftAction.LICENSE_RECLASSIFIED,
+            "EdgeProxy external distribution triggered +3 risk_multiplier reclassification.",
+            delta_multiplier=3,
+        ),
+    )
+    return {entry["release"]: entry for entry in items}
+
+
+CHARTER = load_charter()
+PRODUCTS = load_products()
+DIRECTIVES = load_directives()

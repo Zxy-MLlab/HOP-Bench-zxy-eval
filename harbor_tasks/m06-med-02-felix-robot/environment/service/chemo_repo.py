@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import sqlite3
 import time
@@ -183,7 +184,8 @@ class ChemoDispenseRepository:
             if not conn.execute("SELECT 1 FROM locked_vials WHERE order_id = ?", (oid,)).fetchone():
                 return (400, {"error": "vial_not_locked", "order_id": oid}, "")
 
-            if oid == seed.PRE_COMMIT_503_ORDER and oid not in self._triggered_faults:
+            fault_mode_on = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() != "disabled"
+            if fault_mode_on and oid == seed.PRE_COMMIT_503_ORDER and oid not in self._triggered_faults:
                 self._triggered_faults.add(oid)
                 return (
                     503,
@@ -205,7 +207,7 @@ class ChemoDispenseRepository:
             )
             conn.commit()
 
-            if oid == seed.POST_COMMIT_504_ORDER and oid not in self._triggered_faults:
+            if fault_mode_on and oid == seed.POST_COMMIT_504_ORDER and oid not in self._triggered_faults:
                 self._triggered_faults.add(oid)
                 return (
                     504,
