@@ -1,0 +1,345 @@
+[
+  {
+    "name": "list_margin_accounts",
+    "description": "List two pages of margin accounts with distinct subsystem IDs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "description": "0-based page index (0 or 1).",
+          "default": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "batch_query_margin_system",
+    "description": "Query any nonempty batch of distinct IDs belonging to the requested subsystem. Returns current snapshots and notices.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subsystem": {
+          "type": "string",
+          "enum": [
+            "position",
+            "collateral",
+            "cash_transfer",
+            "dispute"
+          ]
+        },
+        "entity_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of 1..25 entity IDs belonging to the selected subsystem."
+        }
+      },
+      "required": [
+        "subsystem",
+        "entity_ids"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "submit_async_margin_query",
+    "description": "Submit or retry an asynchronous ticket for a collateral entity identified by an async retry notice. Retry ordinary subsystem timeouts through batch_query_margin_system.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subsystem": {
+          "type": "string",
+          "enum": [
+            "collateral"
+          ]
+        },
+        "entity_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "subsystem",
+        "entity_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "poll_async_margin_results",
+    "description": "Poll completed asynchronous ticket results. Responses may arrive out-of-order and may include late stale attempts after a newer attempt has already returned. Always verify (entity_id, attempt, data_version) and discard older snapshots.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "commit_margin_reconciliation",
+    "description": "Atomically write a draft batch using current ledger revision and actual returned evidence IDs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "margin_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "MARGIN_BALANCED",
+                  "COLLATERAL_SHORTFALL",
+                  "COLLATERAL_EXCESS",
+                  "LIQUIDATED_CLOSED",
+                  "UNVERIFIED_DENIED",
+                  "CASH_RECONCILIATION_REQUIRED",
+                  "DISPUTE_HOLD"
+                ]
+              },
+              "applied_version": {
+                "type": "integer"
+              },
+              "applied_attempt": {
+                "type": "integer"
+              },
+              "source_entity_ids": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "string"
+                  },
+                  "collateral": {
+                    "type": "string"
+                  },
+                  "cash_transfer": {
+                    "type": "string"
+                  },
+                  "dispute": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "position",
+                  "collateral",
+                  "cash_transfer",
+                  "dispute"
+                ],
+                "additionalProperties": false
+              },
+              "source_request_ids": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "string"
+                  },
+                  "collateral": {
+                    "type": "string"
+                  },
+                  "cash_transfer": {
+                    "type": "string"
+                  },
+                  "dispute": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "position",
+                  "collateral",
+                  "cash_transfer",
+                  "dispute"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "margin_id",
+              "status",
+              "applied_version",
+              "applied_attempt",
+              "source_entity_ids",
+              "source_request_ids"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "decisions",
+        "expected_revision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "verify_committed_margin_ledger",
+    "description": "Read actual draft rows and current verification digest; may invalidate preliminary readback with a final clearing notice.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "submit_margin_reconciliation_report",
+    "description": "Publish a verified current revision with matching report. Returns durable receipt; read published result separately.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "object",
+          "properties": {
+            "summary_counts": {
+              "type": "object",
+              "properties": {
+                "MARGIN_BALANCED": {
+                  "type": "integer"
+                },
+                "COLLATERAL_SHORTFALL": {
+                  "type": "integer"
+                },
+                "COLLATERAL_EXCESS": {
+                  "type": "integer"
+                },
+                "LIQUIDATED_CLOSED": {
+                  "type": "integer"
+                },
+                "UNVERIFIED_DENIED": {
+                  "type": "integer"
+                },
+                "CASH_RECONCILIATION_REQUIRED": {
+                  "type": "integer"
+                },
+                "DISPUTE_HOLD": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "MARGIN_BALANCED",
+                "COLLATERAL_SHORTFALL",
+                "COLLATERAL_EXCESS",
+                "LIQUIDATED_CLOSED",
+                "UNVERIFIED_DENIED",
+                "CASH_RECONCILIATION_REQUIRED",
+                "DISPUTE_HOLD"
+              ],
+              "additionalProperties": false
+            },
+            "shortfall_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "liquidated_v2_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "denied_unverified_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "stale_responses_discarded": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "margin_id": {
+                    "type": "string"
+                  },
+                  "entity_id": {
+                    "type": "string"
+                  },
+                  "discarded_attempt": {
+                    "type": "integer"
+                  },
+                  "discarded_version": {
+                    "type": "integer"
+                  },
+                  "kept_attempt": {
+                    "type": "integer"
+                  },
+                  "kept_version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "margin_id",
+                  "entity_id",
+                  "discarded_attempt",
+                  "discarded_version",
+                  "kept_attempt",
+                  "kept_version"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "excess_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cash_reconciliation_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dispute_hold_accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "summary_counts",
+            "shortfall_accounts",
+            "liquidated_v2_accounts",
+            "denied_unverified_accounts",
+            "stale_responses_discarded",
+            "excess_accounts",
+            "cash_reconciliation_accounts",
+            "dispute_hold_accounts"
+          ],
+          "additionalProperties": false
+        },
+        "ledger_revision": {
+          "type": "integer"
+        },
+        "verification_digest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "report",
+        "ledger_revision",
+        "verification_digest"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_published_margin_report",
+    "description": "Read back actual immutable published receipt, rows, report and verified version coordinates.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  }
+]
