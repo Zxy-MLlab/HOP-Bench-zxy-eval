@@ -1,0 +1,235 @@
+{
+  "actions": {
+    "target": {
+      "ROLE-01": {
+        "tier": "STANDARD",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      },
+      "ROLE-02": {
+        "tier": "RESTRICTED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      },
+      "ROLE-03": {
+        "tier": "ELEVATED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      },
+      "ROLE-04": {
+        "tier": "STANDARD",
+        "scope": "READ_ONLY",
+        "mfa_required": false
+      },
+      "ROLE-05": {
+        "tier": "RESTRICTED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      },
+      "ROLE-06": {
+        "tier": "ELEVATED",
+        "scope": "ADMIN_BREAKGLASS",
+        "mfa_required": true
+      },
+      "ROLE-07": {
+        "tier": "STANDARD",
+        "scope": "READ_WRITE",
+        "mfa_required": true
+      },
+      "ROLE-08": {
+        "tier": "STANDARD",
+        "scope": "READ_WRITE",
+        "mfa_required": false
+      }
+    },
+    "patch/1": {
+      "replica_west": {
+        "ROLE-02": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-05": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        }
+      },
+      "replica_eu": {
+        "ROLE-07": {
+          "tier": "STANDARD",
+          "scope": "READ_WRITE",
+          "mfa_required": true
+        }
+      }
+    },
+    "patch/2": {
+      "replica_eu": {
+        "ROLE-03": {
+          "tier": "ELEVATED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-07": {
+          "tier": "STANDARD",
+          "scope": "READ_WRITE",
+          "mfa_required": true
+        }
+      },
+      "replica_east": {
+        "ROLE-04": {
+          "tier": "STANDARD",
+          "scope": "READ_ONLY",
+          "mfa_required": false
+        },
+        "ROLE-LEGACY": null,
+        "ROLE-02": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        }
+      }
+    },
+    "verification": {
+      "replica_east": 33,
+      "replica_west": 32,
+      "replica_eu": 33
+    },
+    "file": {
+      "final_bundle": {
+        "ROLE-01": {
+          "tier": "STANDARD",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-02": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-03": {
+          "tier": "ELEVATED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-04": {
+          "tier": "STANDARD",
+          "scope": "READ_ONLY",
+          "mfa_required": false
+        },
+        "ROLE-05": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": true
+        },
+        "ROLE-06": {
+          "tier": "ELEVATED",
+          "scope": "ADMIN_BREAKGLASS",
+          "mfa_required": true
+        },
+        "ROLE-07": {
+          "tier": "STANDARD",
+          "scope": "READ_WRITE",
+          "mfa_required": true
+        },
+        "ROLE-08": {
+          "tier": "STANDARD",
+          "scope": "READ_WRITE",
+          "mfa_required": false
+        }
+      },
+      "repaired_roles": [
+        "ROLE-02",
+        "ROLE-03",
+        "ROLE-04",
+        "ROLE-05",
+        "ROLE-07",
+        "ROLE-LEGACY"
+      ],
+      "epoch": 33,
+      "service_statement": {
+        "replica_east": [
+          1,
+          1,
+          1,
+          0,
+          11
+        ],
+        "replica_west": [
+          1,
+          1,
+          0,
+          0,
+          11
+        ],
+        "replica_eu": [
+          1,
+          2,
+          0,
+          1,
+          10
+        ]
+      }
+    },
+    "inspect": true
+  },
+  "results": {
+    "target": [
+      [
+        "target"
+      ]
+    ],
+    "patch/1": [
+      [
+        "patch/1"
+      ]
+    ],
+    "patch/2": [
+      [
+        "patch/2"
+      ]
+    ],
+    "verification": [
+      [
+        "verification"
+      ]
+    ],
+    "file.final_bundle": [
+      [
+        "file",
+        "final_bundle"
+      ]
+    ],
+    "file.repaired_roles": [
+      [
+        "file",
+        "repaired_roles"
+      ]
+    ],
+    "file.epoch": [
+      [
+        "file",
+        "epoch"
+      ]
+    ],
+    "file.service_statement": [
+      [
+        "file",
+        "service_statement"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "verify_after": {
+    "patch/1": "wave1",
+    "patch/2": "wave2",
+    "verification": "settled"
+  },
+  "baseline_verification": {
+    "replica_east": 31,
+    "replica_west": 31,
+    "replica_eu": 31
+  }
+}

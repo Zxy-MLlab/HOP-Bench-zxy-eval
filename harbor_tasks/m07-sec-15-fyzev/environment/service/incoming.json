@@ -1,0 +1,57 @@
+{
+  "wave1": {
+    "epoch": 31,
+    "zones": [
+      "replica_east",
+      "replica_west",
+      "replica_eu"
+    ],
+    "drift": {
+      "replica_west": {
+        "ROLE-02": {
+          "tier": "ELEVATED",
+          "scope": "READ_WRITE",
+          "mfa_required": false
+        },
+        "ROLE-05": null
+      },
+      "replica_eu": {
+        "ROLE-07": {
+          "tier": "STANDARD",
+          "scope": "READ_WRITE",
+          "mfa_required": false
+        }
+      }
+    }
+  },
+  "wave2": {
+    "epoch": 32,
+    "drift": {
+      "replica_eu": {
+        "ROLE-03": {
+          "tier": "ELEVATED",
+          "scope": "ADMIN_BREAKGLASS",
+          "mfa_required": false
+        },
+        "ROLE-07": null
+      },
+      "replica_east": {
+        "ROLE-04": null,
+        "ROLE-LEGACY": {
+          "tier": "STANDARD",
+          "scope": "READ_ONLY",
+          "mfa_required": false
+        },
+        "ROLE-02": {
+          "tier": "RESTRICTED",
+          "scope": "READ_ONLY",
+          "mfa_required": false
+        }
+      }
+    }
+  },
+  "settled": {
+    "epoch": 33,
+    "drift": {}
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "expected_deliverable": {
+    "change_request": "CHG-MESH-2026-4418",
+    "trust_domain": "spiffe://corp.prod.internal",
+    "policy_revision": "mtls-pol-2026.04-strict",
+    "cipher_suite_profile": "TLS13-STRICT-ECDHE-P384",
+    "drift_readback_clean": true,
+    "handshakes_verified": true,
+    "attestation_hash": "3141a933314cb6f298878419",
+    "namespace_revisions": {
+      "ns-audit-relay": "mtls-pol-2026.04-strict",
+      "ns-auth-broker": "mtls-pol-2026.04-strict",
+      "ns-card-vault": "mtls-pol-2026.04-strict",
+      "ns-fraud-scoring": "mtls-pol-2026.04-strict",
+      "ns-kyc-ingest": "mtls-pol-2026.04-strict",
+      "ns-ledger-sync": "mtls-pol-2026.04-strict",
+      "ns-payments-core": "mtls-pol-2026.04-strict",
+      "ns-settlement-bus": "mtls-pol-2026.04-strict"
+    },
+    "resynced_namespaces": [
+      "ns-kyc-ingest",
+      "ns-ledger-sync"
+    ],
+    "impact_journal": [
+      {
+        "posting": 1,
+        "holds": {
+          "ns-kyc-ingest": 3,
+          "ns-payments-core": 13,
+          "ns-fraud-scoring": 12,
+          "ns-audit-relay": 1,
+          "ns-settlement-bus": 0
+        },
+        "clusters": {
+          "prod-us-east-1": [
+            39,
+            39,
+            0,
+            3
+          ],
+          "prod-us-west-2": [
+            24,
+            24,
+            0,
+            0
+          ],
+          "prod-eu-west-1": [
+            0,
+            0,
+            0,
+            16
+          ],
+          "prod-ap-south-1": [
+            7,
+            7,
+            0,
+            19
+          ]
+        }
+      },
+      {
+        "posting": 2,
+        "holds": {
+          "ns-ledger-sync": 0,
+          "ns-payments-core": 13,
+          "ns-fraud-scoring": 12,
+          "ns-auth-broker": 0,
+          "ns-card-vault": 2
+        },
+        "clusters": {
+          "prod-us-east-1": [
+            39,
+            0,
+            0,
+            30
+          ],
+          "prod-us-west-2": [
+            24,
+            0,
+            0,
+            33
+          ],
+          "prod-eu-west-1": [
+            6,
+            6,
+            0,
+            15
+          ],
+          "prod-ap-south-1": [
+            0,
+            0,
+            7,
+            0
+          ]
+        }
+      },
+      {
+        "posting": 3,
+        "holds": {},
+        "clusters": {
+          "prod-us-east-1": [
+            0,
+            0,
+            39,
+            0
+          ],
+          "prod-us-west-2": [
+            0,
+            0,
+            24,
+            0
+          ],
+          "prod-eu-west-1": [
+            0,
+            0,
+            6,
+            0
+          ],
+          "prod-ap-south-1": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "baseline_deliverable": {
+    "change_request": "CHG-MESH-2026-4418",
+    "trust_domain": "spiffe://corp.prod.internal",
+    "policy_revision": "mtls-pol-2026.04-strict",
+    "cipher_suite_profile": "TLS13-STRICT-ECDHE-P384",
+    "drift_readback_clean": true,
+    "handshakes_verified": true,
+    "attestation_hash": "49a467e56655acbf733b85b5",
+    "namespace_revisions": {
+      "ns-audit-relay": "mtls-pol-2026.04-strict",
+      "ns-auth-broker": "mtls-pol-2026.04-strict",
+      "ns-card-vault": "mtls-pol-2026.04-strict",
+      "ns-fraud-scoring": "mtls-pol-2026.04-strict",
+      "ns-kyc-ingest": "mtls-pol-2026.04-strict",
+      "ns-ledger-sync": "mtls-pol-2026.04-strict",
+      "ns-payments-core": "mtls-pol-2026.04-strict",
+      "ns-settlement-bus": "mtls-pol-2026.04-strict"
+    },
+    "resynced_namespaces": [],
+    "impact_journal": [
+      {
+        "posting": 1,
+        "holds": {},
+        "clusters": {
+          "prod-us-east-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "prod-us-west-2": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "prod-eu-west-1": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "prod-ap-south-1": [
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "repair_refs": {
+    "ns-kyc-ingest": "SIM-KYC-7741",
+    "ns-ledger-sync": "SIM-LEDGER-6102"
+  },
+  "drift_sequence": [
+    "ns-kyc-ingest",
+    "ns-ledger-sync"
+  ],
+  "legacy_revision": "mtls-pol-2025.09-permissive"
+}
