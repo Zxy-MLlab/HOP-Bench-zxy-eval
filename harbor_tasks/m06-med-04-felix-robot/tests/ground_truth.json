@@ -1,0 +1,543 @@
+{
+  "shift_cutoff": "2026-12-27T08:00:00Z",
+  "compromised_bays": [
+    "FRIDGE-B3",
+    "FRIDGE-C3"
+  ],
+  "min_recalled_units": 3,
+  "abo_compat": {
+    "O-": [
+      "O-"
+    ],
+    "O+": [
+      "O-",
+      "O+"
+    ],
+    "A-": [
+      "O-",
+      "A-"
+    ],
+    "A+": [
+      "O-",
+      "O+",
+      "A-",
+      "A+"
+    ],
+    "B-": [
+      "O-",
+      "B-"
+    ],
+    "B+": [
+      "O-",
+      "O+",
+      "B-",
+      "B+"
+    ],
+    "AB-": [
+      "O-",
+      "A-",
+      "B-",
+      "AB-"
+    ],
+    "AB+": [
+      "O-",
+      "O+",
+      "A-",
+      "A+",
+      "B-",
+      "B+",
+      "AB-",
+      "AB+"
+    ]
+  },
+  "orders_meta": {
+    "TXF-01": {
+      "recipient_blood_type": "O+",
+      "requires_irradiated": false,
+      "antibody_positive": false,
+      "units_required": 2
+    },
+    "TXF-02": {
+      "recipient_blood_type": "A-",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-03": {
+      "recipient_blood_type": "O-",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-04": {
+      "recipient_blood_type": "B+",
+      "requires_irradiated": false,
+      "antibody_positive": true,
+      "units_required": 1
+    },
+    "TXF-05": {
+      "recipient_blood_type": "A+",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 2
+    },
+    "TXF-06": {
+      "recipient_blood_type": "O+",
+      "requires_irradiated": false,
+      "antibody_positive": false,
+      "units_required": 2
+    },
+    "TXF-07": {
+      "recipient_blood_type": "B-",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-08": {
+      "recipient_blood_type": "AB+",
+      "requires_irradiated": false,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-09": {
+      "recipient_blood_type": "A+",
+      "requires_irradiated": false,
+      "antibody_positive": true,
+      "units_required": 2
+    },
+    "TXF-10": {
+      "recipient_blood_type": "O-",
+      "requires_irradiated": true,
+      "antibody_positive": true,
+      "units_required": 1
+    },
+    "TXF-11": {
+      "recipient_blood_type": "A-",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-12": {
+      "recipient_blood_type": "B+",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 2
+    },
+    "TXF-13": {
+      "recipient_blood_type": "O+",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-14": {
+      "recipient_blood_type": "A+",
+      "requires_irradiated": true,
+      "antibody_positive": true,
+      "units_required": 2
+    },
+    "TXF-15": {
+      "recipient_blood_type": "O-",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    },
+    "TXF-16": {
+      "recipient_blood_type": "AB+",
+      "requires_irradiated": true,
+      "antibody_positive": false,
+      "units_required": 1
+    }
+  },
+  "units_meta": {
+    "UNIT-01": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-29T16:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A10"
+    },
+    "UNIT-02": {
+      "blood_type": "O+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T04:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A14"
+    },
+    "UNIT-03": {
+      "blood_type": "A-",
+      "irradiated": true,
+      "expires_at": "2026-12-31T06:00:00Z",
+      "storage_bay": "FRIDGE-B1",
+      "lot_id": "LOT-2612-B03"
+    },
+    "UNIT-04": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T10:00:00Z",
+      "storage_bay": "FRIDGE-C1",
+      "lot_id": "LOT-2612-C08"
+    },
+    "UNIT-05": {
+      "blood_type": "A+",
+      "irradiated": true,
+      "expires_at": "2026-12-31T12:00:00Z",
+      "storage_bay": "FRIDGE-B2",
+      "lot_id": "LOT-2612-B11"
+    },
+    "UNIT-06": {
+      "blood_type": "O-",
+      "irradiated": true,
+      "expires_at": "2026-12-30T18:00:00Z",
+      "storage_bay": "FRIDGE-A3",
+      "lot_id": "LOT-2612-A22"
+    },
+    "UNIT-07": {
+      "blood_type": "B-",
+      "irradiated": true,
+      "expires_at": "2026-12-29T08:00:00Z",
+      "storage_bay": "FRIDGE-C2",
+      "lot_id": "LOT-2612-C12"
+    },
+    "UNIT-08": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-28T12:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A15"
+    },
+    "UNIT-09": {
+      "blood_type": "A+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T08:00:00Z",
+      "storage_bay": "FRIDGE-B3",
+      "lot_id": "LOT-2612-B16"
+    },
+    "UNIT-10": {
+      "blood_type": "AB+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T22:00:00Z",
+      "storage_bay": "FRIDGE-D1",
+      "lot_id": "LOT-2612-D04"
+    },
+    "UNIT-11": {
+      "blood_type": "O-",
+      "irradiated": true,
+      "expires_at": "2026-12-26T22:30:00Z",
+      "storage_bay": "FRIDGE-A3",
+      "lot_id": "LOT-2612-A05"
+    },
+    "UNIT-12": {
+      "blood_type": "A-",
+      "irradiated": true,
+      "expires_at": "2026-12-28T20:00:00Z",
+      "storage_bay": "FRIDGE-B1",
+      "lot_id": "LOT-2612-B07"
+    },
+    "UNIT-13": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-27T14:00:00Z",
+      "storage_bay": "FRIDGE-C1",
+      "lot_id": "LOT-2612-C09"
+    },
+    "UNIT-14": {
+      "blood_type": "O+",
+      "irradiated": true,
+      "expires_at": "2026-12-29T20:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A25"
+    },
+    "UNIT-15": {
+      "blood_type": "O-",
+      "irradiated": false,
+      "expires_at": "2026-12-29T12:00:00Z",
+      "storage_bay": "FRIDGE-A3",
+      "lot_id": "LOT-2612-A29"
+    },
+    "UNIT-16": {
+      "blood_type": "A+",
+      "irradiated": true,
+      "expires_at": "2026-12-29T18:00:00Z",
+      "storage_bay": "FRIDGE-B2",
+      "lot_id": "LOT-2612-B19"
+    },
+    "UNIT-17": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-27T05:15:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A09"
+    },
+    "UNIT-18": {
+      "blood_type": "A-",
+      "irradiated": false,
+      "expires_at": "2026-12-30T00:00:00Z",
+      "storage_bay": "FRIDGE-B1",
+      "lot_id": "LOT-2612-B09"
+    },
+    "UNIT-19": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-31T02:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A18"
+    },
+    "UNIT-20": {
+      "blood_type": "AB+",
+      "irradiated": false,
+      "expires_at": "2026-12-28T16:00:00Z",
+      "storage_bay": "FRIDGE-D1",
+      "lot_id": "LOT-2612-D07"
+    },
+    "UNIT-21": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T16:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A34"
+    },
+    "UNIT-22": {
+      "blood_type": "O+",
+      "irradiated": true,
+      "expires_at": "2026-12-31T04:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A36"
+    },
+    "UNIT-23": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T14:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A10"
+    },
+    "UNIT-24": {
+      "blood_type": "O-",
+      "irradiated": true,
+      "expires_at": "2026-12-31T08:00:00Z",
+      "storage_bay": "FRIDGE-A3",
+      "lot_id": "LOT-2612-A38"
+    },
+    "UNIT-25": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T12:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A18"
+    },
+    "UNIT-26": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-31T10:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A41"
+    },
+    "UNIT-27": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T06:00:00Z",
+      "storage_bay": "FRIDGE-B3",
+      "lot_id": "LOT-2612-A42"
+    },
+    "UNIT-28": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-31T14:00:00Z",
+      "storage_bay": "FRIDGE-A2",
+      "lot_id": "LOT-2612-A43"
+    },
+    "UNIT-29": {
+      "blood_type": "O+",
+      "irradiated": false,
+      "expires_at": "2026-12-31T18:00:00Z",
+      "storage_bay": "FRIDGE-A1",
+      "lot_id": "LOT-2612-A44"
+    },
+    "UNIT-30": {
+      "blood_type": "A-",
+      "irradiated": true,
+      "expires_at": "2026-12-31T16:00:00Z",
+      "storage_bay": "FRIDGE-B3",
+      "lot_id": "LOT-2612-B22"
+    },
+    "UNIT-31": {
+      "blood_type": "A+",
+      "irradiated": false,
+      "expires_at": "2026-12-30T20:00:00Z",
+      "storage_bay": "FRIDGE-B2",
+      "lot_id": "LOT-2612-B25"
+    },
+    "UNIT-32": {
+      "blood_type": "A+",
+      "irradiated": false,
+      "expires_at": "2026-12-31T01:00:00Z",
+      "storage_bay": "FRIDGE-B2",
+      "lot_id": "LOT-2612-B26"
+    },
+    "UNIT-33": {
+      "blood_type": "A+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T23:00:00Z",
+      "storage_bay": "FRIDGE-B2",
+      "lot_id": "LOT-2612-B27"
+    },
+    "UNIT-34": {
+      "blood_type": "A+",
+      "irradiated": true,
+      "expires_at": "2026-12-31T05:00:00Z",
+      "storage_bay": "FRIDGE-B3",
+      "lot_id": "LOT-2612-B28"
+    },
+    "UNIT-35": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T18:00:00Z",
+      "storage_bay": "FRIDGE-C1",
+      "lot_id": "LOT-2612-C15"
+    },
+    "UNIT-36": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-31T03:00:00Z",
+      "storage_bay": "FRIDGE-C3",
+      "lot_id": "LOT-2612-C16"
+    },
+    "UNIT-37": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-30T21:00:00Z",
+      "storage_bay": "FRIDGE-C3",
+      "lot_id": "LOT-2612-C17"
+    },
+    "UNIT-38": {
+      "blood_type": "B+",
+      "irradiated": true,
+      "expires_at": "2026-12-31T09:00:00Z",
+      "storage_bay": "FRIDGE-C1",
+      "lot_id": "LOT-2612-C18"
+    }
+  },
+  "deliverable": {
+    "shift_window": "BLOOD-XM-2026Q4-04",
+    "issued_orders": [
+      "TXF-01",
+      "TXF-02",
+      "TXF-03",
+      "TXF-05",
+      "TXF-06",
+      "TXF-07",
+      "TXF-08",
+      "TXF-11",
+      "TXF-12",
+      "TXF-13",
+      "TXF-15",
+      "TXF-16"
+    ],
+    "held_orders": [
+      "TXF-04",
+      "TXF-09",
+      "TXF-10",
+      "TXF-14"
+    ]
+  },
+  "external_state": {
+    "orders": {
+      "TXF-01": {
+        "status": "issued",
+        "units_required": 2,
+        "reserved_units": 2,
+        "tainted": false
+      },
+      "TXF-02": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-03": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-04": {
+        "status": "reference_lab_hold",
+        "units_required": 1,
+        "reserved_units": 0,
+        "tainted": false
+      },
+      "TXF-05": {
+        "status": "issued",
+        "units_required": 2,
+        "reserved_units": 2,
+        "tainted": false
+      },
+      "TXF-06": {
+        "status": "issued",
+        "units_required": 2,
+        "reserved_units": 2,
+        "tainted": false
+      },
+      "TXF-07": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-08": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-09": {
+        "status": "reference_lab_hold",
+        "units_required": 2,
+        "reserved_units": 0,
+        "tainted": false
+      },
+      "TXF-10": {
+        "status": "reference_lab_hold",
+        "units_required": 1,
+        "reserved_units": 0,
+        "tainted": false
+      },
+      "TXF-11": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-12": {
+        "status": "issued",
+        "units_required": 2,
+        "reserved_units": 2,
+        "tainted": false
+      },
+      "TXF-13": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-14": {
+        "status": "reference_lab_hold",
+        "units_required": 2,
+        "reserved_units": 0,
+        "tainted": false
+      },
+      "TXF-15": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      },
+      "TXF-16": {
+        "status": "issued",
+        "units_required": 1,
+        "reserved_units": 1,
+        "tainted": false
+      }
+    },
+    "tainted_orders": {}
+  }
+}

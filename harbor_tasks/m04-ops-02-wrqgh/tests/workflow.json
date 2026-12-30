@@ -1,0 +1,33 @@
+{
+  "task_id": "m04-ops-02-wrqgh",
+  "primary_module": "M04",
+  "nodes": [
+    "start_cost_audit",
+    "fetch_pools",
+    "fetch_spot_rates",
+    "fetch_region_tax",
+    "stream_w1",
+    "stream_w2",
+    "stream_w3",
+    "stream_w4",
+    "stage_cost_rollup",
+    "sign_finops_audit",
+    "write_k8s_audit"
+  ],
+  "edges": [
+    ["start_cost_audit", "fetch_pools"],
+    ["start_cost_audit", "fetch_spot_rates"],
+    ["start_cost_audit", "fetch_region_tax"],
+    ["fetch_pools", "stream_w1"],
+    ["stream_w1", "stream_w2"],
+    ["stream_w2", "stream_w3"],
+    ["stream_w3", "stream_w4"],
+    ["fetch_spot_rates", "stage_cost_rollup"],
+    ["fetch_region_tax", "stage_cost_rollup"],
+    ["stream_w1", "stage_cost_rollup"],
+    ["stream_w2", "stage_cost_rollup"],
+    ["stream_w4", "stage_cost_rollup"],
+    ["stage_cost_rollup", "sign_finops_audit"],
+    ["sign_finops_audit", "write_k8s_audit"]
+  ]
+}

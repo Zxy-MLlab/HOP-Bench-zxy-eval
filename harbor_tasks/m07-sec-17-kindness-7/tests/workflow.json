@@ -1,0 +1,38 @@
+{
+  "task_id": "m07-sec-17-kindness-7",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_campaign_brief",
+    "list_privileged_roles",
+    "fetch_stale_grant_roster",
+    "verify_directory_snapshot",
+    "build_revocation_batch",
+    "execute_stale_revocations",
+    "readback_directory_initial",
+    "inspect_lingering_session",
+    "terminate_lingering_session",
+    "readback_directory_clean",
+    "verify_token_invalidation",
+    "attest_role_owners",
+    "run_certification_gate",
+    "seal_access_certification"
+  ],
+  "edges": [
+    ["fetch_campaign_brief", "verify_directory_snapshot"],
+    ["fetch_stale_grant_roster", "verify_directory_snapshot"],
+    ["list_privileged_roles", "build_revocation_batch"],
+    ["verify_directory_snapshot", "build_revocation_batch"],
+    ["build_revocation_batch", "execute_stale_revocations"],
+    ["execute_stale_revocations", "readback_directory_initial"],
+    ["readback_directory_initial", "inspect_lingering_session"],
+    ["inspect_lingering_session", "terminate_lingering_session"],
+    ["readback_directory_initial", "terminate_lingering_session"],
+    ["terminate_lingering_session", "readback_directory_clean"],
+    ["readback_directory_clean", "verify_token_invalidation"],
+    ["verify_token_invalidation", "attest_role_owners"],
+    ["attest_role_owners", "run_certification_gate"],
+    ["run_certification_gate", "seal_access_certification"],
+    ["readback_directory_clean", "seal_access_certification"],
+    ["execute_stale_revocations", "seal_access_certification"]
+  ]
+}

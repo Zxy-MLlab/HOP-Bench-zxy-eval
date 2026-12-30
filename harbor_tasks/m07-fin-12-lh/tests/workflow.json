@@ -1,0 +1,32 @@
+{
+  "task_id": "m07-fin-12-lh",
+  "primary_module": "M07",
+  "nodes": [
+    "pull_basket_queue",
+    "pull_inav_quotes",
+    "pull_constituent_nav",
+    "pull_tolerance_rules",
+    "submit_nav_audit",
+    "fetch_custodian_ack",
+    "readback_custodian_book",
+    "correct_basket_drift",
+    "confirm_parity_readback",
+    "certify_etf_seal",
+    "emit_certification_file"
+  ],
+  "edges": [
+    ["pull_basket_queue", "pull_constituent_nav"],
+    ["pull_basket_queue", "submit_nav_audit"],
+    ["pull_inav_quotes", "submit_nav_audit"],
+    ["pull_constituent_nav", "submit_nav_audit"],
+    ["pull_tolerance_rules", "submit_nav_audit"],
+    ["submit_nav_audit", "fetch_custodian_ack"],
+    ["fetch_custodian_ack", "readback_custodian_book"],
+    ["submit_nav_audit", "readback_custodian_book"],
+    ["readback_custodian_book", "correct_basket_drift"],
+    ["correct_basket_drift", "confirm_parity_readback"],
+    ["readback_custodian_book", "confirm_parity_readback"],
+    ["confirm_parity_readback", "certify_etf_seal"],
+    ["certify_etf_seal", "emit_certification_file"]
+  ]
+}

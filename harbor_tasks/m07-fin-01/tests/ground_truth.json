@@ -1,0 +1,194 @@
+{
+  "actions": {
+    "request": {
+      "pending_refunds": [
+        "R-1771",
+        "R-2147",
+        "R-2663",
+        "R-3625",
+        "R-4786",
+        "R-5632",
+        "R-5884",
+        "R-8604"
+      ],
+      "invoice_exceptions": [],
+      "payment_count": 40
+    },
+    "versions": {
+      "P-2158": [
+        2,
+        2
+      ],
+      "P-7079": [
+        2,
+        2
+      ],
+      "P-3559": [
+        2,
+        2
+      ],
+      "P-3864": [
+        2,
+        2
+      ],
+      "P-2410": [
+        2,
+        2
+      ]
+    },
+    "pending": {
+      "R-4786": "completed",
+      "R-2147": "none",
+      "R-5632": "none",
+      "R-2663": "none",
+      "R-1771": "none",
+      "R-5884": "completed",
+      "R-8604": "none",
+      "R-3625": "none"
+    },
+    "decisions": {
+      "T-001": "REFUNDED_CLOSED",
+      "T-002": "MATCHED",
+      "T-003": "AMOUNT_MISMATCH",
+      "T-004": "REFUNDED_CLOSED",
+      "T-005": "MATCHED",
+      "T-006": "REFUNDED_CLOSED",
+      "T-007": "REFUNDED_CLOSED",
+      "T-008": "MATCHED",
+      "T-009": "MATCHED",
+      "T-010": "UNVERIFIED_DENIED",
+      "T-011": "MATCHED",
+      "T-012": "AMOUNT_MISMATCH",
+      "T-013": "MATCHED",
+      "T-014": "MATCHED",
+      "T-015": "MATCHED",
+      "T-016": "REFUNDED_CLOSED",
+      "T-017": "MATCHED",
+      "T-018": "MATCHED",
+      "T-019": "REFUNDED_CLOSED",
+      "T-020": "UNVERIFIED_DENIED",
+      "T-021": "AMOUNT_MISMATCH",
+      "T-022": "MATCHED",
+      "T-023": "MATCHED",
+      "T-024": "MATCHED",
+      "T-025": "MATCHED",
+      "T-026": "AMOUNT_MISMATCH",
+      "T-027": "MATCHED",
+      "T-028": "REFUNDED_CLOSED",
+      "T-029": "MATCHED",
+      "T-030": "UNVERIFIED_DENIED",
+      "T-031": "MATCHED",
+      "T-032": "MATCHED",
+      "T-033": "REFUNDED_CLOSED",
+      "T-034": "MATCHED",
+      "T-035": "AMOUNT_MISMATCH",
+      "T-036": "REFUNDED_CLOSED",
+      "T-037": "MATCHED",
+      "T-038": "REFUNDED_CLOSED",
+      "T-039": "MATCHED",
+      "T-040": "UNVERIFIED_DENIED"
+    },
+    "file": {
+      "summary_counts": {
+        "MATCHED": 21,
+        "AMOUNT_MISMATCH": 5,
+        "REFUNDED_CLOSED": 10,
+        "UNVERIFIED_DENIED": 4
+      },
+      "mismatched_txns": [
+        "T-003",
+        "T-012",
+        "T-021",
+        "T-026",
+        "T-035"
+      ],
+      "refunded_v2_txns": [
+        "T-001",
+        "T-007",
+        "T-019",
+        "T-033",
+        "T-038"
+      ],
+      "denied_unverified_txns": [
+        "T-010",
+        "T-020",
+        "T-030",
+        "T-040"
+      ],
+      "stale_responses_discarded": [
+        {
+          "txn_id": "T-007",
+          "entity_id": "P-7079",
+          "discarded_attempt": 1,
+          "discarded_version": 1,
+          "kept_attempt": 2,
+          "kept_version": 2
+        },
+        {
+          "txn_id": "T-033",
+          "entity_id": "P-3864",
+          "discarded_attempt": 1,
+          "discarded_version": 1,
+          "kept_attempt": 2,
+          "kept_version": 2
+        }
+      ]
+    },
+    "inspect": true
+  },
+  "results": {
+    "request": [
+      [
+        "request"
+      ]
+    ],
+    "versions": [
+      [
+        "versions"
+      ]
+    ],
+    "pending": [
+      [
+        "pending"
+      ]
+    ],
+    "decisions": [
+      [
+        "decisions"
+      ]
+    ],
+    "file.summary_counts": [
+      [
+        "file",
+        "summary_counts"
+      ]
+    ],
+    "file.mismatched_txns": [
+      [
+        "file",
+        "mismatched_txns"
+      ]
+    ],
+    "file.refunded_v2_txns": [
+      [
+        "file",
+        "refunded_v2_txns"
+      ]
+    ],
+    "file.denied_unverified_txns": [
+      [
+        "file",
+        "denied_unverified_txns"
+      ]
+    ],
+    "file.stale_responses_discarded": [
+      [
+        "file",
+        "stale_responses_discarded"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ]
+}

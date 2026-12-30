@@ -1,0 +1,81 @@
+{
+  "one_missing": {
+    "unset": [
+      "file",
+      "review"
+    ]
+  },
+  "second_missing": {
+    "unset": [
+      "file",
+      "receipt"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "receipt"
+      ],
+      "CACHE-TEL-TAP-12-V2"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "extra"
+      ],
+      1
+    ]
+  },
+  "wrong_type": {
+    "path": [
+      "file",
+      "review"
+    ]
+  },
+  "domain_checks": {
+    "include_clean_region": {
+      "op": "mutate_book",
+      "key": "repair",
+      "value": {
+        "AP-EAST": {
+          "add": [],
+          "remove": [],
+          "version": 3
+        },
+        "US-CORE": {
+          "add": [
+            "TAP-06"
+          ],
+          "remove": [],
+          "version": 3
+        },
+        "MEA-SOUTH": {
+          "add": [],
+          "remove": [
+            "TAP-10"
+          ],
+          "version": 3
+        },
+        "EU-WEST": {
+          "add": [],
+          "remove": [],
+          "version": 3
+        }
+      }
+    },
+    "wrong_ack_clearing": {
+      "op": "mutate_book",
+      "key": "ack_clearing",
+      "value": {
+        "bundle": "TEL-TAP-12",
+        "receipt": "PUB-TEL-TAP-12-V3",
+        "cleared_count": 7,
+        "held_count": 3,
+        "review_count": 3
+      }
+    }
+  }
+}

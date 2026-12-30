@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m04-sec-13-lh."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("IMG_STREAM_URL", "http://127.0.0.1:9054")
+
+
+def call(method: str, path: str, body: dict | None = None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        sys.exit(1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="img-stream")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("policy")
+    sub.add_parser("repos")
+    p_s = sub.add_parser("stream-sprint")
+    p_s.add_argument("sprint")
+    p_a = sub.add_parser("ack-sprint")
+    p_a.add_argument("sprint")
+    p_a.add_argument("--waiver-id", required=True)
+    p_v = sub.add_parser("verify-waivers")
+    p_v.add_argument("--total", type=int, required=True)
+    p_v.add_argument("--active", required=True)
+    p_c = sub.add_parser("seal-audit")
+    p_c.add_argument("--total", type=int, required=True)
+    args = ap.parse_args()
+    if args.cmd == "policy":
+        call("GET", "/api/img/policy")
+    elif args.cmd == "repos":
+        call("GET", "/api/img/repos")
+    elif args.cmd == "stream-sprint":
+        call("GET", f"/api/img/sprint/{args.sprint}")
+    elif args.cmd == "ack-sprint":
+        call("POST", f"/api/img/ack/{args.sprint}", {"waiver_id": args.waiver_id})
+    elif args.cmd == "verify-waivers":
+        active = [r.strip() for r in args.active.split(",") if r.strip()]
+        call("POST", "/api/img/verify-waivers", {"total_waiver_exposure": args.total, "active_repos": active})
+    elif args.cmd == "seal-audit":
+        call("POST", "/api/img/seal", {"total_waiver_exposure": args.total})
+
+
+if __name__ == "__main__":
+    main()

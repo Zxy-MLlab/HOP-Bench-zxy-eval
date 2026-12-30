@@ -1,0 +1,86 @@
+{
+  "one_missing": {
+    "unset": [
+      "file",
+      "hold_only"
+    ]
+  },
+  "second_missing": {
+    "unset": [
+      "file",
+      "receipt"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "receipt"
+      ],
+      "CACHE-GEN-REL-12-V2"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "extra"
+      ],
+      1
+    ]
+  },
+  "wrong_type": {
+    "path": [
+      "file",
+      "hold_only"
+    ]
+  },
+  "domain_checks": {
+    "include_clean_site": {
+      "op": "mutate_book",
+      "key": "reconcile",
+      "value": {
+        "SITE-B": {
+          "missing": [
+            "VAR-06"
+          ],
+          "extra": [],
+          "version": 3
+        },
+        "SITE-C": {
+          "missing": [],
+          "extra": [
+            "VAR-07"
+          ],
+          "version": 3
+        },
+        "SITE-A": {
+          "missing": [],
+          "extra": [],
+          "version": 3
+        }
+      }
+    },
+    "wrong_certify_counts": {
+      "op": "mutate_book",
+      "key": "certify",
+      "value": {
+        "receipt": "PUB-GEN-REL-12-V3",
+        "version": 3,
+        "published": [
+          "VAR-01",
+          "VAR-02",
+          "VAR-03",
+          "VAR-04",
+          "VAR-05",
+          "VAR-06"
+        ],
+        "site_counts": {
+          "SITE-A": 6,
+          "SITE-B": 5,
+          "SITE-C": 7
+        }
+      }
+    }
+  }
+}

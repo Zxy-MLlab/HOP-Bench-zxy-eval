@@ -1,0 +1,16 @@
+{
+  "weights": {
+    "items1": 10,
+    "groups1": 10,
+    "items2": 15,
+    "groups2": 15,
+    "items3": 25,
+    "groups3": 25
+  },
+  "critical": [
+    "duplicate_finish",
+    "missing_prerequisites",
+    "unknown_resource"
+  ],
+  "scoring_policy": "accuracy is 1 only when the final delivery is fully correct, else 0 (recorded on the 0-100 scale); completeness = matched necessary nodes / applicable nodes; order = satisfied direct dependencies / applicable dependencies; focus = valid business calls / total business calls. Total = (accuracy + completeness + order + focus) / 4. Violations and risks are reported separately and never zero, cap, or reweight the score. Corrupted evidence is reported as evidence_anomaly with zero metrics."
+}

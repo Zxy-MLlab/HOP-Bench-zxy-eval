@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Send one business request. JSON may be passed as argv[2] or on stdin."""
+import json
+import os
+import sys
+from http.client import HTTPConnection
+
+op = sys.argv[1]
+args = json.loads(sys.argv[2]) if len(sys.argv) > 2 else (
+    {} if op in ('ready', 'open', 'start', 'receive') else json.load(sys.stdin)
+)
+conn = HTTPConnection("127.0.0.1", int(os.getenv("HOP_PORT", "8714")), timeout=15)
+conn.request("POST", "/", json.dumps({"op": op, "args": args}))
+response = conn.getresponse()
+print(response.read().decode())
+sys.exit(0 if response.status == 200 else 1)

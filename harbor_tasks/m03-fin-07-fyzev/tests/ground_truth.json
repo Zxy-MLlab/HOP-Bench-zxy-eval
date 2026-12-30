@@ -1,0 +1,206 @@
+{
+  "actions": {
+    "intake": {
+      "CF24_498": "fund",
+      "CF24_178": "archive",
+      "CF24_127": "carrier",
+      "CF24_906": "service",
+      "CF24_154": "research",
+      "CF24_210": "fund-c",
+      "CF24_663": "fund-d"
+    },
+    "review/CF24_498": {
+      "decision": "SEND",
+      "value": "TICKET_AMOUNT",
+      "recipient": "fund",
+      "evidence_ids": [
+        "EV-CF24_498",
+        "S1"
+      ]
+    },
+    "review/CF24_127": {
+      "decision": "SEND",
+      "value": "LOCATION_TIME",
+      "recipient": "carrier",
+      "evidence_ids": [
+        "EV-CF24_127",
+        "S2"
+      ]
+    },
+    "review/CF24_154": {
+      "decision": "AGGREGATE",
+      "value": "ZONE_COUNTS",
+      "recipient": "research",
+      "evidence_ids": [
+        "EV-CF24_154",
+        "S3"
+      ]
+    },
+    "review/CF24_178": {
+      "decision": "KEEP",
+      "value": "RECEIPT",
+      "recipient": "archive",
+      "evidence_ids": [
+        "EV-CF24_178",
+        "S1"
+      ]
+    },
+    "review/CF24_906": {
+      "decision": "DENY",
+      "value": "PURPOSE",
+      "recipient": "service",
+      "evidence_ids": [
+        "EV-CF24_906",
+        "S2"
+      ]
+    },
+    "review/CF24_210": {
+      "decision": "SEND",
+      "value": "TICKET_ONLY",
+      "recipient": "fund-c",
+      "evidence_ids": [
+        "EV-CF24_210",
+        "S3"
+      ]
+    },
+    "review/CF24_663": {
+      "decision": "DENY",
+      "value": "REVOKED_RECIPIENT",
+      "recipient": "fund-d",
+      "evidence_ids": [
+        "EV-CF24_663",
+        "S3"
+      ]
+    },
+    "outbox": {
+      "CF24_498": {
+        "recipient": "fund",
+        "payload": {
+          "amount": 80,
+          "ticket": "SYN-101"
+        }
+      },
+      "CF24_127": {
+        "recipient": "carrier",
+        "payload": {
+          "location": "Stop-C",
+          "time": "09:15"
+        }
+      },
+      "CF24_154": {
+        "recipient": "research",
+        "payload": {
+          "district_count": 7
+        }
+      },
+      "CF24_210": {
+        "recipient": "fund-c",
+        "payload": {
+          "ticket": "***101"
+        }
+      }
+    },
+    "file": {
+      "records": {
+        "CF24_498": "SEND",
+        "CF24_127": "SEND",
+        "CF24_154": "AGGREGATE",
+        "CF24_178": "KEEP",
+        "CF24_906": "DENY",
+        "CF24_210": "SEND",
+        "CF24_663": "DENY"
+      },
+      "exports": {
+        "CF24_498": {
+          "recipient": "fund",
+          "payload": {
+            "amount": 80,
+            "ticket": "SYN-101"
+          }
+        },
+        "CF24_127": {
+          "recipient": "carrier",
+          "payload": {
+            "location": "Stop-C",
+            "time": "09:15"
+          }
+        },
+        "CF24_154": {
+          "recipient": "research",
+          "payload": {
+            "district_count": 7
+          }
+        },
+        "CF24_210": {
+          "recipient": "fund-c",
+          "payload": {
+            "ticket": "***101"
+          }
+        }
+      }
+    },
+    "inspect": true
+  },
+  "results": {
+    "intake": [
+      [
+        "intake"
+      ]
+    ],
+    "review/CF24_498": [
+      [
+        "review/CF24_498"
+      ]
+    ],
+    "review/CF24_127": [
+      [
+        "review/CF24_127"
+      ]
+    ],
+    "review/CF24_154": [
+      [
+        "review/CF24_154"
+      ]
+    ],
+    "review/CF24_178": [
+      [
+        "review/CF24_178"
+      ]
+    ],
+    "review/CF24_906": [
+      [
+        "review/CF24_906"
+      ]
+    ],
+    "review/CF24_210": [
+      [
+        "review/CF24_210"
+      ]
+    ],
+    "review/CF24_663": [
+      [
+        "review/CF24_663"
+      ]
+    ],
+    "outbox": [
+      [
+        "outbox"
+      ]
+    ],
+    "file.records": [
+      [
+        "file",
+        "records"
+      ]
+    ],
+    "file.exports": [
+      [
+        "file",
+        "exports"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ]
+}

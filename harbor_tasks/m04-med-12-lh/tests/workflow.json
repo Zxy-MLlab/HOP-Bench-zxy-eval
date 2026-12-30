@@ -1,0 +1,32 @@
+{
+  "task_id": "m04-med-12-lh",
+  "primary_module": "M04",
+  "nodes": [
+    "start_reconciliation",
+    "load_satellites",
+    "load_unit_tariffs",
+    "stream_p1",
+    "stream_p2",
+    "stream_p3",
+    "stream_p4",
+    "validate_wastage",
+    "attest_blood_audit",
+    "emit_blood_report"
+  ],
+  "edges": [
+    ["start_reconciliation", "load_satellites"],
+    ["start_reconciliation", "load_unit_tariffs"],
+    ["load_satellites", "stream_p1"],
+    ["load_satellites", "stream_p2"],
+    ["load_satellites", "stream_p3"],
+    ["load_satellites", "stream_p4"],
+    ["load_satellites", "validate_wastage"],
+    ["load_unit_tariffs", "validate_wastage"],
+    ["stream_p1", "validate_wastage"],
+    ["stream_p2", "validate_wastage"],
+    ["stream_p3", "validate_wastage"],
+    ["stream_p4", "validate_wastage"],
+    ["validate_wastage", "attest_blood_audit"],
+    ["attest_blood_audit", "emit_blood_report"]
+  ]
+}

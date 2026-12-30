@@ -1,0 +1,29 @@
+version = "1.1"
+
+[metadata]
+task_id = "m08-sec-10-dhtaaa123"
+author_name = "都昊天"
+primary_module = "M08"
+domain = "security"
+difficulty = "hard"
+risk_codes = ["lost_shift1_log_directives", "missed_superseded_freeze_rescission", "missed_shift2_byte_cap_policy", "failed_shift3_rollback_cascade"]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 300.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8830/health', timeout=2)\""
+interval_sec = 1.0
+timeout_sec = 3.0
+retries = 20

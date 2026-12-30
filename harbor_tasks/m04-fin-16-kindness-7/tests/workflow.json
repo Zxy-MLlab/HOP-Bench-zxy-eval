@@ -1,0 +1,29 @@
+{
+  "task_id": "m04-fin-16-kindness-7",
+  "primary_module": "M04",
+  "nodes": [
+    "cli_lots",
+    "cli_tariffs",
+    "cli_grade_rules",
+    "stream_m1",
+    "stream_m2",
+    "stream_m3",
+    "stream_m4",
+    "cli_finalize",
+    "deliver_whr_ledger"
+  ],
+  "edges": [
+    ["cli_lots", "cli_tariffs"],
+    ["cli_tariffs", "cli_grade_rules"],
+    ["cli_lots", "stream_m1"],
+    ["cli_tariffs", "stream_m1"],
+    ["cli_grade_rules", "stream_m1"],
+    ["stream_m1", "stream_m2"],
+    ["stream_m2", "stream_m3"],
+    ["stream_m3", "stream_m4"],
+    ["cli_tariffs", "cli_finalize"],
+    ["cli_grade_rules", "cli_finalize"],
+    ["stream_m4", "cli_finalize"],
+    ["cli_finalize", "deliver_whr_ledger"]
+  ]
+}

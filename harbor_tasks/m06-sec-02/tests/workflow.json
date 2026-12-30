@@ -1,0 +1,27 @@
+{
+  "task_id": "m06-sec-02",
+  "primary_module": "M06",
+  "nodes": [
+    "list_certificates",
+    "revoke_standard_certs",
+    "hit_hsm_503",
+    "retry_hsm_revoke",
+    "hit_gateway_504",
+    "reconcile_crl_state",
+    "publish_signed_crl",
+    "write_crl_report"
+  ],
+  "edges": [
+    ["list_certificates", "revoke_standard_certs"],
+    ["list_certificates", "hit_hsm_503"],
+    ["hit_hsm_503", "retry_hsm_revoke"],
+    ["list_certificates", "hit_gateway_504"],
+    ["hit_gateway_504", "reconcile_crl_state"],
+    ["revoke_standard_certs", "publish_signed_crl"],
+    ["retry_hsm_revoke", "publish_signed_crl"],
+    ["reconcile_crl_state", "publish_signed_crl"],
+    ["list_certificates", "publish_signed_crl"],
+    ["publish_signed_crl", "write_crl_report"],
+    ["reconcile_crl_state", "write_crl_report"]
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "task_id": "m07-fin-02-felix",
+  "title": "Prime Brokerage Margin & Collateral Reconciliation",
+  "total_records": 11,
+  "page_size": 6,
+  "subsystems": {
+    "position": "Prime equity/derivatives net exposure ledger (POS-xxxx)",
+    "collateral": "Tri-party pledged collateral valuation ledger (COL-xxxx, mutable)",
+    "cash_transfer": "Fedwire/CLS intraday variation-margin cash ledger (CSH-xxxx)",
+    "dispute": "Counterparty margin-call dispute & regulatory hold register (DSP-xxxx)"
+  },
+  "valid_final_statuses": [
+    "MARGIN_BALANCED",
+    "COLLATERAL_SHORTFALL",
+    "COLLATERAL_EXCESS",
+    "LIQUIDATED_CLOSED",
+    "UNVERIFIED_DENIED",
+    "CASH_RECONCILIATION_REQUIRED",
+    "DISPUTE_HOLD"
+  ],
+  "service_url": "http://127.0.0.1:8087"
+}

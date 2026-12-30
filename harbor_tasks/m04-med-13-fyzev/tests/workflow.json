@@ -1,0 +1,33 @@
+{
+  "task_id": "m04-med-13-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "open_dose_session",
+    "load_suites",
+    "load_modality_limits",
+    "stream_w1",
+    "stream_w2",
+    "stream_w3",
+    "stream_w4",
+    "stage_dose_summary",
+    "seal_acr_registry",
+    "write_dose_archive"
+  ],
+  "edges": [
+    ["open_dose_session", "load_suites"],
+    ["open_dose_session", "load_modality_limits"],
+    ["load_suites", "stream_w1"],
+    ["load_suites", "stream_w2"],
+    ["load_suites", "stream_w3"],
+    ["load_suites", "stream_w4"],
+    ["load_modality_limits", "stream_w1"],
+    ["load_modality_limits", "stage_dose_summary"],
+    ["stream_w1", "stage_dose_summary"],
+    ["stream_w2", "stage_dose_summary"],
+    ["stream_w3", "stage_dose_summary"],
+    ["stream_w4", "stage_dose_summary"],
+    ["stage_dose_summary", "seal_acr_registry"],
+    ["seal_acr_registry", "write_dose_archive"],
+    ["open_dose_session", "seal_acr_registry"]
+  ]
+}

@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI wrapper for Trauma Center Massive Transfusion 3-Phase Handoff."""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+DEFAULT_URL = os.environ.get("MTP_HANDOFF_URL", "http://127.0.0.1:8981")
+
+
+def call_daemon(base_url: str, path: str, method: str = "GET", payload: dict | None = None) -> int:
+    url = f"{base_url.rstrip('/')}{path}"
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            sys.stdout.write(resp.read().decode("utf-8") + "\n")
+            return 0
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        sys.stderr.write(f"HTTP {exc.code}: {body}\n")
+        return 1
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="mtp-handoff", description="Thin CLI for Trauma MTP 3-Phase Handoff")
+    ap.add_argument("--url", default=DEFAULT_URL, help="Daemon base URL (default: http://127.0.0.1:8981)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("opening", help="Load baseline ED arrival state for all 8 trauma bays")
+    sub.add_parser("status", help="Inspect current MTP handoff chain status")
+
+    p_ord = sub.add_parser("orders", help="Fetch blood product and resuscitation orders for a phase")
+    p_ord.add_argument("phase", choices=["ED_ARRIVAL", "OR_HEMOSTASIS", "ICU_STABILIZE"])
+
+    p_cp = sub.add_parser("checkpoint", help="Reload persisted SQLite checkpoint for a completed phase")
+    p_cp.add_argument("phase", choices=["ED_ARRIVAL", "OR_HEMOSTASIS", "ICU_STABILIZE"])
+
+    p_ho = sub.add_parser("handoff", help="Commit a phase handoff with parent_digest continuity")
+    p_ho.add_argument("--phase", required=True, choices=["ED_ARRIVAL", "OR_HEMOSTASIS", "ICU_STABILIZE"])
+    p_ho.add_argument("--parent-digest", required=True)
+    grp = p_ho.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--file", type=Path, help="JSON file containing trauma bay states map")
+    grp.add_argument("--payload", help="Inline JSON string containing trauma bay states map")
+
+    p_cl = sub.add_parser("close", help="Close the 3-phase MTP resuscitation record")
+    p_cl.add_argument("--final-digest", required=True)
+
+    args = ap.parse_args()
+    if args.cmd == "opening":
+        return call_daemon(args.url, "/api/mtp/opening")
+    if args.cmd == "status":
+        return call_daemon(args.url, "/api/mtp/status")
+    if args.cmd == "orders":
+        return call_daemon(args.url, f"/api/mtp/orders/{args.phase}")
+    if args.cmd == "checkpoint":
+        return call_daemon(args.url, f"/api/mtp/checkpoint/{args.phase}")
+    if args.cmd == "handoff":
+        raw = args.file.read_text(encoding="utf-8") if args.file else args.payload
+        bays = json.loads(raw)
+        return call_daemon(
+            args.url,
+            "/api/mtp/handoff",
+            method="POST",
+            payload={
+                "phase": args.phase,
+                "parent_digest": args.parent_digest,
+                "bays": bays,
+            },
+        )
+    if args.cmd == "close":
+        return call_daemon(
+            args.url,
+            "/api/mtp/close",
+            method="POST",
+            payload={"final_digest": args.final_digest},
+        )
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

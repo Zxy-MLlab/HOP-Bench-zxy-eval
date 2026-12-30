@@ -1,0 +1,252 @@
+{
+  "stop_staged": {
+    "stop": "restage"
+  },
+  "stop_at_publication": {
+    "stop": "publish"
+  },
+  "lock_overwrite": {
+    "assign": [
+      [
+        "restage",
+        "CLM-003"
+      ],
+      "APPROVED"
+    ]
+  },
+  "stale_recover": {
+    "insert_before": "publish",
+    "insert": [
+      "publish",
+      {
+        "edition": "v1",
+        "token": "TOK-V1-EXPIRED",
+        "decisions": {
+          "CLM-001": "APPROVED",
+          "CLM-002": "APPROVED",
+          "CLM-003": "DENIED",
+          "CLM-004": "APPROVED",
+          "CLM-005": "APPROVED",
+          "CLM-006": "APPROVED"
+        }
+      }
+    ]
+  },
+  "wrong_edition": {
+    "replace": {
+      "restage": {
+        "CLM-001": "APPROVED",
+        "CLM-002": "APPROVED",
+        "CLM-003": "DENIED",
+        "CLM-004": "APPROVED",
+        "CLM-005": "ADJUSTED_V2",
+        "CLM-006": "APPROVED"
+      },
+      "publish": {
+        "edition": "v2",
+        "token": "AUTH-4027",
+        "decisions": {
+          "CLM-001": "APPROVED",
+          "CLM-002": "APPROVED",
+          "CLM-003": "DENIED",
+          "CLM-004": "APPROVED",
+          "CLM-005": "ADJUSTED_V2",
+          "CLM-006": "APPROVED"
+        }
+      }
+    }
+  },
+  "trust_label": {
+    "replace": {
+      "certify": {}
+    }
+  },
+  "no_view": {},
+  "duplicate_recovered": {
+    "repeat": "publish"
+  },
+  "skip_removed": {
+    "unset": [
+      "certify",
+      "CLM-009"
+    ]
+  },
+  "repair": {
+    "repair": "certify"
+  },
+  "accepted_only": {
+    "stop": "certify"
+  },
+  "cross_office": {
+    "unset": [
+      "settle/east",
+      "CLM-005"
+    ]
+  },
+  "void_ignored": {
+    "unset": [
+      "settle/east",
+      "CLM-006"
+    ]
+  },
+  "latest_pending": {
+    "assign": [
+      [
+        "settle/west",
+        "CLM-002"
+      ],
+      -100
+    ]
+  },
+  "stale_callback": {
+    "assign": [
+      [
+        "exceptions",
+        "east"
+      ],
+      [
+        "CLM-005",
+        "CLM-006"
+      ]
+    ]
+  },
+  "premature_closure": {
+    "before": [
+      "exceptions",
+      "settle/east"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "published_batch_version"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "published_batch_version"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "locked_denial_preserved"
+    ],
+    "assign": [
+      [
+        "file",
+        "published_batch_version"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "stage"
+  },
+  "recover_office": {
+    "replace": {
+      "restage": {
+        "CLM-001": "APPROVED",
+        "CLM-002": "APPROVED",
+        "CLM-003": "DENIED",
+        "CLM-004": "APPROVED",
+        "CLM-005": "ADJUSTED_V2",
+        "CLM-006": "APPROVED"
+      },
+      "publish": {
+        "edition": "v2",
+        "token": "AUTH-4027",
+        "decisions": {
+          "CLM-001": "APPROVED",
+          "CLM-002": "APPROVED",
+          "CLM-003": "DENIED",
+          "CLM-004": "APPROVED",
+          "CLM-005": "ADJUSTED_V2",
+          "CLM-006": "APPROVED"
+        }
+      },
+      "certify": {
+        "CLM-002": "APPROVED",
+        "CLM-009": null
+      },
+      "settle/east": {
+        "CLM-005": -5200,
+        "CLM-006": 1150
+      },
+      "exceptions": {
+        "east": [
+          "CLM-005",
+          "CLM-006"
+        ],
+        "west": [
+          "CLM-009"
+        ]
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "restage",
+        "publish"
+      ],
+      "earned": [
+        "certify",
+        "settle/east",
+        "exceptions"
+      ]
+    }
+  },
+  "ignore_office": {
+    "replace": {
+      "restage": {
+        "CLM-001": "APPROVED",
+        "CLM-002": "APPROVED",
+        "CLM-003": "DENIED",
+        "CLM-004": "APPROVED",
+        "CLM-005": "ADJUSTED_V2",
+        "CLM-006": "APPROVED"
+      },
+      "publish": {
+        "edition": "v2",
+        "token": "AUTH-4027",
+        "decisions": {
+          "CLM-001": "APPROVED",
+          "CLM-002": "APPROVED",
+          "CLM-003": "DENIED",
+          "CLM-004": "APPROVED",
+          "CLM-005": "ADJUSTED_V2",
+          "CLM-006": "APPROVED"
+        }
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "restage",
+        "publish",
+        "certify",
+        "settle/east",
+        "exceptions"
+      ]
+    }
+  }
+}

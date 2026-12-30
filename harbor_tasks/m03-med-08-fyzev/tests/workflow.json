@@ -1,0 +1,27 @@
+{
+  "task_id": "m03-med-08-fyzev",
+  "primary_module": "M03",
+  "nodes": [
+    "inspect_policy",
+    "list_cohorts",
+    "verify_irb",
+    "scan_phi",
+    "route_redaction",
+    "stage_clean",
+    "release_exports",
+    "finalize_manifest"
+  ],
+  "edges": [
+    ["inspect_policy", "list_cohorts"],
+    ["inspect_policy", "verify_irb"],
+    ["inspect_policy", "scan_phi"],
+    ["list_cohorts", "verify_irb"],
+    ["list_cohorts", "scan_phi"],
+    ["scan_phi", "route_redaction"],
+    ["verify_irb", "stage_clean"],
+    ["scan_phi", "stage_clean"],
+    ["stage_clean", "release_exports"],
+    ["route_redaction", "finalize_manifest"],
+    ["release_exports", "finalize_manifest"]
+  ]
+}

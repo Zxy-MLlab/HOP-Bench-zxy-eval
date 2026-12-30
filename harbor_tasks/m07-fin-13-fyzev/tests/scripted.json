@@ -1,0 +1,5 @@
+[
+  "python3 - <<'P'\nimport json,desk\no=json.load(open('archive/opening.json'))\nr={k:[{},[],{}] for k in o['ids']}\nprint(desk.post({'seal/0':{'grants':o['grants'],'records':r} if 'grants' in o else r}))\nP",
+  null,
+  "desk state"
+]

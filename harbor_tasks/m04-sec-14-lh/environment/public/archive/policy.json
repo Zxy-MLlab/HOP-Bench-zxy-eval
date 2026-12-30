@@ -1,0 +1,30 @@
+{
+  "task_id": "M04-SEC-14",
+  "version": "v1",
+  "docs": [
+    "FLT-801",
+    "FLT-802",
+    "FLT-803",
+    "FLT-804",
+    "FLT-805",
+    "FLT-806",
+    "FLT-807",
+    "FLT-808"
+  ],
+  "cycles_per_flight_hour": 0.5,
+  "threshold_cycles": 50,
+  "mandatory_alert": "EARLY_ALERT_V1",
+  "exempt_status": "ACTIVE_SIGNED",
+  "cluster_min": 3,
+  "review_units": {
+    "FLT-801": "SOUTH",
+    "FLT-802": "WEST",
+    "FLT-803": "WEST",
+    "FLT-804": "NORTH",
+    "FLT-805": "NORTH",
+    "FLT-806": "SOUTH",
+    "FLT-807": "EAST",
+    "FLT-808": "EAST"
+  },
+  "cluster_rule": "The cluster review threshold counts distinct review units represented by held aircraft. Use the roster in force at dispatch, including any transfers."
+}

@@ -1,0 +1,113 @@
+{
+  "roles": {
+    "ROLE-01": {
+      "service_alias": "public-edge-router",
+      "owner_team": "team-edge",
+      "external_facing": true,
+      "tier": "STANDARD",
+      "scope": "READ_ONLY",
+      "mfa_required": false
+    },
+    "ROLE-02": {
+      "service_alias": "billing-settlement-bot",
+      "owner_team": "team-billing",
+      "external_facing": false,
+      "tier": "ELEVATED",
+      "scope": "READ_WRITE",
+      "mfa_required": true
+    },
+    "ROLE-03": {
+      "service_alias": "core-kms-auditor",
+      "owner_team": "team-crypto",
+      "external_facing": false,
+      "tier": "ELEVATED",
+      "scope": "READ_ONLY",
+      "mfa_required": false
+    },
+    "ROLE-04": {
+      "service_alias": "internal-metrics-reader",
+      "owner_team": "team-observability",
+      "external_facing": false,
+      "tier": "STANDARD",
+      "scope": "READ_ONLY",
+      "mfa_required": false
+    },
+    "ROLE-05": {
+      "service_alias": "legacy-sftp-relay",
+      "owner_team": "team-partners",
+      "external_facing": true,
+      "tier": "STANDARD",
+      "scope": "READ_WRITE",
+      "mfa_required": true
+    },
+    "ROLE-06": {
+      "service_alias": "emergency-secops-breakglass",
+      "owner_team": "team-secops",
+      "external_facing": false,
+      "tier": "ELEVATED",
+      "scope": "ADMIN_BREAKGLASS",
+      "mfa_required": true
+    },
+    "ROLE-07": {
+      "service_alias": "feature-store-sync",
+      "owner_team": "team-ml-ops",
+      "external_facing": false,
+      "tier": "STANDARD",
+      "scope": "READ_WRITE",
+      "mfa_required": false
+    },
+    "ROLE-08": {
+      "service_alias": "build-cache-publisher",
+      "owner_team": "team-build",
+      "external_facing": false,
+      "tier": "STANDARD",
+      "scope": "READ_WRITE",
+      "mfa_required": false
+    }
+  },
+  "advisories": [
+    {
+      "id": "REV-701",
+      "signed": true,
+      "match": "billing-settlement-bot",
+      "updates": {
+        "tier": "RESTRICTED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      }
+    },
+    {
+      "id": "REV-702",
+      "signed": true,
+      "match": "legacy-sftp-relay",
+      "updates": {
+        "tier": "RESTRICTED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      }
+    },
+    {
+      "id": "REV-703",
+      "signed": true,
+      "match": "team-ml-ops",
+      "updates": {
+        "external_facing": true
+      }
+    },
+    {
+      "id": "CHAT-UNRATIFIED-9",
+      "signed": false,
+      "match": "internal-metrics-reader",
+      "updates": {
+        "tier": "RESTRICTED",
+        "scope": "READ_ONLY",
+        "mfa_required": true
+      }
+    }
+  ],
+  "regions": [
+    "replica_east",
+    "replica_west",
+    "replica_eu"
+  ]
+}

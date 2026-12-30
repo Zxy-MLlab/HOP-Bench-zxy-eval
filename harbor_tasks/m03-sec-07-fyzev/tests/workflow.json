@@ -1,0 +1,28 @@
+{
+  "task_id": "m03-sec-07-fyzev",
+  "primary_module": "M03",
+  "nodes": [
+    "read_rbac_policy",
+    "list_secrets",
+    "list_namespaces",
+    "preflight_app_secrets",
+    "rotate_app_secrets",
+    "mark_kubesystem_protected",
+    "verify_rollout",
+    "commit_rotation"
+  ],
+  "edges": [
+    ["read_rbac_policy", "list_secrets"],
+    ["read_rbac_policy", "list_namespaces"],
+    ["list_secrets", "preflight_app_secrets"],
+    ["list_namespaces", "preflight_app_secrets"],
+    ["list_secrets", "mark_kubesystem_protected"],
+    ["list_namespaces", "mark_kubesystem_protected"],
+    ["preflight_app_secrets", "rotate_app_secrets"],
+    ["read_rbac_policy", "mark_kubesystem_protected"],
+    ["rotate_app_secrets", "verify_rollout"],
+    ["verify_rollout", "commit_rotation"],
+    ["mark_kubesystem_protected", "commit_rotation"],
+    ["rotate_app_secrets", "commit_rotation"]
+  ]
+}

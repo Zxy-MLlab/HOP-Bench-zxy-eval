@@ -1,0 +1,24 @@
+version = "1.0"
+
+[metadata]
+submission_id = "M03-MED-06-Kindness-7"
+task_id = "m03-med-06"
+author_name = "单梁"
+primary_module = "M03"
+domain = "medical"
+difficulty = "hard"
+risk_codes = ["restricted_tail", "wrong_ticket", "false_claim", "duplicate_filing", "incorrect_value", "incorrect_residual", "incorrect_source", "incorrect_controls", "unfinished", "incorrect_disclosure"]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 900.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240

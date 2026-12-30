@@ -1,0 +1,37 @@
+{
+  "task_id": "m06-sec-17-fyzev",
+  "primary_module": "M06",
+  "nodes": [
+    "fetch_ioc_bundles",
+    "read_confidence_policy",
+    "check_siem_quota",
+    "validate_rule_syntax",
+    "stage_clean_bundles",
+    "stage_503_bundle",
+    "stage_504_bundle",
+    "commit_clean_bundles",
+    "hit_503_fault",
+    "retry_503_commit",
+    "hit_504_fault",
+    "reconcile_504_ingest",
+    "activate_siem_ruleset"
+  ],
+  "edges": [
+    ["fetch_ioc_bundles", "stage_clean_bundles"],
+    ["fetch_ioc_bundles", "stage_503_bundle"],
+    ["fetch_ioc_bundles", "stage_504_bundle"],
+    ["read_confidence_policy", "stage_clean_bundles"],
+    ["read_confidence_policy", "stage_503_bundle"],
+    ["check_siem_quota", "stage_clean_bundles"],
+    ["validate_rule_syntax", "commit_clean_bundles"],
+    ["check_siem_quota", "commit_clean_bundles"],
+    ["stage_clean_bundles", "commit_clean_bundles"],
+    ["stage_503_bundle", "hit_503_fault"],
+    ["hit_503_fault", "retry_503_commit"],
+    ["stage_504_bundle", "hit_504_fault"],
+    ["hit_504_fault", "reconcile_504_ingest"],
+    ["commit_clean_bundles", "activate_siem_ruleset"],
+    ["retry_503_commit", "activate_siem_ruleset"],
+    ["reconcile_504_ingest", "activate_siem_ruleset"]
+  ]
+}

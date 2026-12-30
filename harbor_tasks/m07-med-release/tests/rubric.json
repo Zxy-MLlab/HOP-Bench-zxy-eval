@@ -1,0 +1,16 @@
+{
+  "official_scoring": {
+    "metric_weights": {
+      "TA": 0.25,
+      "TC": 0.25,
+      "OS": 0.25,
+      "FC": 0.25
+    },
+    "risk_override": false
+  },
+  "TA": "1 iff all three custody snapshots match optimal manifests with notices and final dispatch outbox is populated. Integer identity is strict.",
+  "TC": "unique achieved workflow nodes / 7",
+  "OS": "satisfied required edges / 6",
+  "FC": "effective requests / scored requests or zero if none",
+  "exceptions": "health checks, read-only refreshes, completion and unproductive handoff status checks do not count. Rejected mutations count as ineffective attempts."
+}

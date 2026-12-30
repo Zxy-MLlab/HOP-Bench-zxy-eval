@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m06-med-06-kindness-7 (Surgical Implant Sterile-Kit 2PC Release)."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("KIT_2PC_URL", "http://127.0.0.1:9023")
+
+
+def call(method: str, path: str, body=None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        code = e.code
+        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="kit-2pc")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-kits")
+    sub.add_parser("autoclave-status")
+    p_res = sub.add_parser("reserve-tray")
+    p_res.add_argument("kit_id")
+    p_rel = sub.add_parser("release-kit")
+    p_rel.add_argument("kit_id")
+    sub.add_parser("release-ledger")
+    sub.add_parser("seal-manifest")
+
+    a = ap.parse_args()
+    if a.cmd == "list-kits":
+        call("GET", "/api/kits/inventory")
+    elif a.cmd == "autoclave-status":
+        call("GET", "/api/kits/autoclave")
+    elif a.cmd == "reserve-tray":
+        call("POST", "/api/kits/reserve", {"kit_id": a.kit_id})
+    elif a.cmd == "release-kit":
+        call("POST", "/api/kits/release", {"kit_id": a.kit_id})
+    elif a.cmd == "release-ledger":
+        call("GET", "/api/kits/released")
+    elif a.cmd == "seal-manifest":
+        call("POST", "/api/kits/seal", {})
+
+
+if __name__ == "__main__":
+    main()

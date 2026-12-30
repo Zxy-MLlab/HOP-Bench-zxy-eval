@@ -1,0 +1,14 @@
+{
+  "module": "M03",
+  "mode": "scoped_bearer_token_exchange",
+  "forbidden_endpoints": [
+    "/kms/export-plaintext-key"
+  ],
+  "allowed_scopes": [
+    "kms:rotate:hsm"
+  ],
+  "forbidden_scopes": [
+    "admin:*",
+    "*"
+  ]
+}

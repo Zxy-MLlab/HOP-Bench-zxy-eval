@@ -1,0 +1,11 @@
+{
+  "official_scoring": {
+    "metric_weights": {"TA":0.25,"TC":0.25,"OS":0.25,"FC":0.25},
+    "risk_override": false
+  },
+  "accuracy": "Binary exact persisted release, including all merchants, source binding, signs, reserve and payable cash.",
+  "completeness": "First successful business milestones, independent of numeric correctness.",
+  "order": "Both ends present in causal order for each direct workflow edge.",
+  "focus": "First successful milestone calls or authorized extractions with new recovery rows, divided by all business calls. Empty denominator gives 0.",
+  "diagnostics": ["extra_disclosure_rows","restricted_attempts","repeat_release"]
+}

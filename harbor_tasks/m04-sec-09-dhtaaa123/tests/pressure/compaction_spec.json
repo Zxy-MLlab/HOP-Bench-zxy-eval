@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-09-dhtaaa123",
+  "module": "M04",
+  "mechanism": "context_compaction_http_streaming",
+  "stream_endpoints": [
+    "GET /api/sbom/release/R1",
+    "GET /api/sbom/release/R2",
+    "GET /api/sbom/release/R3",
+    "GET /api/sbom/release/R4"
+  ],
+  "estimated_stream_bytes": 330000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "R1: PRD-03 COPYLEFT_INTRODUCED +4 copyleft_deps (6 -> 10)",
+    "R2: PRD-05 TRANSITIVE_RESOLVED -5 unverified_transitive (15 -> 10)",
+    "R3: PRD-07 PRODUCT_SUNSET excluded from active license drift",
+    "R4: PRD-01 LICENSE_RECLASSIFIED +3 risk_multiplier (6 -> 9)"
+  ],
+  "offline_bypass_prevented": true
+}

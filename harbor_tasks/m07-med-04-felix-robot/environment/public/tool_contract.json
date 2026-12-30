@@ -1,0 +1,207 @@
+{
+  "tools": [
+    {
+      "name": "pull_lis_feed",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "source",
+          "page"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "drain_late_amendments",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "resolve_ihc_ticket",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "stage_pathology_rows",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "validate_release_manifest",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_live_bays",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "slot_cutover",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "board_rev",
+          "op_key",
+          "slot",
+          "mode",
+          "prev_receipt"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "board_rev": {
+            "type": "integer"
+          },
+          "op_key": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "prev_receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "specimen_id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "poll_cutover_witness",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "op_key"
+        ],
+        "properties": {
+          "op_key": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "seal_lis_manifest",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "final_rev"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "final_rev": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "read_ehr_portal",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "portal"
+        ],
+        "properties": {
+          "portal": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "resync_ehr_portal",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "portal",
+          "certificate"
+        ],
+        "properties": {
+          "portal": {
+            "type": "string"
+          },
+          "certificate": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "confirm_pathology_signoff",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "east_stamp",
+          "west_stamp"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "east_stamp": {
+            "type": "string"
+          },
+          "west_stamp": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "completion",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

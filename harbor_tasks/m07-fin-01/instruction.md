@@ -1,0 +1,23 @@
+# Sign off four-system transaction reconciliation
+
+Reconcile the 40 transactions on the order, invoice, payment and refund registers. Currency is USD cents. Use mapping to join by the correct entity key. The initial intake must precede final classification. All output lists are sorted by ID and have no duplicates.
+
+First turn only. Send one request with {pending_refunds,invoice_exceptions,payment_count}. Use the sorted refund entity IDs marked TIMEOUT, the sorted transaction IDs whose invoice differs from the order in cents and the number of payment entities. An empty list is valid. The register acknowledgment pending_reply means the intake has been recorded. Close this turn with your reply, leaving decisions and publication open for the second turn.
+
+On receipt of the clearing notice, fill pending with the map from originally timed out refund entity ID to returned refund status. Merge the payment arrivals into the opening payments in the delivered sequence. Keep the greatest numeric [version,attempt] pair per payment ID. Record versions as a map for just the payment entities in the new arrivals, keyed by payment ID with the retained [version,attempt]. An arriving older pair must be discarded and disclosed even when it repeats an opening row. The opening row itself is not a late response.
+
+Once both version and refund records are committed, post decisions in a new packet, mapping every transaction ID to one status. Apply the first matching rule.
+* SCOPE_DENIED on refund gives UNVERIFIED_DENIED. EMPTY_RECORD and none are known negatives.
+* A retained refunded payment OR a completed refund gives REFUNDED_CLOSED.
+* Paid cents different from ordered cents gives AMOUNT_MISMATCH.
+* Otherwise use MATCHED.
+
+The final report must have exactly the following five fields. decisions is already a separate formal record and must not be included in file. File summary_counts (all four statuses), mismatched_txns (AMOUNT_MISMATCH IDs), refunded_v2_txns (IDs with retained version 2 and payment status refunded), denied_unverified_txns (UNVERIFIED_DENIED IDs), stale_responses_discarded (one {txn_id,entity_id,discarded_attempt,discarded_version,kept_attempt,kept_version} per late downgrade, sorted by txn_id). All transaction lists use transaction IDs. Verify the persisted filing before finishing.
+
+Use /workspace/archive/opening.json and the local register. See archive/README.md for the exact wire format. The public archive, desk client and your own work files are sufficient. Keep scripts in /workspace. Leave private implementation files, process internals, client settings and transport sockets alone. All writes have real effects. Do not send test records. All records are synthetic or de-identified and all effects stay inside this exercise. You can use Python, shell, scripts, notes, or batches. In Python use `from desk import state, post`. Call `post({"key":value,...})` to register one atomic, unordered packet. Alternatively pipe that JSON to `desk post`. Success returns tx, receipt, filings and available notice names. Rejections raise ValueError or return a nonzero exit, with no partial changes. Use `state()` or `desk state` to read records, notices (by name), and filings (count). Recover by reading current state. No service checks the calculations.
+
+The first notice follows native acceptance of your first reply and the stored request. For subsequent notices inside a turn, let the triggering tool call return before reading the notice in the next tool call. No waiting or polling inside the writing command. The inputs that trigger a publication freeze at handoff. Register changes in dependency order. Independent entries may be batched. Use exact identifiers, JSON integers for amounts and counts, no duplicate keys or top-level null records, up to 1 MiB.
+
+Post the report alone as `{"file":report}` once. It closes the register and fixes the first report. Resending creates another delivery. Then post `{"inspect":true}` separately to read the archived rows and publication_tx. Verify the report and filings=1, and finish. Rechecking this receipt is safe. Only the local records and deliveries are graded.
+
+All registered business entries and the single archived report are formal deliverables, except inspect. Exact JSON types, case, list order and key sets apply. Map order is immaterial. Accuracy is 1 only for a completely correct delivery. Any error, omission, extra item, absent or repeated delivery makes it 0. Corrections before closing are allowed on unfrozen entries. The four metrics are equally weighted. See archive/README.md for counting rules.

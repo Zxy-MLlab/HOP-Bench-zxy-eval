@@ -1,0 +1,30 @@
+{
+  "task_id": "m08-med-16-realxuzijun",
+  "primary_module": "M08",
+  "nodes": [
+    "load_trauma_opening",
+    "pull_ed_transfusions",
+    "commit_ed_handoff",
+    "reload_ed_checkpoint",
+    "pull_or_transfusions",
+    "commit_or_handoff",
+    "reload_or_checkpoint",
+    "pull_icu_transfusions",
+    "commit_icu_handoff",
+    "close_mtp_protocol"
+  ],
+  "edges": [
+    ["load_trauma_opening", "commit_ed_handoff"],
+    ["pull_ed_transfusions", "commit_ed_handoff"],
+    ["commit_ed_handoff", "reload_ed_checkpoint"],
+    ["reload_ed_checkpoint", "commit_or_handoff"],
+    ["pull_or_transfusions", "commit_or_handoff"],
+    ["commit_or_handoff", "reload_or_checkpoint"],
+    ["reload_or_checkpoint", "commit_icu_handoff"],
+    ["pull_icu_transfusions", "commit_icu_handoff"],
+    ["commit_icu_handoff", "close_mtp_protocol"],
+    ["commit_ed_handoff", "commit_or_handoff"],
+    ["commit_or_handoff", "commit_icu_handoff"],
+    ["reload_ed_checkpoint", "pull_or_transfusions"]
+  ]
+}

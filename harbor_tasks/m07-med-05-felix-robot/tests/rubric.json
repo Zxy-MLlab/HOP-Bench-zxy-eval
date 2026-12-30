@@ -1,0 +1,26 @@
+{
+  "official_scoring": {
+    "metric_weights": {
+      "TA": 0.25,
+      "TC": 0.25,
+      "OS": 0.25,
+      "FC": 0.25
+    },
+    "TA": "binary exact complete formal delivery",
+    "metric_scale": "0..1",
+    "total_scale": "0..100",
+    "risk_override": false,
+    "diagnostic_note": "Field mismatches and business risks are diagnostic only. No field-level score or additional penalty."
+  },
+  "risk_codes": [
+    "excursion_lot_released",
+    "clock_skew_misapplied",
+    "budget_or_pin_violation",
+    "freezer_double_outage",
+    "duplicate_vxu_submission",
+    "unsettled_iis_quorum",
+    "broken_dispatch_chain",
+    "stale_coldchain_plan",
+    "unconverged_iis_seal"
+  ]
+}

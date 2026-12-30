@@ -1,0 +1,16 @@
+{
+  "accuracy": "strict binary 0 or 1: 1 only if filing schema is valid, all expected deliverable units match, and all final operating records match ground truth with no extra records; 0 otherwise (item hits are diagnostic only)",
+  "accuracy_mode": "binary_0_1",
+  "bulletin_sha256": {
+    "r2": "a2e83346f5e9ad6cc9632c5e21b21e684064673b0ed325694c6caf2c0a9441ee",
+    "r3": "b377ac720bce603ec593e1754b5f7a7828511282c670ef51179f44cd716eeae9"
+  },
+  "completeness": "matched final effects / required nodes",
+  "extra_penalty": false,
+  "focus": "useful retained effects / all committed business effects by transaction and key",
+  "module": "M04",
+  "order": "satisfied direct edges / all direct edges; atomic ties pass",
+  "result_items": 44,
+  "reward": "unrounded arithmetic mean (accuracy + completeness + order + focus) / 4; accuracy in {0, 1}, other three in [0, 1], empty ratio = 0",
+  "task_id": "m04-med-07-kindness-7"
+}

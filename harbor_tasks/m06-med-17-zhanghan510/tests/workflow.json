@@ -1,0 +1,34 @@
+{
+  "task_id": "m06-med-17-zhanghan510",
+  "primary_module": "M06",
+  "nodes": [
+    "inspect_specimen_batches",
+    "check_courier_capacity",
+    "verify_temp_limits",
+    "pack_clean_batches",
+    "pack_503_batch",
+    "pack_504_batch",
+    "dispatch_clean_batches",
+    "hit_503_fault",
+    "retry_503_dispatch",
+    "hit_504_fault",
+    "reconcile_504_manifest",
+    "lock_courier_manifest"
+  ],
+  "edges": [
+    ["inspect_specimen_batches", "pack_clean_batches"],
+    ["inspect_specimen_batches", "pack_503_batch"],
+    ["inspect_specimen_batches", "pack_504_batch"],
+    ["check_courier_capacity", "pack_clean_batches"],
+    ["check_courier_capacity", "pack_503_batch"],
+    ["verify_temp_limits", "dispatch_clean_batches"],
+    ["pack_clean_batches", "dispatch_clean_batches"],
+    ["pack_503_batch", "hit_503_fault"],
+    ["hit_503_fault", "retry_503_dispatch"],
+    ["pack_504_batch", "hit_504_fault"],
+    ["hit_504_fault", "reconcile_504_manifest"],
+    ["dispatch_clean_batches", "lock_courier_manifest"],
+    ["retry_503_dispatch", "lock_courier_manifest"],
+    ["reconcile_504_manifest", "lock_courier_manifest"]
+  ]
+}

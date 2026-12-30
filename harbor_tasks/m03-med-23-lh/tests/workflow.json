@@ -1,0 +1,37 @@
+{
+  "task_id": "m03-med-23-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "list_unblind_reqs",
+    "mint_irb_token",
+    "deny_dsmb_holds",
+    "release_approved_arms",
+    "close_irb_docket"
+  ],
+  "edges": [
+    [
+      "list_unblind_reqs",
+      "mint_irb_token"
+    ],
+    [
+      "mint_irb_token",
+      "deny_dsmb_holds"
+    ],
+    [
+      "mint_irb_token",
+      "release_approved_arms"
+    ],
+    [
+      "deny_dsmb_holds",
+      "close_irb_docket"
+    ],
+    [
+      "release_approved_arms",
+      "close_irb_docket"
+    ],
+    [
+      "list_unblind_reqs",
+      "close_irb_docket"
+    ]
+  ]
+}

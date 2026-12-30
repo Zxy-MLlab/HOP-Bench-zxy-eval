@@ -1,0 +1,55 @@
+{
+  "nodes": [
+    "stage",
+    "restage",
+    "publish",
+    "certify",
+    "settle/east",
+    "settle/west",
+    "exceptions",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "stage",
+      "restage"
+    ],
+    [
+      "restage",
+      "publish"
+    ],
+    [
+      "publish",
+      "certify"
+    ],
+    [
+      "certify",
+      "file"
+    ],
+    [
+      "publish",
+      "settle/east"
+    ],
+    [
+      "publish",
+      "settle/west"
+    ],
+    [
+      "settle/east",
+      "exceptions"
+    ],
+    [
+      "settle/west",
+      "exceptions"
+    ],
+    [
+      "exceptions",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

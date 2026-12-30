@@ -1,0 +1,328 @@
+{
+  "expected_summary": {
+    "breached_clusters": [
+      "CLU-APNE1",
+      "CLU-EUW1"
+    ],
+    "cve_id": "CVE-2026-41892",
+    "final_fleet_state": {
+      "CLU-AFW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 91.0,
+        "nodes_patched": 12,
+        "nodes_total": 32,
+        "region": "af-west-1",
+        "rollout_state": "ROLLED_BACK",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-APNE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 72.5,
+        "nodes_patched": 44,
+        "nodes_total": 44,
+        "region": "ap-northeast-1",
+        "rollout_state": "HALTED_BREACH",
+        "slo_floor_pct": 74.0
+      },
+      "CLU-APS1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 77.5,
+        "nodes_patched": 50,
+        "nodes_total": 50,
+        "region": "ap-south-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-EUC1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 82.5,
+        "nodes_patched": 36,
+        "nodes_total": 36,
+        "region": "eu-central-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 68.0
+      },
+      "CLU-EUW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 74.25,
+        "nodes_patched": 32,
+        "nodes_total": 48,
+        "region": "eu-west-1",
+        "rollout_state": "HALTED_BREACH",
+        "slo_floor_pct": 75.0
+      },
+      "CLU-SAE1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 77.5,
+        "nodes_patched": 28,
+        "nodes_total": 28,
+        "region": "sa-east-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 65.0
+      },
+      "CLU-USE2": {
+        "cve_mitigated": true,
+        "error_budget_pct": 80.0,
+        "nodes_patched": 60,
+        "nodes_total": 60,
+        "region": "us-east-2",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 72.0
+      },
+      "CLU-USW1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 86.0,
+        "nodes_patched": 40,
+        "nodes_total": 40,
+        "region": "us-west-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 70.0
+      }
+    },
+    "mitigated_clusters": [
+      "CLU-APS1",
+      "CLU-EUC1",
+      "CLU-SAE1",
+      "CLU-USE2",
+      "CLU-USW1"
+    ],
+    "ring_digests": {
+      "CANARY": "b0da99c1bc1e175cdb4598e0",
+      "GLOBAL": "cc0e233a004c28754076142f",
+      "REGIONAL": "9aa54085eade4218a4414388"
+    },
+    "rolled_back_clusters": [
+      "CLU-AFW1"
+    ],
+    "rollout_seal": "SEAL-PATCHRING-9F4C-M0807",
+    "task_id": "m08-sec-07-kindness-7",
+    "total_nodes_fleet": 338,
+    "total_nodes_patched": 302
+  },
+  "genesis_digest": "GENESIS-PATCHRING-M08-07",
+  "ring_states": {
+    "CANARY": {
+      "CLU-AFW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 93.5,
+        "nodes_patched": 8,
+        "nodes_total": 32,
+        "region": "af-west-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-APNE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 94.0,
+        "nodes_patched": 0,
+        "nodes_total": 44,
+        "region": "ap-northeast-1",
+        "rollout_state": "PENDING",
+        "slo_floor_pct": 74.0
+      },
+      "CLU-APS1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 84.5,
+        "nodes_patched": 4,
+        "nodes_total": 50,
+        "region": "ap-south-1",
+        "rollout_state": "ROLLED_BACK",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-EUC1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 92.0,
+        "nodes_patched": 0,
+        "nodes_total": 36,
+        "region": "eu-central-1",
+        "rollout_state": "PENDING",
+        "slo_floor_pct": 68.0
+      },
+      "CLU-EUW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 88.75,
+        "nodes_patched": 12,
+        "nodes_total": 48,
+        "region": "eu-west-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 75.0
+      },
+      "CLU-SAE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 86.0,
+        "nodes_patched": 8,
+        "nodes_total": 28,
+        "region": "sa-east-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 65.0
+      },
+      "CLU-USE2": {
+        "cve_mitigated": false,
+        "error_budget_pct": 93.0,
+        "nodes_patched": 12,
+        "nodes_total": 60,
+        "region": "us-east-2",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 72.0
+      },
+      "CLU-USW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 95.5,
+        "nodes_patched": 10,
+        "nodes_total": 40,
+        "region": "us-west-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 70.0
+      }
+    },
+    "GLOBAL": {
+      "CLU-AFW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 91.0,
+        "nodes_patched": 12,
+        "nodes_total": 32,
+        "region": "af-west-1",
+        "rollout_state": "ROLLED_BACK",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-APNE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 72.5,
+        "nodes_patched": 44,
+        "nodes_total": 44,
+        "region": "ap-northeast-1",
+        "rollout_state": "HALTED_BREACH",
+        "slo_floor_pct": 74.0
+      },
+      "CLU-APS1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 77.5,
+        "nodes_patched": 50,
+        "nodes_total": 50,
+        "region": "ap-south-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-EUC1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 82.5,
+        "nodes_patched": 36,
+        "nodes_total": 36,
+        "region": "eu-central-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 68.0
+      },
+      "CLU-EUW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 74.25,
+        "nodes_patched": 32,
+        "nodes_total": 48,
+        "region": "eu-west-1",
+        "rollout_state": "HALTED_BREACH",
+        "slo_floor_pct": 75.0
+      },
+      "CLU-SAE1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 77.5,
+        "nodes_patched": 28,
+        "nodes_total": 28,
+        "region": "sa-east-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 65.0
+      },
+      "CLU-USE2": {
+        "cve_mitigated": true,
+        "error_budget_pct": 80.0,
+        "nodes_patched": 60,
+        "nodes_total": 60,
+        "region": "us-east-2",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 72.0
+      },
+      "CLU-USW1": {
+        "cve_mitigated": true,
+        "error_budget_pct": 86.0,
+        "nodes_patched": 40,
+        "nodes_total": 40,
+        "region": "us-west-1",
+        "rollout_state": "PATCHED",
+        "slo_floor_pct": 70.0
+      }
+    },
+    "REGIONAL": {
+      "CLU-AFW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 89.0,
+        "nodes_patched": 20,
+        "nodes_total": 32,
+        "region": "af-west-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-APNE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 87.5,
+        "nodes_patched": 22,
+        "nodes_total": 44,
+        "region": "ap-northeast-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 74.0
+      },
+      "CLU-APS1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 83.5,
+        "nodes_patched": 24,
+        "nodes_total": 50,
+        "region": "ap-south-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 70.0
+      },
+      "CLU-EUC1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 86.5,
+        "nodes_patched": 18,
+        "nodes_total": 36,
+        "region": "eu-central-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 68.0
+      },
+      "CLU-EUW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 72.75,
+        "nodes_patched": 32,
+        "nodes_total": 48,
+        "region": "eu-west-1",
+        "rollout_state": "HALTED_BREACH",
+        "slo_floor_pct": 75.0
+      },
+      "CLU-SAE1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 80.5,
+        "nodes_patched": 20,
+        "nodes_total": 28,
+        "region": "sa-east-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 65.0
+      },
+      "CLU-USE2": {
+        "cve_mitigated": false,
+        "error_budget_pct": 85.5,
+        "nodes_patched": 36,
+        "nodes_total": 60,
+        "region": "us-east-2",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 72.0
+      },
+      "CLU-USW1": {
+        "cve_mitigated": false,
+        "error_budget_pct": 89.5,
+        "nodes_patched": 28,
+        "nodes_total": 40,
+        "region": "us-west-1",
+        "rollout_state": "CANARY_ACTIVE",
+        "slo_floor_pct": 70.0
+      }
+    }
+  },
+  "task_id": "m08-sec-07-kindness-7"
+}

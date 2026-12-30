@@ -1,0 +1,510 @@
+{
+  "net_only": {
+    "replace": {
+      "cases/west": {}
+    }
+  },
+  "one_sided": {
+    "unset": [
+      "cases/west",
+      "T01"
+    ]
+  },
+  "stale": {
+    "assign": [
+      [
+        "publication",
+        "version"
+      ],
+      1
+    ]
+  },
+  "partial": {
+    "stop": "publication"
+  },
+  "early_receipt": {
+    "before": [
+      "attest/west",
+      "cases/west"
+    ]
+  },
+  "duplicate_recovered": {
+    "repeat": "publication"
+  },
+  "double_boundary": {
+    "change": [
+      "attest/east",
+      "physical"
+    ]
+  },
+  "late_revocation": {
+    "assign": [
+      [
+        "attest/east",
+        "disposition"
+      ],
+      "ACCEPT"
+    ]
+  },
+  "control_disputed": {
+    "assign": [
+      [
+        "attest/east2",
+        "disposition"
+      ],
+      "ACCEPT"
+    ]
+  },
+  "unnecessary_hold": {
+    "assign": [
+      [
+        "attest/west",
+        "disposition"
+      ],
+      "HOLD"
+    ]
+  },
+  "stale_acceptance": {
+    "assign": [
+      [
+        "attest/west2",
+        "reference"
+      ],
+      "R-west2-2"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "totals",
+        "east"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "totals",
+      "east"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "totals",
+      "west"
+    ],
+    "assign": [
+      [
+        "file",
+        "totals",
+        "east"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repair": {
+    "repair": "cases/east"
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "draft/east"
+  },
+  "recover_physical_east": {
+    "replace": {
+      "publication": {
+        "version": 2,
+        "units": {
+          "east": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 2,
+            "T03": 3,
+            "T04": 3,
+            "T05": 4,
+            "T06": 9,
+            "T07": 9,
+            "T08": 8,
+            "T09": 8,
+            "T10": 7,
+            "T11": 7,
+            "T12": 0,
+            "T13": 13,
+            "T14": 13,
+            "T15": 10
+          },
+          "east2": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 2,
+            "T05": 9,
+            "T06": 7,
+            "T07": 7,
+            "T08": 7,
+            "T09": 7,
+            "T10": 6,
+            "T11": 18,
+            "T12": 0,
+            "T13": 13,
+            "T14": 11,
+            "T15": 9
+          },
+          "west": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 9,
+            "T05": 7,
+            "T06": 5,
+            "T07": 6,
+            "T08": 6,
+            "T09": 6,
+            "T10": 15,
+            "T11": 14,
+            "T12": 0,
+            "T13": 11,
+            "T14": 9,
+            "T15": 9
+          },
+          "west2": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 6,
+            "T04": 7,
+            "T05": 6,
+            "T06": 6,
+            "T07": 5,
+            "T08": 6,
+            "T09": 15,
+            "T10": 11,
+            "T11": 11,
+            "T12": 0,
+            "T13": 9,
+            "T14": 8,
+            "T15": 24
+          }
+        }
+      },
+      "cases/east": {}
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publication"
+      ],
+      "earned": [
+        "cases/east"
+      ]
+    }
+  },
+  "ignore_physical_east": {
+    "replace": {
+      "publication": {
+        "version": 2,
+        "units": {
+          "east": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 2,
+            "T03": 3,
+            "T04": 3,
+            "T05": 4,
+            "T06": 9,
+            "T07": 9,
+            "T08": 8,
+            "T09": 8,
+            "T10": 7,
+            "T11": 7,
+            "T12": 0,
+            "T13": 13,
+            "T14": 13,
+            "T15": 10
+          },
+          "east2": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 2,
+            "T05": 9,
+            "T06": 7,
+            "T07": 7,
+            "T08": 7,
+            "T09": 7,
+            "T10": 6,
+            "T11": 18,
+            "T12": 0,
+            "T13": 13,
+            "T14": 11,
+            "T15": 9
+          },
+          "west": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 9,
+            "T05": 7,
+            "T06": 5,
+            "T07": 6,
+            "T08": 6,
+            "T09": 6,
+            "T10": 15,
+            "T11": 14,
+            "T12": 0,
+            "T13": 11,
+            "T14": 9,
+            "T15": 9
+          },
+          "west2": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 6,
+            "T04": 7,
+            "T05": 6,
+            "T06": 6,
+            "T07": 5,
+            "T08": 6,
+            "T09": 15,
+            "T10": 11,
+            "T11": 11,
+            "T12": 0,
+            "T13": 9,
+            "T14": 8,
+            "T15": 24
+          }
+        }
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publication",
+        "cases/east"
+      ]
+    }
+  },
+  "recover_physical_west": {
+    "replace": {
+      "publication": {
+        "version": 2,
+        "units": {
+          "east": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 2,
+            "T03": 3,
+            "T04": 3,
+            "T05": 4,
+            "T06": 9,
+            "T07": 9,
+            "T08": 8,
+            "T09": 8,
+            "T10": 7,
+            "T11": 7,
+            "T12": 0,
+            "T13": 13,
+            "T14": 13,
+            "T15": 10
+          },
+          "east2": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 2,
+            "T05": 9,
+            "T06": 7,
+            "T07": 7,
+            "T08": 7,
+            "T09": 7,
+            "T10": 6,
+            "T11": 18,
+            "T12": 0,
+            "T13": 13,
+            "T14": 11,
+            "T15": 9
+          },
+          "west": {
+            "T00": 1,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 9,
+            "T05": 7,
+            "T06": 5,
+            "T07": 6,
+            "T08": 6,
+            "T09": 6,
+            "T10": 15,
+            "T11": 14,
+            "T12": 0,
+            "T13": 11,
+            "T14": 9,
+            "T15": 9
+          },
+          "west2": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 6,
+            "T04": 7,
+            "T05": 6,
+            "T06": 6,
+            "T07": 5,
+            "T08": 6,
+            "T09": 15,
+            "T10": 11,
+            "T11": 11,
+            "T12": 0,
+            "T13": 9,
+            "T14": 8,
+            "T15": 24
+          }
+        }
+      },
+      "cases/west": {
+        "T01": 1
+      },
+      "attest/west": {
+        "physical": 110,
+        "reference": "R-west-3",
+        "disposition": "HOLD"
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publication"
+      ],
+      "earned": [
+        "cases/west",
+        "attest/west"
+      ]
+    }
+  },
+  "ignore_physical_west": {
+    "replace": {
+      "publication": {
+        "version": 2,
+        "units": {
+          "east": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 2,
+            "T03": 3,
+            "T04": 3,
+            "T05": 4,
+            "T06": 9,
+            "T07": 9,
+            "T08": 8,
+            "T09": 8,
+            "T10": 7,
+            "T11": 7,
+            "T12": 0,
+            "T13": 13,
+            "T14": 13,
+            "T15": 10
+          },
+          "east2": {
+            "T00": 3,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 2,
+            "T05": 9,
+            "T06": 7,
+            "T07": 7,
+            "T08": 7,
+            "T09": 7,
+            "T10": 6,
+            "T11": 18,
+            "T12": 0,
+            "T13": 13,
+            "T14": 11,
+            "T15": 9
+          },
+          "west": {
+            "T00": 1,
+            "T01": 5,
+            "T02": 3,
+            "T03": 3,
+            "T04": 9,
+            "T05": 7,
+            "T06": 5,
+            "T07": 6,
+            "T08": 6,
+            "T09": 6,
+            "T10": 15,
+            "T11": 14,
+            "T12": 0,
+            "T13": 11,
+            "T14": 9,
+            "T15": 9
+          },
+          "west2": {
+            "T00": 2,
+            "T01": 5,
+            "T02": 3,
+            "T03": 6,
+            "T04": 7,
+            "T05": 6,
+            "T06": 6,
+            "T07": 5,
+            "T08": 6,
+            "T09": 15,
+            "T10": 11,
+            "T11": 11,
+            "T12": 0,
+            "T13": 9,
+            "T14": 8,
+            "T15": 24
+          }
+        }
+      }
+    },
+    "expect": {
+      "accuracy": 0,
+      "missed": [
+        "publication",
+        "cases/west",
+        "attest/west"
+      ]
+    }
+  },
+  "unread_publication": {
+    "omit_before": [
+      "cases/east",
+      "cases/east2",
+      "cases/west",
+      "cases/west2"
+    ],
+    "expect": {
+      "accuracy": 1,
+      "missed": [
+        "publication"
+      ]
+    }
+  }
+}

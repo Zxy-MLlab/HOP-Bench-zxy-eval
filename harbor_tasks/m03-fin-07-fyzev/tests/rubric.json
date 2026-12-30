@@ -1,0 +1,10 @@
+{
+  "accuracy": "1 if all formal records and exactly one archived report match in full, otherwise 0",
+  "completeness": "successful retained actions / required actions",
+  "order": "strictly ordered pairs of successful actions / direct dependencies",
+  "focus": "retained effective actions / committed business entries, including superseded entries and repeated filings",
+  "empty": 0,
+  "reward": "unrounded arithmetic mean of all four metrics",
+  "risk": "separate, no extra penalty",
+  "authorization": "Same actor must obtain the current projection before review/export and view the posted outbox before filing. These reads receive no points and are outside the graph."
+}

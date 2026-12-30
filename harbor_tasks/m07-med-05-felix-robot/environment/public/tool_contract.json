@@ -1,0 +1,224 @@
+{
+  "tools": [
+    {
+      "name": "get_coldchain_policy",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "fetch_coldchain_feed",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "source",
+          "page"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "drain_late_telemetry",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "resolve_potency_ticket",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "stage_lot_dispositions",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "stage_freezer_plan",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "freezers"
+        ],
+        "properties": {
+          "freezers": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "name": "validate_coldchain_plan",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_live_freezers",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "dispatch_freezer_op",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "board_rev",
+          "op_key",
+          "slot",
+          "action",
+          "prev_receipt"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "board_rev": {
+            "type": "integer"
+          },
+          "op_key": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "prev_receipt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lot_id": {
+            "type": "string"
+          },
+          "ch": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "poll_iis_quorum",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "op_key"
+        ],
+        "properties": {
+          "op_key": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "push_vxu_batch",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "hl7_msg_ids"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "hl7_msg_ids": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "read_iis_replica",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "node"
+        ],
+        "properties": {
+          "node": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "sync_iis_mirror",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "seal_coldchain_ledger",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "certificate",
+          "primary_stamp",
+          "mirror_stamp"
+        ],
+        "properties": {
+          "certificate": {
+            "type": "string"
+          },
+          "primary_stamp": {
+            "type": "string"
+          },
+          "mirror_stamp": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "completion",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

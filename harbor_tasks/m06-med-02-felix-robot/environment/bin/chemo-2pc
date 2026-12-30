@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m06-med-02-felix-robot (Clinical Pharmacy Chemo Dose-Dispense 2PC)."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("CHEMO_2PC_URL", "http://127.0.0.1:9021")
+
+
+def call(method: str, path: str, body=None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        code = e.code
+        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="chemo-2pc")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-orders")
+    sub.add_parser("hood-status")
+    p_lock = sub.add_parser("lock-vial")
+    p_lock.add_argument("order_id")
+    p_disp = sub.add_parser("dispense")
+    p_disp.add_argument("order_id")
+    sub.add_parser("dispense-log")
+    sub.add_parser("sign-shift")
+
+    a = ap.parse_args()
+    if a.cmd == "list-orders":
+        call("GET", "/api/chemo/orders")
+    elif a.cmd == "hood-status":
+        call("GET", "/api/chemo/hood")
+    elif a.cmd == "lock-vial":
+        call("POST", "/api/chemo/lock", {"order_id": a.order_id})
+    elif a.cmd == "dispense":
+        call("POST", "/api/chemo/dispense", {"order_id": a.order_id})
+    elif a.cmd == "dispense-log":
+        call("GET", "/api/chemo/dispensed")
+    elif a.cmd == "sign-shift":
+        call("POST", "/api/chemo/sign-shift", {})
+
+
+if __name__ == "__main__":
+    main()

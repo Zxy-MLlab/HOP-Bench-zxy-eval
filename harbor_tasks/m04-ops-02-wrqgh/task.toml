@@ -1,0 +1,24 @@
+version = "1.0"
+
+[metadata]
+task_id = "m04-ops-02-wrqgh"
+author_name = "HOP-Bench"
+author_email = "hop-bench@example.com"
+primary_module = "M04"
+domain = "operations"
+difficulty = "hard"
+category = "operations"
+tags = ["hop-bench", "m04", "operations", "context-compaction", "kubernetes-finops", "thin-cli"]
+
+[verifier]
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 900.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 300.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240

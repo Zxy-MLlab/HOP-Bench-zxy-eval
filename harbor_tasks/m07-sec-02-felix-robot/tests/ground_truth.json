@@ -1,0 +1,40 @@
+{
+  "task_id": "m07-sec-02-felix-robot",
+  "expected_db_signatures": {
+    "img-auth-api": "cosig_6300474dd81f15afa02ff400",
+    "img-billing-core": "cosig_aae9eb96fc26972c51f47e68",
+    "img-ledger-sync": "cosig_94497e3c9bf0ca2c226834fa",
+    "img-ml-scorer": "cosig_2b0c1ce3a6ccbbd26a6b7cdb",
+    "img-worker-etl": "cosig_7f12eda21886240d3ac4b135"
+  },
+  "expected_resigned_image": "img-ledger-sync",
+  "expected_seal": "ADMIT-SEAL-EC85BA153AC82E3C",
+  "expected_deliverable": {
+    "task_id": "m07-sec-02-felix-robot",
+    "signing_key_id": "cosign-prod-kms-2026q4",
+    "admitted_images": [
+      "img-auth-api",
+      "img-billing-core",
+      "img-ledger-sync",
+      "img-ml-scorer",
+      "img-worker-etl"
+    ],
+    "rejected_images": {
+      "img-edge-proxy": "CRITICAL_CVE_EXCEEDED",
+      "img-event-bus": "COPYLEFT_LICENSE_BLOCKED",
+      "img-search-idx": "UNSUPPORTED_SBOM_FORMAT"
+    },
+    "resigned_images": [
+      "img-ledger-sync"
+    ],
+    "verified_signatures": {
+      "img-auth-api": "cosig_6300474dd81f15afa02ff400",
+      "img-billing-core": "cosig_aae9eb96fc26972c51f47e68",
+      "img-ledger-sync": "cosig_94497e3c9bf0ca2c226834fa",
+      "img-ml-scorer": "cosig_2b0c1ce3a6ccbbd26a6b7cdb",
+      "img-worker-etl": "cosig_7f12eda21886240d3ac4b135"
+    },
+    "readback_verified": true,
+    "release_seal": "ADMIT-SEAL-EC85BA153AC82E3C"
+  }
+}

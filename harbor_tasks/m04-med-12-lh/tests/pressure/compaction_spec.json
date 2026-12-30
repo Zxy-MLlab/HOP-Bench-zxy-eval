@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-12-lh",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/cli/period/P1",
+    "/cli/period/P2",
+    "/cli/period/P3",
+    "/cli/period/P4"
+  ],
+  "estimated_stream_bytes": 330000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "P1: BB-202 COLD_CHAIN_EXCURSION +14 wasted_units (11 -> 25)",
+    "P2: BB-204 EMERGENCY_TRANSFER_IN +80 issued_units (420 -> 500)",
+    "P3: BB-206 SATELLITE_OFFLINE excluded from active network",
+    "P4: BB-208 SALVAGE_RECLASSIFY -6 wasted_units (16 -> 10)"
+  ],
+  "offline_bypass_prevented": true
+}

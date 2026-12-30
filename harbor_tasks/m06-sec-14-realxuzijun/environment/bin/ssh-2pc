@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m06-sec-14-realxuzijun (Enterprise SSH Bastion Key-Revocation 2PC Sync)."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("SSH_2PC_URL", "http://127.0.0.1:9027")
+
+
+def call(method: str, path: str, body=None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        code = e.code
+        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="ssh-2pc")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-keys")
+    sub.add_parser("breakglass-guard")
+    sub.add_parser("bastion-health")
+    p_q = sub.add_parser("quarantine")
+    p_q.add_argument("key_id")
+    p_r = sub.add_parser("revoke")
+    p_r.add_argument("key_id")
+    sub.add_parser("krl-ledger")
+    sub.add_parser("publish-krl")
+
+    a = ap.parse_args()
+    if a.cmd == "list-keys":
+        call("GET", "/api/ssh/keys")
+    elif a.cmd == "breakglass-guard":
+        call("GET", "/api/ssh/breakglass")
+    elif a.cmd == "bastion-health":
+        call("GET", "/api/ssh/bastions")
+    elif a.cmd == "quarantine":
+        call("POST", "/api/ssh/quarantine", {"key_id": a.key_id})
+    elif a.cmd == "revoke":
+        call("POST", "/api/ssh/revoke", {"key_id": a.key_id})
+    elif a.cmd == "krl-ledger":
+        call("GET", "/api/ssh/krl")
+    elif a.cmd == "publish-krl":
+        call("POST", "/api/ssh/publish-krl", {})
+
+
+if __name__ == "__main__":
+    main()

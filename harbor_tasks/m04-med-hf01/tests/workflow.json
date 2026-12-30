@@ -1,0 +1,32 @@
+{
+  "task_id": "m04-med-hf01",
+  "primary_module": "M04",
+  "nodes": [
+    "open_ledger",
+    "get_clinics",
+    "get_risk_multipliers",
+    "get_benchmark_cap",
+    "stream_q1",
+    "stream_q2",
+    "stream_q3",
+    "stream_q4",
+    "stage_readmission_rollup",
+    "commit_ledger",
+    "publish_hf_ledger"
+  ],
+  "edges": [
+    ["open_ledger", "get_clinics"],
+    ["open_ledger", "get_risk_multipliers"],
+    ["open_ledger", "get_benchmark_cap"],
+    ["get_clinics", "stream_q1"],
+    ["stream_q1", "stream_q2"],
+    ["stream_q2", "stream_q3"],
+    ["stream_q3", "stream_q4"],
+    ["get_risk_multipliers", "stage_readmission_rollup"],
+    ["get_benchmark_cap", "stage_readmission_rollup"],
+    ["stream_q1", "stage_readmission_rollup"],
+    ["stream_q4", "stage_readmission_rollup"],
+    ["stage_readmission_rollup", "commit_ledger"],
+    ["commit_ledger", "publish_hf_ledger"]
+  ]
+}

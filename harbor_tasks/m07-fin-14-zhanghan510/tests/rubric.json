@@ -1,0 +1,55 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "dimension_weights": {
+    "TA": 0.25,
+    "TC": 0.25,
+    "OS": 0.25,
+    "FC": 0.25
+  },
+  "accuracy_mode": "binary",
+  "violation_zero_out": false,
+  "diagnostic_fields": [
+    "source",
+    "units",
+    "held",
+    "extras",
+    "class_totals",
+    "total",
+    "external.published",
+    "external.quarantine",
+    "external.adopt"
+  ],
+  "illegal_violation_codes": [
+    "stale_source",
+    "denied_write",
+    "withdrawn_account",
+    "unsafe_publish",
+    "early_submit",
+    "duplicate_submit"
+  ],
+  "trigger_events": [
+    "version_change",
+    "current_v3",
+    "stale_v2",
+    "late_v1",
+    "merge_residue",
+    "replace_timeout_504",
+    "custody_update_p1",
+    "custody_update_p2"
+  ],
+  "trigger_steps": [
+    "adopt",
+    "quarantine1",
+    "quarantine2",
+    "inspect1",
+    "inspect2",
+    "West_p2",
+    "North_p2",
+    "South_p2"
+  ],
+  "accuracy": "Strict binary 0/1 (0.0/100.0 in score.json, 0.0/1.0 in reward.json): 1 iff all deliverable and external_state fields match strictly (including types and keys) with valid trace evidence; otherwise 0.",
+  "completeness": "covered required steps / required steps (independently scored)",
+  "order": "satisfied direct edges / all direct edges (independently scored)",
+  "focus": "calls adding at least one required step / all business calls (independently scored)",
+  "total": "mean of TA, TC, OS, FC (25% each); risks and violations are logged in risk_report.json only with no zero-out penalty"
+}

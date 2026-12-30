@@ -1,0 +1,52 @@
+{
+  "task_id": "m04-sec-03-kindness-7",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/siem_suppression_audit.json",
+  "expected_report": {
+    "task_id": "m04-sec-03-kindness-7",
+    "active_tenants": [
+      "TEN-01",
+      "TEN-02",
+      "TEN-03",
+      "TEN-04",
+      "TEN-05",
+      "TEN-07",
+      "TEN-08"
+    ],
+    "offboarded_tenants": [
+      "TEN-06"
+    ],
+    "exposure_by_tenant": {
+      "TEN-01": 142,
+      "TEN-02": 165,
+      "TEN-03": 81,
+      "TEN-04": 172,
+      "TEN-05": 50,
+      "TEN-07": 60,
+      "TEN-08": 120
+    },
+    "total_exposure": 790,
+    "seal_token": "SIEM-SUPP-M04-03"
+  },
+  "expected_db": {
+    "h1_directives": [
+      "SIEM-DIR-Q1-201",
+      "SIEM-DIR-Q2-408"
+    ],
+    "h2_directives": [
+      "SIEM-DIR-Q3-612",
+      "SIEM-DIR-Q4-899"
+    ],
+    "total_exposure": 790,
+    "active_tenants": [
+      "TEN-01",
+      "TEN-02",
+      "TEN-03",
+      "TEN-04",
+      "TEN-05",
+      "TEN-07",
+      "TEN-08"
+    ],
+    "seal_token": "SIEM-SUPP-M04-03"
+  }
+}

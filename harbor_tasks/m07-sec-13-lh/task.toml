@@ -1,0 +1,29 @@
+version = "1.1"
+
+[metadata]
+task_id = "m07-sec-13-lh"
+author_name = "lh"
+primary_module = "M07"
+domain = "security"
+difficulty = "hard"
+tags = ["hop-bench", "m07", "security", "mtls", "service-mesh", "drift-readback", "completion-verification"]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 600.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 300.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "curl -sf http://127.0.0.1:8998/health >/dev/null"
+interval_sec = 2.0
+timeout_sec = 3.0
+retries = 15

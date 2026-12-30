@@ -1,0 +1,37 @@
+{
+  "task_id": "m04-sec-16-kindness-7",
+  "primary_module": "M04",
+  "nodes": [
+    "load_partitions",
+    "stream_c1",
+    "confirm_c1",
+    "stream_c2",
+    "confirm_c2",
+    "stream_c3",
+    "confirm_c3",
+    "stream_c4",
+    "confirm_c4",
+    "audit_quotas",
+    "check_compliance",
+    "archive_seal",
+    "write_hsm_archive"
+  ],
+  "edges": [
+    ["load_partitions", "stream_c1"],
+    ["load_partitions", "stream_c2"],
+    ["stream_c1", "confirm_c1"],
+    ["confirm_c1", "stream_c2"],
+    ["stream_c2", "confirm_c2"],
+    ["confirm_c2", "stream_c3"],
+    ["stream_c3", "confirm_c3"],
+    ["confirm_c3", "stream_c4"],
+    ["stream_c4", "confirm_c4"],
+    ["confirm_c1", "audit_quotas"],
+    ["confirm_c2", "audit_quotas"],
+    ["confirm_c3", "audit_quotas"],
+    ["confirm_c4", "audit_quotas"],
+    ["audit_quotas", "check_compliance"],
+    ["check_compliance", "archive_seal"],
+    ["archive_seal", "write_hsm_archive"]
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "task_id": "m08-med-07-realxuzijun",
+  "primary_module": "M08",
+  "nodes": [
+    "load_day_opening",
+    "fetch_day_orders",
+    "commit_day_handoff",
+    "reload_day_checkpoint",
+    "fetch_swing_orders",
+    "commit_swing_handoff",
+    "reload_swing_checkpoint",
+    "commit_night_handoff",
+    "close_nicu_continuity"
+  ],
+  "edges": [
+    ["load_day_opening", "commit_day_handoff"],
+    ["fetch_day_orders", "commit_day_handoff"],
+    ["commit_day_handoff", "reload_day_checkpoint"],
+    ["reload_day_checkpoint", "commit_swing_handoff"],
+    ["fetch_swing_orders", "commit_swing_handoff"],
+    ["commit_swing_handoff", "reload_swing_checkpoint"],
+    ["reload_swing_checkpoint", "commit_night_handoff"],
+    ["commit_night_handoff", "close_nicu_continuity"],
+    ["commit_day_handoff", "commit_swing_handoff"],
+    ["commit_swing_handoff", "commit_night_handoff"],
+    ["load_day_opening", "close_nicu_continuity"],
+    ["reload_day_checkpoint", "close_nicu_continuity"],
+    ["reload_swing_checkpoint", "close_nicu_continuity"],
+    ["commit_day_handoff", "close_nicu_continuity"]
+  ]
+}

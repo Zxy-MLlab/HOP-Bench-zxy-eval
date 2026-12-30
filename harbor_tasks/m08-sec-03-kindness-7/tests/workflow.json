@@ -1,0 +1,32 @@
+{
+  "task_id": "m08-sec-03-kindness-7",
+  "primary_module": "M08",
+  "nodes": [
+    "load_opening_topology",
+    "fetch_isolate_directives",
+    "commit_isolate_wave",
+    "reload_isolate_checkpoint",
+    "fetch_eradicate_directives",
+    "commit_eradicate_wave",
+    "reload_eradicate_checkpoint",
+    "fetch_recover_directives",
+    "commit_recover_wave",
+    "verify_recover_checkpoint",
+    "seal_containment_incident"
+  ],
+  "edges": [
+    ["load_opening_topology", "commit_isolate_wave"],
+    ["fetch_isolate_directives", "commit_isolate_wave"],
+    ["commit_isolate_wave", "reload_isolate_checkpoint"],
+    ["reload_isolate_checkpoint", "commit_eradicate_wave"],
+    ["fetch_eradicate_directives", "commit_eradicate_wave"],
+    ["commit_eradicate_wave", "reload_eradicate_checkpoint"],
+    ["reload_eradicate_checkpoint", "commit_recover_wave"],
+    ["fetch_recover_directives", "commit_recover_wave"],
+    ["commit_recover_wave", "verify_recover_checkpoint"],
+    ["verify_recover_checkpoint", "seal_containment_incident"],
+    ["commit_isolate_wave", "commit_eradicate_wave"],
+    ["commit_eradicate_wave", "commit_recover_wave"],
+    ["load_opening_topology", "seal_containment_incident"]
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "task_id": "m03-fin-22-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "load_positions",
+    "query_disputed_alerts",
+    "run_preflight",
+    "freeze_disputed",
+    "commit_liquidations",
+    "close_margin_cycle"
+  ],
+  "edges": [
+    [
+      "load_positions",
+      "query_disputed_alerts"
+    ],
+    [
+      "query_disputed_alerts",
+      "run_preflight"
+    ],
+    [
+      "query_disputed_alerts",
+      "freeze_disputed"
+    ],
+    [
+      "run_preflight",
+      "commit_liquidations"
+    ],
+    [
+      "freeze_disputed",
+      "close_margin_cycle"
+    ],
+    [
+      "commit_liquidations",
+      "close_margin_cycle"
+    ]
+  ]
+}

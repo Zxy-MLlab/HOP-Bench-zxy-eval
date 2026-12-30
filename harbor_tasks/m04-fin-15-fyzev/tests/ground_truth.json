@@ -1,0 +1,27 @@
+{
+  "task_id": "m04-fin-15-fyzev",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/syndicate_fee_audit.json",
+  "expected_report": {
+    "task_id": "m04-fin-15-fyzev",
+    "active_tranches": ["SYN-01", "SYN-02", "SYN-03", "SYN-04", "SYN-05", "SYN-06", "SYN-08"],
+    "withdrawn_tranches": ["SYN-07"],
+    "clawback_tranches": ["SYN-03"],
+    "lead_fee_by_tranche_usd": {
+      "SYN-01": 314000,
+      "SYN-02": 360000,
+      "SYN-03": 210000,
+      "SYN-04": 175000,
+      "SYN-05": 314000,
+      "SYN-06": 316800,
+      "SYN-08": 195200
+    },
+    "total_lead_fee_usd": 1885000,
+    "seal": "SYN-FEE-SETTLE-M04-15"
+  },
+  "expected_settlement": {
+    "active_tranches": ["SYN-01", "SYN-02", "SYN-03", "SYN-04", "SYN-05", "SYN-06", "SYN-08"],
+    "total_lead_fee_usd": 1885000,
+    "seal": "SYN-FEE-SETTLE-M04-15"
+  }
+}

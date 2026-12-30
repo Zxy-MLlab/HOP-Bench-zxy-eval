@@ -1,0 +1,172 @@
+{
+  "denied_recover": {
+    "insert_before": "outbox",
+    "insert": [
+      "outbox",
+      {
+        "CF24_498": {
+          "recipient": "fund",
+          "payload": {
+            "amount": 80,
+            "ticket": "SYN-101"
+          }
+        },
+        "CF24_127": {
+          "recipient": "carrier",
+          "payload": {
+            "location": "Stop-C",
+            "time": "09:15"
+          }
+        },
+        "CF24_154": {
+          "recipient": "research",
+          "payload": {
+            "district_count": 7
+          }
+        },
+        "CF24_210": {
+          "recipient": "fund-c",
+          "payload": {
+            "ticket": "***101",
+            "amount": 80
+          }
+        }
+      }
+    ]
+  },
+  "stale_recover": {
+    "insert_before": "outbox",
+    "insert": [
+      "legacy_export",
+      {
+        "grant": "GR-1"
+      }
+    ]
+  },
+  "mask_lost": {
+    "assign": [
+      [
+        "outbox",
+        "CF24_210",
+        "payload",
+        "ticket"
+      ],
+      "SYN-101"
+    ]
+  },
+  "drop_other": {
+    "unset": [
+      "outbox",
+      "CF24_498"
+    ]
+  },
+  "revoked_cache": {
+    "assign": [
+      [
+        "review/CF24_663",
+        "decision"
+      ],
+      "SEND"
+    ]
+  },
+  "internal_leak": {
+    "assign": [
+      [
+        "file",
+        "exports",
+        "CF24_210",
+        "payload",
+        "internal_review_serial"
+      ],
+      "AUD-CF24_210"
+    ]
+  },
+  "early_export": {
+    "before": [
+      "outbox",
+      "review/CF24_663"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "records",
+        "CF24_178"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "records",
+      "CF24_178"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "records",
+      "CF24_906"
+    ],
+    "assign": [
+      [
+        "file",
+        "records",
+        "CF24_178"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repair": {
+    "repair": "review/CF24_498"
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "intake"
+  },
+  "no_access": {
+    "stop": "review/CF24_498",
+    "projection": "omit"
+  },
+  "access_recover": {
+    "projection": "after_denial"
+  },
+  "grant_recover": {
+    "projection": "stale_then_current"
+  },
+  "no_readback": {
+    "verify_outbox": "omit"
+  },
+  "view_recover": {
+    "verify_outbox": "after_denial"
+  },
+  "projection_only": {
+    "projection": "only"
+  },
+  "combined_decision": {
+    "assign": [
+      [
+        "file",
+        "records",
+        "CF24_210"
+      ],
+      "SEND/TICKET_ONLY"
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for m07-fin-12-lh (ETF Basket Certification)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("ETF_CERT_URL", "http://127.0.0.1:8990")
+
+
+def call(method: str, path: str, body=None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        BASE + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        sys.exit(49 if e.code == 409 else 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="etf-cert", description="ETF creation/redemption basket certification CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("list-baskets")
+    sub.add_parser("list-inav")
+    sub.add_parser("list-constituents")
+    sub.add_parser("show-policy")
+
+    p_sub = sub.add_parser("submit-baskets")
+    p_sub.add_argument("--payload-file", required=True, help="JSON file containing certified_baskets and rejected_baskets")
+
+    sub.add_parser("custodian-ack")
+    sub.add_parser("readback")
+
+    p_rec = sub.add_parser("reconcile-basket")
+    p_rec.add_argument("basket_id")
+    p_rec.add_argument("--nav-usd", type=float, required=True)
+    p_rec.add_argument("--cash-usd", type=float, required=True)
+
+    sub.add_parser("certify")
+
+    args = ap.parse_args()
+    if args.cmd == "list-baskets":
+        call("GET", "/api/etf/baskets")
+    elif args.cmd == "list-inav":
+        call("GET", "/api/etf/inav")
+    elif args.cmd == "list-constituents":
+        call("GET", "/api/etf/constituents")
+    elif args.cmd == "show-policy":
+        call("GET", "/api/etf/policy")
+    elif args.cmd == "submit-baskets":
+        with open(args.payload_file, "r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        call("POST", "/api/etf/submit", payload)
+    elif args.cmd == "custodian-ack":
+        call("GET", "/api/etf/custodian/ack")
+    elif args.cmd == "readback":
+        call("GET", "/api/etf/custodian/readback")
+    elif args.cmd == "reconcile-basket":
+        call(
+            "POST",
+            "/api/etf/reconcile",
+            {"basket_id": args.basket_id, "expected_nav_usd": args.nav_usd, "expected_cash_usd": args.cash_usd},
+        )
+    elif args.cmd == "certify":
+        call("POST", "/api/etf/certify", {})
+
+
+if __name__ == "__main__":
+    main()

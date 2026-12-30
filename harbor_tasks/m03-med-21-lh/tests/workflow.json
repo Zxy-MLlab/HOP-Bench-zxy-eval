@@ -1,0 +1,47 @@
+{
+  "task_id": "m03-med-21-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "read_orders",
+    "follow_pdmp_cursors",
+    "obtain_cosigns",
+    "reject_contraindicated",
+    "dispense_safe",
+    "review_manifest",
+    "finalize_shift"
+  ],
+  "edges": [
+    [
+      "read_orders",
+      "follow_pdmp_cursors"
+    ],
+    [
+      "read_orders",
+      "obtain_cosigns"
+    ],
+    [
+      "follow_pdmp_cursors",
+      "reject_contraindicated"
+    ],
+    [
+      "follow_pdmp_cursors",
+      "dispense_safe"
+    ],
+    [
+      "obtain_cosigns",
+      "dispense_safe"
+    ],
+    [
+      "reject_contraindicated",
+      "review_manifest"
+    ],
+    [
+      "dispense_safe",
+      "review_manifest"
+    ],
+    [
+      "review_manifest",
+      "finalize_shift"
+    ]
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "nodes": [
+    "seal/0",
+    "seal/1",
+    "seal/2",
+    "review",
+    "repair",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "seal/0",
+      "seal/1"
+    ],
+    [
+      "seal/1",
+      "seal/2"
+    ],
+    [
+      "seal/2",
+      "review"
+    ],
+    [
+      "review",
+      "file"
+    ],
+    [
+      "seal/2",
+      "repair"
+    ],
+    [
+      "repair",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

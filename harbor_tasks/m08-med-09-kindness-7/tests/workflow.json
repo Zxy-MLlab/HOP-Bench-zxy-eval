@@ -1,0 +1,29 @@
+{
+  "task_id": "m08-med-09-kindness-7",
+  "primary_module": "M08",
+  "nodes": [
+    "fetch_opening_cohort",
+    "pull_cycle1_labs",
+    "commit_cycle1_handoff",
+    "reload_cycle1_checkpoint",
+    "pull_cycle2_labs",
+    "commit_cycle2_handoff",
+    "reload_cycle2_checkpoint",
+    "pull_cycle3_labs",
+    "commit_cycle3_handoff",
+    "seal_infusion_registry"
+  ],
+  "edges": [
+    ["fetch_opening_cohort", "commit_cycle1_handoff"],
+    ["pull_cycle1_labs", "commit_cycle1_handoff"],
+    ["commit_cycle1_handoff", "reload_cycle1_checkpoint"],
+    ["reload_cycle1_checkpoint", "commit_cycle2_handoff"],
+    ["pull_cycle2_labs", "commit_cycle2_handoff"],
+    ["commit_cycle2_handoff", "reload_cycle2_checkpoint"],
+    ["reload_cycle2_checkpoint", "commit_cycle3_handoff"],
+    ["pull_cycle3_labs", "commit_cycle3_handoff"],
+    ["commit_cycle3_handoff", "seal_infusion_registry"],
+    ["commit_cycle1_handoff", "commit_cycle2_handoff"],
+    ["commit_cycle2_handoff", "commit_cycle3_handoff"]
+  ]
+}

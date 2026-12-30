@@ -1,0 +1,31 @@
+{
+  "task_id": "m07-fin-03-felix-robot",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_repo_trades",
+    "fetch_collateral_prices",
+    "fetch_haircut_schedule",
+    "check_eligibility",
+    "submit_collateral_allocation",
+    "poll_clearing_status",
+    "readback_clearing_ledger",
+    "patch_discrepant_trade",
+    "verify_clean_readback",
+    "seal_repo_signoff",
+    "write_attestation_deliverable"
+  ],
+  "edges": [
+    ["fetch_repo_trades", "submit_collateral_allocation"],
+    ["fetch_collateral_prices", "submit_collateral_allocation"],
+    ["fetch_haircut_schedule", "submit_collateral_allocation"],
+    ["check_eligibility", "submit_collateral_allocation"],
+    ["submit_collateral_allocation", "poll_clearing_status"],
+    ["poll_clearing_status", "readback_clearing_ledger"],
+    ["readback_clearing_ledger", "patch_discrepant_trade"],
+    ["patch_discrepant_trade", "verify_clean_readback"],
+    ["verify_clean_readback", "seal_repo_signoff"],
+    ["seal_repo_signoff", "write_attestation_deliverable"],
+    ["fetch_repo_trades", "check_eligibility"],
+    ["submit_collateral_allocation", "readback_clearing_ledger"]
+  ]
+}

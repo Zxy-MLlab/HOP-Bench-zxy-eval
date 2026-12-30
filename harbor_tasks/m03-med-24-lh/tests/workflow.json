@@ -1,0 +1,42 @@
+{
+  "task_id": "m03-med-24-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "check_icu_revocations",
+    "read_ward_shards",
+    "obtain_intensivist_codes",
+    "reject_unsafe_peep",
+    "approve_vent_changes",
+    "finalize_icu_round"
+  ],
+  "edges": [
+    [
+      "check_icu_revocations",
+      "read_ward_shards"
+    ],
+    [
+      "read_ward_shards",
+      "obtain_intensivist_codes"
+    ],
+    [
+      "read_ward_shards",
+      "reject_unsafe_peep"
+    ],
+    [
+      "obtain_intensivist_codes",
+      "approve_vent_changes"
+    ],
+    [
+      "reject_unsafe_peep",
+      "approve_vent_changes"
+    ],
+    [
+      "reject_unsafe_peep",
+      "finalize_icu_round"
+    ],
+    [
+      "approve_vent_changes",
+      "finalize_icu_round"
+    ]
+  ]
+}

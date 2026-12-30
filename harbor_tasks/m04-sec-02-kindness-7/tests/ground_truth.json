@@ -1,0 +1,26 @@
+{
+  "task_id": "m04-sec-02-kindness-7",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/cve_sla_ledger.json",
+  "expected_ledger": {
+    "task_id": "m04-sec-02-kindness-7",
+    "open_services": ["SVC-01", "SVC-02", "SVC-03", "SVC-04", "SVC-05", "SVC-07", "SVC-08"],
+    "decommissioned_services": ["SVC-06"],
+    "risk_by_service": {
+      "SVC-01": 120,
+      "SVC-02": 150,
+      "SVC-03": 150,
+      "SVC-04": 150,
+      "SVC-05": 126,
+      "SVC-07": 108,
+      "SVC-08": 84
+    },
+    "total_risk_score": 888,
+    "seal": "CVE-SLA-M04-02"
+  },
+  "expected_attestation": {
+    "sealed": true,
+    "total_risk_score": 888,
+    "open_services": ["SVC-01", "SVC-02", "SVC-03", "SVC-04", "SVC-05", "SVC-07", "SVC-08"]
+  }
+}

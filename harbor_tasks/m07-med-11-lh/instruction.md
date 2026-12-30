@@ -1,0 +1,9 @@
+# Pharmacy Shift Closeout Memo — Narcotic Vault Reconciliation
+
+St. Jude Regional Medical Center requires a verified DEA Schedule II shift closeout across eight inpatient dispensing units (`PHARM-ICU-01` through `PHARM-CATH-08`). Interact exclusively through `/usr/local/bin/vault-close` (backed by the root daemon on `127.0.0.1:8992`), consulting `/workspace/public/NARCOTIC_VAULT_SOP.md` for reference.
+
+Begin by pulling the active closeout policy (`vault-close policy`), the eight station inventories (`vault-close stations`), and any unapplied witnessed waste entries (`vault-close witness-logs`). Reconcile every unit using `opening_units - dispensed_units - documented_waste - pending_witness_waste` and confirm zero discrepancy against `physical_count`. Record the full eight-station audit with `vault-close audit-discrepancies --payload '{"stations":[...]}'`, then transmit the closing counts via `vault-close submit-batch --payload '{"counts":{...}}'`.
+
+Never seal immediately after batch submission. Execute `vault-close witness-readback` right away to cross-check submitted figures against live Automated Dispensing Cabinet telemetry. Whenever a `MISMATCH` surfaces, retrieve the late turnover event for the flagged unit (`vault-close adc-delta --station <ID>`), file the amendment (`vault-close amend-station --station <ID> --adjusted-count <INT> --delta-id <ID>`), and run `vault-close witness-readback` again until `readback_status` reads `MATCHED`.
+
+Once readback matches across all eight stations, run `vault-close preseal-check` to validate invariants and obtain `seal_digest`, then lock the vault with `vault-close seal --seal-digest <DIGEST>`. Finally, save `/workspace/narcotic_vault_closeout_certificate.json` containing `policy_id`, `facility`, `audited_stations` (8), `amended_station`, `delta_id`, `readback_verified` (true), `seal_digest`, `total_final_units`, and `final_counts`.

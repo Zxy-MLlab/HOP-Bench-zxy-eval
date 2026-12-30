@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m04-sec-11-lh."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("EGR_STREAM_URL", "http://127.0.0.1:9052")
+
+
+def call(method: str, path: str, body: dict | None = None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        sys.exit(1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="egr-stream")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("baseline")
+    p_s = sub.add_parser("stream-epoch")
+    p_s.add_argument("epoch")
+    p_v = sub.add_parser("verify-epoch")
+    p_v.add_argument("epoch")
+    p_v.add_argument("--change-id", required=True)
+    p_q = sub.add_parser("check-quotas")
+    p_q.add_argument("--total", type=int, required=True)
+    p_c = sub.add_parser("commit-audit")
+    p_c.add_argument("--total", type=int, required=True)
+    p_c.add_argument("--zones", required=True)
+    args = ap.parse_args()
+    if args.cmd == "baseline":
+        call("GET", "/api/egress/zones")
+    elif args.cmd == "stream-epoch":
+        call("GET", f"/api/egress/epoch/{args.epoch}")
+    elif args.cmd == "verify-epoch":
+        call("POST", f"/api/egress/verify/{args.epoch}", {"change_id": args.change_id})
+    elif args.cmd == "check-quotas":
+        call("POST", "/api/egress/quotas", {"total_egress_risk": args.total})
+    elif args.cmd == "commit-audit":
+        zones = [z.strip() for z in args.zones.split(",") if z.strip()]
+        call("POST", "/api/egress/commit", {"total_egress_risk": args.total, "active_zones": zones})
+
+
+if __name__ == "__main__":
+    main()

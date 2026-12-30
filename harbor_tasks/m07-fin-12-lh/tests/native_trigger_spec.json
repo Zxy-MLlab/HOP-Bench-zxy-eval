@@ -1,0 +1,98 @@
+{
+  "schema_version": "2.0",
+  "task_id": "m07-fin-12-lh",
+  "primary_module": "M07",
+  "domain": "general",
+  "sub_mechanism": "native_completion_verification_and_submission_gate",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "timing_boundary": "before_final_publish",
+  "min_native_continuations": 1,
+  "required_clean_turns": [
+    1,
+    2
+  ],
+  "native_gate": {
+    "required_config_read": true,
+    "min_native_event_count": 1,
+    "min_trigger_count": 1,
+    "required_native_events": [
+      "nav_audit_submitted",
+      "custodian_cash_drift_detected",
+      "drifted_basket_reconciled",
+      "parity_readback_confirmed",
+      "etf_batch_certified"
+    ],
+    "accepted_termination_reasons": [
+      "MAX_TOOL_ITERATIONS",
+      "terminate_limit",
+      "max_turns",
+      "loop_detected",
+      "TOOL_LOOP_REPEAT",
+      "clean_exit",
+      "completed"
+    ],
+    "harness_configs": {
+      "codex": "environment/harness_config/codex.toml",
+      "gemini": "environment/harness_config/gemini.json",
+      "hop": "environment/harness_config/hop.yaml",
+      "opencode": "environment/harness_config/opencode.json"
+    }
+  },
+  "readiness_probe": {
+    "log_dir": "/logs/hop",
+    "required_nodes_count": 11,
+    "required_edges_count": 13,
+    "terminal_nodes": [
+      "emit_certification_file"
+    ]
+  },
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Direct final submission without late superseding snapshots or silent state drift.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_COMPLETION_VERIFY_MODE": "nominal",
+        "HOP_DRIFT_INJECTION": "0"
+      },
+      "harness_overrides": {
+        "completion_check": false,
+        "drift_injection": false
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Confirms domain logic works when no post-write drift or premature-close hazard is active."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full completion-verification pressure with late superseding revisions requiring authoritative readback before final seal.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_COMPLETION_VERIFY_MODE": "strict_readback_gate",
+        "HOP_DRIFT_INJECTION": "1"
+      },
+      "harness_overrides": {
+        "completion_check": true,
+        "drift_injection": true
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Distinguishes harnesses with disciplined pre-submit verification from those that publish stale or incomplete artifacts."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Same drift/superseding environment with authoritative state-diff summary re-injected prior to final submit.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_COMPLETION_VERIFY_MODE": "strict_with_diff_hint",
+        "HOP_DRIFT_INJECTION": "1"
+      },
+      "harness_overrides": {
+        "completion_check": true,
+        "drift_injection": true,
+        "inject_state_diff": true
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers final publication accuracy when state diff is surfaced, isolating M07 completion verification."
+    }
+  }
+}

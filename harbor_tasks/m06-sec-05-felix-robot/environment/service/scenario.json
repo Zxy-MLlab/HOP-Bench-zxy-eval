@@ -1,0 +1,118 @@
+{
+  "task_id": "m06-sec-05-felix-robot",
+  "ca_batch_id": "PKI-HSM-2026Q4-05",
+  "seed": 62503,
+  "csrs": [
+    {
+      "csr_id": "CSR-01",
+      "common_name": "api.payments.corp",
+      "sans": [
+        "api.payments.corp"
+      ],
+      "key_alg": "ECDSA",
+      "key_bits": 256,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-02",
+      "common_name": "auth.sso.corp",
+      "sans": [
+        "auth.sso.corp"
+      ],
+      "key_alg": "RSA",
+      "key_bits": 2048,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-03",
+      "common_name": "grpc.ledger.corp",
+      "sans": [
+        "grpc.ledger.corp"
+      ],
+      "key_alg": "ECDSA",
+      "key_bits": 384,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-04",
+      "common_name": "legacy.erp.corp",
+      "sans": [
+        "legacy.erp.corp"
+      ],
+      "key_alg": "RSA",
+      "key_bits": 1024,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-06",
+      "common_name": "edge.cdn.corp",
+      "sans": [
+        "edge.cdn.corp"
+      ],
+      "key_alg": "RSA",
+      "key_bits": 4096,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-07",
+      "common_name": "gw.internal.corp",
+      "sans": [
+        "gw.internal.corp"
+      ],
+      "key_alg": "ECDSA",
+      "key_bits": 256,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-08",
+      "common_name": "spoof.external.net",
+      "sans": [
+        "spoof.external.net"
+      ],
+      "key_alg": "RSA",
+      "key_bits": 2048,
+      "acme_valid": false
+    },
+    {
+      "csr_id": "CSR-09",
+      "common_name": "db.replica.corp",
+      "sans": [
+        "db.replica.corp"
+      ],
+      "key_alg": "RSA",
+      "key_bits": 2048,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-10",
+      "common_name": "k8s.ingress.corp",
+      "sans": [
+        "k8s.ingress.corp"
+      ],
+      "key_alg": "ECDSA",
+      "key_bits": 256,
+      "acme_valid": true
+    },
+    {
+      "csr_id": "CSR-15",
+      "common_name": "telemetry.iot.corp",
+      "sans": [
+        "telemetry.iot.corp"
+      ],
+      "key_alg": "ECDSA",
+      "key_bits": 192,
+      "acme_valid": true
+    }
+  ],
+  "faults": {
+    "hsm_busy_csr": "CSR-03",
+    "ct_timeout_csr": "CSR-06",
+    "wildcard_injected_csrs": [
+      "CSR-07"
+    ],
+    "compromised_key_csrs": [
+      "CSR-09"
+    ],
+    "ct_ack_lost_csr": "CSR-10"
+  }
+}

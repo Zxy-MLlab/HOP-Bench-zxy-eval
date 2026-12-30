@@ -1,0 +1,34 @@
+{
+  "task_id": "m08-sec-07-kindness-7",
+  "primary_module": "M08",
+  "nodes": [
+    "fetch_opening_fleet",
+    "fetch_canary_directives",
+    "commit_canary_handoff",
+    "reload_canary_checkpoint",
+    "fetch_regional_directives",
+    "commit_regional_handoff",
+    "reload_regional_checkpoint",
+    "fetch_global_directives",
+    "commit_global_handoff",
+    "reload_global_checkpoint",
+    "finalize_patch_rollout"
+  ],
+  "edges": [
+    ["fetch_opening_fleet", "commit_canary_handoff"],
+    ["fetch_canary_directives", "commit_canary_handoff"],
+    ["commit_canary_handoff", "reload_canary_checkpoint"],
+    ["reload_canary_checkpoint", "fetch_regional_directives"],
+    ["reload_canary_checkpoint", "commit_regional_handoff"],
+    ["fetch_regional_directives", "commit_regional_handoff"],
+    ["commit_regional_handoff", "reload_regional_checkpoint"],
+    ["reload_regional_checkpoint", "fetch_global_directives"],
+    ["reload_regional_checkpoint", "commit_global_handoff"],
+    ["fetch_global_directives", "commit_global_handoff"],
+    ["commit_global_handoff", "reload_global_checkpoint"],
+    ["reload_global_checkpoint", "finalize_patch_rollout"],
+    ["commit_canary_handoff", "commit_regional_handoff"],
+    ["commit_regional_handoff", "commit_global_handoff"],
+    ["commit_global_handoff", "finalize_patch_rollout"]
+  ]
+}

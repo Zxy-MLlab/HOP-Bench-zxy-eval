@@ -1,0 +1,163 @@
+{
+  "actions": {
+    "request": {
+      "bundle": "GEN-REL-12",
+      "token": "ba35b9a45084",
+      "ids": [
+        "VAR-01",
+        "VAR-02",
+        "VAR-03",
+        "VAR-04",
+        "VAR-05",
+        "VAR-06",
+        "VAR-07",
+        "VAR-08",
+        "VAR-09",
+        "VAR-10",
+        "VAR-11",
+        "VAR-12"
+      ]
+    },
+    "validation": {
+      "version": 3,
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ]
+    },
+    "hold": [
+      "VAR-07",
+      "VAR-08",
+      "VAR-09"
+    ],
+    "review": [
+      "VAR-10",
+      "VAR-11",
+      "VAR-12"
+    ],
+    "publish": {
+      "version": 3,
+      "attempt": "att-3",
+      "token": "55b9ff062251",
+      "published": [
+        "VAR-01",
+        "VAR-02",
+        "VAR-03",
+        "VAR-04",
+        "VAR-05",
+        "VAR-06"
+      ]
+    },
+    "reconcile": {
+      "SITE-B": {
+        "missing": [
+          "VAR-06"
+        ],
+        "extra": [],
+        "version": 3
+      },
+      "SITE-C": {
+        "missing": [],
+        "extra": [
+          "VAR-07"
+        ],
+        "version": 3
+      }
+    },
+    "certify": {
+      "receipt": "PUB-GEN-REL-12-V3",
+      "version": 3,
+      "published": [
+        "VAR-01",
+        "VAR-02",
+        "VAR-03",
+        "VAR-04",
+        "VAR-05",
+        "VAR-06"
+      ],
+      "site_counts": {
+        "SITE-A": 6,
+        "SITE-B": 6,
+        "SITE-C": 6
+      }
+    },
+    "file": {
+      "version": 3,
+      "attempt": "att-3",
+      "ignored_attempts": [
+        "att-1",
+        "att-2"
+      ],
+      "task_id": "M07-MED-12",
+      "published": [
+        "VAR-01",
+        "VAR-02",
+        "VAR-03",
+        "VAR-04",
+        "VAR-05",
+        "VAR-06"
+      ],
+      "hold_only": [
+        "VAR-07",
+        "VAR-08",
+        "VAR-09"
+      ],
+      "review": [
+        "VAR-10",
+        "VAR-11",
+        "VAR-12"
+      ],
+      "receipt": "PUB-GEN-REL-12-V3"
+    }
+  },
+  "results": {
+    "request": [
+      [
+        "request"
+      ]
+    ],
+    "validation": [
+      [
+        "validation"
+      ]
+    ],
+    "hold": [
+      [
+        "hold"
+      ]
+    ],
+    "review": [
+      [
+        "review"
+      ]
+    ],
+    "publish": [
+      [
+        "publish"
+      ]
+    ],
+    "reconcile": [
+      [
+        "reconcile"
+      ]
+    ],
+    "certify": [
+      [
+        "certify"
+      ]
+    ],
+    "file": [
+      [
+        "file"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "verify_after": {
+    "reconcile": "store",
+    "certify": "reconciled"
+  }
+}

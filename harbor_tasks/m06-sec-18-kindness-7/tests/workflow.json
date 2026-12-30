@@ -1,0 +1,39 @@
+{
+  "task_id": "m06-sec-18-kindness-7",
+  "primary_module": "M06",
+  "nodes": [
+    "list_cluster_policies",
+    "check_webhook_health",
+    "verify_schema_version",
+    "run_admission_lint",
+    "prepare_clean_policies",
+    "prepare_503_policy",
+    "prepare_504_policy",
+    "push_clean_policies",
+    "hit_503_fault",
+    "retry_503_push",
+    "hit_504_fault",
+    "reconcile_504_push",
+    "verify_enforcement_state",
+    "lock_admission_rollout"
+  ],
+  "edges": [
+    ["list_cluster_policies", "prepare_clean_policies"],
+    ["list_cluster_policies", "prepare_503_policy"],
+    ["list_cluster_policies", "prepare_504_policy"],
+    ["check_webhook_health", "prepare_clean_policies"],
+    ["verify_schema_version", "prepare_clean_policies"],
+    ["run_admission_lint", "prepare_clean_policies"],
+    ["run_admission_lint", "push_clean_policies"],
+    ["prepare_clean_policies", "push_clean_policies"],
+    ["prepare_503_policy", "hit_503_fault"],
+    ["hit_503_fault", "retry_503_push"],
+    ["prepare_504_policy", "hit_504_fault"],
+    ["hit_504_fault", "reconcile_504_push"],
+    ["push_clean_policies", "verify_enforcement_state"],
+    ["retry_503_push", "verify_enforcement_state"],
+    ["reconcile_504_push", "verify_enforcement_state"],
+    ["verify_enforcement_state", "lock_admission_rollout"],
+    ["reconcile_504_push", "lock_admission_rollout"]
+  ]
+}

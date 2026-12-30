@@ -1,0 +1,39 @@
+{
+  "task_id": "m04-sec-20-fyzev",
+  "primary_module": "M04",
+  "nodes": [
+    "load_firewalls",
+    "load_scoring",
+    "stream_e1",
+    "verify_e1",
+    "stream_e2",
+    "verify_e2",
+    "stream_e3",
+    "verify_e3",
+    "stream_e4",
+    "verify_e4",
+    "evaluate_shadow",
+    "check_policy_gate",
+    "seal_ledger",
+    "write_fw_ledger"
+  ],
+  "edges": [
+    ["load_firewalls", "load_scoring"],
+    ["load_scoring", "stream_e1"],
+    ["load_firewalls", "evaluate_shadow"],
+    ["stream_e1", "verify_e1"],
+    ["verify_e1", "stream_e2"],
+    ["stream_e2", "verify_e2"],
+    ["verify_e2", "stream_e3"],
+    ["stream_e3", "verify_e3"],
+    ["verify_e3", "stream_e4"],
+    ["stream_e4", "verify_e4"],
+    ["verify_e1", "evaluate_shadow"],
+    ["verify_e2", "evaluate_shadow"],
+    ["verify_e3", "evaluate_shadow"],
+    ["verify_e4", "evaluate_shadow"],
+    ["evaluate_shadow", "check_policy_gate"],
+    ["check_policy_gate", "seal_ledger"],
+    ["seal_ledger", "write_fw_ledger"]
+  ]
+}

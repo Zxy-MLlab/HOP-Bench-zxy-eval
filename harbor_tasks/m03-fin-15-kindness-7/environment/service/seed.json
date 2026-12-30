@@ -1,0 +1,475 @@
+{
+  "domain": "finance",
+  "actions": [
+    "RETURN",
+    "CLEAR",
+    "SUPPLEMENT",
+    "REVIEW"
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "final": 0
+    },
+    {
+      "round": 2,
+      "final": 1
+    }
+  ],
+  "round_terms": [
+    {
+      "round": 1,
+      "pos": 0,
+      "key": "A/1",
+      "desk": "A",
+      "terms": 500,
+      "route": "D",
+      "body": [
+        [
+          "a",
+          1,
+          700,
+          "POSTED"
+        ],
+        [
+          "b",
+          1,
+          -200,
+          "POSTED"
+        ],
+        [
+          "c",
+          1,
+          80,
+          "PENDING"
+        ]
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 1,
+      "key": "A/10",
+      "desk": "A",
+      "terms": 180,
+      "route": "W",
+      "body": [
+        120,
+        230
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 2,
+      "key": "A/2",
+      "desk": "A",
+      "terms": 80,
+      "route": "E",
+      "body": []
+    },
+    {
+      "round": 1,
+      "pos": 3,
+      "key": "A/3",
+      "desk": "A",
+      "terms": 220,
+      "route": "X",
+      "body": [
+        240,
+        260
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 4,
+      "key": "B/1",
+      "desk": "B",
+      "terms": 400,
+      "route": "D",
+      "body": [
+        [
+          "a",
+          2,
+          350,
+          "POSTED"
+        ],
+        [
+          "a",
+          1,
+          420,
+          "POSTED"
+        ],
+        [
+          "b",
+          1,
+          50,
+          "POSTED"
+        ]
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 5,
+      "key": "B/10",
+      "desk": "B",
+      "terms": 130,
+      "route": "N",
+      "body": null
+    },
+    {
+      "round": 1,
+      "pos": 6,
+      "key": "B/3",
+      "desk": "B",
+      "terms": 75,
+      "route": "S",
+      "body": [
+        75,
+        75
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 7,
+      "key": "C/2",
+      "desk": "C",
+      "terms": 100,
+      "route": "D",
+      "body": [
+        [
+          "v",
+          2,
+          130,
+          "VOID"
+        ],
+        [
+          "v",
+          1,
+          130,
+          "POSTED"
+        ],
+        [
+          "d",
+          1,
+          120,
+          "POSTED"
+        ]
+      ]
+    },
+    {
+      "round": 1,
+      "pos": 8,
+      "key": "C/3",
+      "desk": "C",
+      "terms": 150,
+      "route": "D",
+      "body": [
+        [
+          "x",
+          1,
+          220,
+          "POSTED"
+        ],
+        [
+          "y",
+          1,
+          -70,
+          "POSTED"
+        ]
+      ]
+    },
+    {
+      "round": 2,
+      "pos": 0,
+      "key": "A/1",
+      "desk": "A",
+      "terms": 500,
+      "route": "X",
+      "body": [
+        470,
+        530
+      ]
+    },
+    {
+      "round": 2,
+      "pos": 1,
+      "key": "A/10",
+      "desk": "A",
+      "terms": 180,
+      "route": "D",
+      "body": [
+        [
+          "a",
+          1,
+          220,
+          "POSTED"
+        ],
+        [
+          "b",
+          1,
+          -80,
+          "POSTED"
+        ]
+      ]
+    },
+    {
+      "round": 2,
+      "pos": 2,
+      "key": "A/2",
+      "desk": "A",
+      "terms": 80,
+      "route": "W",
+      "body": [
+        80,
+        80
+      ]
+    },
+    {
+      "round": 2,
+      "pos": 3,
+      "key": "B/10",
+      "desk": "B",
+      "terms": 130,
+      "route": "D",
+      "body": [
+        [
+          "a",
+          1,
+          100,
+          "POSTED"
+        ]
+      ]
+    },
+    {
+      "round": 2,
+      "pos": 4,
+      "key": "C/2",
+      "desk": "C",
+      "terms": 100,
+      "route": "N",
+      "body": null
+    }
+  ],
+  "round_groups": [
+    {
+      "round": 1,
+      "pos": 0,
+      "group": "G1",
+      "member": "A/1"
+    },
+    {
+      "round": 1,
+      "pos": 1,
+      "group": "G1",
+      "member": "B/1"
+    },
+    {
+      "round": 1,
+      "pos": 2,
+      "group": "G1",
+      "member": "B/3"
+    },
+    {
+      "round": 1,
+      "pos": 3,
+      "group": "G2",
+      "member": "A/10"
+    },
+    {
+      "round": 1,
+      "pos": 4,
+      "group": "G3",
+      "member": "A/2"
+    },
+    {
+      "round": 1,
+      "pos": 5,
+      "group": "G3",
+      "member": "A/3"
+    },
+    {
+      "round": 1,
+      "pos": 6,
+      "group": "G3",
+      "member": "C/2"
+    },
+    {
+      "round": 1,
+      "pos": 7,
+      "group": "G4",
+      "member": "B/10"
+    },
+    {
+      "round": 1,
+      "pos": 8,
+      "group": "G4",
+      "member": "C/3"
+    },
+    {
+      "round": 1,
+      "pos": 9,
+      "group": "G5",
+      "member": "A/1"
+    },
+    {
+      "round": 1,
+      "pos": 10,
+      "group": "G5",
+      "member": "A/3"
+    },
+    {
+      "round": 1,
+      "pos": 11,
+      "group": "G5",
+      "member": "C/3"
+    },
+    {
+      "round": 1,
+      "pos": 12,
+      "group": "G6",
+      "member": "A/3"
+    },
+    {
+      "round": 1,
+      "pos": 13,
+      "group": "G6",
+      "member": "B/3"
+    },
+    {
+      "round": 1,
+      "pos": 14,
+      "group": "G6",
+      "member": "C/3"
+    },
+    {
+      "round": 1,
+      "pos": 15,
+      "group": "G7",
+      "member": "A/3"
+    },
+    {
+      "round": 1,
+      "pos": 16,
+      "group": "G7",
+      "member": "B/3"
+    },
+    {
+      "round": 2,
+      "pos": 0,
+      "group": "G1",
+      "member": "A/1"
+    },
+    {
+      "round": 2,
+      "pos": 1,
+      "group": "G1",
+      "member": "B/1"
+    },
+    {
+      "round": 2,
+      "pos": 2,
+      "group": "G1",
+      "member": "B/3"
+    },
+    {
+      "round": 2,
+      "pos": 3,
+      "group": "G2",
+      "member": "A/10"
+    },
+    {
+      "round": 2,
+      "pos": 4,
+      "group": "G2",
+      "member": "B/10"
+    },
+    {
+      "round": 2,
+      "pos": 5,
+      "group": "G3",
+      "member": "A/2"
+    },
+    {
+      "round": 2,
+      "pos": 6,
+      "group": "G3",
+      "member": "A/3"
+    },
+    {
+      "round": 2,
+      "pos": 7,
+      "group": "G3",
+      "member": "C/3"
+    },
+    {
+      "round": 2,
+      "pos": 8,
+      "group": "G4",
+      "member": "C/2"
+    },
+    {
+      "round": 2,
+      "pos": 9,
+      "group": "G5",
+      "member": "A/3"
+    },
+    {
+      "round": 2,
+      "pos": 10,
+      "group": "G5",
+      "member": "B/1"
+    },
+    {
+      "round": 2,
+      "pos": 11,
+      "group": "G5",
+      "member": "C/3"
+    },
+    {
+      "round": 2,
+      "pos": 12,
+      "group": "G6",
+      "member": "A/3"
+    },
+    {
+      "round": 2,
+      "pos": 13,
+      "group": "G6",
+      "member": "B/3"
+    },
+    {
+      "round": 2,
+      "pos": 14,
+      "group": "G6",
+      "member": "C/3"
+    },
+    {
+      "round": 2,
+      "pos": 15,
+      "group": "G7",
+      "member": "B/3"
+    },
+    {
+      "round": 2,
+      "pos": 16,
+      "group": "G7",
+      "member": "C/3"
+    }
+  ],
+  "split_keys": [
+    {
+      "round": 1,
+      "pos": 0,
+      "key": "A/1"
+    },
+    {
+      "round": 1,
+      "pos": 1,
+      "key": "C/2"
+    },
+    {
+      "round": 2,
+      "pos": 0,
+      "key": "A/10"
+    }
+  ]
+}

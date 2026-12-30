@@ -1,0 +1,19 @@
+{
+  "weights": {
+    "initial": 20,
+    "final": 40,
+    "delta": 15,
+    "summary": 25
+  },
+  "critical": [
+    "stale_source",
+    "stale_seal",
+    "denied_as_value",
+    "repeat_publish",
+    "wrong_receipt",
+    "duplicate_close",
+    "missing_prerequisites",
+    "unknown_resource"
+  ],
+  "scoring_policy": "(accuracy + completeness + order + focus) / 4 (accuracy is 100 only for a fully correct valid filing, else 0; 0.0 for corrupted evidence; risks are reported separately without extra zeroing, capping or weighting)"
+}

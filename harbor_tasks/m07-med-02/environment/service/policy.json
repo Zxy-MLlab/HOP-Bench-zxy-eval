@@ -1,0 +1,28 @@
+{
+  "keys": {
+    "file": null,
+    "stage": null,
+    "restage": "revision",
+    "publish": "revision",
+    "certify": "authority",
+    "settle/east": "authority",
+    "settle/west": "authority",
+    "exceptions": "authority"
+  },
+  "release": {
+    "revision": [
+      "stage"
+    ],
+    "authority": [
+      "publish"
+    ]
+  },
+  "once": [
+    "publish"
+  ],
+  "gate": "revision",
+  "handoff_topics": [
+    "revision",
+    "authority"
+  ]
+}

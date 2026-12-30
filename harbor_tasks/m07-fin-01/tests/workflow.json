@@ -1,0 +1,36 @@
+{
+  "nodes": [
+    "request",
+    "versions",
+    "pending",
+    "decisions",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "request",
+      "versions"
+    ],
+    [
+      "request",
+      "pending"
+    ],
+    [
+      "pending",
+      "decisions"
+    ],
+    [
+      "versions",
+      "decisions"
+    ],
+    [
+      "decisions",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

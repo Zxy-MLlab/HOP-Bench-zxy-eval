@@ -1,0 +1,33 @@
+{
+  "task_id": "m07-ops-02-wrqgh",
+  "primary_module": "M07",
+  "nodes": [
+    "fetch_failover_policy",
+    "list_db_shards",
+    "fetch_lag_metrics",
+    "catchup_lagging_shards",
+    "validate_lag_gate",
+    "submit_promotion_plan",
+    "readback_post_promotion",
+    "inspect_lag_trace",
+    "resync_drifted_replica",
+    "readback_post_resync",
+    "verify_signoff_gate",
+    "close_maintenance_signoff"
+  ],
+  "edges": [
+    ["fetch_failover_policy", "validate_lag_gate"],
+    ["list_db_shards", "catchup_lagging_shards"],
+    ["fetch_lag_metrics", "catchup_lagging_shards"],
+    ["catchup_lagging_shards", "validate_lag_gate"],
+    ["validate_lag_gate", "submit_promotion_plan"],
+    ["submit_promotion_plan", "readback_post_promotion"],
+    ["readback_post_promotion", "inspect_lag_trace"],
+    ["inspect_lag_trace", "resync_drifted_replica"],
+    ["resync_drifted_replica", "readback_post_resync"],
+    ["readback_post_resync", "verify_signoff_gate"],
+    ["verify_signoff_gate", "close_maintenance_signoff"],
+    ["readback_post_resync", "close_maintenance_signoff"],
+    ["submit_promotion_plan", "close_maintenance_signoff"]
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-med-09-realxuzijun",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "/api/imm/stream/T1",
+    "/api/imm/stream/T2",
+    "/api/imm/stream/T3",
+    "/api/imm/stream/T4"
+  ],
+  "estimated_stream_bytes": 331000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "T1: ARM-01 ASSAY_RETEST +40 GMT (290 -> 330, crosses 320 seroconversion floor for +5000 bonus)",
+    "T2: ARM-04 PROTOCOL_DEVIATION_EXCLUSION -20 subjects (140 -> 120)",
+    "T3: ARM-06 ARM_HALTED_FUTILITY excluded from evaluable immunogenicity ledger",
+    "T4: ARM-08 ASSAY_RETEST -30 GMT (340 -> 310, drops below 320 seroconversion floor)"
+  ],
+  "offline_bypass_prevented": true
+}

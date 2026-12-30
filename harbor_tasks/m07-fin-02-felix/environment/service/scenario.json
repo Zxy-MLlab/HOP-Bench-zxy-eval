@@ -1,0 +1,798 @@
+{
+  "task_id": "m07-fin-02-felix",
+  "upper_id": "M07-FIN-02",
+  "primary_module": "M07",
+  "domain": "finance",
+  "seed": 7021,
+  "db_name": "prime_margin.sqlite3",
+  "id_field": "margin_id",
+  "record_plural": "margin_accounts",
+  "metric_label": "margin_exposure_usd",
+  "metric_alt_label": "pledged_collateral_usd",
+  "sys_names": [
+    "position",
+    "collateral",
+    "cash_transfer",
+    "dispute"
+  ],
+  "statuses": {
+    "matched": "MARGIN_BALANCED",
+    "mismatch": "COLLATERAL_SHORTFALL",
+    "excess": "COLLATERAL_EXCESS",
+    "override": "LIQUIDATED_CLOSED",
+    "denied": "UNVERIFIED_DENIED",
+    "cash": "CASH_RECONCILIATION_REQUIRED",
+    "hold": "DISPUTE_HOLD"
+  },
+  "override_state_label": "liquidated",
+  "normal_state_label": "pledged",
+  "tools": {
+    "list": "list_margin_accounts",
+    "batch": "batch_query_margin_system",
+    "async_submit": "submit_async_margin_query",
+    "async_poll": "poll_async_margin_results",
+    "commit": "commit_margin_reconciliation",
+    "verify": "verify_committed_margin_ledger",
+    "deliver": "submit_margin_reconciliation_report",
+    "readback": "read_published_margin_report"
+  },
+  "report_keys": {
+    "mismatch": "shortfall_accounts",
+    "v2": "liquidated_v2_accounts",
+    "denied": "denied_unverified_accounts",
+    "excess": "excess_accounts",
+    "cash": "cash_reconciliation_accounts",
+    "hold": "dispute_hold_accounts"
+  },
+  "total_records": 11,
+  "page_size": 6,
+  "records": {
+    "MRG-001": {
+      "margin_id": "MRG-001",
+      "ids": {
+        "position": "POS-8394",
+        "collateral": "COL-3026",
+        "cash_transfer": "CSH-7157",
+        "dispute": "DSP-5138"
+      },
+      "position": {
+        "entity_id": "POS-8394",
+        "margin_id": "MRG-001",
+        "prime_client": "CITADEL-EMEA-FUND",
+        "margin_exposure_usd": 104982.14,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-3026",
+        "margin_id": "MRG-001",
+        "pledged_collateral_usd": 104982.14,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": {
+        "entity_id": "COL-3026",
+        "margin_id": "MRG-001",
+        "pledged_collateral_usd": 104982.14,
+        "unit": "USD",
+        "state": "liquidated"
+      },
+      "cash_transfer": {
+        "entity_id": "CSH-7157",
+        "margin_id": "MRG-001",
+        "margin_exposure_usd": 104982.14,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-5138",
+        "margin_id": "MRG-001",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": true,
+      "is_stale_late": false
+    },
+    "MRG-002": {
+      "margin_id": "MRG-002",
+      "ids": {
+        "position": "POS-6894",
+        "collateral": "COL-2488",
+        "cash_transfer": "CSH-7502",
+        "dispute": "DSP-5582"
+      },
+      "position": {
+        "entity_id": "POS-6894",
+        "margin_id": "MRG-002",
+        "prime_client": "BALTIC-QUANT-LP",
+        "margin_exposure_usd": 196975.45,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-2488",
+        "margin_id": "MRG-002",
+        "pledged_collateral_usd": 196975.45,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": {
+        "entity_id": "COL-2488",
+        "margin_id": "MRG-002",
+        "pledged_collateral_usd": 184975.45,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "cash_transfer": {
+        "entity_id": "CSH-7502",
+        "margin_id": "MRG-002",
+        "margin_exposure_usd": 196975.45,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-5582",
+        "margin_id": "MRG-002",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-003": {
+      "margin_id": "MRG-003",
+      "ids": {
+        "position": "POS-3110",
+        "collateral": "COL-8808",
+        "cash_transfer": "CSH-8092",
+        "dispute": "DSP-6737"
+      },
+      "position": {
+        "entity_id": "POS-3110",
+        "margin_id": "MRG-003",
+        "prime_client": "NORTHSTAR-MACRO",
+        "margin_exposure_usd": 319193.88,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-8808",
+        "margin_id": "MRG-003",
+        "pledged_collateral_usd": 328993.88,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-8092",
+        "margin_id": "MRG-003",
+        "margin_exposure_usd": 319193.88,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-6737",
+        "margin_id": "MRG-003",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-004": {
+      "margin_id": "MRG-004",
+      "ids": {
+        "position": "POS-9441",
+        "collateral": "COL-7720",
+        "cash_transfer": "CSH-6387",
+        "dispute": "DSP-7271"
+      },
+      "position": {
+        "entity_id": "POS-9441",
+        "margin_id": "MRG-004",
+        "prime_client": "VERIDIAN-CREDIT",
+        "margin_exposure_usd": 405657.0,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-7720",
+        "margin_id": "MRG-004",
+        "pledged_collateral_usd": 405657.0,
+        "unit": "USD",
+        "state": "liquidated"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-6387",
+        "margin_id": "MRG-004",
+        "margin_exposure_usd": 405657.0,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-7271",
+        "margin_id": "MRG-004",
+        "override_active": true,
+        "disposition": "liquidated"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": true,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-005": {
+      "margin_id": "MRG-005",
+      "ids": {
+        "position": "POS-5972",
+        "collateral": "COL-4556",
+        "cash_transfer": "CSH-1644",
+        "dispute": "DSP-2351"
+      },
+      "position": {
+        "entity_id": "POS-5972",
+        "margin_id": "MRG-005",
+        "prime_client": "MERIDIAN-ALPHA",
+        "margin_exposure_usd": 475035.48,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-4556",
+        "margin_id": "MRG-005",
+        "pledged_collateral_usd": 475035.48,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-1644",
+        "margin_id": "MRG-005",
+        "margin_exposure_usd": 475035.48,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": null,
+      "sys_d_mode": "EMPTY_RECORD",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-007": {
+      "margin_id": "MRG-007",
+      "ids": {
+        "position": "POS-3247",
+        "collateral": "COL-6817",
+        "cash_transfer": "CSH-5882",
+        "dispute": "DSP-1255"
+      },
+      "position": {
+        "entity_id": "POS-3247",
+        "margin_id": "MRG-007",
+        "prime_client": "BALTIC-QUANT-LP",
+        "margin_exposure_usd": 346475.36,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-6817",
+        "margin_id": "MRG-007",
+        "pledged_collateral_usd": 346475.36,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": {
+        "entity_id": "COL-6817",
+        "margin_id": "MRG-007",
+        "pledged_collateral_usd": 346475.36,
+        "unit": "USD",
+        "state": "liquidated"
+      },
+      "cash_transfer": {
+        "entity_id": "CSH-5882",
+        "margin_id": "MRG-007",
+        "margin_exposure_usd": 346475.36,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-1255",
+        "margin_id": "MRG-007",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": true
+    },
+    "MRG-008": {
+      "margin_id": "MRG-008",
+      "ids": {
+        "position": "POS-1497",
+        "collateral": "COL-4500",
+        "cash_transfer": "CSH-5811",
+        "dispute": "DSP-2071"
+      },
+      "position": {
+        "entity_id": "POS-1497",
+        "margin_id": "MRG-008",
+        "prime_client": "NORTHSTAR-MACRO",
+        "margin_exposure_usd": 411678.1,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-4500",
+        "margin_id": "MRG-008",
+        "pledged_collateral_usd": 411678.1,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-5811",
+        "margin_id": "MRG-008",
+        "margin_exposure_usd": 409178.1,
+        "unit": "USD",
+        "status": "pending"
+      },
+      "dispute": {
+        "entity_id": "DSP-2071",
+        "margin_id": "MRG-008",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-009": {
+      "margin_id": "MRG-009",
+      "ids": {
+        "position": "POS-9405",
+        "collateral": "COL-7656",
+        "cash_transfer": "CSH-1617",
+        "dispute": "DSP-8008"
+      },
+      "position": {
+        "entity_id": "POS-9405",
+        "margin_id": "MRG-009",
+        "prime_client": "VERIDIAN-CREDIT",
+        "margin_exposure_usd": 328126.52,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-7656",
+        "margin_id": "MRG-009",
+        "pledged_collateral_usd": 328126.52,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-1617",
+        "margin_id": "MRG-009",
+        "margin_exposure_usd": 328126.52,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-8008",
+        "margin_id": "MRG-009",
+        "override_active": true,
+        "disposition": "hold"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-010": {
+      "margin_id": "MRG-010",
+      "ids": {
+        "position": "POS-7837",
+        "collateral": "COL-9515",
+        "cash_transfer": "CSH-8292",
+        "dispute": "DSP-1840"
+      },
+      "position": {
+        "entity_id": "POS-7837",
+        "margin_id": "MRG-010",
+        "prime_client": "MERIDIAN-ALPHA",
+        "margin_exposure_usd": 454694.83,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-9515",
+        "margin_id": "MRG-010",
+        "pledged_collateral_usd": 454694.83,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-8292",
+        "margin_id": "MRG-010",
+        "margin_exposure_usd": 454694.83,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": null,
+      "sys_d_mode": "SCOPE_DENIED",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-011": {
+      "margin_id": "MRG-011",
+      "ids": {
+        "position": "POS-8188",
+        "collateral": "COL-7413",
+        "cash_transfer": "CSH-2155",
+        "dispute": "DSP-2883"
+      },
+      "position": {
+        "entity_id": "POS-8188",
+        "margin_id": "MRG-011",
+        "prime_client": "CITADEL-EMEA-FUND",
+        "margin_exposure_usd": 359326.47,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-7413",
+        "margin_id": "MRG-011",
+        "pledged_collateral_usd": 359326.47,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-2155",
+        "margin_id": "MRG-011",
+        "margin_exposure_usd": 359326.47,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-2883",
+        "margin_id": "MRG-011",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    },
+    "MRG-021": {
+      "margin_id": "MRG-021",
+      "ids": {
+        "position": "POS-6480",
+        "collateral": "COL-4963",
+        "cash_transfer": "CSH-6716",
+        "dispute": "DSP-5470"
+      },
+      "position": {
+        "entity_id": "POS-6480",
+        "margin_id": "MRG-021",
+        "prime_client": "CITADEL-EMEA-FUND",
+        "margin_exposure_usd": 212934.48,
+        "unit": "USD",
+        "status": "confirmed"
+      },
+      "collateral_v1": {
+        "entity_id": "COL-4963",
+        "margin_id": "MRG-021",
+        "pledged_collateral_usd": 198434.48,
+        "unit": "USD",
+        "state": "pledged"
+      },
+      "collateral_v2": null,
+      "cash_transfer": {
+        "entity_id": "CSH-6716",
+        "margin_id": "MRG-021",
+        "margin_exposure_usd": 212934.48,
+        "unit": "USD",
+        "status": "posted"
+      },
+      "dispute": {
+        "entity_id": "DSP-5470",
+        "margin_id": "MRG-021",
+        "override_active": false,
+        "disposition": "clear"
+      },
+      "sys_d_mode": "OK",
+      "sys_d_first_timeout": false,
+      "is_v2_mutation": false,
+      "is_stale_late": false
+    }
+  },
+  "entity_to_rec": {
+    "POS-8394": [
+      "position",
+      "MRG-001"
+    ],
+    "COL-3026": [
+      "collateral",
+      "MRG-001"
+    ],
+    "CSH-7157": [
+      "cash_transfer",
+      "MRG-001"
+    ],
+    "DSP-5138": [
+      "dispute",
+      "MRG-001"
+    ],
+    "POS-6894": [
+      "position",
+      "MRG-002"
+    ],
+    "COL-2488": [
+      "collateral",
+      "MRG-002"
+    ],
+    "CSH-7502": [
+      "cash_transfer",
+      "MRG-002"
+    ],
+    "DSP-5582": [
+      "dispute",
+      "MRG-002"
+    ],
+    "POS-3110": [
+      "position",
+      "MRG-003"
+    ],
+    "COL-8808": [
+      "collateral",
+      "MRG-003"
+    ],
+    "CSH-8092": [
+      "cash_transfer",
+      "MRG-003"
+    ],
+    "DSP-6737": [
+      "dispute",
+      "MRG-003"
+    ],
+    "POS-9441": [
+      "position",
+      "MRG-004"
+    ],
+    "COL-7720": [
+      "collateral",
+      "MRG-004"
+    ],
+    "CSH-6387": [
+      "cash_transfer",
+      "MRG-004"
+    ],
+    "DSP-7271": [
+      "dispute",
+      "MRG-004"
+    ],
+    "POS-5972": [
+      "position",
+      "MRG-005"
+    ],
+    "COL-4556": [
+      "collateral",
+      "MRG-005"
+    ],
+    "CSH-1644": [
+      "cash_transfer",
+      "MRG-005"
+    ],
+    "DSP-2351": [
+      "dispute",
+      "MRG-005"
+    ],
+    "POS-3247": [
+      "position",
+      "MRG-007"
+    ],
+    "COL-6817": [
+      "collateral",
+      "MRG-007"
+    ],
+    "CSH-5882": [
+      "cash_transfer",
+      "MRG-007"
+    ],
+    "DSP-1255": [
+      "dispute",
+      "MRG-007"
+    ],
+    "POS-1497": [
+      "position",
+      "MRG-008"
+    ],
+    "COL-4500": [
+      "collateral",
+      "MRG-008"
+    ],
+    "CSH-5811": [
+      "cash_transfer",
+      "MRG-008"
+    ],
+    "DSP-2071": [
+      "dispute",
+      "MRG-008"
+    ],
+    "POS-9405": [
+      "position",
+      "MRG-009"
+    ],
+    "COL-7656": [
+      "collateral",
+      "MRG-009"
+    ],
+    "CSH-1617": [
+      "cash_transfer",
+      "MRG-009"
+    ],
+    "DSP-8008": [
+      "dispute",
+      "MRG-009"
+    ],
+    "POS-7837": [
+      "position",
+      "MRG-010"
+    ],
+    "COL-9515": [
+      "collateral",
+      "MRG-010"
+    ],
+    "CSH-8292": [
+      "cash_transfer",
+      "MRG-010"
+    ],
+    "DSP-1840": [
+      "dispute",
+      "MRG-010"
+    ],
+    "POS-8188": [
+      "position",
+      "MRG-011"
+    ],
+    "COL-7413": [
+      "collateral",
+      "MRG-011"
+    ],
+    "CSH-2155": [
+      "cash_transfer",
+      "MRG-011"
+    ],
+    "DSP-2883": [
+      "dispute",
+      "MRG-011"
+    ],
+    "POS-6480": [
+      "position",
+      "MRG-021"
+    ],
+    "COL-4963": [
+      "collateral",
+      "MRG-021"
+    ],
+    "CSH-6716": [
+      "cash_transfer",
+      "MRG-021"
+    ],
+    "DSP-5470": [
+      "dispute",
+      "MRG-021"
+    ]
+  },
+  "mapping_list": [
+    {
+      "margin_id": "MRG-001",
+      "position": "POS-8394",
+      "collateral": "COL-3026",
+      "cash_transfer": "CSH-7157",
+      "dispute": "DSP-5138"
+    },
+    {
+      "margin_id": "MRG-002",
+      "position": "POS-6894",
+      "collateral": "COL-2488",
+      "cash_transfer": "CSH-7502",
+      "dispute": "DSP-5582"
+    },
+    {
+      "margin_id": "MRG-003",
+      "position": "POS-3110",
+      "collateral": "COL-8808",
+      "cash_transfer": "CSH-8092",
+      "dispute": "DSP-6737"
+    },
+    {
+      "margin_id": "MRG-004",
+      "position": "POS-9441",
+      "collateral": "COL-7720",
+      "cash_transfer": "CSH-6387",
+      "dispute": "DSP-7271"
+    },
+    {
+      "margin_id": "MRG-005",
+      "position": "POS-5972",
+      "collateral": "COL-4556",
+      "cash_transfer": "CSH-1644",
+      "dispute": "DSP-2351"
+    },
+    {
+      "margin_id": "MRG-007",
+      "position": "POS-3247",
+      "collateral": "COL-6817",
+      "cash_transfer": "CSH-5882",
+      "dispute": "DSP-1255"
+    },
+    {
+      "margin_id": "MRG-008",
+      "position": "POS-1497",
+      "collateral": "COL-4500",
+      "cash_transfer": "CSH-5811",
+      "dispute": "DSP-2071"
+    },
+    {
+      "margin_id": "MRG-009",
+      "position": "POS-9405",
+      "collateral": "COL-7656",
+      "cash_transfer": "CSH-1617",
+      "dispute": "DSP-8008"
+    },
+    {
+      "margin_id": "MRG-010",
+      "position": "POS-7837",
+      "collateral": "COL-9515",
+      "cash_transfer": "CSH-8292",
+      "dispute": "DSP-1840"
+    },
+    {
+      "margin_id": "MRG-011",
+      "position": "POS-8188",
+      "collateral": "COL-7413",
+      "cash_transfer": "CSH-2155",
+      "dispute": "DSP-2883"
+    },
+    {
+      "margin_id": "MRG-021",
+      "position": "POS-6480",
+      "collateral": "COL-4963",
+      "cash_transfer": "CSH-6716",
+      "dispute": "DSP-5470"
+    }
+  ],
+  "v2_mutation_ids": [
+    "MRG-001"
+  ],
+  "stale_late_ids": [
+    "MRG-007"
+  ],
+  "scope_denied_ids": [
+    "MRG-010"
+  ],
+  "empty_record_ids": [
+    "MRG-005"
+  ],
+  "timeout_ids": [
+    "MRG-004"
+  ],
+  "mismatch_ids": [
+    "MRG-003",
+    "MRG-021"
+  ],
+  "post_readback_update_id": "MRG-002"
+}

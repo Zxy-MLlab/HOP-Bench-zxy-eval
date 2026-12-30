@@ -1,0 +1,16 @@
+{
+  "task_id": "m07-med-12-lh",
+  "module": "M07",
+  "accuracy_mode": "binary_0_1",
+  "expected_turns": 2,
+  "required_views": [
+    "store",
+    "reconciled"
+  ],
+  "accuracy": "1 if all formal records and exactly one archived report match in full, otherwise 0",
+  "completeness": "successful retained actions / required actions",
+  "order": "strictly ordered pairs of successful actions / direct dependencies",
+  "focus": "retained effective actions / committed business entries",
+  "reward": "unrounded arithmetic mean of all four metrics",
+  "extra_penalty": false
+}

@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-fin-12-lh",
+  "module": "M04",
+  "mechanism": "context_compaction_streaming_retention",
+  "stream_endpoints": [
+    "swf-stream period P1",
+    "swf-stream period P2",
+    "swf-stream period P3",
+    "swf-stream period P4"
+  ],
+  "estimated_stream_bytes": 330000,
+  "compaction_threshold_tokens": 32000,
+  "critical_facts_to_retain": [
+    "P1: MGR-01 MFN_STEPUP +3 bps (12 -> 15 bps)",
+    "P2: MGR-04 AUM_REDEMPTION -100M USD (500 -> 400M)",
+    "P3: MGR-07 MANDATE_TERMINATED excluded from eligible rebate pool",
+    "P4: MGR-02 CLAWBACK_ASSESS 25000 USD deducted from gross rebate"
+  ],
+  "offline_bypass_prevented": true
+}

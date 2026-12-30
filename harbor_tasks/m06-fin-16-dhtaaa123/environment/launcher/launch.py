@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Isolated Harbor launcher. Client binaries and the model socket are read-only mounts."""
+
+import argparse
+import ctypes
+import hashlib
+import json
+import os
+import pwd
+import select
+import socket
+import socketserver
+import sqlite3
+import subprocess
+import sys
+import threading
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SOCKET = Path("/run/desk-model.sock")
+RUNTIME = Path("/opt/runtime")
+VERSIONS = {
+    "codex": "0.177.4",
+    "opencode": "1.19.6",
+    "gemini": "0.73.0",
+    "hop": "0.21.0",
+}
+
+
+def settings(name):
+    suffix = {"codex": "toml", "hop": "yaml"}.get(name, "json")
+    path = HERE.parent / "harness_config" / f"{name}.{suffix}"
+    raw = path.read_bytes()
+    # The standalone YAML file uses the JSON subset of YAML.
+    cfg = tomllib.loads(raw.decode()) if name == "codex" else json.loads(raw)
+    if name == "codex":
+        threshold = cfg["model_auto_compact_token_limit"]
+    elif name == "opencode":
+        provider, model = cfg["model"].split("/", 1)
+        limits = cfg["provider"][provider]["models"][model]["limit"]
+        threshold = limits["input"] - cfg["compaction"]["reserved"]
+        if not cfg["compaction"]["auto"]:
+            raise ValueError("OpenCode auto compaction disabled")
+    elif name == "gemini":
+        if cfg["model"]["name"] != "gemini-2.5-flash":
+            raise ValueError(
+                "Check the model window before changing the Gemini CLI label"
+            )
+        threshold = 1048576 * cfg["model"]["compressionThreshold"]
+    else:
+        threshold = cfg["resource_limits"]["max_context_tokens"] * 0.8
+    if threshold <= 0:
+        raise ValueError(f"{name} has an inconsistent trigger setting")
+    return path, dict(
+        harness=name,
+        version=VERSIONS[name],
+        threshold=int(threshold),
+        config_sha256=hashlib.sha256(raw).hexdigest(),
+    )
+
+
+class Relay(socketserver.BaseRequestHandler):
+    def handle(self):
+        with socket.socket(socket.AF_UNIX) as remote:
+            remote.connect(str(SOCKET))
+            self.server.connections += 1
+            while True:
+                ready, _, _ = select.select([remote, self.request], [], [], 360)
+                if not ready:
+                    return
+                for src in ready:
+                    buf = src.recv(65536)
+                    if not buf:
+                        return
+                    (self.request if src is remote else remote).sendall(buf)
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    connections = 0
+
+
+def configure(name, path, home, session, turn):
+    # The caller cannot silently replace the bundled settings via host HOME or CLI flags.
+    env = {k: os.environ[k] for k in ("PGDATABASE", "PGHOST") if k in os.environ}
+    env.update(
+        HOME=str(home),
+        PATH="/opt/runtime:/usr/local/bin:/usr/bin:/bin",
+        LANG="C.UTF-8",
+        CI="true",
+        NO_COLOR="1",
+        TERM="dumb",
+        SHELL="/bin/bash",
+        NO_PROXY="127.0.0.1,localhost",
+    )
+    if name == "codex":
+        base = home / ".codex"
+        link = base / "config.toml"
+        if session:
+            if not link.is_symlink() or link.resolve() != path:
+                raise RuntimeError("Session profile changed")
+        else:
+            base.mkdir()
+            link.symlink_to(path)
+        env["CODEX_HOME"] = str(base)
+        cmd = [
+            RUNTIME / "codex",
+            "exec",
+            "--skip-git-repo-check",
+            "--json",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "-",
+        ]
+    elif name == "opencode":
+        env.update(
+            OPENCODE_CONFIG=str(path),
+            OPENCODE_DISABLE_AUTOUPDATE="1",
+            OPENCODE_DISABLE_MODELS_FETCH="1",
+            OPENCODE_DISABLE_DEFAULT_PLUGINS="1",
+            OPENCODE_DISABLE_SHARE="1",
+        )
+        cmd = [
+            RUNTIME / "opencode",
+            "run",
+            "--format",
+            "json",
+            "--title",
+            "m06-fin-16-dhtaaa123",
+            "--auto",
+        ]
+    elif name == "gemini":
+        base = home / ".gemini"
+        link = base / "settings.json"
+        if session:
+            if not link.is_symlink() or link.resolve() != path:
+                raise RuntimeError("Session profile changed")
+        else:
+            base.mkdir()
+            link.symlink_to(path)
+        env.update(
+            GEMINI_CLI_HOME=str(home),
+            GOOGLE_GENAI_USE_VERTEXAI="true",
+            GOOGLE_API_KEY="local-only",
+            GOOGLE_VERTEX_BASE_URL="http://127.0.0.1:17379",
+            GEMINI_CLI_NO_RELAUNCH="true",
+            GEMINI_TELEMETRY_ENABLED="false",
+            GEMINI_CLI_TRUST_WORKSPACE="true",
+        )
+        cmd = [
+            RUNTIME / "node",
+            RUNTIME / "node_modules/@google/gemini-cli/bundle/gemini.js",
+            "-p",
+            "Follow the task supplied on stdin.",
+            "-y",
+            "--skip-trust",
+            "--output-format",
+            "stream-json",
+        ]
+    else:
+        env.update(HOPJIT_CONFIG=str(path), LOCAL_TRANSPORT="local-only")
+        cmd = ["/usr/local/bin/python3", "-IB", HERE / "standalone.py", str(turn)]
+    if session:
+        if name == "codex":
+            cmd = [
+                cmd[0],
+                "exec",
+                "resume",
+                "--skip-git-repo-check",
+                "--json",
+                "--dangerously-bypass-approvals-and-sandbox",
+                session,
+                "-",
+            ]
+        elif name == "opencode":
+            cmd = [cmd[0], "run", "--format", "json", "--auto", "--session", session]
+        elif name == "gemini":
+            cmd.extend(["--resume", session])
+        else:
+            cmd.append(session)
+    return cmd, env
+
+
+def client_version(name, cmd, env):
+    if name in {"codex", "opencode"}:
+        return (
+            subprocess.check_output(
+                [cmd[0], "--version"], env=env, timeout=25, text=True
+            )
+            .strip()
+            .split()[-1]
+        )
+    pkg = "@google/gemini-cli" if name == "gemini" else "@hoplogic/hopjit"
+    return json.loads((RUNTIME / "node_modules" / pkg / "package.json").read_text())[
+        "version"
+    ]
+
+
+def native_events(name, home):
+    if name == "codex":
+        paths = list(home.rglob("rollout-*.jsonl"))
+        return (
+            sum(
+                json.loads(line).get("type") == "compacted"
+                for p in paths
+                for line in p.read_text().splitlines()
+            )
+            if paths
+            else None
+        )
+    if name == "opencode":
+        db = home / ".local/share/opencode/opencode.db"
+        if db.is_file():
+            with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as con:
+                return con.execute(
+                    "SELECT count(*) FROM part WHERE json_extract(data,'$.type')='compaction' AND json_extract(data,'$.auto')=1"
+                ).fetchone()[0]
+    if name == "hop":
+        logs = list(Path(".hoplog").rglob("main.yaml"))
+        return (
+            sum(p.read_text().count("[ctx-compress]") for p in logs) if logs else None
+        )
+    # Gemini local session logs do not always record compaction. Never infer zero from silence.
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("client", choices=VERSIONS, nargs="?")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--resume", metavar="SESSION")
+    parser.add_argument("--turn", type=int, choices=[1, 2, 3], default=1)
+    args = parser.parse_args()
+    if args.check:
+        print(
+            json.dumps(
+                [settings(n)[1] for n in ([args.client] if args.client else VERSIONS)]
+            )
+        )
+        return 0
+    if (
+        not args.client
+        or pwd.getpwuid(os.getuid()).pw_name != "agent"
+        or not Path("/.dockerenv").exists()
+    ):
+        parser.error("Run as agent inside a disposable task container")
+    if not SOCKET.is_socket():
+        parser.error("No model gateway socket")
+    os.chdir("/workspace")
+    prompt = sys.stdin.read()
+    if not prompt.strip():
+        parser.error("Send the complete assignment on stdin")
+    name = args.client
+    path, meta = settings(name)
+    home = Path("/home/agent")
+    if bool(args.resume) != (args.turn > 1):
+        parser.error("Resume the original session for turns two and three")
+    cmd, env = configure(name, path, home, args.resume, args.turn)
+    actual = client_version(name, cmd, env)
+    if actual != meta["version"]:
+        raise RuntimeError(f"Expected {name} {meta['version']}, got {actual}")
+    # Record kernel-confirmed access to the actual profile after validation.
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0 or libc.inotify_add_watch(fd, os.fsencode(path), 1) < 0:
+        raise RuntimeError("Cannot observe configuration reads")
+    with Server(("127.0.0.1", 17379), Relay) as proxy:
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        result = subprocess.run(
+            cmd, env=env, input=prompt, text=True, check=False, stdout=subprocess.PIPE
+        )
+        proxy.shutdown()
+        meta["gateway_connections"] = proxy.connections
+    # Only the client's metadata events can identify the continuing session.
+    # Never persist model messages, raw tool output or the full prompt here.
+    session = None
+    for line in result.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if name == "codex" and row.get("type") == "thread.started":
+            session = row["thread_id"]
+        elif name == "gemini" and row.get("type") == "init":
+            session = row["session_id"]
+        elif name == "opencode" and row.get("type") == "step_start":
+            session = row["sessionID"]
+        elif name == "hop" and row.get("run_id"):
+            session = row["run_id"]
+            meta.update(hop_status=row["status"], hop_failure=row["failure_code"])
+        if session:
+            break
+    meta.update(
+        session_id=session,
+        turn=args.turn,
+        config_read=bool(select.select([fd], [], [], 0)[0]),
+        client_exit=result.returncode,
+        prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+    )
+    os.close(fd)
+    try:
+        meta["native_event_count"] = native_events(name, home)
+    except (OSError, ValueError, sqlite3.Error):
+        meta["native_event_count"] = None
+    print("DESK_META " + json.dumps(meta), flush=True)
+    if not meta["config_read"] or not meta["gateway_connections"]:
+        return 78
+    if not session or args.resume and session != args.resume:
+        return 79
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

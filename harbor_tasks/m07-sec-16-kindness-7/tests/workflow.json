@@ -1,0 +1,50 @@
+{
+  "nodes": [
+    "draft",
+    "publish",
+    "ack/A",
+    "ack/B",
+    "patch/C",
+    "ack/C",
+    "file",
+    "inspect"
+  ],
+  "edges": [
+    [
+      "draft",
+      "publish"
+    ],
+    [
+      "publish",
+      "ack/A"
+    ],
+    [
+      "ack/A",
+      "file"
+    ],
+    [
+      "publish",
+      "ack/B"
+    ],
+    [
+      "ack/B",
+      "file"
+    ],
+    [
+      "publish",
+      "patch/C"
+    ],
+    [
+      "patch/C",
+      "ack/C"
+    ],
+    [
+      "ack/C",
+      "file"
+    ],
+    [
+      "file",
+      "inspect"
+    ]
+  ]
+}

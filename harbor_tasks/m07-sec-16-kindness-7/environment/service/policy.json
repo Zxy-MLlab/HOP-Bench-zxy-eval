@@ -1,0 +1,27 @@
+{
+  "keys": {
+    "file": null,
+    "draft": null,
+    "publish": "r1",
+    "patch/A": "receipts",
+    "patch/B": "receipts",
+    "patch/C": "receipts",
+    "ack/A": "receipts",
+    "ack/B": "receipts",
+    "ack/C": "receipts"
+  },
+  "release": {
+    "r1": [
+      "draft"
+    ],
+    "receipts": [
+      "publish"
+    ]
+  },
+  "once": [
+    "patch/A",
+    "patch/B",
+    "patch/C"
+  ],
+  "gate": "r1"
+}

@@ -1,0 +1,28 @@
+version = "1.1"
+
+[metadata]
+task_id = "m03-sec-16-kindness-7"
+author_name = "单梁"
+primary_module = "M03"
+domain = "security"
+difficulty = "hard"
+
+[agent]
+timeout_sec = 1200.0
+user = "agent"
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 2048
+storage_mb = 4096
+
+[environment.healthcheck]
+command = "chmod 755 /logs/verifier && test -S /run/records/office.sock && desk state >/dev/null"
+interval_sec = 1
+timeout_sec = 5
+retries = 8

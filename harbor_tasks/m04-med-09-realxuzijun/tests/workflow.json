@@ -1,0 +1,29 @@
+{
+  "task_id": "m04-med-09-realxuzijun",
+  "primary_module": "M04",
+  "nodes": [
+    "fetch_arms",
+    "fetch_assay_calibration",
+    "fetch_dsmb_criteria",
+    "stream_t1",
+    "stream_t2",
+    "stream_t3",
+    "stream_t4",
+    "verify_cohort_lock",
+    "post_dsmb_signoff",
+    "deliver_imm_ledger"
+  ],
+  "edges": [
+    ["fetch_arms", "fetch_assay_calibration"],
+    ["fetch_assay_calibration", "fetch_dsmb_criteria"],
+    ["fetch_arms", "stream_t1"],
+    ["stream_t1", "stream_t2"],
+    ["stream_t2", "stream_t3"],
+    ["stream_t3", "stream_t4"],
+    ["fetch_assay_calibration", "verify_cohort_lock"],
+    ["fetch_dsmb_criteria", "verify_cohort_lock"],
+    ["stream_t4", "verify_cohort_lock"],
+    ["verify_cohort_lock", "post_dsmb_signoff"],
+    ["post_dsmb_signoff", "deliver_imm_ledger"]
+  ]
+}

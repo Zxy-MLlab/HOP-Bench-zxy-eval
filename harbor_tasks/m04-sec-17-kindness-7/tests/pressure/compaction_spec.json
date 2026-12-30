@@ -1,0 +1,20 @@
+{
+  "task_id": "m04-sec-17-kindness-7",
+  "module": "M04",
+  "mechanism": "context_compaction_http_streaming",
+  "stream_endpoints": [
+    "GET /api/edr/window/W1",
+    "GET /api/edr/window/W2",
+    "GET /api/edr/window/W3",
+    "GET /api/edr/window/W4"
+  ],
+  "estimated_stream_bytes": 340000,
+  "compaction_threshold_tokens": 34000,
+  "critical_facts_to_retain": [
+    "W1: FLT-04 REMEDIATE_HOSTS -6 drifted_hosts (22 -> 16)",
+    "W2: FLT-01 SENSOR_HEARTBEAT_LOSS +3 stale_sensors (2 -> 5)",
+    "W3: FLT-06 QUARANTINE_FLEET excluded from active drift index",
+    "W4: FLT-03 ESCALATE_TIER +2 risk_tier (8 -> 10)"
+  ],
+  "offline_bypass_prevented": true
+}

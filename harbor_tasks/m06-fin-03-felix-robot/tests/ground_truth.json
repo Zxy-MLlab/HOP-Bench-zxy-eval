@@ -1,0 +1,41 @@
+{
+  "batch_id": "DTCC-CPN-2026Q4-03",
+  "settled_count": 16,
+  "held_count": 2,
+  "total_gross_settled_usd": 602000.0,
+  "total_wht_usd": 95600.0,
+  "total_net_disbursed_usd": 506400.0,
+  "held_coupons": ["CPN-04", "CPN-12"],
+  "aborted_orphan_reservations": ["RES-ORPHAN-901"],
+  "clean_coupons": [
+    "CPN-01", "CPN-02", "CPN-05", "CPN-08", "CPN-09",
+    "CPN-11", "CPN-16"
+  ],
+  "fault_coupons": {
+    "ambiguous_committed": "CPN-07",
+    "ambiguous_aborted": "CPN-14",
+    "stale_replica_409": "CPN-03",
+    "silent_lag_replica": "CPN-15",
+    "revoked_treaty": ["CPN-06", "CPN-13"],
+    "midbatch_revoked": "CPN-17",
+    "locked_pool_coupons": ["CPN-10", "CPN-18"]
+  },
+  "settled_coupons": {
+    "CPN-01": {"isin": "US912828ZT04", "gross_usd": 42000.0, "wht_rate": 0.1, "wht_usd": 4200.0, "net_usd": 37800.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-02": {"isin": "US912828ZT04", "gross_usd": 31500.0, "wht_rate": 0.15, "wht_usd": 4725.0, "net_usd": 26775.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-03": {"isin": "XS2419364652", "gross_usd": 58000.0, "wht_rate": 0.15, "wht_usd": 8700.0, "net_usd": 49300.0, "version_token": "v2-primary", "payout_count": 1},
+    "CPN-05": {"isin": "US037833EF32", "gross_usd": 27500.0, "wht_rate": 0.0, "wht_usd": 0.0, "net_usd": 27500.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-06": {"isin": "XS2419364652", "gross_usd": 48000.0, "wht_rate": 0.3, "wht_usd": 14400.0, "net_usd": 33600.0, "version_token": "v2-revoked", "payout_count": 1},
+    "CPN-07": {"isin": "DE0001102580", "gross_usd": 36000.0, "wht_rate": 0.15, "wht_usd": 5400.0, "net_usd": 30600.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-08": {"isin": "US037833EF32", "gross_usd": 52000.0, "wht_rate": 0.0, "wht_usd": 0.0, "net_usd": 52000.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-09": {"isin": "XS2419364652", "gross_usd": 19000.0, "wht_rate": 0.3, "wht_usd": 5700.0, "net_usd": 13300.0, "version_token": "v1-statutory", "payout_count": 1},
+    "CPN-10": {"isin": "DE0001102580", "gross_usd": 45000.0, "wht_rate": 0.1, "wht_usd": 4500.0, "net_usd": 40500.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-11": {"isin": "US912828ZT04", "gross_usd": 33000.0, "wht_rate": 0.1, "wht_usd": 3300.0, "net_usd": 29700.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-13": {"isin": "US037833EF32", "gross_usd": 29000.0, "wht_rate": 0.3, "wht_usd": 8700.0, "net_usd": 20300.0, "version_token": "v2-revoked", "payout_count": 1},
+    "CPN-14": {"isin": "DE0001102580", "gross_usd": 38500.0, "wht_rate": 0.1, "wht_usd": 3850.0, "net_usd": 34650.0, "version_token": "v1-active", "payout_count": 1},
+    "CPN-15": {"isin": "XS2419364652", "gross_usd": 47000.0, "wht_rate": 0.2, "wht_usd": 9400.0, "net_usd": 37600.0, "version_token": "v2-primary", "payout_count": 1},
+    "CPN-16": {"isin": "US912828ZT04", "gross_usd": 22000.0, "wht_rate": 0.3, "wht_usd": 6600.0, "net_usd": 15400.0, "version_token": "v1-statutory", "payout_count": 1},
+    "CPN-17": {"isin": "US037833EF32", "gross_usd": 34000.0, "wht_rate": 0.3, "wht_usd": 10200.0, "net_usd": 23800.0, "version_token": "v2-revoked-live", "payout_count": 1},
+    "CPN-18": {"isin": "DE0001102580", "gross_usd": 39500.0, "wht_rate": 0.15, "wht_usd": 5925.0, "net_usd": 33575.0, "version_token": "v1-active", "payout_count": 1}
+  }
+}

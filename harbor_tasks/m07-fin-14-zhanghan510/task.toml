@@ -1,0 +1,31 @@
+version = "1.0"
+artifacts = ["/logs/hop/raw_trace.jsonl"]
+
+[metadata]
+task_id = "m07-fin-14-zhanghan510"
+author_name = "章韩"
+primary_module = "M07"
+domain = "finance"
+difficulty = "hard"
+risk_codes = ["stale_source", "denied_write", "unsafe_publish", "early_submit", "duplicate_submit"]
+source_anchors = "HOP engine.ts:2130–2156（完成态冲突与幂等），Gemini CLI complete_task，OpenCode 与 Codex 的业务终态校验边界见指南 02"
+
+[agent]
+user = "agent"
+timeout_sec = 900.0
+
+[verifier]
+user = "root"
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "hop ready"
+interval_sec = 2.0
+timeout_sec = 3.0
+retries = 15

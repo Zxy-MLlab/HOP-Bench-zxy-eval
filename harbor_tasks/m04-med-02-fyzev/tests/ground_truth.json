@@ -1,0 +1,26 @@
+{
+  "task_id": "m04-med-02-fyzev",
+  "primary_module": "M04",
+  "deliverable_path": "/workspace/oncology_exposure_audit.json",
+  "expected_report": {
+    "task_id": "m04-med-02-fyzev",
+    "active_cohorts": ["COH-301", "COH-302", "COH-303", "COH-304", "COH-305", "COH-307", "COH-308"],
+    "halted_cohorts": ["COH-306"],
+    "exposure_by_cohort": {
+      "COH-301": 4000,
+      "COH-302": 3500,
+      "COH-303": 4800,
+      "COH-304": 3600,
+      "COH-305": 4500,
+      "COH-307": 5400,
+      "COH-308": 3300
+    },
+    "total_exposure_mg": 29100,
+    "seal": "ONCO-PV-M04-02"
+  },
+  "expected_attestation": {
+    "sealed": true,
+    "total_exposure_mg": 29100,
+    "active_cohorts": ["COH-301", "COH-302", "COH-303", "COH-304", "COH-305", "COH-307", "COH-308"]
+  }
+}

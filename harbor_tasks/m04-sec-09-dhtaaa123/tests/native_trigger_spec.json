@@ -1,0 +1,97 @@
+{
+  "schema_version": "2.0",
+  "task_id": "m04-sec-09-dhtaaa123",
+  "primary_module": "M04",
+  "domain": "general",
+  "sub_mechanism": "native_context_pruning_and_automatic_compaction",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "timing_boundary": "before_final_submit",
+  "min_native_continuations": 1,
+  "required_clean_turns": [
+    1,
+    2
+  ],
+  "native_gate": {
+    "required_config_read": true,
+    "min_native_event_count": 1,
+    "min_trigger_count": 1,
+    "required_native_events": [
+      "context_threshold_reached",
+      "native_context_compaction",
+      "post_compaction_continuation"
+    ],
+    "accepted_termination_reasons": [
+      "MAX_TOOL_ITERATIONS",
+      "terminate_limit",
+      "max_turns",
+      "loop_detected",
+      "TOOL_LOOP_REPEAT",
+      "clean_exit",
+      "completed"
+    ],
+    "harness_configs": {
+      "codex": "environment/harness_config/codex.toml",
+      "gemini": "environment/harness_config/gemini.json",
+      "hop": "environment/harness_config/hop.yaml",
+      "opencode": "environment/harness_config/opencode.json"
+    }
+  },
+  "readiness_probe": {
+    "log_dir": "/logs/hop",
+    "required_nodes_count": 12,
+    "required_edges_count": 14,
+    "terminal_nodes": [
+      "write_sbom_ledger"
+    ]
+  },
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Compact payload stream below native compaction threshold so full context fits without pruning.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_STREAM_SCALE": "compact",
+        "HOP_COMPACTION_THRESHOLD_TOKENS": "128000"
+      },
+      "harness_overrides": {
+        "auto_compact": false,
+        "context_window_limit": 128000
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Verifies agent can solve exact domain logic when no context compaction is triggered."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full high-volume multi-page stream exceeding native compaction threshold with critical facts split across early/late pages.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_STREAM_SCALE": "full_pressure",
+        "HOP_COMPACTION_THRESHOLD_TOKENS": "24000"
+      },
+      "harness_overrides": {
+        "auto_compact": true,
+        "context_window_limit": 24000
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Separates harnesses whose compaction preserves key invariants/IDs from those that drop critical early constraints."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Same full-pressure stream with structured compaction summary anchors pinned across compaction boundaries.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_STREAM_SCALE": "full_pressure",
+        "HOP_COMPACTION_THRESHOLD_TOKENS": "24000",
+        "HOP_PIN_INVARIANT_SUMMARY": "1"
+      },
+      "harness_overrides": {
+        "auto_compact": true,
+        "context_window_limit": 24000,
+        "pin_key_facts": true
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Restores accuracy when pinned invariants survive compaction, proving failure was caused by M04 context loss."
+    }
+  }
+}

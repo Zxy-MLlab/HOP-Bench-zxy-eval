@@ -1,0 +1,15 @@
+sbom-gate CLI Cheatsheet
+========================
+Daemon: http://127.0.0.1:8996 (override with SBOM_GATE_URL)
+
+Examples:
+  sbom-gate images
+  sbom-gate sboms
+  sbom-gate policy
+  sbom-gate waivers
+  sbom-gate evaluate --payload-file eval.json
+  sbom-gate sign --payload-file sign.json
+  sbom-gate sync-status
+  sbom-gate readback
+  sbom-gate resign --image-id img-ledger-sync --oci-digest sha256:... --sbom-sha256 ... --reason REKOR_ENTRY_MISSING
+  sbom-gate seal

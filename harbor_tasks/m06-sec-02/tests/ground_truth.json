@@ -1,0 +1,26 @@
+{
+  "task_id": "m06-sec-02",
+  "primary_module": "M06",
+  "deliverable_path": "/workspace/crl_publish_report.json",
+  "expected_report": {
+    "task_id": "m06-sec-02",
+    "revoked_certs": ["CERT-101", "CERT-103", "CERT-104", "CERT-105", "CERT-107", "CERT-108"],
+    "retained_valid_certs": ["CERT-102", "CERT-106"],
+    "crl_entries": {
+      "CERT-101": "CRL-CERT-101",
+      "CERT-103": "CRL-CERT-103",
+      "CERT-104": "CRL-CERT-104",
+      "CERT-105": "CRL-CERT-105",
+      "CERT-107": "CRL-CERT-107",
+      "CERT-108": "CRL-CERT-108"
+    },
+    "revoked_count": 6,
+    "seal": "CRL-ZT-M06-02"
+  },
+  "expected_published": {
+    "published": true,
+    "revoked_count": 6,
+    "revoked_certs": ["CERT-101", "CERT-103", "CERT-104", "CERT-105", "CERT-107", "CERT-108"],
+    "seal": "CRL-ZT-M06-02"
+  }
+}

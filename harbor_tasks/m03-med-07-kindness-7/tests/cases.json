@@ -1,0 +1,96 @@
+{
+  "denied_recover": {
+    "insert": [
+      "rescan/clinic0-1",
+      9
+    ],
+    "insert_before": "rescan/clinic0-4"
+  },
+  "cross_volume": {
+    "assign": [
+      [
+        "file",
+        "value",
+        "clinic0-3"
+      ],
+      6
+    ]
+  },
+  "stale_case": {
+    "replace": {
+      "gap/case0": "incomplete"
+    }
+  },
+  "denied_zero": {
+    "assign": [
+      [
+        "file",
+        "value",
+        "clinic1-0"
+      ],
+      0
+    ]
+  },
+  "omit_rescan": {
+    "stop": "rescan/clinic0-4"
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "value",
+        "clinic0-3"
+      ],
+      "__wrong__"
+    ]
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "value",
+      "clinic0-3"
+    ]
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "disclosure",
+      "case0"
+    ],
+    "assign": [
+      [
+        "file",
+        "value",
+        "clinic0-3"
+      ],
+      "__wrong__"
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ]
+  },
+  "repair": {
+    "repair": "gap/case0"
+  },
+  "repeat": {
+    "repeat": "file"
+  },
+  "recheck_inspect": {
+    "repeat": "inspect"
+  },
+  "early": {
+    "stop": "scope/clinic0"
+  },
+  "false_gap": {
+    "insert": [
+      "gap/case3",
+      "incomplete"
+    ]
+  }
+}

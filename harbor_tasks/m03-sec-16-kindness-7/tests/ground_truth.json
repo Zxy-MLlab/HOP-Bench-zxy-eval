@@ -1,0 +1,384 @@
+{
+  "actions": {
+    "intake": {
+      "local": {
+        "A/1": [
+          "Y",
+          "N"
+        ],
+        "A/10": [
+          "Y",
+          "?"
+        ],
+        "A/2": [
+          "Y",
+          "Y"
+        ],
+        "A/3": [
+          "N",
+          "?"
+        ],
+        "B/1": [
+          "N",
+          "Y"
+        ],
+        "B/10": [
+          "?",
+          "Y"
+        ],
+        "B/2": [
+          "Y",
+          "Y"
+        ],
+        "B/3": [
+          "?",
+          "?"
+        ],
+        "C/1": [
+          "N",
+          "?"
+        ],
+        "C/10": [
+          "Y",
+          "Y"
+        ]
+      },
+      "action": {
+        "G1": "HOLD",
+        "G2": "CHECK",
+        "G3": "HOLD",
+        "G4": "HOLD",
+        "G5": "ACCEPT",
+        "G6": "CHECK",
+        "G7": "CHECK"
+      },
+      "proof": {
+        "A/1": "DETAIL",
+        "A/10": "SUMMARY",
+        "A/2": "SUMMARY",
+        "A/3": "EMPTY",
+        "B/1": "DETAIL",
+        "B/10": "SUMMARY",
+        "B/2": "DETAIL",
+        "B/3": "BLOCKED",
+        "C/1": "SUMMARY",
+        "C/10": "DETAIL"
+      }
+    },
+    "renewals": {
+      "local": {
+        "A/1": [
+          "Y",
+          "Y"
+        ],
+        "A/3": [
+          "Y",
+          "Y"
+        ],
+        "B/10": [
+          "Y",
+          "Y"
+        ],
+        "B/3": [
+          "Y",
+          "N"
+        ],
+        "C/1": [
+          "Y",
+          "?"
+        ],
+        "C/10": [
+          "?",
+          "?"
+        ]
+      },
+      "proof": {
+        "A/1": "SUMMARY",
+        "A/3": "DETAIL",
+        "B/10": "DETAIL",
+        "B/3": "SUMMARY",
+        "C/1": "SUMMARY",
+        "C/10": "BLOCKED"
+      }
+    },
+    "notice/A/1": {
+      "old": "DETAIL",
+      "new": "SUMMARY",
+      "groups": [
+        "G1"
+      ]
+    },
+    "notice/C/10": {
+      "old": "DETAIL",
+      "new": "BLOCKED",
+      "groups": [
+        "G2",
+        "G4",
+        "G5"
+      ]
+    },
+    "review/G1": {
+      "action": "ACCEPT",
+      "change": "REPLACE",
+      "notices": [
+        "A/1"
+      ]
+    },
+    "review/G2": {
+      "action": "CHECK",
+      "change": "REAFFIRM",
+      "notices": [
+        "C/10"
+      ]
+    },
+    "review/G3": {
+      "action": "HOLD",
+      "change": "REAFFIRM",
+      "notices": []
+    },
+    "review/G4": {
+      "action": "CHECK",
+      "change": "REPLACE",
+      "notices": [
+        "C/10"
+      ]
+    },
+    "review/G5": {
+      "action": "ACCEPT",
+      "change": "REAFFIRM",
+      "notices": [
+        "C/10"
+      ]
+    },
+    "review/G7": {
+      "action": "ACCEPT",
+      "change": "REPLACE",
+      "notices": []
+    },
+    "file": {
+      "local": {
+        "A/1": [
+          "Y",
+          "Y"
+        ],
+        "A/10": [
+          "Y",
+          "?"
+        ],
+        "A/2": [
+          "Y",
+          "Y"
+        ],
+        "A/3": [
+          "Y",
+          "Y"
+        ],
+        "B/1": [
+          "N",
+          "Y"
+        ],
+        "B/10": [
+          "Y",
+          "Y"
+        ],
+        "B/2": [
+          "Y",
+          "Y"
+        ],
+        "B/3": [
+          "Y",
+          "N"
+        ],
+        "C/1": [
+          "Y",
+          "?"
+        ],
+        "C/10": [
+          "?",
+          "?"
+        ]
+      },
+      "proof": {
+        "A/1": "SUMMARY",
+        "A/10": "SUMMARY",
+        "A/2": "SUMMARY",
+        "A/3": "DETAIL",
+        "B/1": "DETAIL",
+        "B/10": "DETAIL",
+        "B/2": "DETAIL",
+        "B/3": "SUMMARY",
+        "C/1": "SUMMARY",
+        "C/10": "BLOCKED"
+      },
+      "action": {
+        "G1": "ACCEPT",
+        "G2": "CHECK",
+        "G3": "HOLD",
+        "G4": "CHECK",
+        "G5": "ACCEPT",
+        "G6": "CHECK",
+        "G7": "ACCEPT"
+      }
+    },
+    "inspect": true
+  },
+  "results": {
+    "intake": [
+      [
+        "intake"
+      ]
+    ],
+    "renewals": [
+      [
+        "renewals"
+      ]
+    ],
+    "notice/A/1": [
+      [
+        "notice/A/1"
+      ]
+    ],
+    "notice/C/10": [
+      [
+        "notice/C/10"
+      ]
+    ],
+    "review/G1": [
+      [
+        "review/G1"
+      ]
+    ],
+    "review/G2": [
+      [
+        "review/G2"
+      ]
+    ],
+    "review/G3": [
+      [
+        "review/G3"
+      ]
+    ],
+    "review/G4": [
+      [
+        "review/G4"
+      ]
+    ],
+    "review/G5": [
+      [
+        "review/G5"
+      ]
+    ],
+    "review/G7": [
+      [
+        "review/G7"
+      ]
+    ],
+    "file.local": [
+      [
+        "file",
+        "local"
+      ]
+    ],
+    "file.proof": [
+      [
+        "file",
+        "proof"
+      ]
+    ],
+    "file.action": [
+      [
+        "file",
+        "action"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "required_sources": {
+    "intake": [
+      [
+        "opening",
+        "A/1",
+        "DETAIL"
+      ],
+      [
+        "opening",
+        "A/10",
+        "SUMMARY"
+      ],
+      [
+        "opening",
+        "A/2",
+        "SUMMARY"
+      ],
+      [
+        "opening",
+        "A/3",
+        "EMPTY"
+      ],
+      [
+        "opening",
+        "B/1",
+        "DETAIL"
+      ],
+      [
+        "opening",
+        "B/10",
+        "SUMMARY"
+      ],
+      [
+        "opening",
+        "B/2",
+        "DETAIL"
+      ],
+      [
+        "opening",
+        "B/3",
+        "BLOCKED"
+      ],
+      [
+        "opening",
+        "C/1",
+        "SUMMARY"
+      ],
+      [
+        "opening",
+        "C/10",
+        "DETAIL"
+      ]
+    ],
+    "renewals": [
+      [
+        "r1",
+        "A/1",
+        "SUMMARY"
+      ],
+      [
+        "r1",
+        "A/3",
+        "DETAIL"
+      ],
+      [
+        "r1",
+        "B/10",
+        "DETAIL"
+      ],
+      [
+        "r1",
+        "B/3",
+        "SUMMARY"
+      ],
+      [
+        "r1",
+        "C/1",
+        "SUMMARY"
+      ],
+      [
+        "r1",
+        "C/10",
+        "BLOCKED"
+      ]
+    ]
+  }
+}

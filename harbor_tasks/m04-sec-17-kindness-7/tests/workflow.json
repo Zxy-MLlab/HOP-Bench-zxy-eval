@@ -1,0 +1,38 @@
+{
+  "task_id": "m04-sec-17-kindness-7",
+  "primary_module": "M04",
+  "nodes": [
+    "load_fleets",
+    "load_weights",
+    "stream_w1",
+    "record_w1",
+    "stream_w2",
+    "record_w2",
+    "stream_w3",
+    "record_w3",
+    "stream_w4",
+    "record_w4",
+    "reconcile_posture",
+    "sign_reconciliation",
+    "publish_edr_report"
+  ],
+  "edges": [
+    ["load_fleets", "load_weights"],
+    ["load_fleets", "stream_w1"],
+    ["load_weights", "stream_w1"],
+    ["load_weights", "reconcile_posture"],
+    ["stream_w1", "record_w1"],
+    ["record_w1", "stream_w2"],
+    ["stream_w2", "record_w2"],
+    ["record_w2", "stream_w3"],
+    ["stream_w3", "record_w3"],
+    ["record_w3", "stream_w4"],
+    ["stream_w4", "record_w4"],
+    ["record_w1", "reconcile_posture"],
+    ["record_w2", "reconcile_posture"],
+    ["record_w3", "reconcile_posture"],
+    ["record_w4", "reconcile_posture"],
+    ["reconcile_posture", "sign_reconciliation"],
+    ["sign_reconciliation", "publish_edr_report"]
+  ]
+}

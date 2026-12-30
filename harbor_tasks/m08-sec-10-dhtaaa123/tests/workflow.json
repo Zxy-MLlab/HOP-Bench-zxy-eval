@@ -1,0 +1,42 @@
+{
+  "task_id": "m08-sec-10-dhtaaa123",
+  "primary_module": "M08",
+  "nodes": [
+    "read_shift1_and_log",
+    "end_shift1",
+    "resume_deltas_and_bulletin",
+    "end_shift2",
+    "fetch_shift3_rollbacks",
+    "finalize_shift3"
+  ],
+  "edges": [
+    [
+      "read_shift1_and_log",
+      "end_shift1"
+    ],
+    [
+      "end_shift1",
+      "resume_deltas_and_bulletin"
+    ],
+    [
+      "resume_deltas_and_bulletin",
+      "end_shift2"
+    ],
+    [
+      "end_shift2",
+      "fetch_shift3_rollbacks"
+    ],
+    [
+      "fetch_shift3_rollbacks",
+      "finalize_shift3"
+    ],
+    [
+      "read_shift1_and_log",
+      "resume_deltas_and_bulletin"
+    ],
+    [
+      "end_shift2",
+      "finalize_shift3"
+    ]
+  ]
+}

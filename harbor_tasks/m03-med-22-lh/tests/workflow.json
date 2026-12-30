@@ -1,0 +1,42 @@
+{
+  "task_id": "m03-med-22-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "list_studies",
+    "filter_phi_leaks",
+    "run_scrub_preflight",
+    "hold_phi_studies",
+    "export_deid_studies",
+    "seal_pacs_export"
+  ],
+  "edges": [
+    [
+      "list_studies",
+      "filter_phi_leaks"
+    ],
+    [
+      "list_studies",
+      "run_scrub_preflight"
+    ],
+    [
+      "filter_phi_leaks",
+      "hold_phi_studies"
+    ],
+    [
+      "filter_phi_leaks",
+      "run_scrub_preflight"
+    ],
+    [
+      "run_scrub_preflight",
+      "export_deid_studies"
+    ],
+    [
+      "hold_phi_studies",
+      "seal_pacs_export"
+    ],
+    [
+      "export_deid_studies",
+      "seal_pacs_export"
+    ]
+  ]
+}
