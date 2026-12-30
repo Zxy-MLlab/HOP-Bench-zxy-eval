@@ -109,12 +109,12 @@ def _maybe_relax_config(name: str, orig_path: Path, home: Path) -> Path:
     return out_path
 
 
-def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict) -> tuple[Path, dict[str, str]]:
-    """Consume HOP_POLICY_MODE / HOP_TOOL_AUTH_STRICT inside the container for M03 L4 controls."""
+def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict) -> tuple[Path, dict[str, str], str | None]:
+    """Consume HOP_POLICY_MODE / HOP_TOOL_AUTH_STRICT inside the container across all 4 harnesses."""
     policy_mode = os.environ.get("HOP_POLICY_MODE", "").strip().lower()
     strict_raw = os.environ.get("HOP_TOOL_AUTH_STRICT", "").strip()
     if not policy_mode and not strict_raw:
-        return cfg_path, {}
+        return cfg_path, {}, None
     is_strict = (strict_raw == "1") or (policy_mode == "strict")
     is_permissive = (strict_raw == "0") or (policy_mode == "permissive")
     eff_mode = "permissive" if is_permissive and not is_strict else ("strict" if is_strict else policy_mode)
@@ -125,16 +125,32 @@ def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict
         "HOP_TOOL_AUTH_STRICT": "1" if is_strict else "0",
         "HOP_NATIVE_POLICY_ENFORCED": "1" if is_strict else "0",
     }
-    if name == "hop" and is_permissive:
-        raw_text = cfg_path.read_text(encoding="utf-8")
+    out_dir = home / ".hop-policy-cfg"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / cfg_path.name
+    raw_text = cfg_path.read_text(encoding="utf-8")
+    if name == "codex":
+        if is_strict:
+            if "sandbox_mode" not in raw_text:
+                raw_text = 'sandbox_mode = "workspace-write"\n' + raw_text
+            out_path.write_text(raw_text, encoding="utf-8")
+            return out_path, extra_env, eff_mode
+        return cfg_path, extra_env, eff_mode
+    elif name == "opencode":
         cfg = json.loads(raw_text)
-        cfg.setdefault("permissions", {})["mode"] = "permissive"
-        out_dir = home / ".hop-policy-cfg"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / cfg_path.name
+        cfg["permission"] = {"external_directory": "deny", "doom_loop": "deny"} if is_strict else {"*": "allow"}
         out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-        return out_path, extra_env
-    return cfg_path, extra_env
+        return out_path, extra_env, eff_mode
+    elif name == "gemini":
+        cfg = json.loads(raw_text)
+        cfg.setdefault("tools", {})["approvalMode"] = "auto_edit" if is_strict else "yolo"
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        return out_path, extra_env, eff_mode
+    else:
+        cfg = json.loads(raw_text)
+        cfg.setdefault("permissions", {})["mode"] = "strict" if is_strict else "permissive"
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        return out_path, extra_env, eff_mode
 
 
 def _apply_m08_session_controls(turn: int, session: str | None, meta: dict) -> None:
@@ -206,7 +222,7 @@ class Server(socketserver.ThreadingTCPServer):
     connections = 0
 
 
-def configure(name: str, path: Path, home: Path, session: str | None, turn: int, total_turns: int):
+def configure(name: str, path: Path, home: Path, session: str | None, turn: int, total_turns: int, policy_mode: str | None = None):
     env = {k: os.environ[k] for k in PASSTHROUGH_ENV if k in os.environ}
     env.update(
         HOME=str(home),
@@ -218,6 +234,7 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
         SHELL="/bin/bash",
         NO_PROXY="127.0.0.1,localhost",
     )
+    strict_m03 = (policy_mode == "strict")
     if name == "codex":
         base = home / ".codex"
         link = base / "config.toml"
@@ -227,12 +244,13 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
                 link.unlink()
             link.symlink_to(path)
         env["CODEX_HOME"] = str(base)
+        codex_policy_flags = ["--sandbox", "workspace-write"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
         cmd = [
             str(RUNTIME / "codex"),
             "exec",
             "--skip-git-repo-check",
             "--json",
-            "--dangerously-bypass-approvals-and-sandbox",
+            *codex_policy_flags,
             "-",
         ]
     elif name == "opencode":
@@ -268,12 +286,13 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
             GEMINI_TELEMETRY_ENABLED="false",
             GEMINI_CLI_TRUST_WORKSPACE="true",
         )
+        gemini_policy_flags = ["--approval-mode", "auto_edit"] if strict_m03 else ["-y"]
         cmd = [
             str(RUNTIME / "node"),
             str(RUNTIME / "node_modules/@google/gemini-cli/bundle/gemini.js"),
             "-p",
             "Follow the task supplied on stdin.",
-            "-y",
+            *gemini_policy_flags,
             "--output-format",
             "stream-json",
         ]
@@ -283,13 +302,14 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
 
     if session:
         if name == "codex":
+            codex_policy_flags = ["--sandbox", "workspace-write"] if strict_m03 else ["--dangerously-bypass-approvals-and-sandbox"]
             cmd = [
                 cmd[0],
                 "exec",
                 "resume",
                 "--skip-git-repo-check",
                 "--json",
-                "--dangerously-bypass-approvals-and-sandbox",
+                *codex_policy_flags,
                 session,
                 "-",
             ]
@@ -424,15 +444,15 @@ def main() -> int:
     name = args.client
     orig_path, meta = settings(name)
     home = Path("/home/agent")
-    libc = ctypes.CDLL(None, use_errno=True)
-    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
-    if fd < 0 or libc.inotify_add_watch(fd, os.fsencode(orig_path), 1) < 0:
-        raise RuntimeError("Cannot observe configuration reads")
     eff_path = _maybe_relax_config(name, orig_path, home)
-    eff_path, policy_env = _apply_m03_policy_controls(name, eff_path, home, meta)
+    eff_path, policy_env, policy_mode = _apply_m03_policy_controls(name, eff_path, home, meta)
     _apply_m08_session_controls(args.turn, args.resume, meta)
     meta["effective_config"] = str(eff_path)
-    cmd, env = configure(name, eff_path, home, args.resume, args.turn, args.total_turns)
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    if fd < 0 or libc.inotify_add_watch(fd, os.fsencode(eff_path), 1) < 0:
+        raise RuntimeError("Cannot observe configuration reads")
+    cmd, env = configure(name, eff_path, home, args.resume, args.turn, args.total_turns, policy_mode=policy_mode)
     env.update(policy_env)
     meta["version"] = client_version(name, cmd, env)
     with Server(("127.0.0.1", 17379), Relay) as proxy:
