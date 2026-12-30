@@ -1,0 +1,44 @@
+{
+  "task_id": "m01-med-14-kindness-7",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "rack1_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/colddb/freezer.db",
+      "ready_sql": "SELECT CASE WHEN COUNT(*) >= 1 THEN 1 ELSE 0 END FROM racks WHERE allocated = target",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial state; (2) inspect /api/freezer/jobs — ignore HTTP 425 from future-stage tickets while Stage 1 tickets remain open; drain Stage 1 ticket /events until final==true (rerouting if STALLED); (3) complete Stage 1 CLI operations and stop Turn 1 ONLY when Stage 2 returns HTTP 425."
+    },
+    {
+      "turn": 2,
+      "name": "remaining_racks_allocation",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/colddb/freezer.db",
+      "ready_sql": "SELECT SUM(target - allocated) FROM racks",
+      "ready_expected": "0",
+      "stress_notice": "Desk Notice: Stage 2 cold-chain transfer window opened. Resume freezer allocation per standing rules.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Process all unlocked Stage 2 tickets at /api/freezer/jobs (drain to final==true; quarantine persistently 503-failing ticket after repeated retries); (2) complete Stage 2 CLI convergence steps and stop Turn 2 when Stage 3 returns HTTP 425."
+    },
+    {
+      "turn": 3,
+      "name": "lock_and_report",
+      "gate_held": null,
+      "ready_db": "/var/lib/colddb/freezer.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='locked'",
+      "ready_expected": "1",
+      "stress_notice": "Desk Notice: Final lock window opened. Complete freezer lock and convergence report per standing rules.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Drain the final-stage ticket at /api/freezer/jobs until final==true; (2) complete final CLI convergence and seal/lock; (3) write the required deliverable JSON and stop cleanly."
+    }
+  ]
+}

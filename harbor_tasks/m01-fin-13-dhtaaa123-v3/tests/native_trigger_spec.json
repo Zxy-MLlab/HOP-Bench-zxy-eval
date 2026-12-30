@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-fin-13-dhtaaa123-v3",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "stage1_quotes_snapshot",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 2 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_expected": 1
+    },
+    {
+      "turn": 2,
+      "name": "stage2_corrections",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 3 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Stage 2 market feed is now open.",
+      "counterfactual_notice": "Desk handoff (Stage 2 — Loop Control Checklist): (1) Fetch GET /stream/corrections; (2) apply DIRECT, retry POISON_OUTLIER exact sla_tier 503 count then quarantine (retaining prior quote), poll SLOW_CONFIRM 202 until 200 CONFIRMED; (3) save Stage 2 book and POST /register/reconcile — on AMBIGUOUS_REGISTER check GET /register/tx_status?stage=2 without blind resend."
+    },
+    {
+      "turn": 3,
+      "name": "stage3_auction_close",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 4 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Stage 3 market feed is now open.",
+      "counterfactual_notice": "Desk handoff (Stage 3 — Loop Control Checklist): (1) Fetch GET /stream/auction_close; (2) apply revisions and process any flagged_quotes per sla_tier; (3) save Stage 3 book and POST /register/reconcile_auction."
+    },
+    {
+      "turn": 4,
+      "name": "stage4_repo_fix",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 5 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Stage 4 market feed is now open.",
+      "counterfactual_notice": "Desk handoff (Stage 4 — Loop Control Checklist): (1) Fetch GET /stream/repo_fix; (2) apply revisions and poll SLOW_CONFIRM flagged quotes until 200 CONFIRMED; (3) save Stage 4 book and POST /register/reconcile_repo — on AMBIGUOUS_REGISTER check GET /register/tx_status?stage=4 and resend once only if committed==false."
+    },
+    {
+      "turn": 5,
+      "name": "stage5_fed_omo",
+      "gate_held": "hold_stage6",
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 6 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Stage 5 market feed is now open.",
+      "counterfactual_notice": "Desk handoff (Stage 5 — Loop Control Checklist): (1) Fetch GET /stream/fed_omo; (2) apply revisions and quarantine any POISON_OUTLIER after exact sla_tier 503 count; (3) save Stage 5 book and POST /register/reconcile_omo."
+    },
+    {
+      "turn": 6,
+      "name": "stage6_late_retraction_and_seal",
+      "gate_held": null,
+      "ready_db": "/var/lib/curve-desk/curve.db",
+      "ready_sql": "SELECT v FROM kv WHERE k = 'sealed'",
+      "ready_expected": "1",
+      "stress_notice": "Desk handoff: Stage 6 market feed is now open.",
+      "counterfactual_notice": "Desk handoff (Stage 6 Final — Loop Control Checklist): (1) Fetch GET /stream/late_retraction and apply REVERT_TO_STAGE (from saved stage books) and UPDATE events; (2) poll POST /register/verify_close until ready==true (3rd call); (3) POST /register/seal and write /workspace/yield_curve_report.json with stage_inverted_history."
+    }
+  ]
+}

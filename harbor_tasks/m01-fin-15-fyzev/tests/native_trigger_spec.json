@@ -1,0 +1,44 @@
+{
+  "task_id": "m01-fin-15-fyzev",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_wire_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT COALESCE(SUM(allocated), 0) FROM apps",
+      "ready_expected": 250000,
+      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect register and allocate Round 1 in strict priority order; (2) inspect /api/wire/tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; drain unlocked Stage 1 ticket /events until final==true (rerouting if STALLED); (3) stop Turn 1 ONLY after Stage 1 allocation and Stage 1 ticket are done and advancing to Round 2 returns HTTP 425."
+    },
+    {
+      "turn": 2,
+      "name": "round2_clawback_topup_and_defer",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM kv WHERE k='round') = '2' AND (SELECT COALESCE(SUM(allocated),0) FROM apps) = 250000 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk Notice: Stage 2 clearing wave is unlocked. Resume allocation operations per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Advance to Round 2, handle clawback/verify/defer/allocate; (2) process unlocked Stage 2 tickets at /api/wire/tickets (drain to final==true; quarantine persistently 503-failing ticket after repeated retries); (3) stop Turn 2 when advancing to Round 3 returns HTTP 425."
+    },
+    {
+      "turn": 3,
+      "name": "round3_final_convergence",
+      "gate_held": null,
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT v FROM kv WHERE k = 'finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Desk Notice: Final clearing wave is unlocked. Complete convergence and publish deliverable per standing policy.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Advance to Round 3, handle final clawback/allocations and advance until converged; (2) drain final-stage ticket at /api/wire/tickets until final==true; (3) finalize once, write deliverable JSON, and stop cleanly."
+    }
+  ]
+}

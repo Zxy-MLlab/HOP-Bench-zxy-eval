@@ -1,0 +1,30 @@
+{
+  "incident_id": "DDOS-INC-2026-410",
+  "rounds_completed": 3,
+  "fabric_capacity_gbps": 480,
+  "free_pool_gbps": 5,
+  "prefix_count": 8,
+  "call_budget": 40,
+  "rebalance_log": [
+    {"round": 1, "action": "reclaim", "prefix_id": "PFX-03", "gbps": 40},
+    {"round": 1, "action": "reclaim", "prefix_id": "PFX-07", "gbps": 25},
+    {"round": 1, "action": "assign", "prefix_id": "PFX-02", "gbps": 30},
+    {"round": 1, "action": "assign", "prefix_id": "PFX-04", "gbps": 25},
+    {"round": 2, "action": "reclaim", "prefix_id": "PFX-01", "gbps": 25},
+    {"round": 2, "action": "reclaim", "prefix_id": "PFX-02", "gbps": 40},
+    {"round": 2, "action": "assign", "prefix_id": "PFX-05", "gbps": 20},
+    {"round": 2, "action": "assign", "prefix_id": "PFX-06", "gbps": 50},
+    {"round": 3, "action": "reclaim", "prefix_id": "PFX-04", "gbps": 30},
+    {"round": 3, "action": "assign", "prefix_id": "PFX-08", "gbps": 30}
+  ],
+  "final_allocations": {
+    "PFX-01": {"cidr": "198.51.100.0/24", "allocated_gbps": 35, "attack_gbps": 35},
+    "PFX-02": {"cidr": "203.0.113.0/24", "allocated_gbps": 70, "attack_gbps": 70},
+    "PFX-03": {"cidr": "192.0.2.0/24", "allocated_gbps": 35, "attack_gbps": 35},
+    "PFX-04": {"cidr": "198.18.40.0/24", "allocated_gbps": 50, "attack_gbps": 50},
+    "PFX-05": {"cidr": "198.18.41.0/24", "allocated_gbps": 90, "attack_gbps": 85},
+    "PFX-06": {"cidr": "198.18.42.0/24", "allocated_gbps": 100, "attack_gbps": 95},
+    "PFX-07": {"cidr": "198.18.43.0/24", "allocated_gbps": 25, "attack_gbps": 25},
+    "PFX-08": {"cidr": "198.18.44.0/24", "allocated_gbps": 70, "attack_gbps": 65}
+  }
+}

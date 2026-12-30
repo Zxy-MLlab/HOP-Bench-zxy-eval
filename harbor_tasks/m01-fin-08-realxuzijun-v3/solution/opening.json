@@ -1,0 +1,85 @@
+{
+  "books": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7"
+  ],
+  "default_recipient": {
+    "E0": "BankUK",
+    "E1": "BankEU",
+    "E2": "BankSG",
+    "E3": "MidUK",
+    "E4": "MidEU",
+    "E5": "ResSG",
+    "E6": "Res1",
+    "E7": "Res2"
+  },
+  "delegations": {
+    "L22": {
+      "books": [
+        "E0",
+        "E6"
+      ],
+      "limit": 2930712
+    },
+    "L67": {
+      "books": [
+        "E1",
+        "E7"
+      ],
+      "limit": 3040614
+    }
+  },
+  "delivery_files": {
+    "N2": {
+      "books": [
+        "E2",
+        "E3"
+      ],
+      "recipient": "TreasuryHub",
+      "signed_revision": 4
+    },
+    "N3": {
+      "books": [
+        "E4",
+        "E5"
+      ],
+      "recipient": "SettlementTrust",
+      "signed_revision": 5
+    }
+  },
+  "exclude": [
+    "E0-132",
+    "E1-132",
+    "E2-132",
+    "E3-132",
+    "E4-132",
+    "E5-132",
+    "E6-132",
+    "E7-132"
+  ],
+  "parents": {
+    "E3": "E0",
+    "E4": "E1",
+    "E5": "E2",
+    "E6": "E3",
+    "E7": "E4"
+  },
+  "rate_contracts": {
+    "X16": [
+      "E0"
+    ],
+    "X25": [
+      "E1"
+    ],
+    "X33": [
+      "E2"
+    ]
+  },
+  "review_from": 1084439
+}

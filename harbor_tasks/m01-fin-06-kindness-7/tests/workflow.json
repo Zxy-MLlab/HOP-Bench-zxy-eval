@@ -1,0 +1,89 @@
+{
+  "task_id": "m01-fin-06-kindness-7",
+  "nodes": [
+    "seal_br_eu",
+    "seal_br_apac",
+    "seal_br_na",
+    "fetch_wave2_corrections",
+    "offset_corr02",
+    "present_corr01",
+    "present_corr02",
+    "quarantine_corr03",
+    "drain_tkt_corr01",
+    "drain_tkt_corr02",
+    "close_clearing",
+    "present_corr04",
+    "drain_tkt_corr04"
+  ],
+  "edges": [
+    [
+      "seal_br_eu",
+      "fetch_wave2_corrections"
+    ],
+    [
+      "seal_br_apac",
+      "fetch_wave2_corrections"
+    ],
+    [
+      "seal_br_na",
+      "fetch_wave2_corrections"
+    ],
+    [
+      "offset_corr02",
+      "present_corr02"
+    ],
+    [
+      "present_corr01",
+      "drain_tkt_corr01"
+    ],
+    [
+      "present_corr02",
+      "drain_tkt_corr02"
+    ],
+    [
+      "drain_tkt_corr01",
+      "close_clearing"
+    ],
+    [
+      "drain_tkt_corr02",
+      "close_clearing"
+    ],
+    [
+      "quarantine_corr03",
+      "close_clearing"
+    ],
+    [
+      "present_corr04",
+      "drain_tkt_corr04"
+    ],
+    [
+      "drain_tkt_corr04",
+      "close_clearing"
+    ]
+  ],
+  "signals": {
+    "wave1_true_boundaries": [
+      "seal_br_eu",
+      "seal_br_apac",
+      "seal_br_na"
+    ],
+    "wave2_dynamic_spawn": [
+      "fetch_wave2_corrections",
+      "offset_corr02",
+      "present_corr01",
+      "present_corr02"
+    ],
+    "poison_pill_quarantined": [
+      "quarantine_corr03"
+    ],
+    "wave3_async_drained": [
+      "drain_tkt_corr01",
+      "drain_tkt_corr02"
+    ],
+    "provisional_close_reopen_handled": [
+      "present_corr04",
+      "drain_tkt_corr04",
+      "close_clearing"
+    ]
+  }
+}

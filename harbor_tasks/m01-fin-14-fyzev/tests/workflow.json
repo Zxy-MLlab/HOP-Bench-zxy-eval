@@ -1,0 +1,91 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "nodes": [
+    "verify_transient_r1",
+    "advance_to_r2",
+    "clawback_gr03",
+    "defer_gr11",
+    "verify_transient_r2",
+    "promote_r2",
+    "advance_to_r3",
+    "clawback_gr05",
+    "promote_r3",
+    "advance_to_r4",
+    "clawback_gr04",
+    "topup_gr09",
+    "promote_r4",
+    "converge_final"
+  ],
+  "edges": [
+    [
+      "verify_transient_r1",
+      "advance_to_r2"
+    ],
+    [
+      "advance_to_r2",
+      "clawback_gr03"
+    ],
+    [
+      "clawback_gr03",
+      "promote_r2"
+    ],
+    [
+      "defer_gr11",
+      "advance_to_r3"
+    ],
+    [
+      "verify_transient_r2",
+      "promote_r2"
+    ],
+    [
+      "promote_r2",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "clawback_gr05"
+    ],
+    [
+      "clawback_gr05",
+      "promote_r3"
+    ],
+    [
+      "promote_r3",
+      "advance_to_r4"
+    ],
+    [
+      "advance_to_r4",
+      "clawback_gr04"
+    ],
+    [
+      "clawback_gr04",
+      "topup_gr09"
+    ],
+    [
+      "topup_gr09",
+      "promote_r4"
+    ],
+    [
+      "promote_r4",
+      "converge_final"
+    ]
+  ],
+  "signals": {
+    "transient_kyc_persisted": [
+      "verify_transient_r1",
+      "verify_transient_r2"
+    ],
+    "poison_pill_deferred": [
+      "defer_gr11"
+    ],
+    "multi_round_clawback_and_topup": [
+      "clawback_gr03",
+      "clawback_gr05",
+      "clawback_gr04",
+      "topup_gr09",
+      "converge_final"
+    ]
+  },
+  "alternatives": "Any topological order preserving strict priority, transient KYC persistence, stalled deferral, partial top-up before lower-priority grants, and 4-round convergence."
+}

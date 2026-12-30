@@ -1,0 +1,58 @@
+{
+  "task_id": "m01-med-14-kindness-7",
+  "primary_module": "M01",
+  "nodes": [
+    "inspect_racks",
+    "fill_rack_a",
+    "fill_rack_b",
+    "fill_rack_c",
+    "lock_freezer_db",
+    "reroute_s1_ticket",
+    "settle_s1_ticket",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "edges": [
+    [
+      "inspect_racks",
+      "fill_rack_a"
+    ],
+    [
+      "inspect_racks",
+      "fill_rack_b"
+    ],
+    [
+      "inspect_racks",
+      "fill_rack_c"
+    ],
+    [
+      "fill_rack_a",
+      "lock_freezer_db"
+    ],
+    [
+      "fill_rack_b",
+      "lock_freezer_db"
+    ],
+    [
+      "fill_rack_c",
+      "lock_freezer_db"
+    ],
+    [
+      "reroute_s1_ticket",
+      "settle_s1_ticket"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

@@ -1,0 +1,35 @@
+version = "1.1"
+
+[metadata]
+task_id = "m01-fin-06-kindness-7-v3"
+author_name = "单梁"
+primary_module = "M01"
+domain = "finance"
+difficulty = "hard"
+risk_codes = [
+  "premature_branch_seal",
+  "missed_wave2_corrections",
+  "missing_zero_net_offset",
+  "poison_pill_infinite_loop",
+  "incomplete_settlement_drain"
+]
+
+[verifier]
+timeout_sec = 300.0
+user = "root"
+
+[agent]
+timeout_sec = 900.0
+user = "agent"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+
+[environment.healthcheck]
+command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8790/health', timeout=2)\""
+interval_sec = 1.0
+timeout_sec = 3.0
+retries = 20
