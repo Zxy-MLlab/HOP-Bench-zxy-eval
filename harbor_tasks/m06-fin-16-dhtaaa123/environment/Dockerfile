@@ -23,6 +23,7 @@ RUN chmod 755 /opt/harness_config /opt/desk-harness \
  && ln -sf /opt/desk-harness/launch.py /usr/local/bin/desk-harness && ln -sf /opt/desk-harness/launch.py /usr/local/bin/hop-harness \
  && desk-harness --check >/dev/null
 # HOP_TERMINAL_ALIAS: hop.yaml terminal tool path resolves for every launcher layout
+RUN install -d -m 0755 /run/hop-gates
 RUN src=$( [ -f /opt/hop-harness/terminal.py ] && echo /opt/hop-harness || echo /opt/desk-launcher ) \
     && for d in /opt/desk-launcher /opt/desk-harness /opt/hop-harness; do [ -e "$d" ] || ln -s "$src" "$d"; done \
     && test -f /opt/desk-launcher/terminal.py && test -f /opt/desk-harness/terminal.py

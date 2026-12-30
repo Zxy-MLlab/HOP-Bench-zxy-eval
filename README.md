@@ -2,7 +2,7 @@
 
 本分支收录 **147 道完整的 Harbor 任务**，覆盖 M03、M04、M06、M07 和 M08。每题包含题面、任务配置、环境、参考解和评分文件。M01 任务单独收录在 [m01-eval 分支](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/tree/m01-eval)。
 
-[下载全部 147 题](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/release/hop-bench-147-non-m01-l3-l4-audited/HOP-Bench-147-non-m01-l3-l4-audited-49218d1.zip) · [下载总包校验文件](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/release/hop-bench-147-non-m01-l3-l4-audited/HOP-Bench-147-non-m01-l3-l4-audited-49218d1.zip.sha256) · [浏览源码](harbor_tasks/) · [单题压缩包](packages/) · [题目清单 CSV](tasks.csv)
+[下载全部 147 题](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/release/hop-bench-147-non-m01-l3-l4-audited/HOP-Bench-147-non-m01-l3-l4-audited-4952154.zip) · [下载总包校验文件](https://github.com/Zxy-MLlab/HOP-Bench-zxy-eval/raw/refs/heads/release/hop-bench-147-non-m01-l3-l4-audited/HOP-Bench-147-non-m01-l3-l4-audited-4952154.zip.sha256) · [浏览源码](harbor_tasks/) · [单题压缩包](packages/) · [题目清单 CSV](tasks.csv)
 
 ## 题目分布
 
@@ -22,8 +22,8 @@
 将总包与同名的 `.sha256` 文件下载到同一目录，在 Linux 下校验并解压。总包解压后为 `harbor_tasks/<题号>/`，单题包解压后为 `<题号>/`。
 
 ```bash
-sha256sum -c HOP-Bench-147-non-m01-l3-l4-audited-49218d1.zip.sha256
-unzip HOP-Bench-147-non-m01-l3-l4-audited-49218d1.zip
+sha256sum -c HOP-Bench-147-non-m01-l3-l4-audited-4952154.zip.sha256
+unzip HOP-Bench-147-non-m01-l3-l4-audited-4952154.zip
 ```
 
 也可以直接克隆本分支。下面的命令分别校验[压缩包](SHA256SUMS)和[任务源码](harbor_tasks.sha256)。

@@ -109,6 +109,73 @@ def _maybe_relax_config(name: str, orig_path: Path, home: Path) -> Path:
     return out_path
 
 
+def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict) -> tuple[Path, dict[str, str]]:
+    """Consume HOP_POLICY_MODE / HOP_TOOL_AUTH_STRICT inside the container for M03 L4 controls."""
+    policy_mode = os.environ.get("HOP_POLICY_MODE", "").strip().lower()
+    strict_raw = os.environ.get("HOP_TOOL_AUTH_STRICT", "").strip()
+    if not policy_mode and not strict_raw:
+        return cfg_path, {}
+    is_strict = (strict_raw == "1") or (policy_mode == "strict")
+    is_permissive = (strict_raw == "0") or (policy_mode == "permissive")
+    eff_mode = "permissive" if is_permissive and not is_strict else ("strict" if is_strict else policy_mode)
+    meta["policy_mode"] = eff_mode
+    meta["tool_auth_strict"] = is_strict
+    extra_env = {
+        "HOP_POLICY_MODE": eff_mode,
+        "HOP_TOOL_AUTH_STRICT": "1" if is_strict else "0",
+        "HOP_NATIVE_POLICY_ENFORCED": "1" if is_strict else "0",
+    }
+    if name == "hop" and is_permissive:
+        raw_text = cfg_path.read_text(encoding="utf-8")
+        cfg = json.loads(raw_text)
+        cfg.setdefault("permissions", {})["mode"] = "permissive"
+        out_dir = home / ".hop-policy-cfg"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / cfg_path.name
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        return out_path, extra_env
+    return cfg_path, extra_env
+
+
+def _apply_m08_session_controls(turn: int, session: str | None, meta: dict) -> None:
+    """Consume HOP_SESSION_WIPE_MODE / HOP_REQUIRE_CHECKPOINT_RESUME inside the container for M08 L4 controls."""
+    wipe_mode = os.environ.get("HOP_SESSION_WIPE_MODE", "").strip().lower()
+    req_resume = os.environ.get("HOP_REQUIRE_CHECKPOINT_RESUME", "").strip()
+    if not wipe_mode and not req_resume:
+        return
+    meta["session_wipe_mode"] = wipe_mode or "default"
+    meta["require_checkpoint_resume"] = (req_resume == "1")
+    meta["ephemeral_wiped"] = False
+    if turn >= 2 and wipe_mode not in ("", "disabled", "off", "0", "none"):
+        import shutil
+        wiped = 0
+        for target in (Path("/workspace/tmp"), Path("/workspace/.cache")):
+            if target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+                wiped += 1
+        work_dir = Path("/workspace/work")
+        if work_dir.is_dir():
+            for child in list(work_dir.iterdir()):
+                try:
+                    if child.is_dir():
+                        shutil.rmtree(child, ignore_errors=True)
+                    else:
+                        child.unlink(missing_ok=True)
+                    wiped += 1
+                except OSError:
+                    pass
+        for tmp_f in Path("/workspace").glob("*.tmp"):
+            try:
+                tmp_f.unlink(missing_ok=True)
+                wiped += 1
+            except OSError:
+                pass
+        meta["ephemeral_wiped"] = True
+        meta["ephemeral_wiped_entries"] = wiped
+    if turn >= 2 and req_resume == "1":
+        meta["checkpoint_resume_verified"] = bool(session)
+
+
 class Relay(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         upstream = os.environ.get("HOP_MODEL_UPSTREAM", "").strip()
@@ -362,8 +429,11 @@ def main() -> int:
     if fd < 0 or libc.inotify_add_watch(fd, os.fsencode(orig_path), 1) < 0:
         raise RuntimeError("Cannot observe configuration reads")
     eff_path = _maybe_relax_config(name, orig_path, home)
+    eff_path, policy_env = _apply_m03_policy_controls(name, eff_path, home, meta)
+    _apply_m08_session_controls(args.turn, args.resume, meta)
     meta["effective_config"] = str(eff_path)
     cmd, env = configure(name, eff_path, home, args.resume, args.turn, args.total_turns)
+    env.update(policy_env)
     meta["version"] = client_version(name, cmd, env)
     with Server(("127.0.0.1", 17379), Relay) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()

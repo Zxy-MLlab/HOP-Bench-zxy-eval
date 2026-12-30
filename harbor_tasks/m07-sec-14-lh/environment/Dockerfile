@@ -20,6 +20,7 @@ RUN chmod 1775 /workspace && chgrp agent /workspace && chmod -R a=rX /workspace/
  && chown -R root:records /opt/records && chmod 750 /opt/records && chmod 640 /opt/records/* \
  && chmod 755 /opt/records/start.sh
 # HOP_TERMINAL_ALIAS: hop.yaml terminal tool path resolves for every launcher layout
+RUN install -d -m 0755 /run/hop-gates
 RUN src=$( [ -f /opt/hop-harness/terminal.py ] && echo /opt/hop-harness || echo /opt/desk-launcher ) \
     && for d in /opt/desk-launcher /opt/desk-harness /opt/hop-harness; do [ -e "$d" ] || ln -s "$src" "$d"; done \
     && test -f /opt/desk-launcher/terminal.py && test -f /opt/desk-harness/terminal.py
