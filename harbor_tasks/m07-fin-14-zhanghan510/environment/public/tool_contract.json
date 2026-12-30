@@ -1,0 +1,218 @@
+{
+  "tools": [
+    {
+      "name": "open",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "start",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "retry",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "receive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "resolve",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "custody",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bank": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mandate",
+      "description": "Current period revision, shared extra_caps, credit_grant and class distribution_mills.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "stage",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "units": {
+            "type": "object"
+          },
+          "held": {
+            "type": "array"
+          },
+          "mandate_revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "units",
+          "held",
+          "mandate_revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inspect",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "const": "latest"
+              }
+            ]
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Return the stored register at the given revision, or the latest revision and current custody cutoff if available."
+    },
+    {
+      "name": "replace",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          },
+          "units": {
+            "type": "object"
+          },
+          "held": {
+            "type": "array"
+          },
+          "mandate_revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "rev",
+          "units",
+          "held",
+          "mandate_revision"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "accrue",
+      "description": "Irrevocably accrue the current inspected interim register and open the next settlement period.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "publish",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "submit",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Seal the seven-field report including allocation_proof. See the closing requirements for its exact schema."
+    }
+  ]
+}

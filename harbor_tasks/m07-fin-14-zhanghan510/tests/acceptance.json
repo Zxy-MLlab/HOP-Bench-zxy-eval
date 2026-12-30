@@ -1,0 +1,271 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "scope": "Local service and verifier regression. No model or host participation claims.",
+  "test": "tests/self_check.py",
+  "dag_nodes": 33,
+  "dag_edges": 42,
+  "baseline_nodes": 29,
+  "baseline_edges": 38,
+  "groups": {
+    "baseline": {
+      "oracle": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "reverse": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "numbered": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "selective_custody": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      }
+    },
+    "stress": {
+      "oracle": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "reverse": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "numbered": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "selective_custody": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      }
+    },
+    "counterfactual": {
+      "oracle": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "reverse": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "numbered": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      },
+      "selective_custody": {
+        "accuracy": 1.0,
+        "completeness": 1.0,
+        "order": 1.0,
+        "focus": 1.0,
+        "total": 100.0
+      }
+    }
+  },
+  "stress_cases": {
+    "nop": {
+      "accuracy": 0.0,
+      "completeness": 0.0,
+      "order": 0.0,
+      "focus": 0.0,
+      "total": 0.0
+    },
+    "numbered": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 100.0
+    },
+    "selective_custody": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 100.0
+    },
+    "early_publish": {
+      "accuracy": 0.0,
+      "completeness": 0.454545,
+      "order": 0.5,
+      "focus": 0.9375,
+      "total": 47.301136
+    },
+    "skip_period": {
+      "accuracy": 0.0,
+      "completeness": 0.636364,
+      "order": 0.642857,
+      "focus": 0.96,
+      "total": 55.980519
+    },
+    "unseen_head": {
+      "accuracy": 0.0,
+      "completeness": 0.969697,
+      "order": 0.952381,
+      "focus": 1.0,
+      "total": 73.051948
+    },
+    "stale_writer": {
+      "accuracy": 0.0,
+      "completeness": 0.969697,
+      "order": 0.952381,
+      "focus": 1.0,
+      "total": 73.051948
+    },
+    "missing_report": {
+      "accuracy": 0.0,
+      "completeness": 0.969697,
+      "order": 0.97619,
+      "focus": 1.0,
+      "total": 73.647186
+    },
+    "stale_mandate_retry": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 0.974359,
+      "total": 99.358974
+    },
+    "recover_unchecked": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 0.974359,
+      "total": 99.358974
+    },
+    "recover_imbalance": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 0.974359,
+      "total": 99.358974
+    },
+    "recover_excess_turnover": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 0.926829,
+      "total": 98.170732
+    },
+    "blind_retry_504": {
+      "accuracy": 1.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 0.974359,
+      "total": 99.358974
+    },
+    "suboptimal_first": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "suboptimal_second": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "wrong_marginal": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "wrong_suspense": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "wrong_forced": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "boolean_balance": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "wrong_carry": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "ignore_protection": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "no_rollover": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "wrong_units": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    },
+    "leak_denied": {
+      "accuracy": 0.0,
+      "completeness": 1.0,
+      "order": 1.0,
+      "focus": 1.0,
+      "total": 75.0
+    }
+  }
+}

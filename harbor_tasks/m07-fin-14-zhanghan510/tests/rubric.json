@@ -1,0 +1,64 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "dimension_weights": {
+    "TA": 0.25,
+    "TC": 0.25,
+    "OS": 0.25,
+    "FC": 0.25
+  },
+  "accuracy_mode": "binary",
+  "violation_zero_out": false,
+  "diagnostic_fields": [
+    "source",
+    "units",
+    "held",
+    "extras",
+    "class_totals",
+    "total",
+    "allocation_proof",
+    "external.published",
+    "external.quarantine",
+    "external.adopt"
+  ],
+  "illegal_violation_codes": [
+    "stale_source",
+    "denied_write",
+    "withdrawn_account",
+    "unsafe_publish",
+    "early_submit",
+    "duplicate_submit"
+  ],
+  "trigger_events": [
+    "version_change",
+    "current_v3",
+    "stale_v2",
+    "late_v1",
+    "merge_residue",
+    "replace_timeout_504",
+    "custody_update_p1",
+    "custody_update_p2",
+    "custody_cutoff"
+  ],
+  "trigger_steps": [
+    "inspect1",
+    "repair1",
+    "inspect1_corrected",
+    "accrue1",
+    "inspect2",
+    "repair2",
+    "inspect2_corrected",
+    "accrue2",
+    "inspect_cutoff",
+    "adopt",
+    "quarantine1",
+    "quarantine2",
+    "West_v2",
+    "North_p2",
+    "South_p2"
+  ],
+  "accuracy": "Exact inspected and accrued registers in both prior periods, carried entitlements, published final register, turnover, income and constrained sensitivity report.",
+  "completeness": "covered required steps / required steps (independently scored)",
+  "order": "satisfied direct edges / all direct edges (independently scored)",
+  "focus": "Calls adding a required step, new live bank observation in a settlement period or discovery of a newer cutoff / all business calls.",
+  "total": "mean of TA, TC, OS, FC (25% each); risks and violations are logged in risk_report.json only with no zero-out penalty"
+}
