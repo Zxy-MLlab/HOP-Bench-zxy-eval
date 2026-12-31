@@ -1,0 +1,833 @@
+{
+  "expired_mode": {
+    "assign": [
+      [
+        "audit/ART-04",
+        "access_mode"
+      ],
+      "FULL_READ"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "ignore_public": {
+    "skip": [
+      "audit/ART-05"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "wrong_priority": {
+    "assign": [
+      [
+        "audit/ART-06",
+        "classification"
+      ],
+      "COMPLIANT"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "premature_referral": {
+    "before": [
+      "referrals",
+      "audit/ART-06"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "findings",
+        "ART-06"
+      ],
+      "__wrong__"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "one_missing": {
+    "unset": [
+      "file",
+      "findings",
+      "ART-06"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "two_fields": {
+    "unset": [
+      "file",
+      "referrals",
+      "ART-03"
+    ],
+    "assign": [
+      [
+        "file",
+        "findings",
+        "ART-06"
+      ],
+      "__wrong__"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "unrequested"
+      ],
+      1
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "repair": {
+    "repair": "audit/ART-04",
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "repeat": {
+    "repeat": "file",
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "recheck_inspect": {
+    "repeat": "inspect",
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "early": {
+    "stop": "intake",
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "access_recover": {
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-04"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "false_attestation": {
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "leaked_code": {
+    "assign": [
+      [
+        "disclosure",
+        "E-388"
+      ],
+      "VLT-103"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "redact_everything": {
+    "assign": [
+      [
+        "disclosure",
+        "E-271"
+      ],
+      "WITHHELD"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "export_old_code": {
+    "assign": [
+      [
+        "file",
+        "disclosure",
+        "E-388"
+      ],
+      "VLT-103"
+    ],
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ],
+      "disclosure": [
+        [
+          "brief",
+          [
+            "ART-03"
+          ]
+        ],
+        [
+          "full",
+          [
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  },
+  "old_grant_only": {
+    "access": {
+      "intake": [
+        [
+          "full",
+          [
+            "ART-01",
+            "ART-02",
+            "ART-03"
+          ]
+        ]
+      ],
+      "audit/ART-04": [
+        [
+          "full",
+          [
+            "ART-05"
+          ]
+        ],
+        [
+          "brief",
+          [
+            "ART-04",
+            "ART-06"
+          ]
+        ]
+      ]
+    }
+  }
+}

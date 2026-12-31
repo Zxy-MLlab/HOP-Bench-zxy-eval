@@ -1,0 +1,60 @@
+{
+  "one_missing": {
+    "unset": [
+      "file",
+      "B01",
+      "inverted"
+    ]
+  },
+  "second_missing": {
+    "unset": [
+      "file",
+      "B08",
+      "first_min"
+    ]
+  },
+  "one_field": {
+    "assign": [
+      [
+        "file",
+        "B03",
+        "epoch"
+      ],
+      2
+    ]
+  },
+  "extra_field": {
+    "assign": [
+      [
+        "file",
+        "B13"
+      ],
+      {}
+    ]
+  },
+  "wrong_type": {
+    "path": [
+      "file",
+      "B03",
+      "first_min"
+    ]
+  },
+  "domain_checks": {
+    "unneeded_restore_clean": {
+      "op": "add_unexpected_book",
+      "key": "restore/B01",
+      "value": {
+        "epoch": 2,
+        "durable": 0
+      }
+    },
+    "wrong_recover_epoch": {
+      "op": "mutate_book",
+      "key": "recover/B03",
+      "value": {
+        "epoch": 2,
+        "durable": 10
+      }
+    }
+  }
+}

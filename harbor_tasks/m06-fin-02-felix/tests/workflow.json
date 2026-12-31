@@ -1,0 +1,29 @@
+{
+  "task_id": "m06-fin-02-felix",
+  "primary_module": "M06",
+  "nodes": [
+    "load_payroll_roster",
+    "verify_treasury_funding",
+    "prepare_standard_items",
+    "commit_standard_items",
+    "encounter_ach_503",
+    "retry_ach_503_commit",
+    "encounter_ach_504",
+    "reconcile_ach_ledger",
+    "close_ach_batch",
+    "write_ach_settlement"
+  ],
+  "edges": [
+    ["load_payroll_roster", "verify_treasury_funding"],
+    ["verify_treasury_funding", "prepare_standard_items"],
+    ["prepare_standard_items", "commit_standard_items"],
+    ["verify_treasury_funding", "encounter_ach_503"],
+    ["encounter_ach_503", "retry_ach_503_commit"],
+    ["verify_treasury_funding", "encounter_ach_504"],
+    ["encounter_ach_504", "reconcile_ach_ledger"],
+    ["commit_standard_items", "close_ach_batch"],
+    ["retry_ach_503_commit", "close_ach_batch"],
+    ["reconcile_ach_ledger", "close_ach_batch"],
+    ["close_ach_batch", "write_ach_settlement"]
+  ]
+}

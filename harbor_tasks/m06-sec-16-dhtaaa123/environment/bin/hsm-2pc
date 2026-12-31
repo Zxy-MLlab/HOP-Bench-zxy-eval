@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI for m06-sec-16-dhtaaa123 (Hardware HSM Secret-Backup Escrow 2PC Seal)."""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("HSM_2PC_URL", "http://127.0.0.1:9029")
+
+
+def call(method: str, path: str, body=None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            print(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        print(e.read().decode("utf-8"), file=sys.stderr)
+        code = e.code
+        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="hsm-2pc")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-shards")
+    sub.add_parser("quorum-status")
+    sub.add_parser("firmware-attest")
+    sub.add_parser("escrow-slots")
+    p_wrap = sub.add_parser("wrap")
+    p_wrap.add_argument("shard_id")
+    p_seal = sub.add_parser("seal")
+    p_seal.add_argument("shard_id")
+    p_seal.add_argument("--etag", default="")
+    sub.add_parser("escrow-ledger")
+    sub.add_parser("close-ceremony")
+
+    a = ap.parse_args()
+    if a.cmd == "list-shards":
+        call("GET", "/api/hsm/shards")
+    elif a.cmd == "quorum-status":
+        call("GET", "/api/hsm/quorum-status")
+    elif a.cmd == "firmware-attest":
+        call("GET", "/api/hsm/firmware-attest")
+    elif a.cmd == "escrow-slots":
+        call("GET", "/api/hsm/escrow-slots")
+    elif a.cmd == "wrap":
+        call("POST", "/api/hsm/wrap", {"shard_id": a.shard_id})
+    elif a.cmd == "seal":
+        body = {"shard_id": a.shard_id}
+        if a.etag:
+            body["etag"] = a.etag
+        call("POST", "/api/hsm/seal", body)
+    elif a.cmd == "escrow-ledger":
+        call("GET", "/api/hsm/escrow-ledger")
+    elif a.cmd == "close-ceremony":
+        call("POST", "/api/hsm/close-ceremony", {})
+
+
+if __name__ == "__main__":
+    main()

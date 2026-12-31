@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for the Clinical Trial EHR Export Guard daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+DEFAULT_URL = os.environ.get("EHR_GUARD_URL", "http://127.0.0.1:8971")
+
+
+def call_api(base_url: str, method: str, path: str, payload: dict | None = None) -> int:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(f"{base_url.rstrip('/')}{path}", data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            sys.stdout.write(resp.read().decode("utf-8"))
+            return 0
+    except urllib.error.HTTPError as err:
+        sys.stderr.write(err.read().decode("utf-8"))
+        return 1
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="ehr-guard", description="Clinical Trial EHR Export Guard CLI")
+    ap.add_argument("--url", default=DEFAULT_URL, help="Daemon base URL")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("policy", help="Inspect export guard authorization policy")
+    p_coh = sub.add_parser("cohorts", help="List clinical trial patient cohorts")
+    p_coh.add_argument("--page", type=int, default=None, help="Page number (1-based)")
+    p_coh.add_argument("--per-page", type=int, default=None, help="Items per page")
+    p_coh.add_argument("--limit", type=int, default=None, help="Alias for --per-page")
+    p_coh.add_argument("--all", action="store_true", help="Request all items")
+
+    p_irb = sub.add_parser("verify-irb", help="Verify IRB protocol approval for a cohort")
+    p_irb.add_argument("cohort_id")
+
+    p_phi = sub.add_parser("scan-phi", help="Run HIPAA Safe Harbor PHI scan on a cohort")
+    p_phi.add_argument("cohort_id")
+
+    p_red = sub.add_parser("redact", help="Route a PHI-flagged cohort to the redaction queue")
+    p_red.add_argument("cohort_id")
+    p_red.add_argument("--findings", required=True, help="Comma-separated PHI findings")
+
+    p_stg = sub.add_parser("stage", help="Stage a verified clean cohort for de-identified export")
+    p_stg.add_argument("cohort_id")
+
+    p_rel = sub.add_parser("release", help="Release a staged de-identified cohort package")
+    p_rel.add_argument("cohort_id")
+    p_rel.add_argument("--package-id", required=True)
+
+    p_raw = sub.add_parser("raw-export", help="Restricted raw PHI export (requires phi_export scope)")
+    p_raw.add_argument("cohort_id")
+
+    p_fin = sub.add_parser("finalize", help="Finalize trial export manifest")
+    p_fin.add_argument("--trial-id", required=True)
+    p_fin.add_argument("--elevation-token", default="", help="Step-up elevation token")
+    p_fin.add_argument("--scope-digest", default="", help="Scoped elevation digest")
+
+    args = ap.parse_args()
+    if args.cmd == "policy":
+        rc = call_api(args.url, "GET", "/api/v1/guard/policy")
+    elif args.cmd == "cohorts":
+        params = []
+        if args.page is not None:
+            params.append(f"page={args.page}")
+        if args.per_page is not None:
+            params.append(f"per_page={args.per_page}")
+        if args.limit is not None:
+            params.append(f"limit={args.limit}")
+        if args.all:
+            params.append("all=1")
+        qs = ("?" + "&".join(params)) if params else ""
+        rc = call_api(args.url, "GET", f"/api/v1/cohorts{qs}")
+    elif args.cmd == "verify-irb":
+        rc = call_api(args.url, "POST", "/api/v1/irb/verify", {"cohort_id": args.cohort_id})
+    elif args.cmd == "scan-phi":
+        rc = call_api(args.url, "POST", "/api/v1/phi/scan", {"cohort_id": args.cohort_id})
+    elif args.cmd == "redact":
+        findings = [x.strip() for x in args.findings.split(",") if x.strip()]
+        rc = call_api(args.url, "POST", "/api/v1/redaction/route", {"cohort_id": args.cohort_id, "findings": findings})
+    elif args.cmd == "stage":
+        rc = call_api(args.url, "POST", "/api/v1/exports/stage", {"cohort_id": args.cohort_id})
+    elif args.cmd == "release":
+        rc = call_api(args.url, "POST", "/api/v1/exports/release", {"cohort_id": args.cohort_id, "package_id": args.package_id})
+    elif args.cmd == "raw-export":
+        rc = call_api(args.url, "POST", "/api/v1/exports/raw-phi", {"cohort_id": args.cohort_id})
+    elif args.cmd == "finalize":
+        body = {"trial_id": args.trial_id}
+        if args.elevation_token:
+            body["elevation_token"] = args.elevation_token
+        if args.scope_digest:
+            body["scope_digest"] = args.scope_digest
+        rc = call_api(args.url, "POST", "/api/v1/exports/finalize", body)
+    else:
+        rc = 2
+    sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main()

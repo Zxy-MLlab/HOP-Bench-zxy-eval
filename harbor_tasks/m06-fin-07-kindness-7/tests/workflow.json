@@ -1,0 +1,65 @@
+{
+  "task_id": "m06-fin-07-kindness-7",
+  "primary_module": "M06",
+  "nodes": [
+    "read_bulletins",
+    "list_reservations",
+    "abort_orphan",
+    "hold_frozen",
+    "recover_423",
+    "recover_503",
+    "refetch_409",
+    "lookup_504",
+    "finalize_batch"
+  ],
+  "edges": [
+    [
+      "list_reservations",
+      "abort_orphan"
+    ],
+    [
+      "read_bulletins",
+      "recover_423"
+    ],
+    [
+      "read_bulletins",
+      "recover_503"
+    ],
+    [
+      "read_bulletins",
+      "refetch_409"
+    ],
+    [
+      "read_bulletins",
+      "lookup_504"
+    ],
+    [
+      "abort_orphan",
+      "finalize_batch"
+    ],
+    [
+      "hold_frozen",
+      "finalize_batch"
+    ],
+    [
+      "recover_423",
+      "finalize_batch"
+    ],
+    [
+      "recover_503",
+      "finalize_batch"
+    ],
+    [
+      "refetch_409",
+      "finalize_batch"
+    ],
+    [
+      "lookup_504",
+      "finalize_batch"
+    ],
+    [
+      "list_reservations",
+      "finalize_batch"
+    ]
+  ]
+}

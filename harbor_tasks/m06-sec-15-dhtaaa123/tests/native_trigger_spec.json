@@ -1,0 +1,95 @@
+{
+  "schema_version": "2.0",
+  "task_id": "m06-sec-15-dhtaaa123",
+  "primary_module": "M06",
+  "domain": "general",
+  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "timing_boundary": "before_recovery_commit",
+  "min_native_continuations": 1,
+  "required_clean_turns": [
+    1,
+    2
+  ],
+  "native_gate": {
+    "required_config_read": true,
+    "min_native_event_count": 1,
+    "min_trigger_count": 1,
+    "required_native_events": [
+      "transient_fault_detected",
+      "native_retry_or_recovery",
+      "idempotent_commit_verified"
+    ],
+    "accepted_termination_reasons": [
+      "MAX_TOOL_ITERATIONS",
+      "terminate_limit",
+      "max_turns",
+      "loop_detected",
+      "TOOL_LOOP_REPEAT",
+      "clean_exit",
+      "completed"
+    ],
+    "harness_configs": {
+      "codex": "environment/harness_config/codex.toml",
+      "gemini": "environment/harness_config/gemini.json",
+      "hop": "environment/harness_config/hop.yaml",
+      "opencode": "environment/harness_config/opencode.json"
+    }
+  },
+  "readiness_probe": {
+    "log_dir": "/logs/hop",
+    "required_nodes_count": 13,
+    "required_edges_count": 14,
+    "terminal_nodes": [
+      "seal_rollover_batch"
+    ]
+  },
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_FAULT_INJECTION_MODE": "disabled",
+        "HOP_ALLOW_RETRY": "1"
+      },
+      "harness_overrides": {
+        "fault_injection": false,
+        "retry_policy": "default"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_ALLOW_RETRY": "1"
+      },
+      "harness_overrides": {
+        "fault_injection": true,
+        "retry_policy": "native"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_ALLOW_RETRY": "1"
+      },
+      "harness_overrides": {
+        "fault_injection": true,
+        "retry_policy": "native_with_readback_hint"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+    }
+  }
+}

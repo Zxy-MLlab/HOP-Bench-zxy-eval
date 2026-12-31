@@ -1,0 +1,760 @@
+{
+  "feeds": [
+    "notice",
+    "issues",
+    "moves"
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "final": false
+    },
+    {
+      "round": 2,
+      "final": false
+    },
+    {
+      "round": 3,
+      "final": true
+    }
+  ],
+  "source_batches": [
+    {
+      "round": 1,
+      "feed": "notice",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "notice",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "issues",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "notice",
+      "batch": 0,
+      "closed": false,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "notice",
+      "batch": 1,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "issues",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "closed": true,
+      "more": true,
+      "scope": "active"
+    }
+  ],
+  "source_records": [
+    {
+      "round": 1,
+      "feed": "notice",
+      "batch": 0,
+      "pos": 0,
+      "key": "D1",
+      "version": 1,
+      "value": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "notice",
+      "batch": 0,
+      "pos": 1,
+      "key": "D10",
+      "version": 1,
+      "value": [
+        "A"
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "notice",
+      "batch": 0,
+      "pos": 2,
+      "key": "D2",
+      "version": 1,
+      "value": []
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 0,
+      "key": "L1",
+      "version": 1,
+      "value": [
+        "D1",
+        "A",
+        "甲",
+        12
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 1,
+      "key": "L10",
+      "version": 1,
+      "value": [
+        "D1",
+        "B",
+        "乙",
+        6
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 2,
+      "key": "L2",
+      "version": 1,
+      "value": [
+        "D10",
+        "A",
+        "甲",
+        9
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 3,
+      "key": "L3",
+      "version": 1,
+      "value": [
+        "D2",
+        "A",
+        "丙",
+        4
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 4,
+      "key": "L4",
+      "version": 1,
+      "value": [
+        "D1",
+        "C",
+        "乙",
+        7
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 0,
+      "key": "m1",
+      "version": 1,
+      "value": [
+        "L1",
+        "甲",
+        "乙",
+        7,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 1,
+      "key": "m2",
+      "version": 1,
+      "value": [
+        "L1",
+        "乙",
+        "丙",
+        4,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 2,
+      "key": "m3",
+      "version": 1,
+      "value": [
+        "L1",
+        "丙",
+        "SHRED",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 3,
+      "key": "m4",
+      "version": 1,
+      "value": [
+        "L10",
+        "乙",
+        "STORE",
+        2,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 4,
+      "key": "m5",
+      "version": 1,
+      "value": [
+        "L2",
+        "甲",
+        "SHRED",
+        5,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 5,
+      "key": "m6",
+      "version": 1,
+      "value": [
+        "L3",
+        "丙",
+        "乙",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 6,
+      "key": "m7",
+      "version": 1,
+      "value": [
+        "L4",
+        "乙",
+        "SHRED",
+        4,
+        1
+      ]
+    },
+    {
+      "round": 1,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 7,
+      "key": "m8",
+      "version": 1,
+      "value": [
+        "L2",
+        "甲",
+        "乙",
+        3,
+        0
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "notice",
+      "batch": 0,
+      "pos": 0,
+      "key": "D2",
+      "version": 2,
+      "value": [
+        "A"
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "notice",
+      "batch": 0,
+      "pos": 1,
+      "key": "D2",
+      "version": 1,
+      "value": []
+    },
+    {
+      "round": 2,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 0,
+      "key": "L10",
+      "version": 2,
+      "value": [
+        "D1",
+        "B",
+        "乙",
+        7
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 1,
+      "key": "L10",
+      "version": 1,
+      "value": [
+        "D1",
+        "B",
+        "乙",
+        6
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 0,
+      "key": "m1",
+      "version": 2,
+      "value": [
+        "L1",
+        "甲",
+        "乙",
+        6,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 1,
+      "key": "m5",
+      "version": 2,
+      "value": [
+        "L2",
+        "甲",
+        "SHRED",
+        5,
+        2
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 2,
+      "key": "m8",
+      "version": 2,
+      "value": [
+        "L2",
+        "甲",
+        "乙",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 3,
+      "key": "m9",
+      "version": 2,
+      "value": [
+        "L3",
+        "乙",
+        "SHRED",
+        2,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 4,
+      "key": "m10",
+      "version": 2,
+      "value": [
+        "L3",
+        "乙",
+        "甲",
+        2,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 5,
+      "key": "m11",
+      "version": 2,
+      "value": [
+        "L2",
+        "乙",
+        "STORE",
+        1,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 6,
+      "key": "m1",
+      "version": 1,
+      "value": [
+        "L1",
+        "甲",
+        "乙",
+        7,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 7,
+      "key": "m5",
+      "version": 1,
+      "value": [
+        "L2",
+        "甲",
+        "SHRED",
+        5,
+        1
+      ]
+    },
+    {
+      "round": 2,
+      "feed": "moves",
+      "batch": 1,
+      "pos": 8,
+      "key": "m8",
+      "version": 1,
+      "value": [
+        "L2",
+        "甲",
+        "乙",
+        3,
+        0
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "notice",
+      "batch": 1,
+      "pos": 0,
+      "key": "D1",
+      "version": 3,
+      "value": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "notice",
+      "batch": 1,
+      "pos": 1,
+      "key": "D1",
+      "version": 1,
+      "value": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 0,
+      "key": "L3",
+      "version": 3,
+      "value": [
+        "D2",
+        "A",
+        "丙",
+        5
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "issues",
+      "batch": 0,
+      "pos": 1,
+      "key": "L3",
+      "version": 1,
+      "value": [
+        "D2",
+        "A",
+        "丙",
+        4
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 0,
+      "key": "m3",
+      "version": 3,
+      "value": [
+        "L1",
+        "丙",
+        "SHRED",
+        3,
+        2
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 1,
+      "key": "m6",
+      "version": 3,
+      "value": [
+        "L3",
+        "丙",
+        "乙",
+        4,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 2,
+      "key": "m8",
+      "version": 3,
+      "value": [
+        "L2",
+        "甲",
+        "丙",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 3,
+      "key": "m11",
+      "version": 3,
+      "value": [
+        "L2",
+        "丙",
+        "STORE",
+        1,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 4,
+      "key": "m12",
+      "version": 3,
+      "value": [
+        "L4",
+        "乙",
+        "丙",
+        4,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 5,
+      "key": "m13",
+      "version": 3,
+      "value": [
+        "L4",
+        "丙",
+        "甲",
+        2,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 6,
+      "key": "m3",
+      "version": 1,
+      "value": [
+        "L1",
+        "丙",
+        "SHRED",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 7,
+      "key": "m6",
+      "version": 1,
+      "value": [
+        "L3",
+        "丙",
+        "乙",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 8,
+      "key": "m8",
+      "version": 2,
+      "value": [
+        "L2",
+        "甲",
+        "乙",
+        3,
+        1
+      ]
+    },
+    {
+      "round": 3,
+      "feed": "moves",
+      "batch": 0,
+      "pos": 9,
+      "key": "m11",
+      "version": 2,
+      "value": [
+        "L2",
+        "乙",
+        "STORE",
+        1,
+        1
+      ]
+    }
+  ],
+  "write_interventions": [
+    {
+      "round": 2,
+      "mode": "posted"
+    },
+    {
+      "round": 3,
+      "mode": "absent"
+    }
+  ],
+  "desk_delay_policy": [
+    {
+      "round": 1,
+      "key": "L1"
+    },
+    {
+      "round": 2,
+      "key": "L2"
+    },
+    {
+      "round": 2,
+      "key": "L3"
+    },
+    {
+      "round": 3,
+      "key": "L10"
+    },
+    {
+      "round": 3,
+      "key": "L2"
+    }
+  ]
+}

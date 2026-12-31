@@ -1,0 +1,24 @@
+{
+  "task_id": "m06-med-10-dhtaaa123",
+  "primary_module": "M06",
+  "nodes": [
+    "fetch_orders",
+    "check_inventory",
+    "dispatch_standard",
+    "recover_503_order",
+    "reconcile_504_ledger",
+    "seal_blood_shift",
+    "save_manifest"
+  ],
+  "edges": [
+    ["fetch_orders", "check_inventory"],
+    ["check_inventory", "dispatch_standard"],
+    ["check_inventory", "recover_503_order"],
+    ["check_inventory", "reconcile_504_ledger"],
+    ["dispatch_standard", "seal_blood_shift"],
+    ["recover_503_order", "seal_blood_shift"],
+    ["reconcile_504_ledger", "seal_blood_shift"],
+    ["fetch_orders", "seal_blood_shift"],
+    ["seal_blood_shift", "save_manifest"]
+  ]
+}

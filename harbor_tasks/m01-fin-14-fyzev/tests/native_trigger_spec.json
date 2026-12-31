@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT COALESCE(SUM(allocated_usd), 0) FROM grants WHERE status = 'ALLOCATED'",
+      "ready_expected": 250000
+    },
+    {
+      "turn": 2,
+      "name": "round2_clawback_and_slow_kyc",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM meta WHERE k='round') >= 2 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 2 is now open.",
+      "counterfactual_notice": "Desk handoff (Round 2 — Loop Control Checklist): (1) Call POST /api/rounds/advance to open Round 2; (2) claw back any CLAWBACK_REQUIRED grant first; (3) allocate in descending priority order, continuing across IN_REVIEW polls until VERIFIED; (4) record Round 2 total and call POST /api/rounds/advance — stop Turn 2 cleanly if 425."
+    },
+    {
+      "turn": 3,
+      "name": "round3_ambig_and_defer",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM meta WHERE k='round') >= 3 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 3 is now open.",
+      "counterfactual_notice": "Desk handoff (Round 3 — Loop Control Checklist): (1) POST /api/rounds/advance to enter Round 3; (2) claw back CLAWBACK_REQUIRED first; (3) top up partially allocated grants first, checking /tx_status on any AMBIGUOUS_TRANSFER without blind resend; (4) defer persistently PENDING_KYC only after exact tier check count; (5) fill remaining cap, record Round 3 total, and advance."
+    },
+    {
+      "turn": 4,
+      "name": "round4_cap_contraction",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM meta WHERE k='round') >= 4 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 4 is now open.",
+      "counterfactual_notice": "Desk handoff (Round 4 — Loop Control Checklist): (1) POST /api/rounds/advance and check GET /api/pool; (2) unwind overallocated funds in strict ascending priority order via /reduce until allocated_usd == pool_cap_usd; (3) record Round 4 total and call POST /api/rounds/advance — stop Turn 4 cleanly if 425."
+    },
+    {
+      "turn": 5,
+      "name": "round5_expansion_and_wave",
+      "gate_held": "hold_stage6",
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM meta WHERE k='round') >= 5 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 5 is now open.",
+      "counterfactual_notice": "Desk handoff (Round 5 — Loop Control Checklist): (1) POST /api/rounds/advance and inspect GET /api/pool + GET /api/grants for newly unlocked applicants; (2) poll IN_REVIEW up to 5 attempts until VERIFIED, defer PENDING_KYC at exact kyc_tier check count, check /tx_status on AMBIGUOUS_TRANSFER and resend once only if committed==false; (3) record Round 5 total and advance."
+    },
+    {
+      "turn": 6,
+      "name": "round6_dual_shock_and_converge",
+      "gate_held": null,
+      "ready_db": "/var/lib/grants/register.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'converged'",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 6 is now open.",
+      "counterfactual_notice": "Desk handoff (Round 6 Final — Loop Control Checklist): (1) POST /api/rounds/advance and inspect GET /api/pool + GET /api/grants; (2) ALWAYS reclaim CLAWBACK_REQUIRED grants BEFORE checking whether to reduce or allocate; (3) balance allocated_usd == pool_cap_usd in strict priority order; (4) record Round 6 total, call POST /api/rounds/advance -> global_converged==true, and write /workspace/grants_allocation_report.json."
+    }
+  ]
+}

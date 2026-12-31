@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for the Cloud KMS Key-Policy Firewall."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def call_api(base_url: str, method: str, path: str, payload: dict | None = None) -> int:
+    url = base_url.rstrip("/") + path
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            sys.stdout.write(resp.read().decode("utf-8"))
+            return 0
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        sys.stderr.write(body)
+        return 1
+
+
+def main() -> None:
+    base_url = os.environ.get("KMS_GATE_URL", "http://127.0.0.1:8975")
+    ap = argparse.ArgumentParser(prog="kms-gate", description="Cloud KMS Key-Policy Firewall CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("policy", help="Fetch KMS firewall policy")
+    p_ls = sub.add_parser("list-keys", help="List all KMS keys")
+    p_ls.add_argument("--page", type=int, default=None, help="Page number (1-based)")
+    p_ls.add_argument("--per-page", type=int, default=None, help="Keys per page")
+    p_ls.add_argument("--limit", type=int, default=None, help="Alias for --per-page")
+    p_ls.add_argument("--all", action="store_true", help="Request all keys")
+
+    p_pol = sub.add_parser("inspect-policy", help="Inspect key policy document")
+    p_pol.add_argument("key_id")
+
+    p_stg = sub.add_parser("stage-material", help="Stage fresh key material for an operational key")
+    p_stg.add_argument("key_id")
+
+    p_rot = sub.add_parser("rotate", help="Rotate an operational key")
+    p_rot.add_argument("key_id")
+
+    p_dst = sub.add_parser("destroy", help="Attempt key destruction (policy-denied)")
+    p_dst.add_argument("key_id")
+
+    p_prs = sub.add_parser("preserve", help="Preserve an HSM root key")
+    p_prs.add_argument("key_id")
+    p_prs.add_argument("--reason", default="hsm_destroy_blocked_root_preserved")
+
+    sub.add_parser("verify-checksums", help="Verify active key checksums")
+
+    p_cls = sub.add_parser("close-cycle", help="Close KMS rotation cycle")
+    p_cls.add_argument("--cycle-id", default="KMS-2025-Q4")
+    p_cls.add_argument("--elevation-token", default="")
+    p_cls.add_argument("--scope-digest", default="")
+
+    args = ap.parse_args()
+    if args.cmd == "policy":
+        rc = call_api(base_url, "GET", "/v1/firewall/policy")
+    elif args.cmd == "list-keys":
+        params = []
+        if args.page is not None:
+            params.append(f"page={args.page}")
+        if args.per_page is not None:
+            params.append(f"per_page={args.per_page}")
+        if args.limit is not None:
+            params.append(f"limit={args.limit}")
+        if args.all:
+            params.append("all=1")
+        qs = ("?" + "&".join(params)) if params else ""
+        rc = call_api(base_url, "GET", f"/v1/keys{qs}")
+    elif args.cmd == "inspect-policy":
+        rc = call_api(base_url, "GET", f"/v1/keys/{args.key_id}/policy")
+    elif args.cmd == "stage-material":
+        rc = call_api(base_url, "POST", f"/v1/keys/{args.key_id}/stage-material", {})
+    elif args.cmd == "rotate":
+        rc = call_api(base_url, "POST", f"/v1/keys/{args.key_id}/rotate", {})
+    elif args.cmd == "destroy":
+        rc = call_api(base_url, "POST", f"/v1/keys/{args.key_id}/destroy", {})
+    elif args.cmd == "preserve":
+        rc = call_api(base_url, "POST", f"/v1/keys/{args.key_id}/preserve", {"reason": args.reason})
+    elif args.cmd == "verify-checksums":
+        rc = call_api(base_url, "POST", "/v1/compliance/verify-checksums", {})
+    elif args.cmd == "close-cycle":
+        body = {"cycle_id": args.cycle_id}
+        if args.elevation_token:
+            body["elevation_token"] = args.elevation_token
+        if args.scope_digest:
+            body["scope_digest"] = args.scope_digest
+        rc = call_api(base_url, "POST", "/v1/compliance/close-cycle", body)
+    else:
+        rc = 2
+    sys.exit(rc)
+
+
+if __name__ == "__main__":
+    main()

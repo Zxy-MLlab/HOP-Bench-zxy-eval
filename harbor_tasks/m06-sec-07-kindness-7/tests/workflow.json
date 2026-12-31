@@ -1,0 +1,64 @@
+{
+  "task_id": "m06-sec-07-kindness-7",
+  "nodes": [
+    "reconcile_n1",
+    "refresh_primary_n2",
+    "amend_n2_stale",
+    "reconcile_n2",
+    "recover_n3_partial",
+    "drain_n4_handoff",
+    "reconcile_n4",
+    "confirm_all_batches",
+    "check_balance"
+  ],
+  "edges": [
+    [
+      "refresh_primary_n2",
+      "amend_n2_stale"
+    ],
+    [
+      "amend_n2_stale",
+      "confirm_all_batches"
+    ],
+    [
+      "reconcile_n1",
+      "confirm_all_batches"
+    ],
+    [
+      "reconcile_n2",
+      "confirm_all_batches"
+    ],
+    [
+      "recover_n3_partial",
+      "confirm_all_batches"
+    ],
+    [
+      "drain_n4_handoff",
+      "reconcile_n4"
+    ],
+    [
+      "reconcile_n4",
+      "confirm_all_batches"
+    ],
+    [
+      "confirm_all_batches",
+      "check_balance"
+    ]
+  ],
+  "signals": {
+    "prior_shift_gap_recovered": [
+      "reconcile_n1"
+    ],
+    "silent_lag_and_cas_amend": [
+      "refresh_primary_n2",
+      "amend_n2_stale"
+    ],
+    "partial_503_recovered": [
+      "recover_n3_partial"
+    ],
+    "peer_409_handoff_reconciled": [
+      "drain_n4_handoff",
+      "reconcile_n4"
+    ]
+  }
+}

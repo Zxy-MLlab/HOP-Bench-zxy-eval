@@ -1,0 +1,43 @@
+{
+  "task_id": "m01-sec-02-fyzev",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_containment_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/idgov/idgov.db",
+      "ready_sql": "SELECT COALESCE(SUM(allocated),0) FROM apps",
+      "ready_expected": "36000"
+    },
+    {
+      "turn": 2,
+      "name": "round2_clawback_and_defer",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/idgov/idgov.db",
+      "ready_sql": "SELECT CASE WHEN (SELECT v FROM kv WHERE k='round')='2' AND (SELECT COALESCE(SUM(allocated),0) FROM apps)=36000 THEN 1 ELSE 0 END",
+      "ready_expected": "1",
+      "stress_notice": "SOC Desk Notice (Round 2 Released): Round 1 containment quota allocation is confirmed. Call `POST /api/round/advance` to enter Round 2, handle any clawback and stalled verification per policy, refill the 36,000 quota in strict priority order, and stop Turn 2 cleanly when Round 3 advance is gated (`HTTP 425`).",
+      "counterfactual_notice": "SOC Desk Notice (Round 2 Released \u2014 Loop Control Checklist): (1) POST /api/round/advance -> Round 2; (2) GET /api/register; (3) top up any partially allocated higher-priority item first; (4) verify new items in priority order and defer any perpetually stalled item; (5) refill pool to 36,000 and end Turn 2 cleanly."
+    },
+    {
+      "turn": 3,
+      "name": "round3_final_convergence",
+      "gate_held": null,
+      "ready_db": "/var/lib/idgov/idgov.db",
+      "ready_sql": "SELECT v FROM kv WHERE k='finalized'",
+      "ready_expected": "1",
+      "stress_notice": "SOC Desk Notice (Round 3+ Released): Remaining containment rounds are unlocked. Advance rounds and refill freed quota in strict priority order until `converged == true`, call `POST /api/register/finalize`, and write the required deliverable JSON.",
+      "counterfactual_notice": "SOC Desk Notice (Round 3+ Released \u2014 Loop Control Checklist): (1) POST /api/round/advance and allocate freed quota in strict priority order until converged==true; (2) POST /api/register/finalize; (3) write final report (positive allocated items only) and stop cleanly."
+    }
+  ]
+}

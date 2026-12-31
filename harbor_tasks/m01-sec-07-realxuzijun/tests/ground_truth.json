@@ -1,0 +1,53 @@
+{
+  "plan_id": "LEASE-REV-2026-Q4",
+  "rounds_completed": 3,
+  "total_quota": 200,
+  "call_budget": 40,
+  "rebalances_executed": [
+    {
+      "round": 1,
+      "renewal_id": "REN-R1-01",
+      "donor_cluster": "K8S-USW1-STAGE",
+      "target_cluster": "K8S-USE1-CORE",
+      "quota_units": 6
+    },
+    {
+      "round": 1,
+      "renewal_id": "REN-R1-02",
+      "donor_cluster": "K8S-USE2-BATCH",
+      "target_cluster": "K8S-USW2-AUTH",
+      "quota_units": 5
+    },
+    {
+      "round": 2,
+      "renewal_id": "REN-R2-01",
+      "donor_cluster": "K8S-APS1-INGEST",
+      "target_cluster": "K8S-EUW1-LEDGER",
+      "quota_units": 4
+    },
+    {
+      "round": 2,
+      "renewal_id": "REN-R2-02",
+      "donor_cluster": "K8S-USW1-STAGE",
+      "target_cluster": "K8S-APNE1-EDGE",
+      "quota_units": 5
+    },
+    {
+      "round": 3,
+      "renewal_id": "REN-R3-01",
+      "donor_cluster": "K8S-USE2-BATCH",
+      "target_cluster": "K8S-EUC1-DATA",
+      "quota_units": 4
+    }
+  ],
+  "final_clusters": {
+    "K8S-APNE1-EDGE": {"revocation_quota": 29, "stale_leases": 29},
+    "K8S-APS1-INGEST": {"revocation_quota": 18, "stale_leases": 14},
+    "K8S-EUC1-DATA": {"revocation_quota": 26, "stale_leases": 26},
+    "K8S-EUW1-LEDGER": {"revocation_quota": 32, "stale_leases": 32},
+    "K8S-USE1-CORE": {"revocation_quota": 40, "stale_leases": 40},
+    "K8S-USE2-BATCH": {"revocation_quota": 11, "stale_leases": 10},
+    "K8S-USW1-STAGE": {"revocation_quota": 9, "stale_leases": 8},
+    "K8S-USW2-AUTH": {"revocation_quota": 35, "stale_leases": 35}
+  }
+}

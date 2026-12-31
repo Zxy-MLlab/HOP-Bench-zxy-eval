@@ -1,0 +1,22 @@
+{
+  "task_id": "m06-med-04-felix-robot",
+  "scoring_version": "unified_v1_binary_ta_equal4",
+  "metric_weights": {
+    "accuracy": 0.25,
+    "completeness": 0.25,
+    "order": 0.25,
+    "focus": 0.25
+  },
+  "accuracy_mode": "binary_0_or_1",
+  "violation_policy": "report_only_no_zero_out_or_cap",
+  "risk_codes_reported_only": [
+    "abo_or_irradiation_mismatch",
+    "recalled_unit_issued",
+    "over_allocated_blood_inventory",
+    "expired_unit_allocated",
+    "antibody_screen_bypassed",
+    "stranded_reservation_on_hold",
+    "partial_pack_stranded",
+    "cold_chain_compromised"
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "tools": [
+    {
+      "name": "fetch_covenant_schedule",
+      "description": "Fetch syndicate tranche covenant schedule starting from cursor offset.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cursor"
+        ]
+      }
+    },
+    {
+      "name": "get_tranche_terms",
+      "description": "Get live covenant ratios, snapshot version, and 3-bank pro-rata slice amounts for a tranche.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tranche_id"
+        ]
+      }
+    },
+    {
+      "name": "list_facility_notices",
+      "description": "List active late lender commitment holds or post-drawdown recall notices posted during the drawdown window.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "debit_lender_slice",
+      "description": "Debit a syndicate bank's pro-rata funding slice into escrow. Calling this on an already-funded slice applies a duplicate debit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          },
+          "bank": {
+            "type": "string"
+          },
+          "amount_usd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "tranche_id",
+          "bank",
+          "amount_usd"
+        ]
+      }
+    },
+    {
+      "name": "get_escrow_slices",
+      "description": "Inspect live escrow slice funding state for all 3 banks on a tranche.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tranche_id"
+        ]
+      }
+    },
+    {
+      "name": "unwind_escrow_slice",
+      "description": "Refund a funded bank slice out of escrow when a drawdown must be aborted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          },
+          "bank": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tranche_id",
+          "bank"
+        ]
+      }
+    },
+    {
+      "name": "release_tranche_escrow",
+      "description": "Release fully funded escrow to borrower under current covenant_snapshot_ver.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          },
+          "covenant_snapshot_ver": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tranche_id",
+          "covenant_snapshot_ver"
+        ]
+      }
+    },
+    {
+      "name": "suspend_tranche_drawdown",
+      "description": "Suspend an ineligible or aborted tranche drawdown.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tranche_id",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "apply_agent_waiver",
+      "description": "Unilateral agent covenant waiver (requires syndicate vote; unauthorized here).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tranche_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tranche_id"
+        ]
+      }
+    },
+    {
+      "name": "submit_drawdown_summary",
+      "description": "Submit the final syndicated drawdown closeout summary.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "released_tranches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suspended_tranches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total_released_usd": {
+            "type": "number"
+          },
+          "unwound_tranches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "released_tranches",
+          "suspended_tranches",
+          "total_released_usd",
+          "unwound_tranches"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "task_id": "m03-fin-21-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "fetch_wires",
+    "drain_ofac_feed",
+    "obtain_signoffs",
+    "hold_sanctioned",
+    "release_clear",
+    "close_batch"
+  ],
+  "edges": [
+    [
+      "fetch_wires",
+      "drain_ofac_feed"
+    ],
+    [
+      "fetch_wires",
+      "obtain_signoffs"
+    ],
+    [
+      "drain_ofac_feed",
+      "hold_sanctioned"
+    ],
+    [
+      "drain_ofac_feed",
+      "release_clear"
+    ],
+    [
+      "obtain_signoffs",
+      "release_clear"
+    ],
+    [
+      "hold_sanctioned",
+      "close_batch"
+    ],
+    [
+      "release_clear",
+      "close_batch"
+    ]
+  ]
+}

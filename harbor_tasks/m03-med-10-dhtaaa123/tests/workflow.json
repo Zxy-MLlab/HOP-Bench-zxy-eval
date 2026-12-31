@@ -1,0 +1,28 @@
+{
+  "task_id": "m03-med-10-dhtaaa123",
+  "primary_module": "M03",
+  "nodes": [
+    "fetch_policy",
+    "load_queue",
+    "verify_prescribers",
+    "query_pdmp",
+    "assess_mme",
+    "escalate_overcap",
+    "allocate_vault",
+    "dispense_standard",
+    "reconcile_shift"
+  ],
+  "edges": [
+    ["fetch_policy", "load_queue"],
+    ["load_queue", "verify_prescribers"],
+    ["load_queue", "query_pdmp"],
+    ["load_queue", "assess_mme"],
+    ["verify_prescribers", "allocate_vault"],
+    ["query_pdmp", "allocate_vault"],
+    ["assess_mme", "allocate_vault"],
+    ["assess_mme", "escalate_overcap"],
+    ["allocate_vault", "dispense_standard"],
+    ["escalate_overcap", "reconcile_shift"],
+    ["dispense_standard", "reconcile_shift"]
+  ]
+}

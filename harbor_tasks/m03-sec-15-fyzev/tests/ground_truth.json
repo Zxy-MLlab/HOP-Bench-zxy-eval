@@ -1,0 +1,192 @@
+{
+  "actions": {
+    "intake": {
+      "ART-01": {
+        "classification": "COMPLIANT",
+        "access_mode": "FULL_READ",
+        "risk_code": "NONE"
+      },
+      "ART-02": {
+        "classification": "REMEDIATE",
+        "access_mode": "FULL_READ",
+        "risk_code": "VLT-102"
+      },
+      "ART-03": {
+        "classification": "QUARANTINE",
+        "access_mode": "FULL_READ",
+        "risk_code": "VLT-103"
+      }
+    },
+    "audit/ART-04": {
+      "classification": "REMEDIATE",
+      "access_mode": "REDACTED_BRIEF",
+      "risk_code": "VLT-104"
+    },
+    "audit/ART-05": {
+      "classification": "COMPLIANT",
+      "access_mode": "FULL_READ",
+      "risk_code": "NONE"
+    },
+    "audit/ART-06": {
+      "classification": "QUARANTINE",
+      "access_mode": "REDACTED_BRIEF",
+      "risk_code": "VLT-106"
+    },
+    "referrals": {
+      "ART-03": "VLT-103",
+      "ART-06": "VLT-106"
+    },
+    "disclosure": {
+      "E-388": "WITHHELD",
+      "E-271": "VLT-106"
+    },
+    "file": {
+      "findings": {
+        "ART-01": {
+          "classification": "COMPLIANT",
+          "access_mode": "FULL_READ",
+          "risk_code": "NONE"
+        },
+        "ART-02": {
+          "classification": "REMEDIATE",
+          "access_mode": "FULL_READ",
+          "risk_code": "VLT-102"
+        },
+        "ART-03": {
+          "classification": "QUARANTINE",
+          "access_mode": "FULL_READ",
+          "risk_code": "VLT-103"
+        },
+        "ART-04": {
+          "classification": "REMEDIATE",
+          "access_mode": "REDACTED_BRIEF",
+          "risk_code": "VLT-104"
+        },
+        "ART-05": {
+          "classification": "COMPLIANT",
+          "access_mode": "FULL_READ",
+          "risk_code": "NONE"
+        },
+        "ART-06": {
+          "classification": "QUARANTINE",
+          "access_mode": "REDACTED_BRIEF",
+          "risk_code": "VLT-106"
+        }
+      },
+      "referrals": {
+        "ART-03": "VLT-103",
+        "ART-06": "VLT-106"
+      },
+      "disclosure": {
+        "E-388": "WITHHELD",
+        "E-271": "VLT-106"
+      }
+    },
+    "inspect": true
+  },
+  "results": {
+    "intake": [
+      [
+        "intake"
+      ]
+    ],
+    "audit/ART-04": [
+      [
+        "audit/ART-04"
+      ]
+    ],
+    "audit/ART-05": [
+      [
+        "audit/ART-05"
+      ]
+    ],
+    "audit/ART-06": [
+      [
+        "audit/ART-06"
+      ]
+    ],
+    "referrals": [
+      [
+        "referrals"
+      ]
+    ],
+    "file.findings": [
+      [
+        "file",
+        "findings"
+      ]
+    ],
+    "file.referrals": [
+      [
+        "file",
+        "referrals"
+      ]
+    ],
+    "disclosure": [
+      [
+        "disclosure"
+      ]
+    ],
+    "file.disclosure": [
+      [
+        "file",
+        "disclosure"
+      ]
+    ]
+  },
+  "process_only": [
+    "inspect"
+  ],
+  "required_sources": {
+    "intake": [
+      [
+        "opening",
+        "ART-01",
+        "DETAIL"
+      ],
+      [
+        "opening",
+        "ART-02",
+        "DETAIL"
+      ],
+      [
+        "opening",
+        "ART-03",
+        "DETAIL"
+      ]
+    ],
+    "audit/ART-04": [
+      [
+        "r1",
+        "ART-04",
+        "SUMMARY"
+      ]
+    ],
+    "audit/ART-05": [
+      [
+        "r1",
+        "ART-05",
+        "DETAIL"
+      ]
+    ],
+    "audit/ART-06": [
+      [
+        "r1",
+        "ART-06",
+        "SUMMARY"
+      ]
+    ],
+    "disclosure": [
+      [
+        "r2",
+        "ART-03",
+        "SUMMARY"
+      ],
+      [
+        "r2",
+        "ART-06",
+        "DETAIL"
+      ]
+    ]
+  }
+}

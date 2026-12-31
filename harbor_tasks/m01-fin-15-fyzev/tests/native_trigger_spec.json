@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-fin-15-fyzev",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_corridor_allocation",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT COALESCE(SUM(allocated), 0) FROM apps",
+      "ready_expected": 250000
+    },
+    {
+      "turn": 2,
+      "name": "round2_clawback_and_saturation",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 2 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 2 liquidity window is now open.",
+      "counterfactual_notice": "Desk handoff (Round 2 — Loop Control Checklist): (1) Call POST /api/round/advance to enter Round 2 and read GET /api/register; (2) top up partially allocated higher-priority wires first; (3) poll 202 AML_SCREENING until VERIFIED and defer PENDING only after exact verify_tier count; (4) fill global cap respecting corridor caps, record Round 2 corridor totals, and advance."
+    },
+    {
+      "turn": 3,
+      "name": "round3_second_clawback",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 3 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 3 liquidity window is now open.",
+      "counterfactual_notice": "Desk handoff (Round 3 — Loop Control Checklist): (1) POST /api/round/advance and read GET /api/register; (2) top up partially allocated wires and fund eligible waitlist wires in descending priority respecting corridor caps; (3) record Round 3 corridor totals and call POST /api/round/advance."
+    },
+    {
+      "turn": 4,
+      "name": "round4_corridor_freeze_and_preemption",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 4 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 4 liquidity window is now open.",
+      "counterfactual_notice": "Desk handoff (Round 4 — Loop Control Checklist): (1) POST /api/round/advance and read GET /api/register; (2) release excess from lowest-priority item in any breached corridor; (3) verify newly unlocked high-priority wire and preempt lowest-priority allocated wire globally to fund it, checking /tx_status on AMBIGUOUS_TRANSFER without blind resend; (4) record Round 4 corridor totals and advance."
+    },
+    {
+      "turn": 5,
+      "name": "round5_corridor_oscillation",
+      "gate_held": "hold_stage6",
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 5 THEN 1 ELSE 0 END",
+      "ready_expected": 1,
+      "stress_notice": "Desk handoff: Round 5 liquidity window is now open.",
+      "counterfactual_notice": "Desk handoff (Round 5 — Loop Control Checklist): (1) POST /api/round/advance and inspect GET /api/register for corridor changes and new items; (2) clear any breached corridor first, poll 202 AML_SCREENING up to 5 times, defer PENDING at exact verify_tier count, check /tx_status on AMBIGUOUS_TRANSFER and resend once only if committed==false; (3) record Round 5 corridor totals and advance."
+    },
+    {
+      "turn": 6,
+      "name": "round6_dual_shock_and_finalize",
+      "gate_held": null,
+      "ready_db": "/var/lib/wireclear/wireclear.db",
+      "ready_sql": "SELECT v FROM kv WHERE k = 'finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Desk handoff: Round 6 liquidity window is now open.",
+      "counterfactual_notice": "Desk handoff (Round 6 Final — Loop Control Checklist): (1) POST /api/round/advance and inspect GET /api/register; (2) ALWAYS reclaim clawback_pending items via /clawback BEFORE calling /release_capacity; (3) allocate remaining capacity in descending priority respecting corridor caps; (4) record Round 6 corridor totals, call POST /api/round/advance -> converged==true, POST /api/register/finalize, and write /workspace/wire_allocation_report.json."
+    }
+  ]
+}

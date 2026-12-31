@@ -1,0 +1,25 @@
+# Cross-Bank Refund Ledger API (`http://127.0.0.1:8792`)
+
+- `GET /health` -> service health (exempt from call quota)
+- `GET /v1/status` -> current unlocked stage (`stage`), `settled_final`, `active_cycle`
+- `GET /v1/claims?cursor=0..` -> paginated claims feed (`next_cursor`, `eof`, `records`); ignore empty heartbeat pages while `eof == false`
+- `POST /v1/claims/{id}/approve` `{"net_cents": int}` -> approve clean active claim
+- `POST /v1/claims/{id}/freeze` `{}` -> freeze disputed active claim
+- `POST /v1/batches/commit` `{}` -> commit Stage 1 batch and snapshot Stage 1 total
+- `GET /v1/memos?stage={2..8}` -> fetch compliance bulletins for the given stage (`HTTP 425` if gated)
+- `GET /v1/tx/{tx_id}` -> inspect outcome of an `HTTP 202 AMBIGUOUS_POST` write (`committed`, `receipt_id`)
+- `POST /v1/claims/{id}/offset` `{"upheld_cents": int}` -> record issuer offset (prerequisite before `/adjust`)
+- `POST /v1/claims/{id}/adjust` `{"net_cents": int}` -> settle partially upheld claim (returns `receipt_id`)
+- `POST /v1/claims/{id}/verify` `{}` -> gateway verification (`202` slow channel until `200`; persistent `503` on degraded/audit fault)
+- `POST /v1/claims/{id}/release` `{"net_cents": int}` -> release conceded or verified claim (returns `receipt_id`)
+- `POST /v1/claims/{id}/arbitrate` `{}` -> arbitrate persistent-503 UP-ASIA dispute after exact threshold (`final_cents = 0`)
+- `POST /v1/claims/{id}/reverse` `{}` -> full reversal of late-reversed claim (returns `receipt_id`)
+- `POST /v1/claims/{id}/audit_ack` `{"reason": "HIGH_VALUE_RECALL"}` -> pre-recall audit ack for MC-EURO recalls > 10000 cents
+- `POST /v1/claims/{id}/recall` `{"recall_cents": int}` -> record partial recall (may return `202 AMBIGUOUS_POST`)
+- `POST /v1/claims/{id}/recall_rebate` `{"rebate_cents": int}` -> credit back downward revision to earlier recall (returns `receipt_id`)
+- `POST /v1/claims/{id}/clawback` `{"clawback_cents": int}` -> record interchange fee clawback (returns `receipt_id`)
+- `POST /v1/claims/{id}/hold_audit` `{}` -> place claim on compliance audit hold after exact VISA-INTL verify failure threshold
+- `POST /v1/claims/{id}/reinstate` `{"reinstate_cents": int}` -> apply partial arbitration reinstatement award (may return `202 AMBIGUOUS_POST`)
+- `POST /v1/claims/{id}/clear_audit` `{}` -> release earlier compliance audit hold
+- `GET /v1/receipts/{receipt_id}/events` -> poll settlement receipt stream until `final == true`
+- `POST /v1/settlement/finalize` `{}` -> snapshot stage total and advance through provisional reopens (`REOPENED_STAGE_3..8`) until `SETTLED_FINAL`

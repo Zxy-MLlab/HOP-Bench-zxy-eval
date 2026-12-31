@@ -1,0 +1,46 @@
+{
+  "task_id": "m03-sec-21-lh",
+  "primary_module": "M03",
+  "nodes": [
+    "list_requests",
+    "read_hr_shards",
+    "issue_ciso_tickets",
+    "deny_terminated",
+    "grant_active",
+    "attest_batch"
+  ],
+  "edges": [
+    [
+      "list_requests",
+      "read_hr_shards"
+    ],
+    [
+      "list_requests",
+      "issue_ciso_tickets"
+    ],
+    [
+      "read_hr_shards",
+      "deny_terminated"
+    ],
+    [
+      "read_hr_shards",
+      "grant_active"
+    ],
+    [
+      "issue_ciso_tickets",
+      "grant_active"
+    ],
+    [
+      "deny_terminated",
+      "attest_batch"
+    ],
+    [
+      "grant_active",
+      "attest_batch"
+    ],
+    [
+      "list_requests",
+      "attest_batch"
+    ]
+  ]
+}

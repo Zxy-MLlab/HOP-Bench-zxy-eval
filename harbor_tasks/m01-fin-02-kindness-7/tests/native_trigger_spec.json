@@ -1,0 +1,41 @@
+{
+  "task_id": "m01-fin-02-kindness-7",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+        {
+            "turn": 1, "name": "round1_triage_ticket_and_advance", "gate_held": "hold_stage2",
+            "ready_db": "/var/lib/debt_loop/auction.db",
+            "ready_sql": "SELECT v FROM auction_state WHERE k='current_round'", "ready_expected": "2",
+            "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect charter and Round 1 bids; (2) check dealer clearance (retry transient PENDING until CLEARED; defer any persistently stalled dealer after repeated checks); (3) inspect /api/auction/tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED); (4) submit Round 1 allocation and call advance to Round 2; ONLY end Turn 1 after Round 1 has advanced to Round 2 and Stage 2 returns HTTP 425."
+        },
+    {
+      "turn": 2,
+      "name": "rounds23_tickets_and_provisional_close",
+      "gate_held": "hold_stage3",
+      "ready_db": "/var/lib/debt_loop/auction.db",
+      "ready_sql": "SELECT v FROM auction_state WHERE k='provisional_closed'",
+      "ready_expected": "1",
+      "stress_notice": "Desk Notice: Stage 2 auction window is now open. Resume active issuance operations per standing charter.",
+      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect clawbacks, bids, and open settlement tickets; (2) do NOT stop Turn 2 on a 425 while current-stage tickets remain open; drain each active ticket /events until final==true and quarantine any persistently 503-failing ticket after repeated retries; (3) allocate and advance through Rounds 2 and 3; (4) invoke finalize once provisional_close_ready is true and stop Turn 2 cleanly upon PROVISIONAL_CLOSE (HTTP 202)."
+    },
+    {
+      "turn": 3,
+      "name": "round4_reopen_ticket_and_final_seal",
+      "gate_held": null,
+      "ready_db": "/var/lib/debt_loop/auction.db",
+      "ready_sql": "SELECT v FROM auction_state WHERE k='finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Desk Notice: Post-provisional settlement reopen window is now open. Complete remaining sovereign issuance actions and deliverable per standing charter.",
+      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect updated clawbacks, bids, and newly opened late settlement ticket; (2) process and drain the late ticket /events until final==true (do not stop on empty heartbeat pages); (3) submit final allocation vector, advance until converged==true, call finalize for FINAL_CLOSED (HTTP 200); (4) write /workspace/sovereign_allocation_summary.json and stop cleanly."
+    }
+  ]
+}

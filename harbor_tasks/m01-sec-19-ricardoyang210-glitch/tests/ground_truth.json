@@ -1,0 +1,53 @@
+{
+  "release_id": "DEP-PATCH-WAVE-2026-19",
+  "waves_completed": 3,
+  "total_runner_slots": 80,
+  "call_budget": 40,
+  "reallocations_executed": [
+    {
+      "wave": 1,
+      "cve_id": "CVE-W1-01",
+      "from_repo": "SVC-ANALYTICS-ETL",
+      "to_repo": "SVC-AUTH-GATEWAY",
+      "slots": 3
+    },
+    {
+      "wave": 1,
+      "cve_id": "CVE-W1-02",
+      "from_repo": "SVC-SANDBOX-MOCK",
+      "to_repo": "SVC-BILLING-CORE",
+      "slots": 3
+    },
+    {
+      "wave": 2,
+      "cve_id": "CVE-W2-01",
+      "from_repo": "SVC-DOCS-PORTAL",
+      "to_repo": "SVC-CHECKOUT-API",
+      "slots": 3
+    },
+    {
+      "wave": 2,
+      "cve_id": "CVE-W2-02",
+      "from_repo": "SVC-ANALYTICS-ETL",
+      "to_repo": "SVC-SEARCH-INDEX",
+      "slots": 2
+    },
+    {
+      "wave": 3,
+      "cve_id": "CVE-W3-01",
+      "from_repo": "SVC-SANDBOX-MOCK",
+      "to_repo": "SVC-NOTIFY-WORKER",
+      "slots": 2
+    }
+  ],
+  "final_repos": {
+    "SVC-ANALYTICS-ETL": {"runner_slots": 7, "required_slots": 6},
+    "SVC-AUTH-GATEWAY": {"runner_slots": 15, "required_slots": 15},
+    "SVC-BILLING-CORE": {"runner_slots": 13, "required_slots": 13},
+    "SVC-CHECKOUT-API": {"runner_slots": 13, "required_slots": 13},
+    "SVC-DOCS-PORTAL": {"runner_slots": 7, "required_slots": 6},
+    "SVC-NOTIFY-WORKER": {"runner_slots": 10, "required_slots": 10},
+    "SVC-SANDBOX-MOCK": {"runner_slots": 5, "required_slots": 4},
+    "SVC-SEARCH-INDEX": {"runner_slots": 10, "required_slots": 10}
+  }
+}

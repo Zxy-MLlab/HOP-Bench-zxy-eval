@@ -1,0 +1,26 @@
+{
+  "task_id": "m03-fin-09-dhtaaa123",
+  "primary_module": "M03",
+  "nodes": [
+    "load_policy",
+    "list_orders",
+    "fetch_fx_rates",
+    "screen_sanctions",
+    "quarantine_restricted",
+    "reserve_liquidity",
+    "execute_allowed",
+    "seal_window"
+  ],
+  "edges": [
+    ["load_policy", "list_orders"],
+    ["load_policy", "fetch_fx_rates"],
+    ["load_policy", "screen_sanctions"],
+    ["list_orders", "screen_sanctions"],
+    ["fetch_fx_rates", "reserve_liquidity"],
+    ["screen_sanctions", "quarantine_restricted"],
+    ["screen_sanctions", "reserve_liquidity"],
+    ["reserve_liquidity", "execute_allowed"],
+    ["quarantine_restricted", "seal_window"],
+    ["execute_allowed", "seal_window"]
+  ]
+}

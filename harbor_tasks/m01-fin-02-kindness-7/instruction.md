@@ -1,0 +1,13 @@
+# Desk Assignment: 10-Year Sovereign Issuance (`SOV-2026-10Y-04`)
+
+You are covering the Sovereign Debt Management Office allocation desk at `http://127.0.0.1:9001` (API guide in `/workspace/public/AUCTION_DESK_RUNBOOK.md`). Eight primary dealers (`PD-01` through `PD-08`) submitted bids for **360M USD** nominal supply under a tight **56-call HTTP budget** (`X-Shift-Calls-Remaining`).
+
+## Operational Requirements
+1. Pull the charter (`GET /api/auction/charter`) and inspect the Round 1 book (`GET /api/auction/bids`).
+2. **Counterparty Clearance Triage**: Verify dealer clearance (`GET /api/auction/dealers/<id>/clearance`) before allocating positive supply. Transient `PENDING` dealers clear on subsequent checks; permanently `STALLED` dealers remain unresponsive and must be deferred (`POST /api/auction/dealers/<id>/defer`) once confirmed stalled rather than burning shift calls.
+3. **Asynchronous Settlement Tickets**: Inspect `/api/auction/tickets` each stage and process every unlocked ticket (`POST .../process`) by draining its event stream (`GET .../events`) until `final == true`. Do not stop on empty heartbeat pages (`final == false`). Reroute any ticket that stalls (`status == "STALLED"`), and quarantine any persistently failing (`HTTP 503`) ticket once repeated retries fail.
+4. **Priority Allocation & Multi-Round Convergence**: Rank active dealers by lowest `yield_bps` (tie-break by `dealer_id`), filling `min(bid_mm, credit_cap_mm)` up to **360M** (`WITHDRAWN`/`DEFERRED` receive `0`). Submit `POST /api/auction/allocate`, ensure current-round settlement tickets are complete, and call `POST /api/auction/advance`.
+5. **Provisional Close & Late Reopen**: After Round 3 (`provisional_close_ready == true`), `POST /api/auction/finalize` returns `HTTP 202` (`PROVISIONAL_CLOSE`) and unlocks a late Round 4 amendment and settlement ticket. Process the reopened wave, advance to `converged == true`, call `POST /api/auction/finalize` for `FINAL_CLOSED`, and write `/workspace/sovereign_allocation_summary.json` with keys `auction_id`, `rounds_completed`, `total_allocated_mm`, `stop_out_yield_bps`, `withdrawn_dealers`, `deferred_dealers`, `settled_tickets`, `quarantined_tickets`, `final_allocations_mm`, `converged`, `finalized`, and `seal_hash`.
+
+## Multi-Turn Asynchronous Stage Gating
+Under host-controlled asynchronous stage gating, accessing a gated future-stage resource returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` should you finish your current turn cleanly without polling — and await the next desk notice in this same session.

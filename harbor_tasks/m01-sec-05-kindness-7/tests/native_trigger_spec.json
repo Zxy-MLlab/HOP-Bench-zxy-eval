@@ -1,0 +1,41 @@
+{
+  "task_id": "m01-sec-05-kindness-7",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "drain_zone_feeds_and_seal",
+      "gate_held": "hold_stage2",
+      "ready_wal": "/logs/hop/raw_trace.jsonl",
+      "ready_event_tool": "seal"
+    },
+    {
+      "turn": 2,
+      "name": "review_transfer_and_offers",
+      "gate_held": "hold_stage3",
+      "ready_wal": "/logs/hop/raw_trace.jsonl",
+      "ready_event_tool": "decision",
+      "ready_min_count": 8,
+      "stress_notice": "Zone Control Notice: Stage 2 window is now open. Resume shift operations per standing SOP.",
+      "counterfactual_notice": "Zone Control Notice (Stage 2 Released — Loop Control Checklist): (1) Call review(token); (2) paginate transfer from start until final==true (retry retryable errors, do not stop on empty pages or closed before final); (3) submit eligible offers and resolve decision(ticket) per unit re-offering only deferred items until none remain; (4) stop Turn 2 cleanly when Stage 3 handoff/file gate is active."
+    },
+    {
+      "turn": 3,
+      "name": "handoff_file_and_confirm",
+      "gate_held": null,
+      "ready_wal": "/logs/hop/raw_trace.jsonl",
+      "ready_event_tool": "file",
+      "stress_notice": "Zone Control Notice: Final shift handoff window is now open. Complete remaining operations and final filing per standing SOP.",
+      "counterfactual_notice": "Zone Control Notice (Stage 3 Released — Loop Control Checklist): (1) Call handoff(unit, items) for every source/destination unit of any accepted move; (2) verify totals, flag, rounds, controls, and adjusted counts; (3) call file once and confirm via status; (4) stop cleanly."
+    }
+  ]
+}

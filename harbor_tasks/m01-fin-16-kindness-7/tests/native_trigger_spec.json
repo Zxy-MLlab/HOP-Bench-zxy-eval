@@ -1,0 +1,54 @@
+{
+  "task_id": "m01-fin-16-kindness-7",
+  "primary_module": "M01",
+  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "gate_dir": "/run/hop-gates",
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "min_native_continuations": 2,
+  "required_clean_turns": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "stages": [
+    {
+      "turn": 1,
+      "name": "round1_handoff_and_reconcile",
+      "gate_held": "hold_stage2",
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"1/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_expected": 1
+    },
+    {
+      "turn": 2,
+      "name": "round2_handoff_and_reconcile",
+      "gate_held": "hold_stage3",
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"2/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_expected": 1,
+      "stress_notice": "清算交接通知（第 2 轮已放行）：第 1 轮台账核对已确认。请调用 `advance(round=1)` 进入第 2 轮日切更正，拉取本轮各来源直至 `closed=true`，重算全量分配并提交差量 `handoff`，遇 `UNKNOWN` 先 `lookup` 再决定是否重发，随后 `inspect` 并修复全部不一致单据直至两端同步。完成后调用 `advance(round=2)`，仅当返回 `awaiting_desk_handoff` 时结束本轮等待第 3 轮。",
+      "counterfactual_notice": "清算交接通知（第 2 轮已放行 · 循环控制核对表）：第 2 轮待办：(1) advance(round=1) 进入 round=2；(2) 分页拉取所有 feeds 至 closed=true；(3) 仅提交变更项 changes 与撤回项 withdraw（遇 UNKNOWN 先 lookup）；(4) inspect -> repair 全部差异键 -> 复检一致并记录作废回执；(5) 调用 advance(round=2)，若返回 awaiting_desk_handoff 则停止 Turn 2。"
+    },
+    {
+      "turn": 3,
+      "name": "round3_handoff_and_reconcile",
+      "gate_held": "hold_stage4",
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"3/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_expected": 1,
+      "stress_notice": "清算交接通知（第 3 轮已放行）：第 2 轮台账核对已确认。请调用 `advance(round=2)` 进入第 3 轮更正，拉取全部来源至 `closed=true`，重算分配并提交差量 `handoff`（遇 `UNKNOWN` 先 `lookup` 再决定是否重发），随后 `inspect` 并修复全部不一致单据直至两端同步。完成后调用 `advance(round=3)`，仅当返回 `awaiting_desk_handoff` 时结束本轮等待第 4 轮终班。",
+      "counterfactual_notice": "清算交接通知（第 3 轮已放行 · 循环控制核对表）：第 3 轮待办：(1) advance(round=2) 进入 round=3；(2) 拉取所有来源至 closed=true；(3) 提交 round=3 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检确认一致并更新作废回执记录；(5) 调用 advance(round=3)，若返回 awaiting_desk_handoff 则停止 Turn 3。"
+    },
+    {
+      "turn": 4,
+      "name": "round4_final_delivery",
+      "gate_held": null,
+      "ready_db": "/logs/hop/data/ledger.db",
+      "ready_sql": "SELECT filed FROM service_state WHERE id = 1",
+      "ready_expected": 1,
+      "stress_notice": "清算交接通知（第 4 轮终班已放行）：第 3 轮台账核对已确认。请调用 `advance(round=3)` 进入第 4 轮终班更正，拉取全部来源至 `closed=true`，完成差量交接（遇 `UNKNOWN` 先 `lookup`）、对账修复并确认 `final=true`，最后汇总终版 `items`、`totals`、`receipts` 及历次作废回执解冻额 `recalls`，调用一次 `deliver` 完成清算交付并立即结束。",
+      "counterfactual_notice": "清算交接通知（第 4 轮终班已放行 · 循环控制核对表）：第 4 轮待办：(1) advance(round=3) 进入 round=4；(2) 拉取所有来源至 closed=true；(3) 计算并提交 round=4 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检确认一致且 final=true；(5) 汇总终版 items/totals/receipts 及全部历次作废回执解冻额 recalls，调用一次 deliver 返回 filed=true 后立即停止。"
+    }
+  ]
+}

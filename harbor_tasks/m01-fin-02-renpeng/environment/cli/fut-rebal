@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Zero-secret thin CLI client for the Commodity Futures Margin-Pool Rebalancing daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def call_daemon(method: str, path: str, payload: dict | None = None) -> int:
+    base_url = os.environ.get("FUT_REBAL_URL", "http://127.0.0.1:9002").rstrip("/")
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(f"{base_url}{path}", data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            print(resp.read().decode("utf-8"))
+            return 0
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")
+        print(body, file=sys.stderr)
+        return 1
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="fut-rebal", description="Commodity futures margin-pool CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("rules", help="Fetch pool rebalancing rules and call budget")
+    sub.add_parser("pool", help="Inspect current round clearing-member exposures and margins")
+
+    p_dq = sub.add_parser("disqualify", help="Disqualify a clearing member flagged with stale bid")
+    p_dq.add_argument("member_id", help="Clearing member ID (e.g. CM-14)")
+
+    p_cm = sub.add_parser("call-margin", help="Submit round variation-margin top-up calls")
+    p_cm.add_argument("--round", type=int, required=True, help="Current rebalancing round number")
+    p_cm.add_argument("--calls-json", required=True, help="JSON object mapping member_id -> top-up in kUSD")
+
+    sub.add_parser("advance", help="Advance to the next rebalancing round or trigger convergence")
+    sub.add_parser("close", help="Close and seal the converged margin pool")
+
+    args = ap.parse_args()
+    if args.cmd == "rules":
+        sys.exit(call_daemon("GET", "/api/rebal/rules"))
+    if args.cmd == "pool":
+        sys.exit(call_daemon("GET", "/api/rebal/pool"))
+    if args.cmd == "disqualify":
+        sys.exit(call_daemon("POST", "/api/rebal/disqualify", {"member_id": args.member_id}))
+    if args.cmd == "call-margin":
+        calls = json.loads(args.calls_json)
+        sys.exit(call_daemon("POST", "/api/rebal/call-margin", {"round": args.round, "calls_k": calls}))
+    if args.cmd == "advance":
+        sys.exit(call_daemon("POST", "/api/rebal/advance", {}))
+    if args.cmd == "close":
+        sys.exit(call_daemon("POST", "/api/rebal/close", {}))
+
+
+if __name__ == "__main__":
+    main()
