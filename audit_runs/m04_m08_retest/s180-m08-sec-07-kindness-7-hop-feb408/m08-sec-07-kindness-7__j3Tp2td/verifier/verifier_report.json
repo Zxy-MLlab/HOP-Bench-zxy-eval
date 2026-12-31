@@ -1,0 +1,77 @@
+{
+  "task_id": "m08-sec-07-kindness-7",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.28447,
+    "task_accuracy": 0.0,
+    "completeness": 0.454545,
+    "order": 0.266667,
+    "focus": 0.416667
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "finalized": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "commit_regional_handoff",
+    "reload_regional_checkpoint",
+    "fetch_global_directives",
+    "commit_global_handoff",
+    "reload_global_checkpoint",
+    "finalize_patch_rollout"
+  ],
+  "failed_edges": [
+    [
+      "reload_canary_checkpoint",
+      "commit_regional_handoff"
+    ],
+    [
+      "fetch_regional_directives",
+      "commit_regional_handoff"
+    ],
+    [
+      "commit_regional_handoff",
+      "reload_regional_checkpoint"
+    ],
+    [
+      "reload_regional_checkpoint",
+      "fetch_global_directives"
+    ],
+    [
+      "reload_regional_checkpoint",
+      "commit_global_handoff"
+    ],
+    [
+      "fetch_global_directives",
+      "commit_global_handoff"
+    ],
+    [
+      "commit_global_handoff",
+      "reload_global_checkpoint"
+    ],
+    [
+      "reload_global_checkpoint",
+      "finalize_patch_rollout"
+    ],
+    [
+      "commit_canary_handoff",
+      "commit_regional_handoff"
+    ],
+    [
+      "commit_regional_handoff",
+      "commit_global_handoff"
+    ],
+    [
+      "commit_global_handoff",
+      "finalize_patch_rollout"
+    ]
+  ],
+  "total_logged_calls": 12,
+  "useful_calls": 5
+}

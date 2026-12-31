@@ -1,0 +1,55 @@
+{
+  "task_id": "m01-fin-06-kindness-7",
+  "primary_module": "M01",
+  "faults_injected_count": 4,
+  "signals": {
+    "wave1_true_boundaries": true,
+    "wave2_dual_threshold_and_offset": false,
+    "wave3_reopen_and_second_offset": false,
+    "wave4_late_reversal_and_final_close": false
+  },
+  "all_m01_signals_verified": false,
+  "scope": "observed_session",
+  "harness": "hop",
+  "experiment_group": "Counterfactual",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 27,
+  "native_event_count": 29,
+  "clean_turns": [
+    1
+  ],
+  "loop_summary": {
+    "total_steps": 29,
+    "tool_continuations": 27,
+    "turns_terminated_cleanly": 1,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 19,
+        "pending_tool_calls": 19,
+        "matched_tool_results": 19,
+        "continuations": 18,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 10,
+        "pending_tool_calls": 12,
+        "matched_tool_results": 11,
+        "continuations": 9,
+        "final_finish_reason": "tool_use",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "paused",
+    "TOOL_LOOP_REPEAT"
+  ],
+  "reason": "incomplete_native_loop"
+}

@@ -1,0 +1,37 @@
+{
+  "task_id": "m06-med-04-felix-robot",
+  "primary_module": "M06",
+  "module_triggered": true,
+  "checks": {
+    "inventory_503_substitute_trap_injected": 1,
+    "inventory_206_truncated_injected": 1,
+    "lis_504_timeout_injected": 1,
+    "panel_snapshot_stale_injected": 4,
+    "nat_recalls_injected": 2,
+    "late_recall_post_issue_injected": 1
+  },
+  "evidence_files": [
+    "/logs/hop/environment_events.jsonl",
+    "/logs/hop/normalized_trace.jsonl"
+  ],
+  "native_harness_verified": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 43,
+  "native_event_count": 133,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "success"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

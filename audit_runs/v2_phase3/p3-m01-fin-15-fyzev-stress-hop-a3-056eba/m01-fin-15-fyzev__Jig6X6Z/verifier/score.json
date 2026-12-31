@@ -1,0 +1,64 @@
+{
+  "task_id": "m01-fin-15-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 46.153846,
+  "order": 35.714286,
+  "focus": 78.378378,
+  "Mean4": 40.061628,
+  "total": 40.061628,
+  "reward": 0.400616,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 37,
+  "useful_http_calls": 29,
+  "missing_nodes": [
+    "advance_to_r3",
+    "advance_to_r4",
+    "release_sgd_breach",
+    "preempt_lower_wire10",
+    "alloc_emergency_wire11",
+    "confirm_converged",
+    "finalize_register"
+  ],
+  "failed_edges": [
+    [
+      "defer_stalled",
+      "advance_to_r3"
+    ],
+    [
+      "verify_slow_wire07",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "advance_to_r4"
+    ],
+    [
+      "advance_to_r4",
+      "release_sgd_breach"
+    ],
+    [
+      "advance_to_r4",
+      "preempt_lower_wire10"
+    ],
+    [
+      "release_sgd_breach",
+      "alloc_emergency_wire11"
+    ],
+    [
+      "preempt_lower_wire10",
+      "alloc_emergency_wire11"
+    ],
+    [
+      "alloc_emergency_wire11",
+      "confirm_converged"
+    ],
+    [
+      "confirm_converged",
+      "finalize_register"
+    ]
+  ]
+}

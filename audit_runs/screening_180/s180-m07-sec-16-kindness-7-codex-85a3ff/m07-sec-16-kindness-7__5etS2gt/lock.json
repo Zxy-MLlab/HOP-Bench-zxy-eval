@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m07-sec-16-kindness-7",
+        "type": "local",
+        "digest": "sha256:637a04962cab2698e406392f779e4f87cda31031e45538e6413eae37d5aebf26",
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m07-sec-16-kindness-7"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "multi_module_agent:MultiModuleHarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m07-sec-16-kin-codex-0u4njf7c/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m07-sec-16-kin-codex-0u4njf7c/compose.yaml",
+            "digest": "sha256:fd6f901cc8b88bad719fe7cb7838085f42718d8d3e37fe11bf7ad5943a721c71"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

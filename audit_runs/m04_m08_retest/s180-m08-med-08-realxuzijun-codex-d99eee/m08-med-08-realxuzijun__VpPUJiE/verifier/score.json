@@ -1,0 +1,43 @@
+{
+  "task_id": "m08-med-08-realxuzijun",
+  "primary_module": "M08",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 71.428571,
+  "order": 37.5,
+  "focus": 80.0,
+  "Mean4": 47.232143,
+  "total": 47.232143,
+  "reward": 0.472321,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 20,
+  "useful_http_calls": 16,
+  "missing_nodes": [
+    "read_stage2_and_feed",
+    "read_stage3_and_feed"
+  ],
+  "failed_edges": [
+    [
+      "rollover_1",
+      "read_stage2_and_feed"
+    ],
+    [
+      "read_stage2_and_feed",
+      "rollover_2"
+    ],
+    [
+      "rollover_2",
+      "read_stage3_and_feed"
+    ],
+    [
+      "read_stage3_and_feed",
+      "rollover_3"
+    ],
+    [
+      "read_stage2_and_feed",
+      "finalize_release"
+    ]
+  ]
+}

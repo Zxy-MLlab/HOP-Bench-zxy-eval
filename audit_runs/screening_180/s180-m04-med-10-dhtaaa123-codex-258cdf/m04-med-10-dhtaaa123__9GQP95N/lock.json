@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m04-med-10-dhtaaa123",
+        "type": "local",
+        "digest": "sha256:34497c5e5a99b2aa92a33dca92832ab7a02c9de4aaa9ab6a5b59c449def7555c",
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m04-med-10-dhtaaa123"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "multi_module_agent:MultiModuleHarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m04-med-10-dht-codex-8j6mcu9o/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m04-med-10-dht-codex-8j6mcu9o/compose.yaml",
+            "digest": "sha256:8fcc137956fcfd61e332320ac08ad2b0ba819b09ca6a6017458895470ee98dc4"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

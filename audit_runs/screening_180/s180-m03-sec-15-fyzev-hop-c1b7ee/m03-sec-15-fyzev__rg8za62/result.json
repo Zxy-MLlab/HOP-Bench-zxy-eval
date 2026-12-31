@@ -1,0 +1,129 @@
+{
+    "schema_version": 1,
+    "id": "c6fde453-61f3-404e-9392-b816db2cf116",
+    "task_name": "m03-sec-15-fyzev",
+    "trial_name": "m03-sec-15-fyzev__rg8za62",
+    "trial_uri": "file:///Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/screening_180/s180-m03-sec-15-fyzev-hop-c1b7ee/m03-sec-15-fyzev__rg8za62",
+    "task_id": {
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m03-sec-15-fyzev"
+    },
+    "source": null,
+    "task_checksum": "fd5b4d14fdd45739860320dcbeda6d27c11353eee201589b07aa86764c383b6c",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m03-sec-15-fyzev",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "m03-sec-15-fyzev__rg8za62",
+        "trials_dir": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/screening_180/s180-m03-sec-15-fyzev-hop-c1b7ee",
+        "install_only": false,
+        "atif_versions": null,
+        "atif_allow_major_conversion": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "multi_module_agent:MultiModuleHarnessAgent",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [
+                "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m03-sec-15-fyz-hop-xcthqk0i/compose.yaml"
+            ],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "541d343c-0cdd-40da-a25f-947e7c4a1efa",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "hop-multi-hop",
+        "version": "0.21.0",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.6319444444444444
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-30T09:52:35.251057Z",
+    "finished_at": "2026-12-30T09:53:48.655668Z",
+    "environment_setup": {
+        "started_at": "2026-12-30T09:52:35.296970Z",
+        "finished_at": "2026-12-30T09:53:13.047553Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-30T09:53:13.301907Z",
+        "finished_at": "2026-12-30T09:53:13.716679Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-30T09:53:13.717214Z",
+        "finished_at": "2026-12-30T09:53:35.199137Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-30T09:53:35.656493Z",
+        "finished_at": "2026-12-30T09:53:36.355697Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

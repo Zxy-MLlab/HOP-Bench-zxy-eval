@@ -1,0 +1,163 @@
+{
+  "task_id": "m01-fin-16-kindness-7",
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "status": "turn1_stopped",
+  "required_turns": [
+    1,
+    2,
+    3
+  ],
+  "session_continued": false,
+  "config_read": true,
+  "gateway_connections": 10,
+  "client_exit": 3,
+  "native_event_count": 10,
+  "turns": [
+    {
+      "turn": 1,
+      "version": "0.21.0",
+      "client_exit": 3,
+      "native_event_count": 10,
+      "native_termination_reason": "TOOL_LOOP_REPEAT",
+      "stderr_tail": "hopjit-mcp: server \u5c31\u7eea\uff08\u72ec\u7acb\u6a21\u5f0f\u53ef\u7528,provider: hopdesk\uff09\nhopjit-mcp: stdin \u5173\u95ed,server \u9000\u51fa\uff08\u5728\u98de/\u6682\u505c run \u53ef\u7ecf resume_run \u4ece\u5feb\u7167\u6062\u590d\uff09\n"
+    }
+  ],
+  "observation": {
+    "work_requests": 10,
+    "summary_requests": 0,
+    "deliveries": [
+      1
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "step_in_turn": 1,
+        "response_id": "13595e46-3e5c-4912-92ed-4e6bc5e0fef5",
+        "pending_calls": 2,
+        "matched_results": 2,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513403.901386
+      },
+      {
+        "seq": 2,
+        "turn": 1,
+        "step_in_turn": 2,
+        "response_id": "daabc60b-858e-4269-812c-160f50a172f0",
+        "pending_calls": 2,
+        "matched_results": 2,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513405.615502
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "step_in_turn": 3,
+        "response_id": "1ee87043-6fad-402b-82cd-5f5aed929139",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513406.403285
+      },
+      {
+        "seq": 4,
+        "turn": 1,
+        "step_in_turn": 4,
+        "response_id": "8fc9d80d-6d4c-4c87-a1f8-6c01c8f8a565",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513407.258334
+      },
+      {
+        "seq": 5,
+        "turn": 1,
+        "step_in_turn": 5,
+        "response_id": "9ff3aabb-327e-4177-9805-5fc54bc56065",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513408.426823
+      },
+      {
+        "seq": 6,
+        "turn": 1,
+        "step_in_turn": 6,
+        "response_id": "0fab1aeb-6c5d-46eb-b67a-3bb96df2b4f9",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513409.654711
+      },
+      {
+        "seq": 7,
+        "turn": 1,
+        "step_in_turn": 7,
+        "response_id": "968e6c0a-f26a-42c6-a864-c4991731674e",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513410.648336
+      },
+      {
+        "seq": 8,
+        "turn": 1,
+        "step_in_turn": 8,
+        "response_id": "890fb519-6d23-4cc9-8f4d-2ad5b6b529f7",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513411.6509812
+      },
+      {
+        "seq": 9,
+        "turn": 1,
+        "step_in_turn": 9,
+        "response_id": "a1511603-5ce2-43d0-ae2e-6ee0cbe8c6e1",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798513413.274894
+      },
+      {
+        "seq": 10,
+        "turn": 1,
+        "step_in_turn": 10,
+        "response_id": "df4e6f15-e846-4982-83c5-1af82c38aa1c",
+        "pending_calls": 1,
+        "matched_results": 0,
+        "finish_reason": "tool_use",
+        "transition": "awaiting_tool_results",
+        "at": 1798513414.3771079
+      }
+    ],
+    "loop_summary": {
+      "total_steps": 10,
+      "tool_continuations": 9,
+      "turns_terminated_cleanly": 0,
+      "by_turn": [
+        {
+          "turn": 1,
+          "steps": 10,
+          "pending_tool_calls": 12,
+          "matched_tool_results": 11,
+          "continuations": 9,
+          "final_finish_reason": "tool_use",
+          "clean_terminated": false
+        }
+      ]
+    }
+  }
+}

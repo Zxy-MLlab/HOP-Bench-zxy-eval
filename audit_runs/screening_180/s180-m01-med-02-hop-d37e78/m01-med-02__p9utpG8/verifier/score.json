@@ -1,0 +1,48 @@
+{
+  "task_id": "m01-med-02",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 80.0,
+  "order": 58.8235,
+  "focus": 84.8485,
+  "Mean4": 55.918,
+  "total": 55.918,
+  "reward": 0.55918,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "r3_cascade_and_converge",
+    "lock_allocation",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r2",
+      "r3_cascade_and_converge"
+    ],
+    [
+      "r3_cascade_and_converge",
+      "lock_allocation"
+    ],
+    [
+      "inspect_match_run",
+      "lock_allocation"
+    ],
+    [
+      "list_centers",
+      "lock_allocation"
+    ],
+    [
+      "advance_r1",
+      "lock_allocation"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

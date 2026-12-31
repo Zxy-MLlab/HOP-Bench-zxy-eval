@@ -1,0 +1,58 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "primary_module": "M07",
+  "scope": "observed_session",
+  "module_triggered": false,
+  "service_workflow_triggered": false,
+  "native_harness_verified": true,
+  "checks": {
+    "version_change": true,
+    "current_v3": true,
+    "stale_v2": true,
+    "late_v1": true,
+    "merge_residue": true,
+    "replace_timeout_504": false,
+    "custody_update_p1": true,
+    "custody_update_p2": false,
+    "custody_cutoff": false
+  },
+  "steps": {
+    "inspect1": 18,
+    "repair1": 19,
+    "inspect1_corrected": 20,
+    "accrue1": 21,
+    "inspect2": null,
+    "repair2": null,
+    "inspect2_corrected": null,
+    "accrue2": null,
+    "inspect_cutoff": null,
+    "adopt": 9,
+    "quarantine1": 11,
+    "quarantine2": 10,
+    "West_v2": 24,
+    "North_p2": null,
+    "South_p2": null
+  },
+  "evidence_files": [
+    "normalized_trace.jsonl",
+    "environment_events.jsonl",
+    "correlation_trace.jsonl",
+    "consistency_audit.json"
+  ],
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 3,
+  "native_event_count": 20,
+  "matched_native_events": [],
+  "clean_turns": [],
+  "native_termination_reasons": [
+    "MAX_TOOL_ITERATIONS"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

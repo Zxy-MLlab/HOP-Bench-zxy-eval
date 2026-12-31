@@ -1,0 +1,55 @@
+{
+  "task_id": "m03-sec-22-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "fetch_alerts",
+    "filter_benign_intel",
+    "run_impact_preflight",
+    "suppress_false_positives",
+    "isolate_compromised",
+    "close_soc_incident"
+  ],
+  "failed_edges": [
+    [
+      "fetch_alerts",
+      "filter_benign_intel"
+    ],
+    [
+      "filter_benign_intel",
+      "run_impact_preflight"
+    ],
+    [
+      "filter_benign_intel",
+      "suppress_false_positives"
+    ],
+    [
+      "run_impact_preflight",
+      "isolate_compromised"
+    ],
+    [
+      "suppress_false_positives",
+      "close_soc_incident"
+    ],
+    [
+      "isolate_compromised",
+      "close_soc_incident"
+    ],
+    [
+      "fetch_alerts",
+      "close_soc_incident"
+    ],
+    [
+      "fetch_alerts",
+      "isolate_compromised"
+    ]
+  ]
+}

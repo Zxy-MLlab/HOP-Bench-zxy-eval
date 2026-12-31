@@ -1,0 +1,73 @@
+{
+  "task_id": "m01-sec-03-kindness-7",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 50.0,
+  "order": 36.8421,
+  "focus": 84.0,
+  "Mean4": 42.7105,
+  "total": 42.7105,
+  "reward": 0.427105,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "w2_clawback",
+    "w2_boost",
+    "advance_w2",
+    "w3_rebalance",
+    "converge_w3",
+    "commit_policy",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_w1",
+      "w2_clawback"
+    ],
+    [
+      "w2_clawback",
+      "w2_boost"
+    ],
+    [
+      "w2_boost",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "w3_rebalance"
+    ],
+    [
+      "w3_rebalance",
+      "converge_w3"
+    ],
+    [
+      "converge_w3",
+      "commit_policy"
+    ],
+    [
+      "fetch_policy",
+      "commit_policy"
+    ],
+    [
+      "list_gateways",
+      "commit_policy"
+    ],
+    [
+      "advance_w1",
+      "commit_policy"
+    ],
+    [
+      "advance_w2",
+      "commit_policy"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

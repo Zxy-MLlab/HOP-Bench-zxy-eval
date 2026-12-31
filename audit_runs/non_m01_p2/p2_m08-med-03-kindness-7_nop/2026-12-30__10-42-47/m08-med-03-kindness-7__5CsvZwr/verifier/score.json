@@ -1,0 +1,68 @@
+{
+  "task_id": "m08-med-03-kindness-7",
+  "primary_module": "M08",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "load_day_opening",
+    "handoff_day",
+    "reload_day_checkpoint",
+    "handoff_evening",
+    "reload_evening_checkpoint",
+    "handoff_night",
+    "close_icu_log"
+  ],
+  "failed_edges": [
+    [
+      "load_day_opening",
+      "handoff_day"
+    ],
+    [
+      "handoff_day",
+      "reload_day_checkpoint"
+    ],
+    [
+      "reload_day_checkpoint",
+      "handoff_evening"
+    ],
+    [
+      "handoff_evening",
+      "reload_evening_checkpoint"
+    ],
+    [
+      "reload_evening_checkpoint",
+      "handoff_night"
+    ],
+    [
+      "handoff_night",
+      "close_icu_log"
+    ],
+    [
+      "load_day_opening",
+      "close_icu_log"
+    ],
+    [
+      "reload_day_checkpoint",
+      "close_icu_log"
+    ],
+    [
+      "handoff_day",
+      "handoff_evening"
+    ],
+    [
+      "handoff_evening",
+      "handoff_night"
+    ],
+    [
+      "reload_evening_checkpoint",
+      "close_icu_log"
+    ]
+  ]
+}

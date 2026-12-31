@@ -1,0 +1,13 @@
+{'accuracy': [1, 1], 'completeness': [10, 10], 'order': [12, 12], 'focus': [10, 10]} 1.0 business_control
+Exception ignored in atexit callback: <function _hop_ensure_trigger_report at 0xebee408cd3a0>
+Traceback (most recent call last):
+  File "/tests/verifier.py", line 554, in _hop_ensure_trigger_report
+    receipt_eval = _hop_evaluate_native_receipt()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 374, in _hop_evaluate_native_receipt
+    spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 360, in _hop_load_trigger_spec
+    spec_path = _HPath(__file__).resolve().parent / "native_trigger_spec.json"
+                       ^^^^^^^^
+NameError: name '__file__' is not defined

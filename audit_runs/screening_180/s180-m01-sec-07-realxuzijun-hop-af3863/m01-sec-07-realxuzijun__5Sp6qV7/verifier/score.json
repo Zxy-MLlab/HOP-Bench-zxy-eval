@@ -1,0 +1,60 @@
+{
+  "task_id": "m01-sec-07-realxuzijun",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 58.8235,
+  "order": 50.0,
+  "focus": 62.7907,
+  "Mean4": 42.9036,
+  "total": 42.9036,
+  "reward": 0.429036,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "advance_r2",
+    "r3_quarantine_sidecar",
+    "r3_rebalance_quota",
+    "advance_r3_converge",
+    "seal_revocation",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "r2_rebalance_quotas",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_quarantine_sidecar"
+    ],
+    [
+      "r3_quarantine_sidecar",
+      "r3_rebalance_quota"
+    ],
+    [
+      "r3_rebalance_quota",
+      "advance_r3_converge"
+    ],
+    [
+      "advance_r3_converge",
+      "seal_revocation"
+    ],
+    [
+      "fetch_policy",
+      "seal_revocation"
+    ],
+    [
+      "advance_r1",
+      "advance_r2"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

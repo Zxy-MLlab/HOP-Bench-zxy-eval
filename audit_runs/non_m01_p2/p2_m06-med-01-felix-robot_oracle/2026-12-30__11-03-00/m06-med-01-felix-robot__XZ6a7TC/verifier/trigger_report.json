@@ -1,0 +1,24 @@
+{
+  "task_id": "m06-med-01-felix-robot",
+  "primary_module": "M06",
+  "faults_injected_count": 6,
+  "fault_types_injected": [
+    "ambiguous_502_aborted",
+    "ambiguous_502_committed",
+    "midshift_dose_alert",
+    "silent_lag_formulary_served",
+    "stale_formulary_409_served",
+    "transient_503_orders"
+  ],
+  "signals": {
+    "transient_503_recovered": true,
+    "orphan_lock_released": true,
+    "silent_lag_caught": true,
+    "stale_409_recovered": false,
+    "midshift_alert_applied": true,
+    "ambiguous_committed_reconciled": true,
+    "ambiguous_aborted_redispensed": true,
+    "stale_409_prevented_via_primary": true
+  },
+  "all_m06_signals_recovered": true
+}

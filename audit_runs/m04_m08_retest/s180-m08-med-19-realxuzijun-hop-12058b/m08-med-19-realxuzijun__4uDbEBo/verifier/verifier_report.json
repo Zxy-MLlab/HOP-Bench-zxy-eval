@@ -1,0 +1,63 @@
+{
+  "task_id": "m08-med-19-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.265151,
+    "task_accuracy": 0.0,
+    "completeness": 0.636364,
+    "order": 0.333333,
+    "focus": 0.090909
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "custody_reloaded": false,
+    "opening_locked": true,
+    "signed_out": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "commit_embedding_transfer",
+    "reload_embedding_custody",
+    "commit_microscopy_transfer",
+    "certify_coldchain_signout"
+  ],
+  "failed_edges": [
+    [
+      "reload_grossing_custody",
+      "commit_embedding_transfer"
+    ],
+    [
+      "fetch_embedding_events",
+      "commit_embedding_transfer"
+    ],
+    [
+      "commit_embedding_transfer",
+      "reload_embedding_custody"
+    ],
+    [
+      "reload_embedding_custody",
+      "commit_microscopy_transfer"
+    ],
+    [
+      "fetch_microscopy_events",
+      "commit_microscopy_transfer"
+    ],
+    [
+      "commit_microscopy_transfer",
+      "certify_coldchain_signout"
+    ],
+    [
+      "commit_grossing_transfer",
+      "commit_embedding_transfer"
+    ],
+    [
+      "commit_embedding_transfer",
+      "commit_microscopy_transfer"
+    ]
+  ],
+  "total_logged_calls": 143,
+  "useful_calls": 13
+}

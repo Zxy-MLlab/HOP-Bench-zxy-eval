@@ -1,0 +1,86 @@
+{
+  "task_id": "m01-fin-04-kindness-7",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 50.0,
+  "order": 31.818182,
+  "focus": 64.423077,
+  "Mean4": 36.560315,
+  "total": 36.560315,
+  "reward": 0.365603,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "unwind_b03",
+    "unwind_g02",
+    "fund_g03_w2",
+    "fetch_wave4",
+    "preempt_unwind_g03",
+    "restore_grp2_g02",
+    "restore_grp2_b03",
+    "verify_finality",
+    "finalize_pool"
+  ],
+  "failed_edges": [
+    [
+      "fetch_wave2",
+      "unwind_b03"
+    ],
+    [
+      "fetch_wave2",
+      "unwind_g02"
+    ],
+    [
+      "unwind_g02",
+      "fund_g03_w2"
+    ],
+    [
+      "unwind_b03",
+      "close_cutoff2"
+    ],
+    [
+      "fund_g03_w2",
+      "close_cutoff2"
+    ],
+    [
+      "cancel_a01",
+      "fund_grp1_a03"
+    ],
+    [
+      "fetch_wave3",
+      "fund_grp1_d03"
+    ],
+    [
+      "reopen_w4",
+      "fetch_wave4"
+    ],
+    [
+      "fetch_wave4",
+      "preempt_unwind_g03"
+    ],
+    [
+      "preempt_unwind_g03",
+      "restore_grp2_g02"
+    ],
+    [
+      "fetch_wave4",
+      "restore_grp2_b03"
+    ],
+    [
+      "fetch_wave4",
+      "verify_finality"
+    ],
+    [
+      "restore_grp2_g02",
+      "finalize_pool"
+    ],
+    [
+      "restore_grp2_b03",
+      "finalize_pool"
+    ],
+    [
+      "verify_finality",
+      "finalize_pool"
+    ]
+  ]
+}

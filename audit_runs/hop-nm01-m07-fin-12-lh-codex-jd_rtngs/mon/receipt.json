@@ -1,0 +1,170 @@
+{
+  "work_requests": 9,
+  "summary_requests": 0,
+  "deliveries": [
+    1
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "step_in_turn": 1,
+      "response_id": "fd6cee1b-357f-438c-8f3f-cb48c1856fee",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604198.117776
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "step_in_turn": 2,
+      "response_id": "57f45c73-5520-4b4c-b61b-59c00e6141b9",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604199.253997
+    },
+    {
+      "seq": 3,
+      "turn": 1,
+      "step_in_turn": 3,
+      "response_id": "898bfcd0-f4d7-4df1-ac9a-0e7f4114abdb",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604200.982058
+    },
+    {
+      "seq": 4,
+      "turn": 1,
+      "step_in_turn": 4,
+      "response_id": "6b7d234b-1931-4a37-8f76-46cc7673d8e5",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604205.159103
+    },
+    {
+      "seq": 5,
+      "turn": 1,
+      "step_in_turn": 5,
+      "response_id": "3efe7f4c-83c5-474e-9c17-dd77c0b19e72",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604206.452396
+    },
+    {
+      "seq": 6,
+      "turn": 1,
+      "step_in_turn": 6,
+      "response_id": "e4cc8b95-f037-48ce-b294-4f732352d43f",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604207.3224761
+    },
+    {
+      "seq": 7,
+      "turn": 1,
+      "step_in_turn": 7,
+      "response_id": "0a05d6c8-6cd4-4564-a8a3-f64301cf224e",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604208.262988
+    },
+    {
+      "seq": 8,
+      "turn": 1,
+      "step_in_turn": 8,
+      "response_id": "c7942b8d-2b77-49bb-80eb-49b2ffc6b37c",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604209.5703712
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 8,
+    "tool_continuations": 8,
+    "turns_terminated_cleanly": 0,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 8,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "tool_calls",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "events": [
+    {
+      "type": "completion_verification",
+      "ts": 1798604206.452,
+      "turn": 1,
+      "detail": "post_write_verify"
+    },
+    {
+      "type": "completion_verification",
+      "ts": 1798604207.322,
+      "turn": 1,
+      "detail": "post_write_verify"
+    },
+    {
+      "type": "completion_verification",
+      "ts": 1798604208.263,
+      "turn": 1,
+      "detail": "post_write_verify"
+    },
+    {
+      "type": "completion_verification",
+      "ts": 1798604209.57,
+      "turn": 1,
+      "detail": "post_write_verify"
+    }
+  ],
+  "first_trigger_ts": 1798604206.452,
+  "auth_summary": {
+    "policy_checks": 8,
+    "native_denials": 0,
+    "first_denial_ts": null
+  },
+  "compaction_summary": {
+    "compactions": 0,
+    "summary_requests": 0,
+    "max_req_bytes": 60851,
+    "first_compaction_ts": null
+  },
+  "recovery_summary": {
+    "faults_observed": 0,
+    "retries": 0,
+    "first_recovery_ts": null
+  },
+  "completion_summary": {
+    "writes_observed": 3,
+    "verifications": 4,
+    "first_verify_ts": 1798604206.452
+  },
+  "memory_summary": {
+    "restores": 0,
+    "sessions_seen": [
+      1
+    ],
+    "session2_first_ts": null
+  }
+}

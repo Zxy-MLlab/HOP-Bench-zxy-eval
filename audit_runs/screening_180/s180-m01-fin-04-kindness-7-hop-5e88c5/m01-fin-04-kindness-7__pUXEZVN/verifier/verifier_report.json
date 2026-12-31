@@ -1,0 +1,68 @@
+{
+  "task_id": "m01-fin-04-kindness-7",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "call_count": 17,
+  "call_budget": 40,
+  "budget_violations": 0,
+  "missing_nodes": [
+    "apply_w2_quotas",
+    "advance_to_w3",
+    "apply_w3_quotas",
+    "seal_corridor",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "fetch_w2_recalls",
+      "apply_w2_quotas"
+    ],
+    [
+      "advance_to_w2",
+      "apply_w2_quotas"
+    ],
+    [
+      "apply_w2_quotas",
+      "advance_to_w3"
+    ],
+    [
+      "advance_to_w3",
+      "apply_w3_quotas"
+    ],
+    [
+      "apply_w3_quotas",
+      "seal_corridor"
+    ],
+    [
+      "load_corridor_config",
+      "seal_corridor"
+    ],
+    [
+      "fetch_w2_recalls",
+      "advance_to_w3"
+    ],
+    [
+      "advance_to_w3",
+      "seal_corridor"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 31,
+  "useful_calls": 19,
+  "reward": 0.389833,
+  "task_accuracy": 0.0,
+  "completeness": 0.571429,
+  "order": 0.375,
+  "focus": 0.612903
+}

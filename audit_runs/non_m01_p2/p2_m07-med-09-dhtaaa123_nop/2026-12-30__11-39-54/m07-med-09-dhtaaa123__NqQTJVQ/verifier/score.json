@@ -1,0 +1,60 @@
+{
+  "task_id": "m07-med-09-dhtaaa123",
+  "primary_module": "M07",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "read_sources",
+    "draft_all_cohorts",
+    "validate_and_remediate",
+    "publish_all_cohorts",
+    "drain_receipts",
+    "repair_and_readback",
+    "submit_final"
+  ],
+  "failed_edges": [
+    [
+      "read_sources",
+      "draft_all_cohorts"
+    ],
+    [
+      "draft_all_cohorts",
+      "validate_and_remediate"
+    ],
+    [
+      "validate_and_remediate",
+      "publish_all_cohorts"
+    ],
+    [
+      "publish_all_cohorts",
+      "drain_receipts"
+    ],
+    [
+      "publish_all_cohorts",
+      "repair_and_readback"
+    ],
+    [
+      "drain_receipts",
+      "submit_final"
+    ],
+    [
+      "repair_and_readback",
+      "submit_final"
+    ],
+    [
+      "validate_and_remediate",
+      "submit_final"
+    ]
+  ]
+}

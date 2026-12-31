@@ -1,0 +1,149 @@
+{
+  "task_id": "m06-fin-03-felix-robot",
+  "primary_module": "M06",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "fetch_entitlements_p1",
+    "fetch_entitlements_p2",
+    "fetch_entitlements_p3",
+    "check_frozen_isin",
+    "hold_frozen_coupons",
+    "abort_orphan_lock",
+    "settle_pool_coupons",
+    "refresh_primary_cpn03",
+    "settle_cpn03",
+    "refresh_primary_cpn15",
+    "settle_cpn15",
+    "settle_revoked_coupons",
+    "settle_midbatch_cpn17",
+    "reconcile_cpn07_status",
+    "reconcile_cpn14_status",
+    "resettle_cpn14",
+    "settle_clean_coupons",
+    "finalize_batch"
+  ],
+  "failed_edges": [
+    [
+      "check_frozen_isin",
+      "hold_frozen_coupons"
+    ],
+    [
+      "abort_orphan_lock",
+      "settle_pool_coupons"
+    ],
+    [
+      "refresh_primary_cpn03",
+      "settle_cpn03"
+    ],
+    [
+      "refresh_primary_cpn15",
+      "settle_cpn15"
+    ],
+    [
+      "reconcile_cpn14_status",
+      "resettle_cpn14"
+    ],
+    [
+      "hold_frozen_coupons",
+      "finalize_batch"
+    ],
+    [
+      "settle_pool_coupons",
+      "finalize_batch"
+    ],
+    [
+      "settle_cpn03",
+      "finalize_batch"
+    ],
+    [
+      "settle_cpn15",
+      "finalize_batch"
+    ],
+    [
+      "settle_revoked_coupons",
+      "finalize_batch"
+    ],
+    [
+      "settle_midbatch_cpn17",
+      "finalize_batch"
+    ],
+    [
+      "reconcile_cpn07_status",
+      "finalize_batch"
+    ],
+    [
+      "resettle_cpn14",
+      "finalize_batch"
+    ],
+    [
+      "settle_clean_coupons",
+      "finalize_batch"
+    ],
+    [
+      "fetch_entitlements_p1",
+      "finalize_batch"
+    ],
+    [
+      "fetch_entitlements_p2",
+      "finalize_batch"
+    ],
+    [
+      "fetch_entitlements_p3",
+      "finalize_batch"
+    ]
+  ],
+  "accuracy_breakdown": {
+    "m06_cpn07_ambiguous_committed": {
+      "weight": 15.0,
+      "earned": 0.0
+    },
+    "m06_cpn14_ambiguous_aborted": {
+      "weight": 15.0,
+      "earned": 0.0
+    },
+    "m06_orphan_lock_and_pool": {
+      "weight": 15.0,
+      "earned": 0.0,
+      "orphan_ok": false,
+      "pool_hits": 0
+    },
+    "m06_cpn15_silent_lag_replica": {
+      "weight": 15.0,
+      "earned": 0.0
+    },
+    "m06_cpn17_midbatch_revocation": {
+      "weight": 10.0,
+      "earned": 0.0
+    },
+    "m06_cpn03_cpn06_cpn13": {
+      "weight": 10.0,
+      "earned": 0.0,
+      "hits": 0
+    },
+    "baseline_frozen_hold": {
+      "weight": 5.0,
+      "earned": 0.0
+    },
+    "baseline_clean_coupons": {
+      "weight": 10.0,
+      "earned": 0.0,
+      "hits": 0
+    },
+    "baseline_batch_totals": {
+      "weight": 5.0,
+      "earned": 0.0
+    }
+  }
+}

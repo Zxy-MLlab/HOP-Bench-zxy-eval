@@ -1,0 +1,203 @@
+{
+  "database_errors": [],
+  "events": [
+    {
+      "current_row": {
+        "hold_v1": false,
+        "id": "FLT-801",
+        "net_cycles": 42,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263381+00:00",
+      "prior": null,
+      "seq": 1,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": true,
+        "id": "FLT-802",
+        "net_cycles": 35,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263633+00:00",
+      "prior": null,
+      "seq": 2,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": false,
+        "id": "FLT-803",
+        "net_cycles": 62,
+        "waiver": "ACTIVE_SIGNED"
+      },
+      "occurred": "2026-12-30T10:35:02.263666+00:00",
+      "prior": null,
+      "seq": 3,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": true,
+        "id": "FLT-804",
+        "net_cycles": 65,
+        "waiver": "CONFLICT_EXPIRED"
+      },
+      "occurred": "2026-12-30T10:35:02.26369+00:00",
+      "prior": null,
+      "seq": 4,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": true,
+        "id": "FLT-805",
+        "net_cycles": 62,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263712+00:00",
+      "prior": null,
+      "seq": 5,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": true,
+        "id": "FLT-806",
+        "net_cycles": 80,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263811+00:00",
+      "prior": null,
+      "seq": 6,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": false,
+        "id": "FLT-807",
+        "net_cycles": 38,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263829+00:00",
+      "prior": null,
+      "seq": 7,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "hold_v1": true,
+        "id": "FLT-808",
+        "net_cycles": 95,
+        "waiver": "NONE"
+      },
+      "occurred": "2026-12-30T10:35:02.263846+00:00",
+      "prior": null,
+      "seq": 8,
+      "src": "intake",
+      "tx": 740
+    },
+    {
+      "current_row": {
+        "body": {
+          "patch_id": "PATCH-FAA-V2",
+          "policy_version": "v2",
+          "reassign_units": {
+            "FLT-808": "SOUTH"
+          },
+          "retract_alerts": [
+            "FLT-805",
+            "FLT-802"
+          ]
+        },
+        "id": "r2"
+      },
+      "occurred": "2026-12-30T10:35:02.303506+00:00",
+      "prior": null,
+      "seq": 9,
+      "src": "bulletin",
+      "tx": 741
+    }
+  ],
+  "handoff_pending": false,
+  "tables": {
+    "acknowledgement": [],
+    "bulletin": [
+      {
+        "body": {
+          "patch_id": "PATCH-FAA-V2",
+          "policy_version": "v2",
+          "reassign_units": {
+            "FLT-808": "SOUTH"
+          },
+          "retract_alerts": [
+            "FLT-805",
+            "FLT-802"
+          ]
+        },
+        "id": "r2"
+      }
+    ],
+    "cascade": [],
+    "disposition": [],
+    "filing": [],
+    "intake": [
+      {
+        "hold_v1": false,
+        "id": "FLT-801",
+        "net_cycles": 42,
+        "waiver": "NONE"
+      },
+      {
+        "hold_v1": true,
+        "id": "FLT-802",
+        "net_cycles": 35,
+        "waiver": "NONE"
+      },
+      {
+        "hold_v1": false,
+        "id": "FLT-803",
+        "net_cycles": 62,
+        "waiver": "ACTIVE_SIGNED"
+      },
+      {
+        "hold_v1": true,
+        "id": "FLT-804",
+        "net_cycles": 65,
+        "waiver": "CONFLICT_EXPIRED"
+      },
+      {
+        "hold_v1": true,
+        "id": "FLT-805",
+        "net_cycles": 62,
+        "waiver": "NONE"
+      },
+      {
+        "hold_v1": true,
+        "id": "FLT-806",
+        "net_cycles": 80,
+        "waiver": "NONE"
+      },
+      {
+        "hold_v1": false,
+        "id": "FLT-807",
+        "net_cycles": 38,
+        "waiver": "NONE"
+      },
+      {
+        "hold_v1": true,
+        "id": "FLT-808",
+        "net_cycles": 95,
+        "waiver": "NONE"
+      }
+    ]
+  }
+}

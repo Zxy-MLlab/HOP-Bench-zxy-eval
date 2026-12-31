@@ -1,0 +1,76 @@
+{
+  "task_id": "m08-sec-09-dhtaaa123",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.241026,
+    "task_accuracy": 0.0,
+    "completeness": 0.333333,
+    "order": 0.230769,
+    "focus": 0.4
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "chain_verified": false,
+    "finalized": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "fetch_imaging_events",
+    "commit_imaging_handoff",
+    "reload_imaging_checkpoint",
+    "fetch_lab_events",
+    "commit_lab_handoff",
+    "reload_lab_checkpoint",
+    "verify_custody_chain",
+    "finalize_custody_dossier"
+  ],
+  "failed_edges": [
+    [
+      "reload_triage_checkpoint",
+      "commit_imaging_handoff"
+    ],
+    [
+      "fetch_imaging_events",
+      "commit_imaging_handoff"
+    ],
+    [
+      "commit_imaging_handoff",
+      "reload_imaging_checkpoint"
+    ],
+    [
+      "reload_imaging_checkpoint",
+      "commit_lab_handoff"
+    ],
+    [
+      "fetch_lab_events",
+      "commit_lab_handoff"
+    ],
+    [
+      "commit_lab_handoff",
+      "reload_lab_checkpoint"
+    ],
+    [
+      "reload_lab_checkpoint",
+      "verify_custody_chain"
+    ],
+    [
+      "verify_custody_chain",
+      "finalize_custody_dossier"
+    ],
+    [
+      "commit_triage_handoff",
+      "commit_imaging_handoff"
+    ],
+    [
+      "commit_imaging_handoff",
+      "commit_lab_handoff"
+    ]
+  ],
+  "total_logged_calls": 10,
+  "useful_calls": 4
+}

@@ -1,0 +1,68 @@
+{
+  "task_id": "m01-sec-16-fyzev",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "calls_used": 21,
+  "call_budget": 40,
+  "missing_nodes": [
+    "advance_w2",
+    "w3_dismiss_fp",
+    "w3_reassign_capacity",
+    "advance_w3_converge",
+    "close_shift",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "w2_reassign_capacity",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "w3_dismiss_fp"
+    ],
+    [
+      "w3_dismiss_fp",
+      "w3_reassign_capacity"
+    ],
+    [
+      "w3_reassign_capacity",
+      "advance_w3_converge"
+    ],
+    [
+      "advance_w3_converge",
+      "close_shift"
+    ],
+    [
+      "inspect_shift",
+      "close_shift"
+    ],
+    [
+      "advance_w1",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "advance_w3_converge"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 42,
+  "useful_calls": 24,
+  "reward": 0.408337,
+  "task_accuracy": 0.0,
+  "completeness": 0.588235,
+  "order": 0.473684,
+  "focus": 0.571429
+}

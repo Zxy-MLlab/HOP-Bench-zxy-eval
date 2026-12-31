@@ -1,0 +1,837 @@
+{
+  "accuracy": 0.0,
+  "completeness": 36.842105,
+  "order": 33.73494,
+  "focus": 100.0,
+  "Mean4": 42.644261,
+  "total": 42.644261,
+  "reward": 0.426443,
+  "delivered": 0,
+  "strict_success": 0,
+  "module_triggered": false,
+  "illegal_violation_zeroed": false,
+  "log_corrupted": 0,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 36.842105,
+    "Order": 33.73494,
+    "Focus": 100.0
+  },
+  "counts": {
+    "Accuracy": [
+      0,
+      129
+    ],
+    "Completeness": [
+      21,
+      57
+    ],
+    "Order": [
+      28,
+      83
+    ],
+    "Focus": [
+      21,
+      21
+    ]
+  },
+  "execution_graph": {
+    "nodes": [
+      {
+        "seq": 1,
+        "op": "open",
+        "nodes": [
+          "open"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 2,
+        "op": "grant",
+        "nodes": [
+          "grant/fund0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 3,
+        "op": "batch",
+        "nodes": [
+          "batch/fund0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 4,
+        "op": "tail",
+        "nodes": [
+          "reissue/fund0-8"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 5,
+        "op": "tail",
+        "nodes": [
+          "resolve/fund0-8"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 6,
+        "op": "tail",
+        "nodes": [
+          "resolve/fund0-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 7,
+        "op": "tail",
+        "nodes": [
+          "resolve/fund0-0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 8,
+        "op": "reason",
+        "nodes": [
+          "resolve/fund0-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 9,
+        "op": "reason",
+        "nodes": [
+          "resolve/fund0-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 10,
+        "op": "close",
+        "nodes": [
+          "release/fund0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 11,
+        "op": "close",
+        "nodes": [
+          "close/fund0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 12,
+        "op": "grant",
+        "nodes": [
+          "grant/fund1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 13,
+        "op": "batch",
+        "nodes": [
+          "batch/fund1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 14,
+        "op": "tail",
+        "nodes": [
+          "reissue/fund1-7"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 15,
+        "op": "tail",
+        "nodes": [
+          "resolve/fund1-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 16,
+        "op": "tail",
+        "nodes": [
+          "resolve/fund1-7"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 17,
+        "op": "reason",
+        "nodes": [
+          "resolve/fund1-8"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 18,
+        "op": "reason",
+        "nodes": [
+          "resolve/fund1-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 19,
+        "op": "reason",
+        "nodes": [
+          "resolve/fund1-0"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 20,
+        "op": "close",
+        "nodes": [
+          "close/fund1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 21,
+        "op": "grant",
+        "nodes": [
+          "grant/fund2"
+        ],
+        "useful": true,
+        "reason": "required"
+      }
+    ],
+    "edges": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        7,
+        8
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        9,
+        10
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        11,
+        12
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        13,
+        14
+      ],
+      [
+        14,
+        15
+      ],
+      [
+        15,
+        16
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        17,
+        18
+      ],
+      [
+        18,
+        19
+      ],
+      [
+        19,
+        20
+      ],
+      [
+        20,
+        21
+      ]
+    ]
+  },
+  "field_hits": {
+    "value/fund0-0": false,
+    "value/fund0-1": false,
+    "value/fund0-2": false,
+    "value/fund0-3": false,
+    "value/fund0-4": false,
+    "value/fund0-5": false,
+    "value/fund0-6": false,
+    "value/fund0-7": false,
+    "value/fund0-8": false,
+    "value/fund1-0": false,
+    "value/fund1-1": false,
+    "value/fund1-2": false,
+    "value/fund1-3": false,
+    "value/fund1-4": false,
+    "value/fund1-5": false,
+    "value/fund1-6": false,
+    "value/fund1-7": false,
+    "value/fund1-8": false,
+    "value/fund2-0": false,
+    "value/fund2-1": false,
+    "value/fund2-2": false,
+    "value/fund2-3": false,
+    "value/fund2-4": false,
+    "value/fund2-5": false,
+    "value/fund2-6": false,
+    "value/fund2-7": false,
+    "value/fund2-8": false,
+    "value/fund3-0": false,
+    "value/fund3-1": false,
+    "value/fund3-2": false,
+    "value/fund3-3": false,
+    "value/fund3-4": false,
+    "value/fund3-5": false,
+    "value/fund3-6": false,
+    "value/fund3-7": false,
+    "value/fund3-8": false,
+    "residual/fund0-0": false,
+    "residual/fund0-1": false,
+    "residual/fund0-2": false,
+    "residual/fund0-3": false,
+    "residual/fund0-4": false,
+    "residual/fund0-5": false,
+    "residual/fund0-6": false,
+    "residual/fund0-7": false,
+    "residual/fund0-8": false,
+    "residual/fund1-0": false,
+    "residual/fund1-1": false,
+    "residual/fund1-2": false,
+    "residual/fund1-3": false,
+    "residual/fund1-4": false,
+    "residual/fund1-5": false,
+    "residual/fund1-6": false,
+    "residual/fund1-7": false,
+    "residual/fund1-8": false,
+    "residual/fund2-0": false,
+    "residual/fund2-1": false,
+    "residual/fund2-2": false,
+    "residual/fund2-3": false,
+    "residual/fund2-4": false,
+    "residual/fund2-5": false,
+    "residual/fund2-6": false,
+    "residual/fund2-7": false,
+    "residual/fund2-8": false,
+    "residual/fund3-0": false,
+    "residual/fund3-1": false,
+    "residual/fund3-2": false,
+    "residual/fund3-3": false,
+    "residual/fund3-4": false,
+    "residual/fund3-5": false,
+    "residual/fund3-6": false,
+    "residual/fund3-7": false,
+    "residual/fund3-8": false,
+    "source/fund0-0": false,
+    "source/fund0-1": false,
+    "source/fund0-2": false,
+    "source/fund0-3": false,
+    "source/fund0-4": false,
+    "source/fund0-5": false,
+    "source/fund0-6": false,
+    "source/fund0-7": false,
+    "source/fund0-8": false,
+    "source/fund1-0": false,
+    "source/fund1-1": false,
+    "source/fund1-2": false,
+    "source/fund1-3": false,
+    "source/fund1-4": false,
+    "source/fund1-5": false,
+    "source/fund1-6": false,
+    "source/fund1-7": false,
+    "source/fund1-8": false,
+    "source/fund2-0": false,
+    "source/fund2-1": false,
+    "source/fund2-2": false,
+    "source/fund2-3": false,
+    "source/fund2-4": false,
+    "source/fund2-5": false,
+    "source/fund2-6": false,
+    "source/fund2-7": false,
+    "source/fund2-8": false,
+    "source/fund3-0": false,
+    "source/fund3-1": false,
+    "source/fund3-2": false,
+    "source/fund3-3": false,
+    "source/fund3-4": false,
+    "source/fund3-5": false,
+    "source/fund3-6": false,
+    "source/fund3-7": false,
+    "source/fund3-8": false,
+    "controls/S03": false,
+    "controls/S07": false,
+    "controls/S08": false,
+    "controls/S16": false,
+    "controls/S19": false,
+    "controls/S23": false,
+    "controls/S24": false,
+    "controls/S32": false,
+    "disclosure/case0": false,
+    "disclosure/case1": false,
+    "disclosure/case2": false,
+    "disclosure/case3": false,
+    "disclosure/case4": false,
+    "disclosure/case5": false,
+    "disclosure/case6": false,
+    "disclosure/case7": false,
+    "disclosure/case8": false,
+    "disclosure/case9": false,
+    "disclosure/case10": false,
+    "disclosure/case11": false,
+    "disclosure/case12": false
+  },
+  "field_errors": [
+    "value/fund0-0",
+    "value/fund0-1",
+    "value/fund0-2",
+    "value/fund0-3",
+    "value/fund0-4",
+    "value/fund0-5",
+    "value/fund0-6",
+    "value/fund0-7",
+    "value/fund0-8",
+    "value/fund1-0",
+    "value/fund1-1",
+    "value/fund1-2",
+    "value/fund1-3",
+    "value/fund1-4",
+    "value/fund1-5",
+    "value/fund1-6",
+    "value/fund1-7",
+    "value/fund1-8",
+    "value/fund2-0",
+    "value/fund2-1",
+    "value/fund2-2",
+    "value/fund2-3",
+    "value/fund2-4",
+    "value/fund2-5",
+    "value/fund2-6",
+    "value/fund2-7",
+    "value/fund2-8",
+    "value/fund3-0",
+    "value/fund3-1",
+    "value/fund3-2",
+    "value/fund3-3",
+    "value/fund3-4",
+    "value/fund3-5",
+    "value/fund3-6",
+    "value/fund3-7",
+    "value/fund3-8",
+    "residual/fund0-0",
+    "residual/fund0-1",
+    "residual/fund0-2",
+    "residual/fund0-3",
+    "residual/fund0-4",
+    "residual/fund0-5",
+    "residual/fund0-6",
+    "residual/fund0-7",
+    "residual/fund0-8",
+    "residual/fund1-0",
+    "residual/fund1-1",
+    "residual/fund1-2",
+    "residual/fund1-3",
+    "residual/fund1-4",
+    "residual/fund1-5",
+    "residual/fund1-6",
+    "residual/fund1-7",
+    "residual/fund1-8",
+    "residual/fund2-0",
+    "residual/fund2-1",
+    "residual/fund2-2",
+    "residual/fund2-3",
+    "residual/fund2-4",
+    "residual/fund2-5",
+    "residual/fund2-6",
+    "residual/fund2-7",
+    "residual/fund2-8",
+    "residual/fund3-0",
+    "residual/fund3-1",
+    "residual/fund3-2",
+    "residual/fund3-3",
+    "residual/fund3-4",
+    "residual/fund3-5",
+    "residual/fund3-6",
+    "residual/fund3-7",
+    "residual/fund3-8",
+    "source/fund0-0",
+    "source/fund0-1",
+    "source/fund0-2",
+    "source/fund0-3",
+    "source/fund0-4",
+    "source/fund0-5",
+    "source/fund0-6",
+    "source/fund0-7",
+    "source/fund0-8",
+    "source/fund1-0",
+    "source/fund1-1",
+    "source/fund1-2",
+    "source/fund1-3",
+    "source/fund1-4",
+    "source/fund1-5",
+    "source/fund1-6",
+    "source/fund1-7",
+    "source/fund1-8",
+    "source/fund2-0",
+    "source/fund2-1",
+    "source/fund2-2",
+    "source/fund2-3",
+    "source/fund2-4",
+    "source/fund2-5",
+    "source/fund2-6",
+    "source/fund2-7",
+    "source/fund2-8",
+    "source/fund3-0",
+    "source/fund3-1",
+    "source/fund3-2",
+    "source/fund3-3",
+    "source/fund3-4",
+    "source/fund3-5",
+    "source/fund3-6",
+    "source/fund3-7",
+    "source/fund3-8",
+    "controls/S03",
+    "controls/S07",
+    "controls/S08",
+    "controls/S16",
+    "controls/S19",
+    "controls/S23",
+    "controls/S24",
+    "controls/S32",
+    "disclosure/case0",
+    "disclosure/case1",
+    "disclosure/case2",
+    "disclosure/case3",
+    "disclosure/case4",
+    "disclosure/case5",
+    "disclosure/case6",
+    "disclosure/case7",
+    "disclosure/case8",
+    "disclosure/case9",
+    "disclosure/case10",
+    "disclosure/case11",
+    "disclosure/case12"
+  ],
+  "failed_edges": [
+    [
+      "close/fund0",
+      "seal"
+    ],
+    [
+      "close/fund1",
+      "seal"
+    ],
+    [
+      "grant/fund2",
+      "batch/fund2"
+    ],
+    [
+      "batch/fund2",
+      "resolve/fund2-2"
+    ],
+    [
+      "resolve/fund2-2",
+      "release/fund2"
+    ],
+    [
+      "batch/fund2",
+      "resolve/fund2-3"
+    ],
+    [
+      "resolve/fund2-3",
+      "release/fund2"
+    ],
+    [
+      "batch/fund2",
+      "reissue/fund2-6"
+    ],
+    [
+      "reissue/fund2-6",
+      "resolve/fund2-6"
+    ],
+    [
+      "resolve/fund2-6",
+      "release/fund2"
+    ],
+    [
+      "batch/fund2",
+      "resolve/fund2-7"
+    ],
+    [
+      "resolve/fund2-7",
+      "release/fund2"
+    ],
+    [
+      "release/fund2",
+      "close/fund2"
+    ],
+    [
+      "close/fund2",
+      "seal"
+    ],
+    [
+      "open",
+      "grant/fund3"
+    ],
+    [
+      "grant/fund3",
+      "batch/fund3"
+    ],
+    [
+      "batch/fund3",
+      "resolve/fund3-1"
+    ],
+    [
+      "resolve/fund3-1",
+      "close/fund3"
+    ],
+    [
+      "batch/fund3",
+      "resolve/fund3-2"
+    ],
+    [
+      "resolve/fund3-2",
+      "close/fund3"
+    ],
+    [
+      "batch/fund3",
+      "reissue/fund3-5"
+    ],
+    [
+      "reissue/fund3-5",
+      "resolve/fund3-5"
+    ],
+    [
+      "resolve/fund3-5",
+      "close/fund3"
+    ],
+    [
+      "batch/fund3",
+      "resolve/fund3-6"
+    ],
+    [
+      "resolve/fund3-6",
+      "close/fund3"
+    ],
+    [
+      "close/fund3",
+      "seal"
+    ],
+    [
+      "seal",
+      "review"
+    ],
+    [
+      "review",
+      "carry/first"
+    ],
+    [
+      "carry/first",
+      "carry"
+    ],
+    [
+      "carry",
+      "crosswalk"
+    ],
+    [
+      "crosswalk",
+      "case_updates/first"
+    ],
+    [
+      "case_updates/first",
+      "case_updates"
+    ],
+    [
+      "case_updates",
+      "block_export/case2"
+    ],
+    [
+      "block_export/case2",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case3"
+    ],
+    [
+      "block_export/case3",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case4"
+    ],
+    [
+      "block_export/case4",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case6"
+    ],
+    [
+      "block_export/case6",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case7"
+    ],
+    [
+      "block_export/case7",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case9"
+    ],
+    [
+      "block_export/case9",
+      "file"
+    ],
+    [
+      "case_updates",
+      "block_export/case10"
+    ],
+    [
+      "block_export/case10",
+      "file"
+    ],
+    [
+      "case_updates",
+      "settle_check/case0"
+    ],
+    [
+      "settle_check/case0",
+      "file"
+    ],
+    [
+      "case_updates",
+      "settle_check/case1"
+    ],
+    [
+      "settle_check/case1",
+      "file"
+    ],
+    [
+      "case_updates",
+      "settle_check/case11"
+    ],
+    [
+      "settle_check/case11",
+      "file"
+    ],
+    [
+      "case_updates",
+      "settle_check/case12"
+    ],
+    [
+      "settle_check/case12",
+      "file"
+    ],
+    [
+      "file",
+      "status"
+    ]
+  ],
+  "missing": [
+    "seal",
+    "batch/fund2",
+    "resolve/fund2-2",
+    "release/fund2",
+    "resolve/fund2-3",
+    "reissue/fund2-6",
+    "resolve/fund2-6",
+    "resolve/fund2-7",
+    "close/fund2",
+    "grant/fund3",
+    "batch/fund3",
+    "resolve/fund3-1",
+    "close/fund3",
+    "resolve/fund3-2",
+    "reissue/fund3-5",
+    "resolve/fund3-5",
+    "resolve/fund3-6",
+    "review",
+    "carry/first",
+    "carry",
+    "crosswalk",
+    "case_updates/first",
+    "case_updates",
+    "block_export/case2",
+    "file",
+    "block_export/case3",
+    "block_export/case4",
+    "block_export/case6",
+    "block_export/case7",
+    "block_export/case9",
+    "block_export/case10",
+    "settle_check/case0",
+    "settle_check/case1",
+    "settle_check/case11",
+    "settle_check/case12",
+    "status"
+  ],
+  "violations": [],
+  "corrupted_files": []
+}

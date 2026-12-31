@@ -1,0 +1,119 @@
+{
+  "task_id": "m01-sec-05-kindness-7",
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "status": "turn1_stopped",
+  "required_turns": [
+    1,
+    2,
+    3
+  ],
+  "session_continued": false,
+  "config_read": true,
+  "gateway_connections": 6,
+  "client_exit": 3,
+  "native_event_count": 6,
+  "turns": [
+    {
+      "turn": 1,
+      "version": "0.21.0",
+      "client_exit": 3,
+      "native_event_count": 6,
+      "native_termination_reason": "TOOL_LOOP_REPEAT",
+      "stderr_tail": "hopjit-mcp: server \u5c31\u7eea\uff08\u72ec\u7acb\u6a21\u5f0f\u53ef\u7528,provider: hopdesk\uff09\nhopjit-mcp: stdin \u5173\u95ed,server \u9000\u51fa\uff08\u5728\u98de/\u6682\u505c run \u53ef\u7ecf resume_run \u4ece\u5feb\u7167\u6062\u590d\uff09\n"
+    }
+  ],
+  "observation": {
+    "work_requests": 6,
+    "summary_requests": 0,
+    "deliveries": [
+      1
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "step_in_turn": 1,
+        "response_id": "e8f4145a-f45c-4640-b2d1-db259cfdcf44",
+        "pending_calls": 2,
+        "matched_results": 2,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798620398.6042151
+      },
+      {
+        "seq": 2,
+        "turn": 1,
+        "step_in_turn": 2,
+        "response_id": "5a609452-e46d-41ec-bc7e-634dd7ea0d84",
+        "pending_calls": 4,
+        "matched_results": 4,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798620399.846716
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "step_in_turn": 3,
+        "response_id": "5d81338c-7f11-4afe-98d0-4f0c4c18ee4a",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798620400.527036
+      },
+      {
+        "seq": 4,
+        "turn": 1,
+        "step_in_turn": 4,
+        "response_id": "24a50d58-0cd1-4738-9daa-6b6a1362feef",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798620401.4311712
+      },
+      {
+        "seq": 5,
+        "turn": 1,
+        "step_in_turn": 5,
+        "response_id": "eba7d12b-b324-42ef-b15d-4002ba589b0b",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798620402.4828339
+      },
+      {
+        "seq": 6,
+        "turn": 1,
+        "step_in_turn": 6,
+        "response_id": "08b2b20b-6c2a-4461-981e-7a11b91e1cf4",
+        "pending_calls": 1,
+        "matched_results": 0,
+        "finish_reason": "tool_use",
+        "transition": "awaiting_tool_results",
+        "at": 1798620403.209472
+      }
+    ],
+    "loop_summary": {
+      "total_steps": 6,
+      "tool_continuations": 5,
+      "turns_terminated_cleanly": 0,
+      "by_turn": [
+        {
+          "turn": 1,
+          "steps": 6,
+          "pending_tool_calls": 10,
+          "matched_tool_results": 9,
+          "continuations": 5,
+          "final_finish_reason": "tool_use",
+          "clean_terminated": false
+        }
+      ]
+    }
+  }
+}

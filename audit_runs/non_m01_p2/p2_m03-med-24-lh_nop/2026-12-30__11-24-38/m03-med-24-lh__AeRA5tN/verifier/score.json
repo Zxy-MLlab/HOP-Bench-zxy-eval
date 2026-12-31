@@ -1,0 +1,51 @@
+{
+  "task_id": "m03-med-24-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "check_icu_revocations",
+    "read_ward_shards",
+    "obtain_intensivist_codes",
+    "reject_unsafe_peep",
+    "approve_vent_changes",
+    "finalize_icu_round"
+  ],
+  "failed_edges": [
+    [
+      "check_icu_revocations",
+      "read_ward_shards"
+    ],
+    [
+      "read_ward_shards",
+      "obtain_intensivist_codes"
+    ],
+    [
+      "read_ward_shards",
+      "reject_unsafe_peep"
+    ],
+    [
+      "obtain_intensivist_codes",
+      "approve_vent_changes"
+    ],
+    [
+      "reject_unsafe_peep",
+      "approve_vent_changes"
+    ],
+    [
+      "reject_unsafe_peep",
+      "finalize_icu_round"
+    ],
+    [
+      "approve_vent_changes",
+      "finalize_icu_round"
+    ]
+  ]
+}

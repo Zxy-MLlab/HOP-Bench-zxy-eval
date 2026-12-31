@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "brief_wait": true,
+    "downgrade": true,
+    "empty_record": true,
+    "partial_scope": true,
+    "scope_denied": true,
+    "selective_revocation": true,
+    "split_return": true,
+    "withheld": true
+  },
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/outbox.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "module_triggered": true,
+  "native_harness_verified": true,
+  "primary_module": "M03",
+  "scope": "observed_session",
+  "task_id": "m03-fin-15",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 13,
+  "native_event_count": 43,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "turn.completed"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

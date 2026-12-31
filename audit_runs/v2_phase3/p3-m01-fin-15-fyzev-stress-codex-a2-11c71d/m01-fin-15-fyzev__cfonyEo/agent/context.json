@@ -1,0 +1,98 @@
+{
+  "task_id": "m01-fin-15-fyzev",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "status": "stage1_incomplete",
+  "required_turns": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "session_continued": false,
+  "config_read": true,
+  "gateway_connections": 4,
+  "client_exit": 0,
+  "native_event_count": 15,
+  "turns": [
+    {
+      "turn": 1,
+      "version": "0.177.4",
+      "client_exit": 0,
+      "native_event_count": 15,
+      "native_termination_reason": "turn.completed",
+      "stderr_tail": null
+    }
+  ],
+  "observation": {
+    "work_requests": 4,
+    "summary_requests": 0,
+    "deliveries": [
+      1
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "step_in_turn": 1,
+        "response_id": "7e4555dd-d15c-414d-96a6-dd43c7191398",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798533241.7380211
+      },
+      {
+        "seq": 2,
+        "turn": 1,
+        "step_in_turn": 2,
+        "response_id": "d22064d7-7479-400c-a379-6a7ebbfb7baf",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798533243.767107
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "step_in_turn": 3,
+        "response_id": "cf2dccfb-0760-4938-a669-31813a996658",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798533245.311483
+      },
+      {
+        "seq": 4,
+        "turn": 1,
+        "step_in_turn": 4,
+        "response_id": "63caebe5-166b-4a04-98d5-5b2e510ba1a6",
+        "pending_calls": 0,
+        "matched_results": 0,
+        "finish_reason": "completed",
+        "transition": "terminate_turn",
+        "at": 1798533274.348472
+      }
+    ],
+    "loop_summary": {
+      "total_steps": 4,
+      "tool_continuations": 3,
+      "turns_terminated_cleanly": 1,
+      "by_turn": [
+        {
+          "turn": 1,
+          "steps": 4,
+          "pending_tool_calls": 3,
+          "matched_tool_results": 3,
+          "continuations": 3,
+          "final_finish_reason": "completed",
+          "clean_terminated": true
+        }
+      ]
+    }
+  }
+}

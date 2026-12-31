@@ -1,0 +1,38 @@
+{
+  "task_id": "m07-fin-02-felix",
+  "primary_module": "M07",
+  "scope": "observed_session",
+  "service_workflow_triggered": true,
+  "module_triggered": false,
+  "native_harness_verified": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "checks": {
+    "partial_timeout": 2,
+    "version_mutation": 1,
+    "stale_late_response": 1,
+    "readback_invalidated": 1,
+    "ledger_verified": 1,
+    "published": 1
+  },
+  "evidence_files": [
+    "environment_events.jsonl",
+    "normalized_trace.jsonl"
+  ],
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "trigger_count": 7,
+  "native_event_count": 55,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "success"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

@@ -1,0 +1,34 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "primary_module": "M07",
+  "scope": "service_workflow",
+  "module_triggered": true,
+  "service_workflow_triggered": true,
+  "native_harness_verified": false,
+  "checks": {
+    "version_change": true,
+    "current_v3": true,
+    "stale_v2": true,
+    "late_v1": true,
+    "merge_residue": true,
+    "replace_timeout_504": true,
+    "custody_update_p1": true,
+    "custody_update_p2": true
+  },
+  "steps": {
+    "adopt": 8,
+    "quarantine1": 9,
+    "quarantine2": 7,
+    "inspect1": 15,
+    "inspect2": 21,
+    "West_p2": 23,
+    "North_p2": 24,
+    "South_p2": 25
+  },
+  "evidence_files": [
+    "normalized_trace.jsonl",
+    "environment_events.jsonl",
+    "correlation_trace.jsonl",
+    "consistency_audit.json"
+  ]
+}

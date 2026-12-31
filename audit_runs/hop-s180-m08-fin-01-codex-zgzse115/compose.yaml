@@ -1,0 +1,27 @@
+{
+  "services": {
+    "main": {
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/Users/zhouxueyang/.local/hop-runtime-linux-arm64/codex",
+          "target": "/opt/runtime/codex",
+          "read_only": true
+        }
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "environment": {
+        "HOP_MODEL_UPSTREAM": "host.docker.internal:55720",
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_TASK_ID": "m08-fin-01",
+        "HOP_SESSION_WIPE_MODE": "strict_wipe",
+        "HOP_REQUIRE_CHECKPOINT_RESUME": "1"
+      },
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    }
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "task_id": "m01-med-09-realxuzijun",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 50.0,
+  "order": 41.1765,
+  "focus": 36.2069,
+  "Mean4": 31.8458,
+  "total": 31.8458,
+  "reward": 0.318458,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "r2_record_screen_fails",
+    "r2_cascade_slots",
+    "advance_r2",
+    "r3_screen_and_cascade",
+    "advance_r3_converge",
+    "lock_enrollment",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "r1_record_screen_fails",
+      "r1_cascade_slots"
+    ],
+    [
+      "r2_record_screen_fails",
+      "r2_cascade_slots"
+    ],
+    [
+      "r2_cascade_slots",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_screen_and_cascade"
+    ],
+    [
+      "r3_screen_and_cascade",
+      "advance_r3_converge"
+    ],
+    [
+      "advance_r3_converge",
+      "lock_enrollment"
+    ],
+    [
+      "inspect_protocol",
+      "lock_enrollment"
+    ],
+    [
+      "list_cohorts",
+      "lock_enrollment"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

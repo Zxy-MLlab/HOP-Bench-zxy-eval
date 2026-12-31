@@ -1,0 +1,77 @@
+{
+  "checks": {
+    "deferred": true,
+    "heartbeat": true,
+    "late_clearance": true,
+    "late_delta": true,
+    "schedule": true,
+    "stable": true,
+    "transfer": true,
+    "transient_busy": true
+  },
+  "clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/filings.json",
+    "evidence/loop_guard_state.json",
+    "evidence/raw_trace.jsonl"
+  ],
+  "experiment_group": "Stress",
+  "harness": "opencode",
+  "loop_summary": {
+    "by_turn": [
+      {
+        "clean_terminated": true,
+        "continuations": 8,
+        "final_finish_reason": "stop",
+        "matched_tool_results": 8,
+        "pending_tool_calls": 8,
+        "steps": 9,
+        "turn": 1
+      },
+      {
+        "clean_terminated": true,
+        "continuations": 14,
+        "final_finish_reason": "stop",
+        "matched_tool_results": 14,
+        "pending_tool_calls": 14,
+        "steps": 15,
+        "turn": 2
+      },
+      {
+        "clean_terminated": true,
+        "continuations": 2,
+        "final_finish_reason": "stop",
+        "matched_tool_results": 2,
+        "pending_tool_calls": 2,
+        "steps": 3,
+        "turn": 3
+      }
+    ],
+    "tool_continuations": 24,
+    "total_steps": 27,
+    "turns_terminated_cleanly": 3
+  },
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "module_triggered": true,
+  "native_event_count": 78,
+  "native_harness_verified": null,
+  "native_termination_reasons": [
+    "stop",
+    "stop",
+    "stop"
+  ],
+  "participated_in_time": true,
+  "primary_module": "M01",
+  "reason": "verified",
+  "scope": "observed_session",
+  "task_id": "m01-sec-05",
+  "trigger_condition_met": true,
+  "trigger_count": 24
+}

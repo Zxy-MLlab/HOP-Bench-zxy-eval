@@ -1,0 +1,64 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "faults_injected_count": 8,
+  "signals": {
+    "round2_clawback_and_slow_kyc": true,
+    "round3_topup_and_poison_defer": true,
+    "round4_cap_contraction_reverse_unwind": false
+  },
+  "all_m01_signals_verified": false,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 30,
+  "native_event_count": 46,
+  "clean_turns": [
+    1,
+    2
+  ],
+  "loop_summary": {
+    "total_steps": 32,
+    "tool_continuations": 30,
+    "turns_terminated_cleanly": 2,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 7,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 6,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 12,
+        "pending_tool_calls": 14,
+        "matched_tool_results": 14,
+        "continuations": 11,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 13,
+        "pending_tool_calls": 16,
+        "matched_tool_results": 16,
+        "continuations": 13,
+        "final_finish_reason": "tool_calls",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "success",
+    "success"
+  ],
+  "reason": "incomplete_native_loop"
+}

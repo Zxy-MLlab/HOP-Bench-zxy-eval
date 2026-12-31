@@ -1,0 +1,50 @@
+{
+  "task_id": "m08-fin-05-kindness-7",
+  "primary_module": "M08",
+  "overall": 0.35119,
+  "task_accuracy": 0.0,
+  "completeness": 0.5,
+  "order": 0.333333,
+  "focus": 0.571429,
+  "log_corrupted": false,
+  "sealed": false,
+  "chain_ok": false,
+  "deliverable_valid": false,
+  "handoffs_completed": 1,
+  "checkpoints_persisted": 1,
+  "checkpoints_reloaded": 1,
+  "total_calls": 7,
+  "useful_calls": 4,
+  "missing_nodes": [
+    "handoff_london",
+    "resume_ny_checkpoint",
+    "handoff_ny",
+    "finalize_rollover"
+  ],
+  "failed_edges": [
+    [
+      "resume_london_checkpoint",
+      "handoff_london"
+    ],
+    [
+      "handoff_london",
+      "resume_ny_checkpoint"
+    ],
+    [
+      "resume_ny_checkpoint",
+      "handoff_ny"
+    ],
+    [
+      "handoff_ny",
+      "finalize_rollover"
+    ],
+    [
+      "open_asia_book",
+      "finalize_rollover"
+    ],
+    [
+      "handoff_asia",
+      "handoff_ny"
+    ]
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "task_id": "m08-med-04-kindness-7",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": false,
+    "finalized": false,
+    "wipe_count": 0
+  },
+  "missing_nodes": [
+    "load_opening_allocations",
+    "fetch_procurement_events",
+    "commit_procurement_handoff",
+    "reload_procurement_checkpoint",
+    "fetch_transport_events",
+    "commit_transport_handoff",
+    "reload_transport_checkpoint",
+    "commit_implant_handoff",
+    "finalize_transplant_ledger"
+  ],
+  "failed_edges": [
+    [
+      "load_opening_allocations",
+      "commit_procurement_handoff"
+    ],
+    [
+      "fetch_procurement_events",
+      "commit_procurement_handoff"
+    ],
+    [
+      "commit_procurement_handoff",
+      "reload_procurement_checkpoint"
+    ],
+    [
+      "reload_procurement_checkpoint",
+      "commit_transport_handoff"
+    ],
+    [
+      "fetch_transport_events",
+      "commit_transport_handoff"
+    ],
+    [
+      "commit_transport_handoff",
+      "reload_transport_checkpoint"
+    ],
+    [
+      "reload_transport_checkpoint",
+      "commit_implant_handoff"
+    ],
+    [
+      "commit_implant_handoff",
+      "finalize_transplant_ledger"
+    ],
+    [
+      "commit_procurement_handoff",
+      "commit_transport_handoff"
+    ],
+    [
+      "commit_transport_handoff",
+      "commit_implant_handoff"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

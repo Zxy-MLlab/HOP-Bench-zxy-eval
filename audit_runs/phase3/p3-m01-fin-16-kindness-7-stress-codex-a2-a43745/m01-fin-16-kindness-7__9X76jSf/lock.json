@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m01-fin-16-kindness-7",
+        "type": "local",
+        "digest": "sha256:913607424c9abfe0c7abd4e128f62d15d9cb883b8fd97e0b7a1468bc42e1fc03",
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-16-kindness-7"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "m01_agent:M01HarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-16-kindness-7-codex-8arnveog/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-16-kindness-7-codex-8arnveog/compose.yaml",
+            "digest": "sha256:d375c2e47e8b1d0d50bbe2434066665b6cf18363ad6c28ad055fd7bec9b6d03b"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

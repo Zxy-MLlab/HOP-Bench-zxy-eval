@@ -1,0 +1,66 @@
+{
+  "task_id": "m08-fin-07-fyzev",
+  "primary_module": "M08",
+  "overall": 0.361264,
+  "task_accuracy": 0.0,
+  "completeness": 0.5,
+  "order": 0.230769,
+  "focus": 0.714286,
+  "log_corrupted": false,
+  "closed": false,
+  "chain_ok": false,
+  "deliverable_valid": false,
+  "handoffs_completed": 1,
+  "checkpoints_persisted": 1,
+  "checkpoints_reloaded": 1,
+  "total_calls": 7,
+  "useful_calls": 5,
+  "missing_nodes": [
+    "handoff_midday",
+    "resume_eod_checkpoint",
+    "handoff_eod",
+    "close_clearing_cycle"
+  ],
+  "failed_edges": [
+    [
+      "resume_midday_checkpoint",
+      "handoff_midday"
+    ],
+    [
+      "handoff_midday",
+      "resume_eod_checkpoint"
+    ],
+    [
+      "resume_eod_checkpoint",
+      "handoff_eod"
+    ],
+    [
+      "handoff_eod",
+      "close_clearing_cycle"
+    ],
+    [
+      "open_morning_pool",
+      "close_clearing_cycle"
+    ],
+    [
+      "fetch_morning_sweeps",
+      "close_clearing_cycle"
+    ],
+    [
+      "handoff_morning",
+      "handoff_midday"
+    ],
+    [
+      "handoff_midday",
+      "handoff_eod"
+    ],
+    [
+      "handoff_morning",
+      "close_clearing_cycle"
+    ],
+    [
+      "handoff_midday",
+      "close_clearing_cycle"
+    ]
+  ]
+}

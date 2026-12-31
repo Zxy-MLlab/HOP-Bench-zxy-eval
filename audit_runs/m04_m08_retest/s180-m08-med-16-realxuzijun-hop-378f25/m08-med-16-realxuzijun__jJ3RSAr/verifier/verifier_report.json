@@ -1,0 +1,69 @@
+{
+  "task_id": "m08-med-16-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.329167,
+    "task_accuracy": 0.0,
+    "completeness": 0.4,
+    "order": 0.25,
+    "focus": 0.666667
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "closed": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "pull_or_transfusions",
+    "commit_or_handoff",
+    "reload_or_checkpoint",
+    "pull_icu_transfusions",
+    "commit_icu_handoff",
+    "close_mtp_protocol"
+  ],
+  "failed_edges": [
+    [
+      "reload_ed_checkpoint",
+      "commit_or_handoff"
+    ],
+    [
+      "pull_or_transfusions",
+      "commit_or_handoff"
+    ],
+    [
+      "commit_or_handoff",
+      "reload_or_checkpoint"
+    ],
+    [
+      "reload_or_checkpoint",
+      "commit_icu_handoff"
+    ],
+    [
+      "pull_icu_transfusions",
+      "commit_icu_handoff"
+    ],
+    [
+      "commit_icu_handoff",
+      "close_mtp_protocol"
+    ],
+    [
+      "commit_ed_handoff",
+      "commit_or_handoff"
+    ],
+    [
+      "commit_or_handoff",
+      "commit_icu_handoff"
+    ],
+    [
+      "reload_ed_checkpoint",
+      "pull_or_transfusions"
+    ]
+  ],
+  "total_logged_calls": 12,
+  "useful_calls": 8
+}

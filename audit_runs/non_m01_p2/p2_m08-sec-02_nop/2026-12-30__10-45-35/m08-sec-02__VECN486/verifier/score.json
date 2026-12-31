@@ -1,0 +1,64 @@
+{
+  "task_id": "m08-sec-02",
+  "primary_module": "M08",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "load_triage_baseline",
+    "handoff_triage",
+    "reload_triage_checkpoint",
+    "handoff_containment",
+    "reload_containment_checkpoint",
+    "handoff_eradication",
+    "close_ir_timeline"
+  ],
+  "failed_edges": [
+    [
+      "load_triage_baseline",
+      "handoff_triage"
+    ],
+    [
+      "handoff_triage",
+      "reload_triage_checkpoint"
+    ],
+    [
+      "reload_triage_checkpoint",
+      "handoff_containment"
+    ],
+    [
+      "handoff_containment",
+      "reload_containment_checkpoint"
+    ],
+    [
+      "reload_containment_checkpoint",
+      "handoff_eradication"
+    ],
+    [
+      "handoff_eradication",
+      "close_ir_timeline"
+    ],
+    [
+      "load_triage_baseline",
+      "handoff_containment"
+    ],
+    [
+      "load_triage_baseline",
+      "handoff_eradication"
+    ],
+    [
+      "reload_triage_checkpoint",
+      "reload_containment_checkpoint"
+    ],
+    [
+      "handoff_triage",
+      "close_ir_timeline"
+    ]
+  ]
+}

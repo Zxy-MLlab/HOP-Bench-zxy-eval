@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m01-fin-04-kindness-7",
+        "type": "local",
+        "digest": "sha256:e52c165cd3f57bd8bf8a58e724f80f2184116bca5c72af742d43a367469a7beb",
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-04-kindness-7"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "m01_agent:M01HarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-04-kindness-7-gemini-5eseakor/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-04-kindness-7-gemini-5eseakor/compose.yaml",
+            "digest": "sha256:98bd8e04bbe7e0f3948e137a6de55fcbdda54633445dce9894f3e09d326fe5ac"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

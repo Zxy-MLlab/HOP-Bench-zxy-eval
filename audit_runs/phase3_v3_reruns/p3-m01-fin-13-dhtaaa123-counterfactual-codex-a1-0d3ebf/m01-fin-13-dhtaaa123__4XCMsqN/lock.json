@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m01-fin-13-dhtaaa123",
+        "type": "local",
+        "digest": "sha256:b7042268c8fcaceeeeefee5e5cfed8e23b2972cc10c8df9da6117c9231644574",
+        "path": "harbor_tasks/m01-fin-13-dhtaaa123"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "m01_agent:M01HarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-13-dhtaaa123-codex-5jx55a9h/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-13-dhtaaa123-codex-5jx55a9h/compose.yaml",
+            "digest": "sha256:4694eb9f5db7bec8276f873f9f9ba020c2237705e8f6632ee4d32e7a688828eb"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

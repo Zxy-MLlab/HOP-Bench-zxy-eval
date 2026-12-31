@@ -1,0 +1,48 @@
+{
+    "schema_version": 2,
+    "task": {
+        "name": "m01-fin-06-kindness-7",
+        "type": "local",
+        "digest": "sha256:e094b692834613da217fc6c875d53721c0f0c61c666255a2082ffc07d4216109",
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-06-kindness-7"
+    },
+    "install_only": false,
+    "timeout_multiplier": 1.0,
+    "agent": {
+        "name": "m01_agent:M01HarnessAgent",
+        "skip_model_parsing": false,
+        "skills": [],
+        "resume_trajectory": false,
+        "extra_allowed_hosts": [],
+        "kwargs": {},
+        "mcp_servers": []
+    },
+    "bridge_inputs": {},
+    "skills": [],
+    "environment": {
+        "type": "docker",
+        "force_build": false,
+        "delete": true,
+        "stream": false,
+        "record": false,
+        "cpu_enforcement_policy": "auto",
+        "memory_enforcement_policy": "auto",
+        "extra_docker_compose": [
+            "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-06-kindness-7-opencode-msyzu1ms/compose.yaml"
+        ],
+        "kwargs": {},
+        "extra_allowed_hosts": []
+    },
+    "extra_docker_compose": [
+        {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-06-kindness-7-opencode-msyzu1ms/compose.yaml",
+            "digest": "sha256:06ea5a13e57e43ce09811f4f2f1d9759da785619bb218e7ae1796be9385a20d6"
+        }
+    ],
+    "verifier": {
+        "disable": false,
+        "environment_mode": "shared"
+    },
+    "artifacts": [],
+    "override_error_policy": {}
+}

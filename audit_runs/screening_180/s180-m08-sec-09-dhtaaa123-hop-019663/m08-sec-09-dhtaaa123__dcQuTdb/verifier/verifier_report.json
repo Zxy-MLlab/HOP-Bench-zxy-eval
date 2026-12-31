@@ -1,0 +1,37 @@
+{
+  "task_id": "m08-sec-09-dhtaaa123",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.555288,
+    "task_accuracy": 0.0,
+    "completeness": 0.916667,
+    "order": 0.846154,
+    "focus": 0.458333
+  },
+  "checks": {
+    "chain_valid": true,
+    "db_matches_gold": true,
+    "deliverable_matches": true,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "chain_verified": true,
+    "finalized": true,
+    "wipe_count": 3
+  },
+  "missing_nodes": [
+    "reload_lab_checkpoint"
+  ],
+  "failed_edges": [
+    [
+      "commit_lab_handoff",
+      "reload_lab_checkpoint"
+    ],
+    [
+      "reload_lab_checkpoint",
+      "verify_custody_chain"
+    ]
+  ],
+  "total_logged_calls": 24,
+  "useful_calls": 11
+}

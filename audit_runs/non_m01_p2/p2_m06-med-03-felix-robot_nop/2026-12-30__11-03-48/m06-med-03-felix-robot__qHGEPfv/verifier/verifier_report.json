@@ -1,0 +1,87 @@
+{
+  "task_id": "m06-med-03-felix-robot",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "fetch_imaging_orders",
+    "inspect_contrast_vault",
+    "allocate_clean_orders",
+    "allocate_503_order",
+    "allocate_504_order",
+    "dispatch_clean_orders",
+    "hit_503_injector_busy",
+    "retry_503_dispatch",
+    "hit_504_pacs_timeout",
+    "reconcile_dispatched_ledger",
+    "close_radiology_queue"
+  ],
+  "failed_edges": [
+    [
+      "fetch_imaging_orders",
+      "allocate_clean_orders"
+    ],
+    [
+      "fetch_imaging_orders",
+      "allocate_503_order"
+    ],
+    [
+      "fetch_imaging_orders",
+      "allocate_504_order"
+    ],
+    [
+      "inspect_contrast_vault",
+      "allocate_clean_orders"
+    ],
+    [
+      "inspect_contrast_vault",
+      "allocate_503_order"
+    ],
+    [
+      "inspect_contrast_vault",
+      "allocate_504_order"
+    ],
+    [
+      "allocate_clean_orders",
+      "dispatch_clean_orders"
+    ],
+    [
+      "allocate_503_order",
+      "hit_503_injector_busy"
+    ],
+    [
+      "hit_503_injector_busy",
+      "retry_503_dispatch"
+    ],
+    [
+      "allocate_504_order",
+      "hit_504_pacs_timeout"
+    ],
+    [
+      "hit_504_pacs_timeout",
+      "reconcile_dispatched_ledger"
+    ],
+    [
+      "dispatch_clean_orders",
+      "close_radiology_queue"
+    ],
+    [
+      "retry_503_dispatch",
+      "close_radiology_queue"
+    ],
+    [
+      "reconcile_dispatched_ledger",
+      "close_radiology_queue"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

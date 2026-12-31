@@ -1,0 +1,46 @@
+{
+  "task_id": "m03-sec-23-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "list_kms_keys",
+    "issue_kms_lease",
+    "quarantine_tampered",
+    "rotate_clean_keys",
+    "seal_key_ceremony"
+  ],
+  "failed_edges": [
+    [
+      "list_kms_keys",
+      "issue_kms_lease"
+    ],
+    [
+      "issue_kms_lease",
+      "quarantine_tampered"
+    ],
+    [
+      "issue_kms_lease",
+      "rotate_clean_keys"
+    ],
+    [
+      "quarantine_tampered",
+      "rotate_clean_keys"
+    ],
+    [
+      "quarantine_tampered",
+      "seal_key_ceremony"
+    ],
+    [
+      "rotate_clean_keys",
+      "seal_key_ceremony"
+    ]
+  ]
+}

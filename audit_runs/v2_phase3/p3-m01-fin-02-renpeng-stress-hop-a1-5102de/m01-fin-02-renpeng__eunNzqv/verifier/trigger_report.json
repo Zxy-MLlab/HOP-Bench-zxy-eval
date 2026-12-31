@@ -1,0 +1,92 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "faults_injected_count": 11,
+  "scope": "observed_session",
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 87,
+  "native_event_count": 93,
+  "clean_turns": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "loop_summary": {
+    "total_steps": 93,
+    "tool_continuations": 87,
+    "turns_terminated_cleanly": 5,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 10,
+        "pending_tool_calls": 10,
+        "matched_tool_results": 10,
+        "continuations": 9,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 19,
+        "pending_tool_calls": 21,
+        "matched_tool_results": 21,
+        "continuations": 18,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 14,
+        "pending_tool_calls": 15,
+        "matched_tool_results": 15,
+        "continuations": 13,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 4,
+        "steps": 16,
+        "pending_tool_calls": 17,
+        "matched_tool_results": 17,
+        "continuations": 15,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 5,
+        "steps": 14,
+        "pending_tool_calls": 16,
+        "matched_tool_results": 16,
+        "continuations": 13,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 6,
+        "steps": 20,
+        "pending_tool_calls": 22,
+        "matched_tool_results": 21,
+        "continuations": 19,
+        "final_finish_reason": "tool_use",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "paused",
+    "paused",
+    "paused",
+    "paused",
+    "paused",
+    "MAX_TOOL_ITERATIONS"
+  ],
+  "reason": "verified"
+}

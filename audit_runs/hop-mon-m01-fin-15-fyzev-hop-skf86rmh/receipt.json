@@ -1,0 +1,82 @@
+{
+  "work_requests": 6,
+  "summary_requests": 0,
+  "deliveries": [
+    1
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "step_in_turn": 1,
+      "response_id": "18f0e9ff-afc4-48d7-abe6-07b75ab3b15d",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798533000.848185
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "step_in_turn": 2,
+      "response_id": "cb04d570-1a26-4221-8e1b-4e45bd7a5154",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798533001.7030022
+    },
+    {
+      "seq": 3,
+      "turn": 1,
+      "step_in_turn": 3,
+      "response_id": "c488117d-90bd-4d1c-baa6-f86f9175b134",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798533002.3989928
+    },
+    {
+      "seq": 4,
+      "turn": 1,
+      "step_in_turn": 4,
+      "response_id": "d8dade3b-0468-43f4-969b-a0babd5342ab",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798533003.226298
+    },
+    {
+      "seq": 5,
+      "turn": 1,
+      "step_in_turn": 5,
+      "response_id": "561233a7-c94e-404e-9615-f4dcf95d8161",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798533004.1017349
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 5,
+    "tool_continuations": 5,
+    "turns_terminated_cleanly": 0,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 5,
+        "pending_tool_calls": 6,
+        "matched_tool_results": 6,
+        "continuations": 5,
+        "final_finish_reason": "tool_use",
+        "clean_terminated": false
+      }
+    ]
+  }
+}

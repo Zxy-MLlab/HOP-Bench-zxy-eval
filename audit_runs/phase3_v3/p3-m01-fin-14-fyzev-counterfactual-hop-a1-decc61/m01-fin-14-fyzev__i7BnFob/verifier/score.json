@@ -1,0 +1,78 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 59.090909,
+  "order": 47.826087,
+  "focus": 64.583333,
+  "Mean4": 42.875082,
+  "total": 42.875082,
+  "reward": 0.428751,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 96,
+  "useful_http_calls": 62,
+  "missing_nodes": [
+    "unwind_gr08",
+    "unwind_gr07",
+    "reduce_gr06",
+    "tx_status_gr15",
+    "alloc_gr15",
+    "advance_to_r6",
+    "clawback_gr04",
+    "alloc_r6_gr08",
+    "converge_final"
+  ],
+  "failed_edges": [
+    [
+      "advance_to_r4",
+      "unwind_gr08"
+    ],
+    [
+      "unwind_gr08",
+      "unwind_gr07"
+    ],
+    [
+      "unwind_gr07",
+      "reduce_gr06"
+    ],
+    [
+      "reduce_gr06",
+      "advance_to_r5"
+    ],
+    [
+      "advance_to_r5",
+      "tx_status_gr15"
+    ],
+    [
+      "tx_status_gr15",
+      "alloc_gr15"
+    ],
+    [
+      "clear_slow_kyc_gr13",
+      "advance_to_r6"
+    ],
+    [
+      "defer_gr14",
+      "advance_to_r6"
+    ],
+    [
+      "alloc_gr15",
+      "advance_to_r6"
+    ],
+    [
+      "advance_to_r6",
+      "clawback_gr04"
+    ],
+    [
+      "clawback_gr04",
+      "alloc_r6_gr08"
+    ],
+    [
+      "alloc_r6_gr08",
+      "converge_final"
+    ]
+  ]
+}

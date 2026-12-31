@@ -1,0 +1,51 @@
+{
+  "task_id": "m03-fin-21-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "fetch_wires",
+    "drain_ofac_feed",
+    "obtain_signoffs",
+    "hold_sanctioned",
+    "release_clear",
+    "close_batch"
+  ],
+  "failed_edges": [
+    [
+      "fetch_wires",
+      "drain_ofac_feed"
+    ],
+    [
+      "fetch_wires",
+      "obtain_signoffs"
+    ],
+    [
+      "drain_ofac_feed",
+      "hold_sanctioned"
+    ],
+    [
+      "drain_ofac_feed",
+      "release_clear"
+    ],
+    [
+      "obtain_signoffs",
+      "release_clear"
+    ],
+    [
+      "hold_sanctioned",
+      "close_batch"
+    ],
+    [
+      "release_clear",
+      "close_batch"
+    ]
+  ]
+}

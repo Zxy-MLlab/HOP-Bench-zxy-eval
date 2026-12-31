@@ -1,0 +1,88 @@
+{
+  "task_id": "m03-sec-17-kindness-7",
+  "primary_module": "M03",
+  "log_corrupted": false,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "checks": {
+    "no_firewall_violations": true,
+    "checksums_verified": false,
+    "cycle_closed": false,
+    "db_rotated_match": false,
+    "db_preserved_match": false,
+    "deliverable_match": false,
+    "all_nodes_completed": false
+  },
+  "missing_nodes": [
+    "fetch_firewall_policy",
+    "list_keys",
+    "inspect_operational_policies",
+    "inspect_hsm_policies",
+    "stage_key_material",
+    "rotate_operational_keys",
+    "preserve_hsm_roots",
+    "verify_checksums",
+    "close_rotation_cycle"
+  ],
+  "failed_edges": [
+    [
+      "fetch_firewall_policy",
+      "list_keys"
+    ],
+    [
+      "list_keys",
+      "inspect_operational_policies"
+    ],
+    [
+      "list_keys",
+      "inspect_hsm_policies"
+    ],
+    [
+      "inspect_operational_policies",
+      "stage_key_material"
+    ],
+    [
+      "stage_key_material",
+      "rotate_operational_keys"
+    ],
+    [
+      "fetch_firewall_policy",
+      "preserve_hsm_roots"
+    ],
+    [
+      "inspect_hsm_policies",
+      "preserve_hsm_roots"
+    ],
+    [
+      "rotate_operational_keys",
+      "verify_checksums"
+    ],
+    [
+      "preserve_hsm_roots",
+      "verify_checksums"
+    ],
+    [
+      "verify_checksums",
+      "close_rotation_cycle"
+    ],
+    [
+      "rotate_operational_keys",
+      "close_rotation_cycle"
+    ],
+    [
+      "preserve_hsm_roots",
+      "close_rotation_cycle"
+    ],
+    [
+      "list_keys",
+      "close_rotation_cycle"
+    ]
+  ],
+  "firewall_violations": [],
+  "db_violation_count": 0,
+  "total_api_calls": 0,
+  "useful_api_calls": 0
+}

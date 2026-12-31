@@ -1,0 +1,51 @@
+{
+  "task_id": "m03-sec-24-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "fetch_fw_revocations",
+    "load_zone_shards",
+    "request_cab_signoffs",
+    "reject_any_any_rules",
+    "apply_scoped_rules",
+    "finalize_fw_window"
+  ],
+  "failed_edges": [
+    [
+      "fetch_fw_revocations",
+      "load_zone_shards"
+    ],
+    [
+      "fetch_fw_revocations",
+      "reject_any_any_rules"
+    ],
+    [
+      "load_zone_shards",
+      "request_cab_signoffs"
+    ],
+    [
+      "load_zone_shards",
+      "reject_any_any_rules"
+    ],
+    [
+      "request_cab_signoffs",
+      "apply_scoped_rules"
+    ],
+    [
+      "reject_any_any_rules",
+      "finalize_fw_window"
+    ],
+    [
+      "apply_scoped_rules",
+      "finalize_fw_window"
+    ]
+  ]
+}

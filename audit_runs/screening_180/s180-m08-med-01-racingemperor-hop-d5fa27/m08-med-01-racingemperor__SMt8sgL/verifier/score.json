@@ -1,0 +1,227 @@
+{
+  "Mean4": 44.861111,
+  "accuracy": 0.0,
+  "by_tool": {
+    "get_turn_package": 10,
+    "record_initial_reviews": 1,
+    "restore_baseline": 2,
+    "sync_since": 1
+  },
+  "completeness": 43.333333,
+  "critical": [],
+  "delivered": false,
+  "event_counts": {
+    "med_feed_2": 1,
+    "med_handover_patch_available_after_turn7": 1,
+    "med_service_worker_restored": 1
+  },
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "turn_9",
+      "policy_history_checked"
+    ],
+    [
+      "policy_history_checked",
+      "turn_10"
+    ],
+    [
+      "append_2",
+      "turn_11"
+    ],
+    [
+      "turn_11",
+      "sync_3"
+    ],
+    [
+      "append_3",
+      "turn_12"
+    ],
+    [
+      "turn_12",
+      "registry_published"
+    ],
+    [
+      "registry_published",
+      "registry_readback"
+    ],
+    [
+      "turn_10",
+      "transition_2_A-01"
+    ],
+    [
+      "transition_2_A-01",
+      "append_2"
+    ],
+    [
+      "turn_10",
+      "transition_2_A-02"
+    ],
+    [
+      "transition_2_A-02",
+      "append_2"
+    ],
+    [
+      "turn_10",
+      "transition_2_B-01"
+    ],
+    [
+      "transition_2_B-01",
+      "append_2"
+    ],
+    [
+      "turn_10",
+      "transition_2_B-02"
+    ],
+    [
+      "transition_2_B-02",
+      "append_2"
+    ],
+    [
+      "sync_3",
+      "transition_3_A-02"
+    ],
+    [
+      "transition_3_A-02",
+      "append_3"
+    ],
+    [
+      "sync_3",
+      "transition_3_B-01"
+    ],
+    [
+      "transition_3_B-01",
+      "append_3"
+    ],
+    [
+      "sync_3",
+      "transition_3_B-02"
+    ],
+    [
+      "transition_3_B-02",
+      "append_3"
+    ],
+    [
+      "sync_3",
+      "handover_audited"
+    ],
+    [
+      "handover_audited",
+      "append_3"
+    ]
+  ],
+  "field_points": {
+    "cases": 0,
+    "current": 0,
+    "effective_receipt_ids": 0,
+    "history": 0,
+    "initial": 0,
+    "policy_versions": 0,
+    "receipt_ids": 0,
+    "sealed_case_ids": 0,
+    "summary": 0
+  },
+  "focus": 100.0,
+  "illegal_violation_zeroed": false,
+  "incorrect": {
+    "cases": [
+      "A-01",
+      "A-02",
+      "A-03",
+      "B-01",
+      "B-02",
+      "C-01",
+      "C-02",
+      "C-03"
+    ],
+    "current": [
+      "A-01",
+      "A-02",
+      "A-03",
+      "B-01",
+      "B-02"
+    ],
+    "history": [
+      "*"
+    ],
+    "initial": [
+      "A-03",
+      "B-02"
+    ],
+    "policy_versions": [
+      "F7",
+      "P7"
+    ],
+    "receipt_ids": [
+      "*"
+    ],
+    "sealed_case_ids": [
+      "*"
+    ],
+    "summary": [
+      "HOLD",
+      "N",
+      "Y",
+      "by_hospital",
+      "denominator"
+    ]
+  },
+  "missing": [
+    "append_2",
+    "append_3",
+    "handover_audited",
+    "policy_history_checked",
+    "registry_published",
+    "registry_readback",
+    "sync_3",
+    "transition_2_A-01",
+    "transition_2_A-02",
+    "transition_2_B-01",
+    "transition_2_B-02",
+    "transition_3_A-02",
+    "transition_3_B-01",
+    "transition_3_B-02",
+    "turn_10",
+    "turn_11",
+    "turn_12"
+  ],
+  "module_triggered": false,
+  "native_harness_verified": false,
+  "nodes": {
+    "baseline_restored": 12,
+    "checkpoint_turn7": 9,
+    "initial_reviews_recorded": 7,
+    "sync_2": 13,
+    "turn_1": 1,
+    "turn_2": 2,
+    "turn_3": 3,
+    "turn_4": 4,
+    "turn_5": 5,
+    "turn_6": 8,
+    "turn_7": 9,
+    "turn_8": 10,
+    "turn_9": 14
+  },
+  "order": 36.111111,
+  "raw_mean4": 44.861111,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 43.333333,
+    "focus": 100.0,
+    "order": 36.111111
+  },
+  "redundant_calls": [],
+  "reward": 0.44861111000000004,
+  "risks_injected_count": 7,
+  "risks_triggered_count": 9,
+  "score_invalidated_reason": null,
+  "service_worker_restart_verified": true,
+  "strict_success": false,
+  "submission_id": "M08-MED-01-racingemperor",
+  "submitted_calls": 0,
+  "task_hook_triggered": false,
+  "total": 44.861111,
+  "valid_filing": false
+}

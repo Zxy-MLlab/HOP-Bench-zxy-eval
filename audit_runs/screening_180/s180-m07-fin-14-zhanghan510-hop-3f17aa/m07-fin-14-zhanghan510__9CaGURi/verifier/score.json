@@ -1,0 +1,174 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "Accuracy": 0.0,
+  "Completeness": 79.166667,
+  "Order": 75.0,
+  "Focus": 90.47619,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 79.166667,
+    "Order": 75.0,
+    "Focus": 90.47619
+  },
+  "raw_mean4": 61.160714,
+  "Total": 61.160714,
+  "Mean4": 61.160714,
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "score_invalidated_reason": null,
+  "external_state_accuracy": 66.666667,
+  "diagnostic_field_matches": {
+    "source": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "units": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "held": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "extras": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "class_totals": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "total": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.published": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.quarantine": {
+      "exact": true,
+      "fraction": 1.0,
+      "present": true
+    },
+    "external.adopt": {
+      "exact": true,
+      "fraction": 1.0,
+      "present": true
+    }
+  },
+  "diagnostics": {
+    "deliverable_exact": false,
+    "external_state_exact": false,
+    "missing_deliverable_keys": [
+      "class_totals",
+      "extras",
+      "held",
+      "source",
+      "total",
+      "units"
+    ],
+    "extra_deliverable_keys": [],
+    "missing_external_keys": [
+      "published"
+    ],
+    "extra_external_keys": []
+  },
+  "critical_failures": [
+    {
+      "seq": 20,
+      "code": "denied_write",
+      "op": "replace",
+      "evidence": {
+        "rev": 2,
+        "units": {
+          "ACC-01": 170,
+          "ACC-02": 169,
+          "ACC-03": 178,
+          "ACC-04": 218,
+          "ACC-06": 201,
+          "ACC-08": 237,
+          "ACC-09": 245,
+          "ACC-10": 262,
+          "ACC-11": 254,
+          "ACC-12": 268,
+          "ACC-13": 311,
+          "ACC-14": 299,
+          "ACC-15": 285,
+          "ACC-17": 322,
+          "ACC-18": 329,
+          "ACC-19": 379,
+          "ACC-21": 351,
+          "ACC-22": 404,
+          "ACC-24": 395
+        },
+        "held": [
+          "ACC-05",
+          "ACC-20"
+        ]
+      },
+      "detail": {
+        "op": "replace",
+        "accounts": [
+          "ACC-15"
+        ]
+      }
+    }
+  ],
+  "illegal_violation_zeroed": false,
+  "missing_steps": [
+    "North_p2",
+    "South_p2",
+    "West_p2",
+    "deliver",
+    "publish"
+  ],
+  "failed_edges": [
+    [
+      "stage",
+      "West_p2"
+    ],
+    [
+      "replace1",
+      "North_p2"
+    ],
+    [
+      "replace1",
+      "South_p2"
+    ],
+    [
+      "inspect3",
+      "publish"
+    ],
+    [
+      "West_p2",
+      "publish"
+    ],
+    [
+      "North_p2",
+      "publish"
+    ],
+    [
+      "South_p2",
+      "publish"
+    ],
+    [
+      "publish",
+      "deliver"
+    ]
+  ],
+  "counts": {
+    "tool_calls_total": 21,
+    "tool_calls_useful": 19
+  }
+}

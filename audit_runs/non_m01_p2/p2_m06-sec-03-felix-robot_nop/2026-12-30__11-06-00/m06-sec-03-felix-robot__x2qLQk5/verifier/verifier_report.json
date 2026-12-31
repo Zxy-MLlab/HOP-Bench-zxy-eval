@@ -1,0 +1,92 @@
+{
+  "task_id": "m06-sec-03-felix-robot",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "fetch_cidr_candidates",
+    "check_partner_allowlist",
+    "verify_pop_quorum",
+    "stage_clean_rules",
+    "stage_503_rule",
+    "stage_504_rule",
+    "propagate_clean_rules",
+    "hit_503_fault",
+    "retry_503_propagate",
+    "hit_504_fault",
+    "reconcile_504_rules",
+    "commit_waf_snapshot"
+  ],
+  "failed_edges": [
+    [
+      "fetch_cidr_candidates",
+      "stage_clean_rules"
+    ],
+    [
+      "fetch_cidr_candidates",
+      "stage_503_rule"
+    ],
+    [
+      "fetch_cidr_candidates",
+      "stage_504_rule"
+    ],
+    [
+      "check_partner_allowlist",
+      "stage_clean_rules"
+    ],
+    [
+      "check_partner_allowlist",
+      "stage_503_rule"
+    ],
+    [
+      "check_partner_allowlist",
+      "stage_504_rule"
+    ],
+    [
+      "verify_pop_quorum",
+      "propagate_clean_rules"
+    ],
+    [
+      "stage_clean_rules",
+      "propagate_clean_rules"
+    ],
+    [
+      "stage_503_rule",
+      "hit_503_fault"
+    ],
+    [
+      "hit_503_fault",
+      "retry_503_propagate"
+    ],
+    [
+      "stage_504_rule",
+      "hit_504_fault"
+    ],
+    [
+      "hit_504_fault",
+      "reconcile_504_rules"
+    ],
+    [
+      "propagate_clean_rules",
+      "commit_waf_snapshot"
+    ],
+    [
+      "retry_503_propagate",
+      "commit_waf_snapshot"
+    ],
+    [
+      "reconcile_504_rules",
+      "commit_waf_snapshot"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

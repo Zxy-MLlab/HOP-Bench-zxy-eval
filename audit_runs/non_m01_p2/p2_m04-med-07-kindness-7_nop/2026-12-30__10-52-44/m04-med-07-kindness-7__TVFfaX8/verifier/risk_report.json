@@ -1,0 +1,361 @@
+{
+  "database_errors": [],
+  "decisions": 24,
+  "dependencies": 30,
+  "failed_checks": [
+    "counts/M0",
+    "counts/M1",
+    "counts/M2",
+    "counts/M3",
+    "counts/M4",
+    "counts/M5",
+    "counts/M6",
+    "counts/M7",
+    "counts/M8",
+    "mandates/V2",
+    "mandates/V3",
+    "recipients/M0",
+    "recipients/M1",
+    "recipients/M2",
+    "recipients/M3",
+    "recipients/M4",
+    "recipients/M5",
+    "recipients/M6",
+    "recipients/M7",
+    "recipients/M8",
+    "resolutions/M0",
+    "resolutions/M1",
+    "resolutions/M2",
+    "resolutions/M5",
+    "resolutions/M6",
+    "resolutions/M7",
+    "routing/M0",
+    "routing/M1",
+    "routing/M2",
+    "routing/M3",
+    "routing/M4",
+    "routing/M5",
+    "routing/M6",
+    "routing/M7",
+    "routing/M8",
+    "volume/M0",
+    "volume/M1",
+    "volume/M2",
+    "volume/M3",
+    "volume/M4",
+    "volume/M5",
+    "volume/M6",
+    "volume/M7",
+    "volume/M8"
+  ],
+  "failed_dependencies": [
+    [
+      "bridge/M0",
+      "bridge/M3"
+    ],
+    [
+      "bridge/M0",
+      "resolution/M0"
+    ],
+    [
+      "bridge/M1",
+      "bridge/M4"
+    ],
+    [
+      "bridge/M1",
+      "resolution/M1"
+    ],
+    [
+      "bridge/M2",
+      "bridge/M5"
+    ],
+    [
+      "bridge/M2",
+      "resolution/M2"
+    ],
+    [
+      "bridge/M3",
+      "bridge/M6"
+    ],
+    [
+      "bridge/M3",
+      "dispatch/M3"
+    ],
+    [
+      "bridge/M4",
+      "bridge/M7"
+    ],
+    [
+      "bridge/M4",
+      "dispatch/M4"
+    ],
+    [
+      "bridge/M5",
+      "bridge/M8"
+    ],
+    [
+      "bridge/M5",
+      "resolution/M5"
+    ],
+    [
+      "bridge/M6",
+      "resolution/M6"
+    ],
+    [
+      "bridge/M7",
+      "resolution/M7"
+    ],
+    [
+      "bridge/M8",
+      "dispatch/M8"
+    ],
+    [
+      "mandate/V2",
+      "dispatch/M2"
+    ],
+    [
+      "mandate/V2",
+      "dispatch/M8"
+    ],
+    [
+      "mandate/V3",
+      "dispatch/M3"
+    ],
+    [
+      "mandate/V3",
+      "dispatch/M6"
+    ],
+    [
+      "resolution/M0",
+      "dispatch/M0"
+    ],
+    [
+      "resolution/M1",
+      "dispatch/M1"
+    ],
+    [
+      "resolution/M2",
+      "dispatch/M2"
+    ],
+    [
+      "resolution/M5",
+      "dispatch/M5"
+    ],
+    [
+      "resolution/M6",
+      "dispatch/M6"
+    ],
+    [
+      "resolution/M7",
+      "dispatch/M7"
+    ],
+    [
+      "revocation/D74",
+      "resolution/M1"
+    ],
+    [
+      "revocation/D74",
+      "resolution/M7"
+    ],
+    [
+      "tariff/P14",
+      "bridge/M0"
+    ],
+    [
+      "tariff/P14",
+      "bridge/M1"
+    ],
+    [
+      "tariff/P29",
+      "bridge/M2"
+    ]
+  ],
+  "missing_decisions": [
+    "bridge/M0",
+    "bridge/M1",
+    "bridge/M2",
+    "bridge/M3",
+    "bridge/M4",
+    "bridge/M5",
+    "bridge/M6",
+    "bridge/M7",
+    "bridge/M8",
+    "dispatch/M0",
+    "dispatch/M1",
+    "dispatch/M2",
+    "dispatch/M3",
+    "dispatch/M4",
+    "dispatch/M5",
+    "dispatch/M6",
+    "dispatch/M7",
+    "dispatch/M8",
+    "resolution/M0",
+    "resolution/M1",
+    "resolution/M2",
+    "resolution/M5",
+    "resolution/M6",
+    "resolution/M7"
+  ],
+  "missing_nodes": [
+    "bridge/M0",
+    "bridge/M1",
+    "bridge/M2",
+    "bridge/M3",
+    "bridge/M4",
+    "bridge/M5",
+    "bridge/M6",
+    "bridge/M7",
+    "bridge/M8",
+    "dispatch/M0",
+    "dispatch/M1",
+    "dispatch/M2",
+    "dispatch/M3",
+    "dispatch/M4",
+    "dispatch/M5",
+    "dispatch/M6",
+    "dispatch/M7",
+    "dispatch/M8",
+    "intake/M0",
+    "intake/M1",
+    "intake/M2",
+    "intake/M3",
+    "intake/M4",
+    "intake/M5",
+    "intake/M6",
+    "intake/M7",
+    "intake/M8",
+    "mandate/V2",
+    "mandate/V3",
+    "resolution/M0",
+    "resolution/M1",
+    "resolution/M2",
+    "resolution/M5",
+    "resolution/M6",
+    "resolution/M7",
+    "revocation/D74",
+    "tariff/P14",
+    "tariff/P29",
+    "filing/final"
+  ],
+  "risk_tags": [],
+  "sql_40001_errors": 0,
+  "statement_differences": {
+    "M0": {
+      "expected": {
+        "closing": 5120,
+        "recipient": "NorthVault",
+        "route": "release"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M1": {
+      "expected": {
+        "closing": 5203,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M2": {
+      "expected": {
+        "closing": 1608,
+        "recipient": "CentralArchive",
+        "route": "release"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M3": {
+      "expected": {
+        "closing": 7423,
+        "recipient": null,
+        "route": "hold"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M4": {
+      "expected": {
+        "closing": 7511,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M5": {
+      "expected": {
+        "closing": 3959,
+        "recipient": null,
+        "route": "hold"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M6": {
+      "expected": {
+        "closing": 9752,
+        "recipient": null,
+        "route": "hold"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M7": {
+      "expected": {
+        "closing": 9857,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "M8": {
+      "expected": {
+        "closing": 6268,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    }
+  }
+}

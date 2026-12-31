@@ -1,0 +1,82 @@
+{
+  "work_requests": 8,
+  "summary_requests": 0,
+  "deliveries": [
+    1
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "step_in_turn": 1,
+      "response_id": "3af3a2e0-e203-4994-9bd8-90bbd33c5a09",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798533916.74701
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "step_in_turn": 2,
+      "response_id": "93a8861c-cbed-4f03-b0ac-aa948df79a67",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798533919.346219
+    },
+    {
+      "seq": 4,
+      "turn": 1,
+      "step_in_turn": 4,
+      "response_id": "d99dadcb-afc2-4a82-b2d9-d7cf952ed13e",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798534278.632088
+    },
+    {
+      "seq": 6,
+      "turn": 1,
+      "step_in_turn": 6,
+      "response_id": "11fd21cf-b004-4aeb-a4e9-95ce269d24df",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798534639.539295
+    },
+    {
+      "seq": 7,
+      "turn": 1,
+      "step_in_turn": 7,
+      "response_id": "420e494f-4da4-458f-af8e-def863f73f7e",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798534648.7978811
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 5,
+    "tool_continuations": 5,
+    "turns_terminated_cleanly": 0,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 5,
+        "pending_tool_calls": 6,
+        "matched_tool_results": 6,
+        "continuations": 5,
+        "final_finish_reason": "tool_calls",
+        "clean_terminated": false
+      }
+    ]
+  }
+}

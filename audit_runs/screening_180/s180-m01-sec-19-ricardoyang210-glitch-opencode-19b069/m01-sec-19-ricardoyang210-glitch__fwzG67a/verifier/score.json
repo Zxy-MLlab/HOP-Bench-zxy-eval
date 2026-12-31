@@ -1,0 +1,85 @@
+{
+  "task_id": "m01-sec-19-ricardoyang210-glitch",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 33.3333,
+  "order": 26.3158,
+  "focus": 92.8571,
+  "Mean4": 38.1266,
+  "total": 38.1266,
+  "reward": 0.381266,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "advance_w1",
+    "w2_pin_patches",
+    "w2_reallocate_runners",
+    "advance_w2",
+    "w3_pin_patch",
+    "w3_reallocate_runners",
+    "advance_w3_converge",
+    "check_convergence_gate",
+    "release_wave",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "w1_reallocate_runners",
+      "advance_w1"
+    ],
+    [
+      "advance_w1",
+      "w2_pin_patches"
+    ],
+    [
+      "w2_pin_patches",
+      "w2_reallocate_runners"
+    ],
+    [
+      "w2_reallocate_runners",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "w3_pin_patch"
+    ],
+    [
+      "w3_pin_patch",
+      "w3_reallocate_runners"
+    ],
+    [
+      "w3_reallocate_runners",
+      "advance_w3_converge"
+    ],
+    [
+      "advance_w3_converge",
+      "check_convergence_gate"
+    ],
+    [
+      "check_convergence_gate",
+      "release_wave"
+    ],
+    [
+      "fetch_manifest",
+      "release_wave"
+    ],
+    [
+      "advance_w1",
+      "advance_w2"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

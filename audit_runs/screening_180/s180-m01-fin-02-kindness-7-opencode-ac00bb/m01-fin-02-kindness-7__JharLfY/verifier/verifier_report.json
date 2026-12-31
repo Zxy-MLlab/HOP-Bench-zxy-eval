@@ -1,0 +1,112 @@
+{
+  "task_id": "m01-fin-02-kindness-7",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliv_ok": false,
+  "budget_violation_count": 0,
+  "total_events": 25,
+  "useful_events": 22,
+  "missing_nodes": [
+    "allocate_r1",
+    "advance_r2",
+    "read_r2_clawbacks",
+    "settle_r2_ticket",
+    "quarantine_poison_ticket",
+    "allocate_r2",
+    "advance_r3",
+    "allocate_r3",
+    "provisional_close",
+    "read_r4_clawbacks",
+    "settle_r4_ticket",
+    "allocate_r4",
+    "finalize_auction"
+  ],
+  "failed_edges": [
+    [
+      "fetch_charter",
+      "allocate_r1"
+    ],
+    [
+      "read_r1_bids",
+      "allocate_r1"
+    ],
+    [
+      "clear_transient_dealer",
+      "allocate_r1"
+    ],
+    [
+      "defer_stalled_dealer",
+      "allocate_r1"
+    ],
+    [
+      "settle_r1_ticket",
+      "advance_r2"
+    ],
+    [
+      "allocate_r1",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "read_r2_clawbacks"
+    ],
+    [
+      "read_r2_clawbacks",
+      "allocate_r2"
+    ],
+    [
+      "settle_r2_ticket",
+      "advance_r3"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "advance_r3"
+    ],
+    [
+      "allocate_r2",
+      "advance_r3"
+    ],
+    [
+      "advance_r3",
+      "allocate_r3"
+    ],
+    [
+      "allocate_r3",
+      "provisional_close"
+    ],
+    [
+      "provisional_close",
+      "read_r4_clawbacks"
+    ],
+    [
+      "provisional_close",
+      "settle_r4_ticket"
+    ],
+    [
+      "read_r4_clawbacks",
+      "allocate_r4"
+    ],
+    [
+      "settle_r4_ticket",
+      "finalize_auction"
+    ],
+    [
+      "allocate_r4",
+      "finalize_auction"
+    ]
+  ],
+  "done_seq": {
+    "fetch_charter": 1,
+    "read_r1_bids": 2,
+    "clear_transient_dealer": 13,
+    "defer_stalled_dealer": 19,
+    "reroute_r1_ticket": 24,
+    "settle_r1_ticket": 25
+  },
+  "reward": 0.312105,
+  "task_accuracy": 0.0,
+  "completeness": 0.315789,
+  "order": 0.052632,
+  "focus": 0.88
+}

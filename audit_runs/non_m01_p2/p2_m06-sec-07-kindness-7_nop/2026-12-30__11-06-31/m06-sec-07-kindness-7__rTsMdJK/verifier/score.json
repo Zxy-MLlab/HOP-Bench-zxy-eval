@@ -1,0 +1,62 @@
+{
+  "task_id": "m06-sec-07-kindness-7",
+  "primary_module": "M06",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "reconcile_n1",
+    "refresh_primary_n2",
+    "amend_n2_stale",
+    "reconcile_n2",
+    "recover_n3_partial",
+    "drain_n4_handoff",
+    "reconcile_n4",
+    "confirm_all_batches",
+    "check_balance"
+  ],
+  "failed_edges": [
+    [
+      "refresh_primary_n2",
+      "amend_n2_stale"
+    ],
+    [
+      "amend_n2_stale",
+      "confirm_all_batches"
+    ],
+    [
+      "reconcile_n1",
+      "confirm_all_batches"
+    ],
+    [
+      "reconcile_n2",
+      "confirm_all_batches"
+    ],
+    [
+      "recover_n3_partial",
+      "confirm_all_batches"
+    ],
+    [
+      "drain_n4_handoff",
+      "reconcile_n4"
+    ],
+    [
+      "reconcile_n4",
+      "confirm_all_batches"
+    ],
+    [
+      "confirm_all_batches",
+      "check_balance"
+    ]
+  ]
+}

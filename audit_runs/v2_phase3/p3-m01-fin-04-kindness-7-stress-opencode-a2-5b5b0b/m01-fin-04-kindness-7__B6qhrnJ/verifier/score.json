@@ -1,0 +1,40 @@
+{
+  "task_id": "m01-fin-04-kindness-7",
+  "primary_module": "M01",
+  "task_passed": 1,
+  "accuracy": 100.0,
+  "completeness": 83.333333,
+  "order": 77.272727,
+  "focus": 95.714286,
+  "Mean4": 89.080087,
+  "total": 89.080087,
+  "reward": 0.890801,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "fund_g03_w2",
+    "preempt_unwind_g03",
+    "restore_grp2_g02"
+  ],
+  "failed_edges": [
+    [
+      "unwind_g02",
+      "fund_g03_w2"
+    ],
+    [
+      "fund_g03_w2",
+      "close_cutoff2"
+    ],
+    [
+      "fetch_wave4",
+      "preempt_unwind_g03"
+    ],
+    [
+      "preempt_unwind_g03",
+      "restore_grp2_g02"
+    ],
+    [
+      "restore_grp2_g02",
+      "finalize_pool"
+    ]
+  ]
+}

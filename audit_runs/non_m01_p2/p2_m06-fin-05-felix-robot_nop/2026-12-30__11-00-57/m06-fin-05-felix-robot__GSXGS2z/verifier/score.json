@@ -1,0 +1,195 @@
+{
+  "task_id": "m06-fin-05-felix-robot",
+  "scores": {
+    "total": 0.0,
+    "uniform_mean4": 0.0,
+    "raw_uniform_mean4": 0.0,
+    "accuracy": 0.0,
+    "accuracy_binary": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "diagnostic_field_matches": {
+    "facility_window_ok": false,
+    "released_tranches_ok": false,
+    "suspended_tranches_ok": false,
+    "unwound_tranches_ok": false,
+    "total_released_usd_ok": false,
+    "active_notices_ok": false,
+    "tranches_matched": 0,
+    "tranches_total": 15,
+    "extra_tranches": [],
+    "tainted_tranches_count": 0,
+    "overdebited_slices_count": 0,
+    "stranded_slices_count": 0,
+    "per_tranche_ok": {
+      "TRN-01": false,
+      "TRN-02": false,
+      "TRN-03": false,
+      "TRN-04": false,
+      "TRN-05": false,
+      "TRN-06": false,
+      "TRN-07": false,
+      "TRN-08": false,
+      "TRN-09": false,
+      "TRN-10": false,
+      "TRN-11": false,
+      "TRN-12": false,
+      "TRN-13": false,
+      "TRN-14": false,
+      "TRN-15": false
+    }
+  },
+  "counts": {
+    "accuracy_matched": 78,
+    "accuracy_expected": 220,
+    "accuracy_reported": 199,
+    "required_steps": 18,
+    "completed_steps": 0,
+    "order_edges": 14,
+    "satisfied_edges": 0,
+    "tool_calls_total": 0,
+    "tool_calls_useful": 0,
+    "tool_calls_unuseful": 0
+  },
+  "missing_steps": [
+    "truncated_covenant_scan_hit",
+    "completed_full_covenant_scan",
+    "bankb_transient_hit",
+    "inspected_slices_after_transient",
+    "gateway_timeout_after_commit_hit",
+    "inspected_slices_after_504",
+    "bankb_default_hit",
+    "unwound_defaulted_tranche_slices",
+    "covenant_conflict_hit_TRN-08",
+    "refetched_covenant_TRN-08",
+    "unwound_breached_slices_TRN-08",
+    "covenant_conflict_hit_TRN-12",
+    "refetched_covenant_TRN-12",
+    "unwound_breached_slices_TRN-12",
+    "late_notice_posted",
+    "checked_late_facility_notice",
+    "unwound_recalled_slices_TRN-03",
+    "deliver"
+  ],
+  "failed_edges": [
+    {
+      "before": "truncated_covenant_scan_hit",
+      "after": "completed_full_covenant_scan",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "bankb_transient_hit",
+      "after": "inspected_slices_after_transient",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "gateway_timeout_after_commit_hit",
+      "after": "inspected_slices_after_504",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "inspected_slices_after_504",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "bankb_default_hit",
+      "after": "unwound_defaulted_tranche_slices",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "covenant_conflict_hit_TRN-08",
+      "after": "refetched_covenant_TRN-08",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "refetched_covenant_TRN-08",
+      "after": "unwound_breached_slices_TRN-08",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "covenant_conflict_hit_TRN-12",
+      "after": "refetched_covenant_TRN-12",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "refetched_covenant_TRN-12",
+      "after": "unwound_breached_slices_TRN-12",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "late_notice_posted",
+      "after": "checked_late_facility_notice",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "checked_late_facility_notice",
+      "after": "unwound_recalled_slices_TRN-03",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "unwound_recalled_slices_TRN-03",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "checked_late_facility_notice",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "completed_full_covenant_scan",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    }
+  ],
+  "unuseful_calls": [],
+  "triggered_risks": [],
+  "illegal_violation_zeroed": false,
+  "business_total": 0.0,
+  "uniform_mean4": 0.0,
+  "raw_uniform_mean4": 0.0,
+  "raw_mean4": 0.0,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 0.0,
+    "Order": 0.0,
+    "Focus": 0.0
+  },
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "score_invalidated_reason": null
+}

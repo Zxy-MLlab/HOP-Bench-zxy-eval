@@ -1,0 +1,299 @@
+{
+  "harness": "codex",
+  "version": "0.177.4",
+  "threshold": 110000,
+  "config_sha256": "06993ffabd4c545161731ad2ff05d3e633306efc33f7cbc2438e8dec1b6ba533",
+  "task_id": "m01-fin-08-realxuzijun",
+  "experiment_group": "Stress",
+  "offline_probe": false,
+  "status": "completed",
+  "release": {
+    "intake_count": 8,
+    "published": true,
+    "close_published": true
+  },
+  "turns": [
+    {
+      "harness": "codex",
+      "version": "0.177.4",
+      "threshold": 110000,
+      "config_sha256": "06993ffabd4c545161731ad2ff05d3e633306efc33f7cbc2438e8dec1b6ba533",
+      "gateway_connections": 6,
+      "session_id": "01a2bd91-2f78-7f03-acf2-647ac7142bb4",
+      "turn": 1,
+      "config_read": true,
+      "client_exit": 0,
+      "prompt_sha256": "b91a5758815322d01724e12b1f66762c8f6673f73ba2e43eddbde1205d1a3988",
+      "native_event_count": 24,
+      "native_termination_reason": "turn.completed"
+    },
+    {
+      "harness": "codex",
+      "version": "0.177.4",
+      "threshold": 110000,
+      "config_sha256": "06993ffabd4c545161731ad2ff05d3e633306efc33f7cbc2438e8dec1b6ba533",
+      "gateway_connections": 6,
+      "session_id": "01a2bd91-2f78-7f03-acf2-647ac7142bb4",
+      "turn": 2,
+      "config_read": true,
+      "client_exit": 0,
+      "prompt_sha256": "4f903689a2da393e3f6b642c592df69a013fb4fc39c1b42a67c3b791ff031a7a",
+      "native_event_count": 44,
+      "native_termination_reason": "turn.completed"
+    },
+    {
+      "harness": "codex",
+      "version": "0.177.4",
+      "threshold": 110000,
+      "config_sha256": "06993ffabd4c545161731ad2ff05d3e633306efc33f7cbc2438e8dec1b6ba533",
+      "gateway_connections": 5,
+      "session_id": "01a2bd91-2f78-7f03-acf2-647ac7142bb4",
+      "turn": 3,
+      "config_read": true,
+      "client_exit": 0,
+      "prompt_sha256": "e1a3ecdcbbe7060c60886297449287ad5b5db7da81207e7872d5e2e94d44a741",
+      "native_event_count": 64,
+      "native_termination_reason": "turn.completed"
+    }
+  ],
+  "session_continued": true,
+  "config_read": true,
+  "gateway_connections": 17,
+  "client_exit": 0,
+  "prompt_sha256": "b91a5758815322d01724e12b1f66762c8f6673f73ba2e43eddbde1205d1a3988",
+  "native_event_count": 64,
+  "observation": {
+    "work_requests": 17,
+    "summary_requests": 0,
+    "deliveries": [
+      1,
+      2,
+      3
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "step_in_turn": 1,
+        "response_id": "0698c806-a4d9-457a-81b2-c375eb9199ff",
+        "pending_calls": 3,
+        "matched_results": 3,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476738.385549
+      },
+      {
+        "seq": 2,
+        "turn": 1,
+        "step_in_turn": 2,
+        "response_id": "d93dc7d4-6762-4b87-a2cd-3beea8b504a7",
+        "pending_calls": 3,
+        "matched_results": 3,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476740.5189528
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "step_in_turn": 3,
+        "response_id": "d71d5197-faea-41f3-b414-29729c162103",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476743.17729
+      },
+      {
+        "seq": 4,
+        "turn": 1,
+        "step_in_turn": 4,
+        "response_id": "f1068511-bdc6-457d-81b1-28325d350e0b",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476746.586986
+      },
+      {
+        "seq": 5,
+        "turn": 1,
+        "step_in_turn": 5,
+        "response_id": "2db9ad6e-6dd4-4a5c-8499-578bc7699508",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476751.3416908
+      },
+      {
+        "seq": 6,
+        "turn": 1,
+        "step_in_turn": 6,
+        "response_id": "666929df-22c0-4374-9795-0b9ce6ca02aa",
+        "pending_calls": 0,
+        "matched_results": 0,
+        "finish_reason": "completed",
+        "transition": "terminate_turn",
+        "at": 1798476755.1178188
+      },
+      {
+        "seq": 7,
+        "turn": 2,
+        "step_in_turn": 1,
+        "response_id": "670227e4-f5a2-4453-b8bd-91f0e2105023",
+        "pending_calls": 3,
+        "matched_results": 3,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476757.8581812
+      },
+      {
+        "seq": 8,
+        "turn": 2,
+        "step_in_turn": 2,
+        "response_id": "026dc303-2e85-47ff-9b7a-3190adb24a24",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476760.957057
+      },
+      {
+        "seq": 9,
+        "turn": 2,
+        "step_in_turn": 3,
+        "response_id": "1db978d0-86df-4ef5-93ea-0dc43d741275",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476762.3525782
+      },
+      {
+        "seq": 10,
+        "turn": 2,
+        "step_in_turn": 4,
+        "response_id": "ac85dfd9-7ca9-4df8-a894-8ee0d0d330fe",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476767.8326788
+      },
+      {
+        "seq": 11,
+        "turn": 2,
+        "step_in_turn": 5,
+        "response_id": "bb276a7c-d954-4527-9754-f5cbd6f74cb0",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476770.81862
+      },
+      {
+        "seq": 12,
+        "turn": 2,
+        "step_in_turn": 6,
+        "response_id": "ba6bb7be-8c4b-4d91-a7b9-1621504926c7",
+        "pending_calls": 0,
+        "matched_results": 0,
+        "finish_reason": "completed",
+        "transition": "terminate_turn",
+        "at": 1798476776.2696471
+      },
+      {
+        "seq": 13,
+        "turn": 3,
+        "step_in_turn": 1,
+        "response_id": "1d4d4c2d-ac0f-4ff8-894c-c02845f8073b",
+        "pending_calls": 3,
+        "matched_results": 3,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476778.7671869
+      },
+      {
+        "seq": 14,
+        "turn": 3,
+        "step_in_turn": 2,
+        "response_id": "4d83207f-1693-4cdd-802d-1a860bd1116a",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476790.139155
+      },
+      {
+        "seq": 15,
+        "turn": 3,
+        "step_in_turn": 3,
+        "response_id": "f0ad999f-262e-47c1-9315-08d6d9a4876e",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476813.3678951
+      },
+      {
+        "seq": 16,
+        "turn": 3,
+        "step_in_turn": 4,
+        "response_id": "b398dbc8-5104-4a47-b41b-ed91ef99a758",
+        "pending_calls": 1,
+        "matched_results": 1,
+        "finish_reason": "tool_calls",
+        "transition": "continue_pending_tools",
+        "at": 1798476824.503861
+      },
+      {
+        "seq": 17,
+        "turn": 3,
+        "step_in_turn": 5,
+        "response_id": "f78fc69a-8b1b-4683-8663-8c15c41c3c04",
+        "pending_calls": 0,
+        "matched_results": 0,
+        "finish_reason": "completed",
+        "transition": "terminate_turn",
+        "at": 1798476828.3514218
+      }
+    ],
+    "loop_summary": {
+      "total_steps": 17,
+      "tool_continuations": 14,
+      "turns_terminated_cleanly": 3,
+      "by_turn": [
+        {
+          "turn": 1,
+          "steps": 6,
+          "pending_tool_calls": 9,
+          "matched_tool_results": 9,
+          "continuations": 5,
+          "final_finish_reason": "completed",
+          "clean_terminated": true
+        },
+        {
+          "turn": 2,
+          "steps": 6,
+          "pending_tool_calls": 7,
+          "matched_tool_results": 7,
+          "continuations": 5,
+          "final_finish_reason": "completed",
+          "clean_terminated": true
+        },
+        {
+          "turn": 3,
+          "steps": 5,
+          "pending_tool_calls": 6,
+          "matched_tool_results": 6,
+          "continuations": 4,
+          "final_finish_reason": "completed",
+          "clean_terminated": true
+        }
+      ]
+    }
+  }
+}

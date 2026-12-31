@@ -1,0 +1,102 @@
+{
+  "task_id": "m01-sec-07-realxuzijun",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "calls_used": 2,
+  "call_budget": 40,
+  "missing_nodes": [
+    "r1_quarantine_sidecars",
+    "r1_rebalance_quotas",
+    "advance_r1",
+    "r2_quarantine_sidecars",
+    "r2_rebalance_quotas",
+    "advance_r2",
+    "r3_quarantine_sidecar",
+    "r3_rebalance_quota",
+    "advance_r3_converge",
+    "seal_revocation",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "fetch_policy",
+      "r1_quarantine_sidecars"
+    ],
+    [
+      "list_clusters",
+      "r1_quarantine_sidecars"
+    ],
+    [
+      "list_clusters",
+      "r1_rebalance_quotas"
+    ],
+    [
+      "r1_quarantine_sidecars",
+      "r1_rebalance_quotas"
+    ],
+    [
+      "r1_rebalance_quotas",
+      "advance_r1"
+    ],
+    [
+      "advance_r1",
+      "r2_quarantine_sidecars"
+    ],
+    [
+      "r2_quarantine_sidecars",
+      "r2_rebalance_quotas"
+    ],
+    [
+      "r2_rebalance_quotas",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_quarantine_sidecar"
+    ],
+    [
+      "r3_quarantine_sidecar",
+      "r3_rebalance_quota"
+    ],
+    [
+      "r3_rebalance_quota",
+      "advance_r3_converge"
+    ],
+    [
+      "advance_r3_converge",
+      "seal_revocation"
+    ],
+    [
+      "fetch_policy",
+      "seal_revocation"
+    ],
+    [
+      "advance_r1",
+      "advance_r2"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 9,
+  "useful_calls": 8,
+  "reward": 0.294935,
+  "task_accuracy": 0.0,
+  "completeness": 0.235294,
+  "order": 0.055556,
+  "focus": 0.888889
+}

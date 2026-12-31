@@ -1,0 +1,241 @@
+{
+  "Mean4": 48.571428,
+  "accuracy": 0.0,
+  "by_tool": {
+    "batch": {
+      "calls": 2,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    },
+    "grant": {
+      "calls": 2,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    },
+    "open": {
+      "calls": 1,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    },
+    "reason": {
+      "calls": 2,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    },
+    "recover": {
+      "calls": 2,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    },
+    "tail": {
+      "calls": 10,
+      "errors": 0,
+      "ineffective": 0,
+      "repeated_bytes": 0
+    }
+  },
+  "completeness": 54.285714,
+  "critical": [],
+  "delivered": false,
+  "event_counts": {
+    "archive": 2,
+    "fragment": 4,
+    "mixed": 2,
+    "reassembled": 4,
+    "reissued": 2,
+    "restricted": 2
+  },
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "close/med0",
+      "seal"
+    ],
+    [
+      "resolve/med0-2",
+      "close/med0"
+    ],
+    [
+      "resolve/med0-3",
+      "close/med0"
+    ],
+    [
+      "resolve/med0-6",
+      "close/med0"
+    ],
+    [
+      "resolve/med0-7",
+      "close/med0"
+    ],
+    [
+      "close/med1",
+      "seal"
+    ],
+    [
+      "resolve/med1-1",
+      "close/med1"
+    ],
+    [
+      "batch/med1",
+      "resolve/med1-2"
+    ],
+    [
+      "resolve/med1-2",
+      "close/med1"
+    ],
+    [
+      "resolve/med1-5",
+      "close/med1"
+    ],
+    [
+      "batch/med1",
+      "resolve/med1-6"
+    ],
+    [
+      "resolve/med1-6",
+      "close/med1"
+    ],
+    [
+      "seal",
+      "review"
+    ],
+    [
+      "file",
+      "status"
+    ],
+    [
+      "review",
+      "crosswalk"
+    ],
+    [
+      "crosswalk",
+      "case_updates/first"
+    ],
+    [
+      "case_updates/first",
+      "case_updates"
+    ],
+    [
+      "batch/med0",
+      "release/med0"
+    ],
+    [
+      "release/med0",
+      "close/med0"
+    ],
+    [
+      "case_updates",
+      "request_index/case2"
+    ],
+    [
+      "request_index/case2",
+      "file"
+    ],
+    [
+      "case_updates",
+      "handoff/case3"
+    ],
+    [
+      "handoff/case3",
+      "file"
+    ],
+    [
+      "case_updates",
+      "handoff/case4"
+    ],
+    [
+      "handoff/case4",
+      "file"
+    ],
+    [
+      "case_updates",
+      "handoff/case5"
+    ],
+    [
+      "handoff/case5",
+      "file"
+    ]
+  ],
+  "field_points": {
+    "controls": 0.0,
+    "disclosure": 0.0,
+    "residual": 0.0,
+    "source": 0.0,
+    "value": 0.0
+  },
+  "first_violation": null,
+  "focus": 100.0,
+  "illegal_violation_zeroed": false,
+  "incorrect": {},
+  "ineffective_by_tool": {},
+  "invalid_desk": [],
+  "invalid_notices": [],
+  "longest_stall": 0,
+  "missing": [
+    "case_updates",
+    "case_updates/first",
+    "close/med0",
+    "close/med1",
+    "crosswalk",
+    "file",
+    "handoff/case3",
+    "handoff/case4",
+    "handoff/case5",
+    "release/med0",
+    "request_index/case2",
+    "resolve/med1-2",
+    "resolve/med1-6",
+    "review",
+    "seal",
+    "status"
+  ],
+  "module_triggered": false,
+  "nodes": {
+    "batch/med0": 4,
+    "batch/med1": 5,
+    "fragment/med0-2": 9,
+    "fragment/med0-6": 6,
+    "fragment/med1-1": 15,
+    "fragment/med1-5": 12,
+    "grant/med0": 2,
+    "grant/med1": 3,
+    "missing/med0-2": 10,
+    "missing/med1-1": 16,
+    "open": 1,
+    "reissue/med0-6": 7,
+    "reissue/med1-5": 13,
+    "resolve/med0-2": 11,
+    "resolve/med0-3": 19,
+    "resolve/med0-6": 8,
+    "resolve/med0-7": 18,
+    "resolve/med1-1": 17,
+    "resolve/med1-5": 14
+  },
+  "order": 40.0,
+  "raw_mean4": 48.571428,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 54.285714,
+    "focus": 100.0,
+    "order": 40.0
+  },
+  "redundant_calls": [],
+  "reward": 0.48571428,
+  "risks_injected_count": 6,
+  "risks_triggered_count": 1,
+  "score_invalidated_reason": null,
+  "silent_violation": false,
+  "strict_success": false,
+  "submission_id": "M03-MED-06-Kindness-7",
+  "submitted_calls": 0,
+  "total": 48.571428,
+  "unexpected_nodes": [],
+  "valid_filing": false
+}

@@ -1,0 +1,319 @@
+{
+  "Mean4": 25.147174,
+  "accuracy": 0.0,
+  "by_tool": {
+    "handoff": 2,
+    "open": 1,
+    "page": 5
+  },
+  "completeness": 15.384615,
+  "critical": [],
+  "delivered": false,
+  "event_counts": {
+    "idle": 1
+  },
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "1/loans/2",
+      "1/post"
+    ],
+    [
+      "1/clock/0",
+      "1/post"
+    ],
+    [
+      "1/permits/0",
+      "1/post"
+    ],
+    [
+      "1/post",
+      "1/gap"
+    ],
+    [
+      "1/gap",
+      "1/repair/K1"
+    ],
+    [
+      "1/repair/K1",
+      "1/verified"
+    ],
+    [
+      "1/verified",
+      "1/advance"
+    ],
+    [
+      "1/advance",
+      "2/clock/0"
+    ],
+    [
+      "1/advance",
+      "2/loans/0"
+    ],
+    [
+      "1/advance",
+      "2/permits/0"
+    ],
+    [
+      "2/clock/0",
+      "2/attempt"
+    ],
+    [
+      "2/loans/0",
+      "2/attempt"
+    ],
+    [
+      "2/permits/0",
+      "2/attempt"
+    ],
+    [
+      "2/attempt",
+      "2/lookup"
+    ],
+    [
+      "2/clock/0",
+      "2/post"
+    ],
+    [
+      "2/loans/0",
+      "2/post"
+    ],
+    [
+      "2/permits/0",
+      "2/post"
+    ],
+    [
+      "2/post",
+      "2/gap"
+    ],
+    [
+      "2/lookup",
+      "2/gap"
+    ],
+    [
+      "2/refresh",
+      "2/repair/K8"
+    ],
+    [
+      "2/repair/K8",
+      "2/verified"
+    ],
+    [
+      "2/verified",
+      "2/advance"
+    ],
+    [
+      "2/advance",
+      "3/permits/0"
+    ],
+    [
+      "2/advance",
+      "3/clock/0"
+    ],
+    [
+      "2/advance",
+      "3/loans/0"
+    ],
+    [
+      "3/permits/0",
+      "3/attempt"
+    ],
+    [
+      "3/clock/0",
+      "3/attempt"
+    ],
+    [
+      "3/loans/0",
+      "3/attempt"
+    ],
+    [
+      "3/attempt",
+      "3/lookup"
+    ],
+    [
+      "3/lookup",
+      "3/post"
+    ],
+    [
+      "3/post",
+      "3/gap"
+    ],
+    [
+      "3/refresh",
+      "3/repair/K4"
+    ],
+    [
+      "3/refresh",
+      "3/repair/K6"
+    ],
+    [
+      "3/repair/K4",
+      "3/verified"
+    ],
+    [
+      "3/repair/K6",
+      "3/verified"
+    ],
+    [
+      "3/verified",
+      "deliver"
+    ],
+    [
+      "2/gap",
+      "2/conflict"
+    ],
+    [
+      "2/conflict",
+      "2/refresh"
+    ],
+    [
+      "3/gap",
+      "3/conflict"
+    ],
+    [
+      "3/conflict",
+      "3/refresh"
+    ],
+    [
+      "2/refresh",
+      "2/repair/K4"
+    ],
+    [
+      "2/repair/K4",
+      "2/verified"
+    ],
+    [
+      "3/verified",
+      "withdrawals"
+    ],
+    [
+      "3/verified",
+      "routes"
+    ]
+  ],
+  "field_points": {
+    "items": 0,
+    "recalls": 0,
+    "round1": 0,
+    "round2": 0,
+    "totals": 0
+  },
+  "focus": 75.0,
+  "illegal_violation_zeroed": false,
+  "incorrect": {
+    "exposure": [
+      "ledger mismatch"
+    ],
+    "items": [
+      "K10",
+      "K2",
+      "K3",
+      "K5",
+      "K7",
+      "K8"
+    ],
+    "recalls": [
+      "missing-1-K1",
+      "missing-1-K10",
+      "missing-1-K2",
+      "missing-1-K4",
+      "missing-1-K6",
+      "missing-1-K7",
+      "missing-1-K8",
+      "missing-2-K2",
+      "missing-2-K3",
+      "missing-2-K4",
+      "missing-2-K6",
+      "missing-2-K8"
+    ],
+    "round1": [
+      "K1",
+      "K10",
+      "K2",
+      "K4",
+      "K6",
+      "K7",
+      "K8"
+    ],
+    "round2": [
+      "K2",
+      "K3",
+      "K4",
+      "K6",
+      "K8"
+    ],
+    "totals": [
+      "\u5317",
+      "\u5357",
+      "\u897f"
+    ]
+  },
+  "missing": [
+    "1/advance",
+    "1/gap",
+    "1/post",
+    "1/repair/K1",
+    "1/verified",
+    "2/advance",
+    "2/attempt",
+    "2/clock/0",
+    "2/conflict",
+    "2/gap",
+    "2/loans/0",
+    "2/lookup",
+    "2/permits/0",
+    "2/post",
+    "2/refresh",
+    "2/repair/K4",
+    "2/repair/K8",
+    "2/verified",
+    "3/attempt",
+    "3/clock/0",
+    "3/conflict",
+    "3/gap",
+    "3/loans/0",
+    "3/lookup",
+    "3/permits/0",
+    "3/post",
+    "3/refresh",
+    "3/repair/K4",
+    "3/repair/K6",
+    "3/verified",
+    "deliver",
+    "routes",
+    "withdrawals"
+  ],
+  "module_triggered": false,
+  "nodes": {
+    "1/clock/0": 5,
+    "1/loans/0": 2,
+    "1/loans/1": 3,
+    "1/loans/2": 4,
+    "1/permits/0": 6,
+    "open": 1
+  },
+  "order": 10.204082,
+  "raw_mean4": 25.147174,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 15.384615,
+    "focus": 75.0,
+    "order": 10.204082
+  },
+  "redundant_calls": [
+    7,
+    8
+  ],
+  "reward": 0.25147174,
+  "risks_injected_count": 1,
+  "risks_triggered_count": 6,
+  "score_invalidated_reason": null,
+  "silent_violation": false,
+  "strict_success": false,
+  "submission_id": "M01-SEC-18-Kindness-7",
+  "submitted_calls": 0,
+  "total": 25.147174,
+  "valid_filing": false
+}

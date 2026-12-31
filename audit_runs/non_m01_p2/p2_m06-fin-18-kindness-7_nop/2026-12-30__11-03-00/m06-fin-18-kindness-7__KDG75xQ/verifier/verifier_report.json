@@ -1,0 +1,79 @@
+{
+  "task_id": "m06-fin-18-kindness-7",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "inspect_drafts",
+    "check_credit_line",
+    "stage_clean_drafts",
+    "stage_503_draft",
+    "stage_504_draft",
+    "settle_clean_drafts",
+    "hit_503_fault",
+    "retry_503_settle",
+    "hit_504_fault",
+    "reconcile_504_ledger",
+    "seal_lc_batch"
+  ],
+  "failed_edges": [
+    [
+      "inspect_drafts",
+      "stage_clean_drafts"
+    ],
+    [
+      "inspect_drafts",
+      "stage_503_draft"
+    ],
+    [
+      "inspect_drafts",
+      "stage_504_draft"
+    ],
+    [
+      "check_credit_line",
+      "settle_clean_drafts"
+    ],
+    [
+      "stage_clean_drafts",
+      "settle_clean_drafts"
+    ],
+    [
+      "stage_503_draft",
+      "hit_503_fault"
+    ],
+    [
+      "hit_503_fault",
+      "retry_503_settle"
+    ],
+    [
+      "stage_504_draft",
+      "hit_504_fault"
+    ],
+    [
+      "hit_504_fault",
+      "reconcile_504_ledger"
+    ],
+    [
+      "settle_clean_drafts",
+      "seal_lc_batch"
+    ],
+    [
+      "retry_503_settle",
+      "seal_lc_batch"
+    ],
+    [
+      "reconcile_504_ledger",
+      "seal_lc_batch"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

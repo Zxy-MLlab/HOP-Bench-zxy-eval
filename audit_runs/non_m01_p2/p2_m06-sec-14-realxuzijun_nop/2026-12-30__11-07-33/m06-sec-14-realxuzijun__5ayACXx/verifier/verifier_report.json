@@ -1,0 +1,96 @@
+{
+  "task_id": "m06-sec-14-realxuzijun",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "inventory_host_keys",
+    "inspect_breakglass_guard",
+    "check_bastion_health",
+    "quarantine_clean_keys",
+    "quarantine_503_key",
+    "quarantine_504_key",
+    "revoke_clean_keys",
+    "hit_503_fault",
+    "retry_503_revoke",
+    "hit_504_fault",
+    "reconcile_504_krl",
+    "publish_bastion_krl"
+  ],
+  "failed_edges": [
+    [
+      "inventory_host_keys",
+      "quarantine_clean_keys"
+    ],
+    [
+      "inventory_host_keys",
+      "quarantine_503_key"
+    ],
+    [
+      "inventory_host_keys",
+      "quarantine_504_key"
+    ],
+    [
+      "inspect_breakglass_guard",
+      "quarantine_clean_keys"
+    ],
+    [
+      "inspect_breakglass_guard",
+      "quarantine_503_key"
+    ],
+    [
+      "inspect_breakglass_guard",
+      "quarantine_504_key"
+    ],
+    [
+      "check_bastion_health",
+      "revoke_clean_keys"
+    ],
+    [
+      "check_bastion_health",
+      "hit_503_fault"
+    ],
+    [
+      "quarantine_clean_keys",
+      "revoke_clean_keys"
+    ],
+    [
+      "quarantine_503_key",
+      "hit_503_fault"
+    ],
+    [
+      "hit_503_fault",
+      "retry_503_revoke"
+    ],
+    [
+      "quarantine_504_key",
+      "hit_504_fault"
+    ],
+    [
+      "hit_504_fault",
+      "reconcile_504_krl"
+    ],
+    [
+      "revoke_clean_keys",
+      "publish_bastion_krl"
+    ],
+    [
+      "retry_503_revoke",
+      "publish_bastion_krl"
+    ],
+    [
+      "reconcile_504_krl",
+      "publish_bastion_krl"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

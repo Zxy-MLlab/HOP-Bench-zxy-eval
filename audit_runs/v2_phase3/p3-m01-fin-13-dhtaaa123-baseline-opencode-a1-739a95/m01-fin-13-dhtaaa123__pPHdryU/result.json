@@ -1,0 +1,129 @@
+{
+    "schema_version": 1,
+    "id": "167d79e3-4daa-445e-a148-0509bbfbafc8",
+    "task_name": "m01-fin-13-dhtaaa123",
+    "trial_name": "m01-fin-13-dhtaaa123__pPHdryU",
+    "trial_uri": "file:///Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/v2_phase3/p3-m01-fin-13-dhtaaa123-baseline-opencode-a1-739a95/m01-fin-13-dhtaaa123__pPHdryU",
+    "task_id": {
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-13-dhtaaa123"
+    },
+    "source": null,
+    "task_checksum": "8d0898f40acd48f0fe890bd984c534ff84fb4c55279ae34c1de521ba4a0cca07",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-13-dhtaaa123",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "m01-fin-13-dhtaaa123__pPHdryU",
+        "trials_dir": "audit_runs/v2_phase3/p3-m01-fin-13-dhtaaa123-baseline-opencode-a1-739a95",
+        "install_only": false,
+        "atif_versions": null,
+        "atif_allow_major_conversion": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "m01_agent:M01HarnessAgent",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [
+                "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-13-dhtaaa123-opencode-fc3bew57/compose.yaml"
+            ],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "0156cd2e-5f66-4b0a-96f3-d6c7c1f6707c",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "hop-m01-opencode",
+        "version": "1.19.6",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.739583
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-29T07:50:32.467051Z",
+    "finished_at": "2026-12-29T07:52:29.051601Z",
+    "environment_setup": {
+        "started_at": "2026-12-29T07:50:32.496325Z",
+        "finished_at": "2026-12-29T07:50:33.789429Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-29T07:50:33.789493Z",
+        "finished_at": "2026-12-29T07:50:33.845462Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-29T07:50:33.845579Z",
+        "finished_at": "2026-12-29T07:52:18.328395Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-29T07:52:18.476350Z",
+        "finished_at": "2026-12-29T07:52:18.765476Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

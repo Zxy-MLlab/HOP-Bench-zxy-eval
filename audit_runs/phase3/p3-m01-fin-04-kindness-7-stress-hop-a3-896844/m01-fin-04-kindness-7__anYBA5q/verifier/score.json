@@ -1,0 +1,119 @@
+{
+  "task_id": "m01-fin-04-kindness-7",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 22.222222,
+  "order": 0.0,
+  "focus": 77.941176,
+  "Mean4": 25.04085,
+  "total": 25.04085,
+  "reward": 0.250408,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "close_cutoff1",
+    "fetch_wave2",
+    "quarantine_zeta",
+    "unwind_b03",
+    "unwind_g02",
+    "close_cutoff2",
+    "fetch_wave3",
+    "cancel_a01",
+    "reopen_w4",
+    "fetch_wave4",
+    "restore_grp2_g02",
+    "restore_grp2_b03",
+    "verify_finality",
+    "finalize_pool"
+  ],
+  "failed_edges": [
+    [
+      "close_cutoff1",
+      "fetch_wave2"
+    ],
+    [
+      "fetch_wave2",
+      "quarantine_zeta"
+    ],
+    [
+      "fetch_wave2",
+      "unwind_b03"
+    ],
+    [
+      "fetch_wave2",
+      "unwind_g02"
+    ],
+    [
+      "unwind_g02",
+      "fund_g03_w2"
+    ],
+    [
+      "quarantine_zeta",
+      "close_cutoff2"
+    ],
+    [
+      "unwind_b03",
+      "close_cutoff2"
+    ],
+    [
+      "fund_g03_w2",
+      "close_cutoff2"
+    ],
+    [
+      "close_cutoff2",
+      "fetch_wave3"
+    ],
+    [
+      "fetch_wave3",
+      "cancel_a01"
+    ],
+    [
+      "cancel_a01",
+      "fund_grp1_a03"
+    ],
+    [
+      "fetch_wave3",
+      "fund_grp1_d03"
+    ],
+    [
+      "fund_grp1_a03",
+      "reopen_w4"
+    ],
+    [
+      "fund_grp1_d03",
+      "reopen_w4"
+    ],
+    [
+      "reopen_w4",
+      "fetch_wave4"
+    ],
+    [
+      "fetch_wave4",
+      "preempt_unwind_g03"
+    ],
+    [
+      "preempt_unwind_g03",
+      "restore_grp2_g02"
+    ],
+    [
+      "fetch_wave4",
+      "restore_grp2_b03"
+    ],
+    [
+      "fetch_wave4",
+      "verify_finality"
+    ],
+    [
+      "restore_grp2_g02",
+      "finalize_pool"
+    ],
+    [
+      "restore_grp2_b03",
+      "finalize_pool"
+    ],
+    [
+      "verify_finality",
+      "finalize_pool"
+    ]
+  ]
+}

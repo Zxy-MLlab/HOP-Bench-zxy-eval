@@ -1,0 +1,45 @@
+{
+  "task_id": "m06-med-01-felix-robot",
+  "primary_module": "M06",
+  "faults_injected_count": 7,
+  "fault_types_injected": [
+    "ambiguous_502_aborted",
+    "ambiguous_502_committed",
+    "midshift_dose_alert",
+    "overdose_stale_formulary",
+    "silent_lag_formulary_served",
+    "stale_formulary_409_served",
+    "transient_503_orders"
+  ],
+  "signals": {
+    "transient_503_recovered": true,
+    "orphan_lock_released": true,
+    "silent_lag_caught": true,
+    "stale_409_recovered": true,
+    "midshift_alert_applied": false,
+    "ambiguous_committed_reconciled": true,
+    "ambiguous_aborted_redispensed": true,
+    "stale_409_prevented_via_primary": false
+  },
+  "all_m06_signals_recovered": false,
+  "scope": "observed_session",
+  "harness": "opencode",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "native_harness_verified": true,
+  "trigger_count": 18,
+  "native_event_count": 59,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "stop"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

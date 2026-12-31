@@ -1,0 +1,29 @@
+{
+  "services": {
+    "main": {
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/Users/zhouxueyang/.local/hop-runtime-linux-arm64/node",
+          "target": "/opt/runtime/node",
+          "read_only": true
+        },
+        {
+          "type": "bind",
+          "source": "/Users/zhouxueyang/.local/hop-tools/node_modules",
+          "target": "/opt/runtime/node_modules",
+          "read_only": true
+        }
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "environment": {
+        "HOP_MODEL_UPSTREAM": "host.docker.internal:63171"
+      },
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    }
+  }
+}

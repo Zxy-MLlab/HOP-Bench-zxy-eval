@@ -1,0 +1,37 @@
+{
+  "task_id": "m06-fin-05-felix-robot",
+  "primary_module": "M06",
+  "module_triggered": true,
+  "checks": {
+    "truncated_206_injected": 1,
+    "lender_transient_timeout_injected": 1,
+    "gateway_timeout_after_commit_504_injected": 1,
+    "lender_funding_default_injected": 1,
+    "mid_drawdown_covenant_breach_injected": 2,
+    "late_lender_recall_notice_injected": 1
+  },
+  "evidence_files": [
+    "/logs/hop/environment_events.jsonl",
+    "/logs/hop/normalized_trace.jsonl"
+  ],
+  "native_harness_verified": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 15,
+  "native_event_count": 39,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "success"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

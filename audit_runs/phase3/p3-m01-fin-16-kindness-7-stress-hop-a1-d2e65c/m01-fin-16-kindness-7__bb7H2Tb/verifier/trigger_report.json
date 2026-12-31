@@ -1,0 +1,49 @@
+{
+  "checks": {
+    "committed": false,
+    "desk_lag": false,
+    "idle": true,
+    "reopened": false,
+    "uncertain": false
+  },
+  "clean_turns": [],
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/outbox.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "experiment_group": "Stress",
+  "harness": "hop",
+  "loop_summary": {
+    "by_turn": [
+      {
+        "clean_terminated": false,
+        "continuations": 19,
+        "final_finish_reason": "tool_use",
+        "matched_tool_results": 24,
+        "pending_tool_calls": 25,
+        "steps": 20,
+        "turn": 1
+      }
+    ],
+    "tool_continuations": 19,
+    "total_steps": 20,
+    "turns_terminated_cleanly": 0
+  },
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "module_triggered": false,
+  "native_event_count": 20,
+  "native_harness_verified": true,
+  "native_termination_reasons": [
+    "MAX_TOOL_ITERATIONS"
+  ],
+  "participated_in_time": true,
+  "primary_module": "M01",
+  "reason": "verified",
+  "scope": "observed_session",
+  "task_id": "m01-fin-16",
+  "trigger_condition_met": false,
+  "trigger_count": 19
+}

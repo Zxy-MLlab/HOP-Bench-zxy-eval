@@ -1,0 +1,43 @@
+{
+  "task_id": "m01-fin-07-fyzev",
+  "harness": "gemini",
+  "experiment_group": "Counterfactual",
+  "status": "turn1_stopped",
+  "required_turns": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "session_continued": false,
+  "config_read": true,
+  "gateway_connections": 10,
+  "client_exit": 1,
+  "native_event_count": 1,
+  "turns": [
+    {
+      "turn": 1,
+      "version": "0.73.0",
+      "client_exit": 1,
+      "native_event_count": 1,
+      "native_termination_reason": "error",
+      "stderr_tail": "chunk-ZNXJHYID.js:352947:28)\n    at async Turn.run (file:///opt/runtime/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:354098:24)\n    at async GeminiClient.processTurn (file:///opt/runtime/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368856:22)\n    at async GeminiClient.sendMessageStream (file:///opt/runtime/node_modules/@google/gemini-cli/bundle/chunk-ZNXJHYID.js:368953:14)\n"
+    }
+  ],
+  "observation": {
+    "work_requests": 10,
+    "summary_requests": 0,
+    "deliveries": [
+      1
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [],
+    "loop_summary": {
+      "total_steps": 0,
+      "tool_continuations": 0,
+      "turns_terminated_cleanly": 0,
+      "by_turn": []
+    }
+  }
+}

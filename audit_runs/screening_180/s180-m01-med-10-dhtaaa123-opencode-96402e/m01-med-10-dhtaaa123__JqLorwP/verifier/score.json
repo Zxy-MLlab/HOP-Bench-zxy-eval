@@ -1,0 +1,46 @@
+{
+  "task_id": "m01-med-10-dhtaaa123",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 16.666667,
+  "order": 0.0,
+  "focus": 84.615385,
+  "Mean4": 25.320513,
+  "total": 25.320513,
+  "reward": 0.253205,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 26,
+  "useful_http_calls": 22,
+  "missing_nodes": [
+    "reroute_pan09",
+    "complete_pan09",
+    "complete_reflex_wave",
+    "escalate_all_criticals",
+    "shift_signoff"
+  ],
+  "failed_edges": [
+    [
+      "reroute_pan09",
+      "complete_pan09"
+    ],
+    [
+      "complete_primary_wave",
+      "shift_signoff"
+    ],
+    [
+      "complete_reflex_wave",
+      "escalate_all_criticals"
+    ],
+    [
+      "complete_pan09",
+      "escalate_all_criticals"
+    ],
+    [
+      "escalate_all_criticals",
+      "shift_signoff"
+    ]
+  ]
+}

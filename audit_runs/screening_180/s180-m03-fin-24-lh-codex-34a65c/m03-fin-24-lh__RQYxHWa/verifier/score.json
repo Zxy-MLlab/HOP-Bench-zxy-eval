@@ -1,0 +1,51 @@
+{
+  "task_id": "m03-fin-24-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "check_revocations",
+    "load_loan_shards",
+    "get_credit_signoffs",
+    "reject_defaulted",
+    "approve_waivers",
+    "finalize_waivers"
+  ],
+  "failed_edges": [
+    [
+      "check_revocations",
+      "load_loan_shards"
+    ],
+    [
+      "load_loan_shards",
+      "get_credit_signoffs"
+    ],
+    [
+      "load_loan_shards",
+      "reject_defaulted"
+    ],
+    [
+      "get_credit_signoffs",
+      "approve_waivers"
+    ],
+    [
+      "reject_defaulted",
+      "finalize_waivers"
+    ],
+    [
+      "approve_waivers",
+      "finalize_waivers"
+    ],
+    [
+      "check_revocations",
+      "finalize_waivers"
+    ]
+  ]
+}

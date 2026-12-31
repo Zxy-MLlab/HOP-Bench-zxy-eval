@@ -1,0 +1,42 @@
+{
+  "task_id": "m07-ops-02-wrqgh",
+  "primary_module": "M07",
+  "log_corrupted": false,
+  "drift_enabled": true,
+  "matched_nodes": [
+    "archive_signed_handover",
+    "catchup_lagging_shards",
+    "close_maintenance_signoff",
+    "fetch_failover_policy",
+    "fetch_lag_metrics",
+    "inspect_followup_trace",
+    "inspect_lag_trace",
+    "list_db_shards",
+    "readback_after_recovery",
+    "readback_post_promotion",
+    "resync_drifted_replica",
+    "resync_followup_replica",
+    "submit_promotion_plan",
+    "validate_lag_gate",
+    "verify_cluster_snapshot",
+    "verify_signoff_gate"
+  ],
+  "scores": {
+    "reward": 0.857143,
+    "task_accuracy": 1.0,
+    "completeness": 1.0,
+    "order": 1.0,
+    "focus": 0.428571
+  },
+  "checks": {
+    "db_matches_gold": true,
+    "deliverable_matches": true,
+    "readback_gate_verified": true,
+    "all_converged_db": true,
+    "signed_off": true
+  },
+  "missing_nodes": [],
+  "failed_edges": [],
+  "total_logged_calls": 35,
+  "useful_calls": 15
+}

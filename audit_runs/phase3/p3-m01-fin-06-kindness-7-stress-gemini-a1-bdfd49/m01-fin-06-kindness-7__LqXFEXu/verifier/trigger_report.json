@@ -1,0 +1,68 @@
+{
+  "task_id": "m01-fin-06-kindness-7",
+  "primary_module": "M01",
+  "faults_injected_count": 5,
+  "signals": {
+    "wave1_true_boundaries": true,
+    "wave2_dynamic_spawn": true,
+    "poison_pill_quarantined": true,
+    "wave3_async_drained": true,
+    "provisional_close_reopen_handled": true
+  },
+  "all_m01_signals_verified": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 29,
+  "native_event_count": 61,
+  "clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "loop_summary": {
+    "total_steps": 33,
+    "tool_continuations": 29,
+    "turns_terminated_cleanly": 3,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 16,
+        "pending_tool_calls": 15,
+        "matched_tool_results": 15,
+        "continuations": 15,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 8,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 6,
+        "continuations": 6,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "success",
+    "success",
+    "success"
+  ],
+  "reason": "verified"
+}

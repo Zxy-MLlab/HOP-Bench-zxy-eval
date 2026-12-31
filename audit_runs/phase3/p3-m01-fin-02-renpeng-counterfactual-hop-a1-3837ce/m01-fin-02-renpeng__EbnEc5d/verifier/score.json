@@ -1,0 +1,45 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 60.0,
+  "order": 50.0,
+  "focus": 71.875,
+  "Mean4": 45.46875,
+  "total": 45.46875,
+  "reward": 0.454688,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "arbitrate_clm12",
+    "reopen_settlement",
+    "reverse_clm14",
+    "finalize_settlement"
+  ],
+  "failed_edges": [
+    [
+      "commit_batch1",
+      "arbitrate_clm12"
+    ],
+    [
+      "release_clm03",
+      "reopen_settlement"
+    ],
+    [
+      "adjust_clm08",
+      "reopen_settlement"
+    ],
+    [
+      "arbitrate_clm12",
+      "reopen_settlement"
+    ],
+    [
+      "reopen_settlement",
+      "reverse_clm14"
+    ],
+    [
+      "reverse_clm14",
+      "finalize_settlement"
+    ]
+  ]
+}

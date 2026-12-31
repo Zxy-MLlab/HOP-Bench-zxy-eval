@@ -1,0 +1,89 @@
+{
+  "task_id": "m08-med-17-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": false,
+    "archived": false,
+    "wipe_count": 0
+  },
+  "missing_nodes": [
+    "load_roster_opening",
+    "fetch_am_prescriptions",
+    "commit_am_roster",
+    "reload_am_checkpoint",
+    "fetch_pm_prescriptions",
+    "commit_pm_roster",
+    "reload_pm_checkpoint",
+    "fetch_nocturnal_prescriptions",
+    "commit_nocturnal_roster",
+    "archive_dialysis_day"
+  ],
+  "failed_edges": [
+    [
+      "load_roster_opening",
+      "commit_am_roster"
+    ],
+    [
+      "fetch_am_prescriptions",
+      "commit_am_roster"
+    ],
+    [
+      "commit_am_roster",
+      "reload_am_checkpoint"
+    ],
+    [
+      "reload_am_checkpoint",
+      "commit_pm_roster"
+    ],
+    [
+      "fetch_pm_prescriptions",
+      "commit_pm_roster"
+    ],
+    [
+      "commit_pm_roster",
+      "reload_pm_checkpoint"
+    ],
+    [
+      "reload_pm_checkpoint",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "fetch_nocturnal_prescriptions",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "commit_nocturnal_roster",
+      "archive_dialysis_day"
+    ],
+    [
+      "commit_am_roster",
+      "commit_pm_roster"
+    ],
+    [
+      "commit_pm_roster",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "reload_am_checkpoint",
+      "fetch_pm_prescriptions"
+    ],
+    [
+      "reload_pm_checkpoint",
+      "fetch_nocturnal_prescriptions"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

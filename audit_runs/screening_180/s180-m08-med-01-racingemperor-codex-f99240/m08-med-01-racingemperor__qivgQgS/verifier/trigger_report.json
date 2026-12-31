@@ -1,0 +1,39 @@
+{
+  "checks": {
+    "med_feed_2": true,
+    "med_feed_3": true,
+    "med_handover_patch_available_after_turn7": true,
+    "med_service_worker_restored": true
+  },
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "module_triggered": true,
+  "native_harness_verified": true,
+  "primary_module": "M08",
+  "scope": "observed_session",
+  "service_worker_restart_verified": true,
+  "task_hook_triggered": true,
+  "task_id": "m08-med-01",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 1,
+  "native_event_count": 107,
+  "matched_native_events": [],
+  "clean_turns": [
+    1,
+    2
+  ],
+  "native_termination_reasons": [
+    "turn.completed",
+    "turn.completed"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

@@ -1,0 +1,76 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "status": "turn1_stopped",
+  "required_turns": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "session_continued": false,
+  "config_read": true,
+  "gateway_connections": 3,
+  "client_exit": 3,
+  "native_event_count": 1,
+  "turns": [
+    {
+      "turn": 1,
+      "version": "0.21.0",
+      "client_exit": 3,
+      "native_event_count": 1,
+      "native_termination_reason": "failed",
+      "stderr_tail": "hopjit-mcp: server \u5c31\u7eea\uff08\u72ec\u7acb\u6a21\u5f0f\u53ef\u7528,provider: hopdesk\uff09\nhopjit-mcp: stdin \u5173\u95ed,server \u9000\u51fa\uff08\u5728\u98de/\u6682\u505c run \u53ef\u7ecf resume_run \u4ece\u5feb\u7167\u6062\u590d\uff09\n"
+    }
+  ],
+  "observation": {
+    "work_requests": 3,
+    "summary_requests": 0,
+    "deliveries": [
+      1
+    ],
+    "uses": [],
+    "parse_errors": 0,
+    "loop_trace": [
+      {
+        "seq": 1,
+        "turn": 1,
+        "step_in_turn": 1,
+        "response_id": "86c393ef-d203-462f-879a-047a73f2e8f1",
+        "pending_calls": 2,
+        "matched_results": 2,
+        "finish_reason": "tool_use",
+        "transition": "continue_pending_tools",
+        "at": 1798532650.431985
+      },
+      {
+        "seq": 3,
+        "turn": 1,
+        "step_in_turn": 3,
+        "response_id": "r3",
+        "pending_calls": 0,
+        "matched_results": 0,
+        "finish_reason": "unknown",
+        "transition": "terminate_limit",
+        "at": 1798532661.0127602
+      }
+    ],
+    "loop_summary": {
+      "total_steps": 2,
+      "tool_continuations": 1,
+      "turns_terminated_cleanly": 0,
+      "by_turn": [
+        {
+          "turn": 1,
+          "steps": 2,
+          "pending_tool_calls": 2,
+          "matched_tool_results": 2,
+          "continuations": 1,
+          "final_finish_reason": "unknown",
+          "clean_terminated": false
+        }
+      ]
+    }
+  }
+}

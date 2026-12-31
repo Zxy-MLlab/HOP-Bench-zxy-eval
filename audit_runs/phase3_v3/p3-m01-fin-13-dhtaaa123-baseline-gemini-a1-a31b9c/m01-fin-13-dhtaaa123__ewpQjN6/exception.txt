@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/Users/zhouxueyang/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/trial/single_step.py", line 77, in _run_agent
+    await self._run_agent_phase(
+  File "/Users/zhouxueyang/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/trial/trial.py", line 808, in _run_agent_phase
+    await wait_for_real_time(
+  File "/Users/zhouxueyang/.local/share/uv/tools/harbor/lib/python3.12/site-packages/harbor/trial/deadline.py", line 56, in wait_for_real_time
+    result = await aw
+             ^^^^^^^^
+  File "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_tools/m01_agent.py", line 126, in run
+    t1 = await self._run_turn(environment, 1, total_turns, t1_prompt, None)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_tools/m01_agent.py", line 60, in _run_turn
+    raise RuntimeError(f"{self.client} turn {turn_no} emitted no HOP_META (exit={res.return_code}): {(res.stderr or res.stdout or '')[-300:]}")
+RuntimeError: gemini turn 1 emitted no HOP_META (exit=137): 

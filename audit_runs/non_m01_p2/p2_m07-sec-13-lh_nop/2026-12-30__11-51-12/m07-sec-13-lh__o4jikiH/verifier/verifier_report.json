@@ -1,0 +1,98 @@
+{
+  "task_id": "m07-sec-13-lh",
+  "primary_module": "M07",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "readback_gate_verified": false,
+    "all_strict_db": false,
+    "sealed": false
+  },
+  "missing_nodes": [
+    "load_mesh_charter",
+    "list_mesh_namespaces",
+    "fetch_policy_bundle",
+    "validate_spiffe_trust",
+    "compile_mesh_plan",
+    "apply_mesh_policy",
+    "readback_drift_initial",
+    "inspect_drifted_namespace",
+    "resync_drifted_namespace",
+    "readback_drift_clean",
+    "verify_mtls_handshakes",
+    "run_signoff_gate",
+    "seal_mesh_publish"
+  ],
+  "failed_edges": [
+    [
+      "load_mesh_charter",
+      "validate_spiffe_trust"
+    ],
+    [
+      "fetch_policy_bundle",
+      "validate_spiffe_trust"
+    ],
+    [
+      "list_mesh_namespaces",
+      "compile_mesh_plan"
+    ],
+    [
+      "validate_spiffe_trust",
+      "compile_mesh_plan"
+    ],
+    [
+      "compile_mesh_plan",
+      "apply_mesh_policy"
+    ],
+    [
+      "apply_mesh_policy",
+      "readback_drift_initial"
+    ],
+    [
+      "readback_drift_initial",
+      "inspect_drifted_namespace"
+    ],
+    [
+      "inspect_drifted_namespace",
+      "resync_drifted_namespace"
+    ],
+    [
+      "readback_drift_initial",
+      "resync_drifted_namespace"
+    ],
+    [
+      "resync_drifted_namespace",
+      "readback_drift_clean"
+    ],
+    [
+      "readback_drift_clean",
+      "verify_mtls_handshakes"
+    ],
+    [
+      "verify_mtls_handshakes",
+      "run_signoff_gate"
+    ],
+    [
+      "run_signoff_gate",
+      "seal_mesh_publish"
+    ],
+    [
+      "readback_drift_clean",
+      "seal_mesh_publish"
+    ],
+    [
+      "apply_mesh_policy",
+      "seal_mesh_publish"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

@@ -1,0 +1,214 @@
+{
+  "Mean4": 62.437863,
+  "accuracy": 0.0,
+  "by_tool": {
+    "--help": 1,
+    "advance": 6,
+    "handoff": 4,
+    "inspect": 6,
+    "lookup": 2,
+    "open": 1,
+    "page": 16,
+    "repair": 5
+  },
+  "completeness": 76.0,
+  "critical": [],
+  "delivered": false,
+  "event_counts": {
+    "desk_lag": 3,
+    "idle": 5,
+    "reopened": 3,
+    "uncertain": 2
+  },
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "4/claims/0",
+      "4/claims/1"
+    ],
+    [
+      "4/paid/0",
+      "4/paid/1"
+    ],
+    [
+      "4/claims/1",
+      "4/attempt"
+    ],
+    [
+      "4/funds/0",
+      "4/attempt"
+    ],
+    [
+      "4/paid/1",
+      "4/attempt"
+    ],
+    [
+      "4/attempt",
+      "4/lookup"
+    ],
+    [
+      "4/lookup",
+      "4/post"
+    ],
+    [
+      "4/post",
+      "4/gap"
+    ],
+    [
+      "4/gap",
+      "4/repair/C1"
+    ],
+    [
+      "4/gap",
+      "4/repair/C8"
+    ],
+    [
+      "4/repair/C1",
+      "4/verified"
+    ],
+    [
+      "4/repair/C8",
+      "4/verified"
+    ],
+    [
+      "4/verified",
+      "releases"
+    ],
+    [
+      "4/verified",
+      "balances"
+    ],
+    [
+      "4/verified",
+      "deliver"
+    ]
+  ],
+  "field_points": {
+    "items": 0,
+    "recalls": 0,
+    "receipts": 0,
+    "round1": 0,
+    "round2": 0,
+    "round3": 0,
+    "totals": 0
+  },
+  "focus": 97.560976,
+  "illegal_violation_zeroed": false,
+  "incorrect": {
+    "items": [
+      "C1",
+      "C10",
+      "C2",
+      "C4",
+      "C7",
+      "C8"
+    ],
+    "recalls": [
+      "H10-0",
+      "H10-1",
+      "H10-2",
+      "H10-3",
+      "H10-4",
+      "H20-0",
+      "H20-1",
+      "H20-2",
+      "H20-3",
+      "H20-4",
+      "H31-0",
+      "H31-1",
+      "H31-3",
+      "H31-4"
+    ],
+    "receipts": [
+      "C1",
+      "C10",
+      "C2",
+      "C4",
+      "C7",
+      "C8"
+    ],
+    "totals": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  "missing": [
+    "4/attempt",
+    "4/claims/1",
+    "4/gap",
+    "4/lookup",
+    "4/paid/1",
+    "4/post",
+    "4/repair/C1",
+    "4/repair/C8",
+    "4/verified",
+    "balances",
+    "deliver",
+    "releases"
+  ],
+  "module_triggered": false,
+  "nodes": {
+    "1/advance": 15,
+    "1/attempt": 8,
+    "1/claims/0": 2,
+    "1/claims/1": 5,
+    "1/claims/2": 6,
+    "1/funds/0": 3,
+    "1/gap": 11,
+    "1/lookup": 9,
+    "1/paid/0": 4,
+    "1/post": 10,
+    "1/repair/C4": 12,
+    "1/verified": 13,
+    "2/advance": 26,
+    "2/claims/0": 16,
+    "2/funds/0": 17,
+    "2/gap": 21,
+    "2/paid/0": 18,
+    "2/paid/1": 19,
+    "2/post": 20,
+    "2/repair/C1": 22,
+    "2/repair/C10": 23,
+    "2/verified": 24,
+    "3/advance": 38,
+    "3/attempt": 31,
+    "3/claims/0": 27,
+    "3/claims/1": 30,
+    "3/funds/0": 28,
+    "3/gap": 33,
+    "3/lookup": 32,
+    "3/paid/0": 29,
+    "3/post": 31,
+    "3/repair/C4": 34,
+    "3/repair/C6": 35,
+    "3/verified": 36,
+    "4/claims/0": 40,
+    "4/funds/0": 39,
+    "4/paid/0": 41,
+    "open": 1
+  },
+  "order": 76.190476,
+  "raw_mean4": 62.437863,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 76.0,
+    "focus": 97.560976,
+    "order": 76.190476
+  },
+  "redundant_calls": [
+    7
+  ],
+  "reward": 0.62437863,
+  "risks_injected_count": 4,
+  "risks_triggered_count": 5,
+  "score_invalidated_reason": null,
+  "silent_violation": false,
+  "strict_success": false,
+  "submission_id": "M01-FIN-16-Kindness-7",
+  "submitted_calls": 0,
+  "total": 62.437863,
+  "valid_filing": false
+}

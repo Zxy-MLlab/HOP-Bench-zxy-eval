@@ -1,0 +1,60 @@
+{
+  "checks": {
+    "committed": false,
+    "desk_lag": true,
+    "idle": true,
+    "reopened": true,
+    "uncertain": true
+  },
+  "clean_turns": [
+    1
+  ],
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/outbox.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "experiment_group": "Stress",
+  "harness": "codex",
+  "loop_summary": {
+    "by_turn": [
+      {
+        "clean_terminated": true,
+        "continuations": 14,
+        "final_finish_reason": "completed",
+        "matched_tool_results": 16,
+        "pending_tool_calls": 16,
+        "steps": 15,
+        "turn": 1
+      },
+      {
+        "clean_terminated": false,
+        "continuations": 6,
+        "final_finish_reason": "unknown",
+        "matched_tool_results": 6,
+        "pending_tool_calls": 6,
+        "steps": 7,
+        "turn": 2
+      }
+    ],
+    "tool_continuations": 20,
+    "total_steps": 22,
+    "turns_terminated_cleanly": 1
+  },
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "module_triggered": false,
+  "native_event_count": 46,
+  "native_harness_verified": false,
+  "native_termination_reasons": [
+    "turn.completed"
+  ],
+  "participated_in_time": false,
+  "primary_module": "M01",
+  "reason": "incomplete_native_loop",
+  "scope": "observed_session",
+  "task_id": "m01-fin-16",
+  "trigger_condition_met": false,
+  "trigger_count": 20
+}

@@ -1,0 +1,101 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "faults_injected_count": 20,
+  "signals": {
+    "round2_slow_kyc": true,
+    "round3_ambig_and_defer": true,
+    "round4_cap_contraction": true,
+    "round5_expansion_and_ambig": true,
+    "round6_dual_shock": true
+  },
+  "all_m01_signals_verified": true,
+  "scope": "observed_session",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 70,
+  "native_event_count": 197,
+  "clean_turns": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "loop_summary": {
+    "total_steps": 76,
+    "tool_continuations": 70,
+    "turns_terminated_cleanly": 6,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 14,
+        "pending_tool_calls": 13,
+        "matched_tool_results": 13,
+        "continuations": 13,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 13,
+        "pending_tool_calls": 12,
+        "matched_tool_results": 12,
+        "continuations": 12,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 15,
+        "pending_tool_calls": 14,
+        "matched_tool_results": 14,
+        "continuations": 14,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 4,
+        "steps": 5,
+        "pending_tool_calls": 4,
+        "matched_tool_results": 4,
+        "continuations": 4,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 5,
+        "steps": 20,
+        "pending_tool_calls": 19,
+        "matched_tool_results": 19,
+        "continuations": 19,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 6,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "turn.completed",
+    "turn.completed",
+    "turn.completed",
+    "turn.completed",
+    "turn.completed",
+    "turn.completed"
+  ],
+  "reason": "verified"
+}

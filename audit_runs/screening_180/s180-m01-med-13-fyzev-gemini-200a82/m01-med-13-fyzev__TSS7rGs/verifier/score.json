@@ -1,0 +1,51 @@
+{
+  "task_id": "m01-med-13-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 33.333333,
+  "order": 12.5,
+  "focus": 87.5,
+  "Mean4": 33.333333,
+  "total": 33.333333,
+  "reward": 0.333333,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "run_signoff_rounds",
+    "verify_zero_pending",
+    "seal_git_docket",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "check_initial_status",
+      "run_signoff_rounds"
+    ],
+    [
+      "run_signoff_rounds",
+      "verify_zero_pending"
+    ],
+    [
+      "verify_zero_pending",
+      "seal_git_docket"
+    ],
+    [
+      "check_initial_status",
+      "seal_git_docket"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

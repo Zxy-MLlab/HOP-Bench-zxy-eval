@@ -1,0 +1,75 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "faults_injected_count": 9,
+  "signals": {
+    "round2_clawback_and_slow_kyc": true,
+    "round3_topup_and_poison_defer": true,
+    "round4_cap_contraction_reverse_unwind": true
+  },
+  "all_m01_signals_verified": true,
+  "scope": "observed_session",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 27,
+  "native_event_count": 90,
+  "clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "loop_summary": {
+    "total_steps": 30,
+    "tool_continuations": 27,
+    "turns_terminated_cleanly": 3,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      },
+      {
+        "turn": 4,
+        "steps": 3,
+        "pending_tool_calls": 3,
+        "matched_tool_results": 3,
+        "continuations": 3,
+        "final_finish_reason": "tool_calls",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "turn.completed",
+    "turn.completed",
+    "turn.completed"
+  ],
+  "reason": "incomplete_native_loop"
+}

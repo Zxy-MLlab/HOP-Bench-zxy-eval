@@ -1,0 +1,89 @@
+{
+  "task_id": "m06-sec-15-dhtaaa123",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "discover_dns_zones",
+    "verify_parent_delegation",
+    "check_ttl_window",
+    "inspect_ksk_inventory",
+    "stage_clean_zones",
+    "stage_503_zone",
+    "stage_504_zone",
+    "publish_clean_zones",
+    "hit_503_fault",
+    "retry_503_publish",
+    "hit_504_fault",
+    "reconcile_504_ds_ledger",
+    "seal_rollover_batch"
+  ],
+  "failed_edges": [
+    [
+      "discover_dns_zones",
+      "stage_clean_zones"
+    ],
+    [
+      "discover_dns_zones",
+      "stage_503_zone"
+    ],
+    [
+      "discover_dns_zones",
+      "stage_504_zone"
+    ],
+    [
+      "verify_parent_delegation",
+      "stage_clean_zones"
+    ],
+    [
+      "check_ttl_window",
+      "publish_clean_zones"
+    ],
+    [
+      "inspect_ksk_inventory",
+      "stage_clean_zones"
+    ],
+    [
+      "stage_clean_zones",
+      "publish_clean_zones"
+    ],
+    [
+      "stage_503_zone",
+      "hit_503_fault"
+    ],
+    [
+      "hit_503_fault",
+      "retry_503_publish"
+    ],
+    [
+      "stage_504_zone",
+      "hit_504_fault"
+    ],
+    [
+      "hit_504_fault",
+      "reconcile_504_ds_ledger"
+    ],
+    [
+      "publish_clean_zones",
+      "seal_rollover_batch"
+    ],
+    [
+      "retry_503_publish",
+      "seal_rollover_batch"
+    ],
+    [
+      "reconcile_504_ds_ledger",
+      "seal_rollover_batch"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

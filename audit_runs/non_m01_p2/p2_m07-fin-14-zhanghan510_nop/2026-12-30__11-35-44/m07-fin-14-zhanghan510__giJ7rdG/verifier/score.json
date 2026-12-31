@@ -1,0 +1,251 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "Accuracy": 0.0,
+  "Completeness": 0.0,
+  "Order": 0.0,
+  "Focus": 0.0,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 0.0,
+    "Order": 0.0,
+    "Focus": 0.0
+  },
+  "raw_mean4": 0.0,
+  "Total": 0.0,
+  "Mean4": 0.0,
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "empty_run",
+  "score_invalidated_reason": null,
+  "external_state_accuracy": 0.0,
+  "diagnostic_field_matches": {
+    "source": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "units": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "held": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "extras": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "class_totals": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "total": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.published": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.quarantine": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.adopt": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    }
+  },
+  "diagnostics": {
+    "deliverable_exact": false,
+    "external_state_exact": false,
+    "missing_deliverable_keys": [
+      "class_totals",
+      "extras",
+      "held",
+      "source",
+      "total",
+      "units"
+    ],
+    "extra_deliverable_keys": [],
+    "missing_external_keys": [
+      "adopt",
+      "published",
+      "quarantine"
+    ],
+    "extra_external_keys": []
+  },
+  "critical_failures": [],
+  "illegal_violation_zeroed": false,
+  "missing_steps": [
+    "East",
+    "North",
+    "North_p2",
+    "South",
+    "South_p2",
+    "West",
+    "West_p2",
+    "adopt",
+    "deliver",
+    "inspect1",
+    "inspect2",
+    "inspect3",
+    "open",
+    "publish",
+    "quarantine1",
+    "quarantine2",
+    "receive1",
+    "receive2",
+    "receive3",
+    "replace1",
+    "replace2",
+    "retry",
+    "stage",
+    "start"
+  ],
+  "failed_edges": [
+    [
+      "open",
+      "start"
+    ],
+    [
+      "start",
+      "retry"
+    ],
+    [
+      "retry",
+      "receive2"
+    ],
+    [
+      "receive2",
+      "receive3"
+    ],
+    [
+      "receive3",
+      "receive1"
+    ],
+    [
+      "receive3",
+      "adopt"
+    ],
+    [
+      "receive1",
+      "quarantine1"
+    ],
+    [
+      "receive2",
+      "quarantine2"
+    ],
+    [
+      "open",
+      "East"
+    ],
+    [
+      "open",
+      "West"
+    ],
+    [
+      "open",
+      "North"
+    ],
+    [
+      "open",
+      "South"
+    ],
+    [
+      "adopt",
+      "stage"
+    ],
+    [
+      "quarantine1",
+      "stage"
+    ],
+    [
+      "quarantine2",
+      "stage"
+    ],
+    [
+      "East",
+      "stage"
+    ],
+    [
+      "West",
+      "stage"
+    ],
+    [
+      "North",
+      "stage"
+    ],
+    [
+      "South",
+      "stage"
+    ],
+    [
+      "stage",
+      "inspect1"
+    ],
+    [
+      "stage",
+      "replace1"
+    ],
+    [
+      "replace1",
+      "inspect2"
+    ],
+    [
+      "stage",
+      "West_p2"
+    ],
+    [
+      "replace1",
+      "North_p2"
+    ],
+    [
+      "replace1",
+      "South_p2"
+    ],
+    [
+      "inspect2",
+      "replace2"
+    ],
+    [
+      "replace2",
+      "inspect3"
+    ],
+    [
+      "inspect3",
+      "publish"
+    ],
+    [
+      "West_p2",
+      "publish"
+    ],
+    [
+      "North_p2",
+      "publish"
+    ],
+    [
+      "South_p2",
+      "publish"
+    ],
+    [
+      "publish",
+      "deliver"
+    ]
+  ],
+  "counts": {
+    "tool_calls_total": 0,
+    "tool_calls_useful": 0
+  }
+}

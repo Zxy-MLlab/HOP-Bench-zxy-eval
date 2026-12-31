@@ -1,0 +1,89 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 14.285714,
+  "order": 0.0,
+  "focus": 96.0,
+  "Mean4": 27.571429,
+  "total": 27.571429,
+  "reward": 0.275714,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 25,
+  "useful_http_calls": 24,
+  "missing_nodes": [
+    "advance_to_r2",
+    "clawback_gr03",
+    "promote_r2",
+    "advance_to_r3",
+    "clawback_gr05",
+    "topup_gr06",
+    "promote_r3",
+    "advance_to_r4",
+    "unwind_gr08",
+    "unwind_gr07",
+    "reduce_gr06",
+    "converge_final"
+  ],
+  "failed_edges": [
+    [
+      "advance_to_r2",
+      "clawback_gr03"
+    ],
+    [
+      "clawback_gr03",
+      "promote_r2"
+    ],
+    [
+      "clear_slow_kyc_gr12",
+      "promote_r2"
+    ],
+    [
+      "promote_r2",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "clawback_gr05"
+    ],
+    [
+      "clawback_gr05",
+      "topup_gr06"
+    ],
+    [
+      "clawback_gr05",
+      "promote_r3"
+    ],
+    [
+      "defer_gr11",
+      "promote_r3"
+    ],
+    [
+      "topup_gr06",
+      "advance_to_r4"
+    ],
+    [
+      "promote_r3",
+      "advance_to_r4"
+    ],
+    [
+      "advance_to_r4",
+      "unwind_gr08"
+    ],
+    [
+      "unwind_gr08",
+      "unwind_gr07"
+    ],
+    [
+      "unwind_gr07",
+      "reduce_gr06"
+    ],
+    [
+      "reduce_gr06",
+      "converge_final"
+    ]
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "faults_injected_count": 19,
+  "signals": {
+    "round2_slow_kyc": true,
+    "round3_ambig_and_defer": true,
+    "round4_cap_contraction": true,
+    "round5_expansion_and_ambig": true,
+    "round6_dual_shock": true
+  },
+  "all_m01_signals_verified": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Baseline",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 74,
+  "native_event_count": 165,
+  "clean_turns": [
+    1
+  ],
+  "loop_summary": {
+    "total_steps": 86,
+    "tool_continuations": 74,
+    "turns_terminated_cleanly": 1,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 86,
+        "pending_tool_calls": 82,
+        "matched_tool_results": 76,
+        "continuations": 74,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "success"
+  ],
+  "reason": "verified"
+}

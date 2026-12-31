@@ -1,0 +1,62 @@
+{
+  "task_id": "m01-med-05-kindness-7",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": false,
+  "calls_used": 25,
+  "call_budget": 40,
+  "missing_nodes": [
+    "advance_wave_2",
+    "w3_resolve_and_converge",
+    "finalize_triage",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "w2_transfer_patients",
+      "advance_wave_2"
+    ],
+    [
+      "advance_wave_2",
+      "w3_resolve_and_converge"
+    ],
+    [
+      "w3_resolve_and_converge",
+      "finalize_triage"
+    ],
+    [
+      "inspect_surge_status",
+      "finalize_triage"
+    ],
+    [
+      "list_hospitals",
+      "finalize_triage"
+    ],
+    [
+      "advance_wave_1",
+      "finalize_triage"
+    ],
+    [
+      "advance_wave_2",
+      "finalize_triage"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 42,
+  "useful_calls": 27,
+  "reward": 0.452381,
+  "task_accuracy": 0.0,
+  "completeness": 0.666667,
+  "order": 0.5,
+  "focus": 0.642857
+}

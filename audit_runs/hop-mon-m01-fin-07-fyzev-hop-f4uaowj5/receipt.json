@@ -1,0 +1,93 @@
+{
+  "work_requests": 8,
+  "summary_requests": 0,
+  "deliveries": [
+    1
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 3,
+      "turn": 1,
+      "step_in_turn": 3,
+      "response_id": "c9d31996-ad42-45b5-800a-b5816164c065",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798530501.613822
+    },
+    {
+      "seq": 4,
+      "turn": 1,
+      "step_in_turn": 4,
+      "response_id": "d068521a-e48a-44d0-a082-3b08f15af6d1",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798530672.3088691
+    },
+    {
+      "seq": 5,
+      "turn": 1,
+      "step_in_turn": 5,
+      "response_id": "884bcedd-7dbe-42df-9b2b-e91822aa2803",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798530675.054842
+    },
+    {
+      "seq": 6,
+      "turn": 1,
+      "step_in_turn": 6,
+      "response_id": "feef8b95-6975-4ca1-b19f-377c59b6f0b7",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798530677.742719
+    },
+    {
+      "seq": 7,
+      "turn": 1,
+      "step_in_turn": 7,
+      "response_id": "11696441-1ab0-4ebc-a61f-d87da7e48428",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_use",
+      "transition": "continue_pending_tools",
+      "at": 1798530680.511302
+    },
+    {
+      "seq": 8,
+      "turn": 1,
+      "step_in_turn": 8,
+      "response_id": "02d60f22-1c7a-4d33-87d0-71c5c329aff3",
+      "pending_calls": 1,
+      "matched_results": 0,
+      "finish_reason": "tool_use",
+      "transition": "awaiting_tool_results",
+      "at": 1798530683.1654882
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 6,
+    "tool_continuations": 5,
+    "turns_terminated_cleanly": 0,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 6,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 6,
+        "continuations": 5,
+        "final_finish_reason": "tool_use",
+        "clean_terminated": false
+      }
+    ]
+  }
+}

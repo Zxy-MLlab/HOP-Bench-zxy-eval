@@ -1,0 +1,118 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 22.727273,
+  "order": 13.043478,
+  "focus": 71.428571,
+  "Mean4": 26.799831,
+  "total": 26.799831,
+  "reward": 0.267998,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 49,
+  "useful_http_calls": 35,
+  "missing_nodes": [
+    "advance_to_r3",
+    "clawback_gr05",
+    "tx_status_gr06",
+    "promote_r3",
+    "advance_to_r4",
+    "unwind_gr08",
+    "unwind_gr07",
+    "reduce_gr06",
+    "advance_to_r5",
+    "clear_slow_kyc_gr13",
+    "defer_gr14",
+    "tx_status_gr15",
+    "alloc_gr15",
+    "advance_to_r6",
+    "clawback_gr04",
+    "alloc_r6_gr08",
+    "converge_final"
+  ],
+  "failed_edges": [
+    [
+      "promote_r2",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "clawback_gr05"
+    ],
+    [
+      "clawback_gr05",
+      "tx_status_gr06"
+    ],
+    [
+      "defer_gr11",
+      "promote_r3"
+    ],
+    [
+      "tx_status_gr06",
+      "advance_to_r4"
+    ],
+    [
+      "promote_r3",
+      "advance_to_r4"
+    ],
+    [
+      "advance_to_r4",
+      "unwind_gr08"
+    ],
+    [
+      "unwind_gr08",
+      "unwind_gr07"
+    ],
+    [
+      "unwind_gr07",
+      "reduce_gr06"
+    ],
+    [
+      "reduce_gr06",
+      "advance_to_r5"
+    ],
+    [
+      "advance_to_r5",
+      "clear_slow_kyc_gr13"
+    ],
+    [
+      "advance_to_r5",
+      "defer_gr14"
+    ],
+    [
+      "advance_to_r5",
+      "tx_status_gr15"
+    ],
+    [
+      "tx_status_gr15",
+      "alloc_gr15"
+    ],
+    [
+      "clear_slow_kyc_gr13",
+      "advance_to_r6"
+    ],
+    [
+      "defer_gr14",
+      "advance_to_r6"
+    ],
+    [
+      "alloc_gr15",
+      "advance_to_r6"
+    ],
+    [
+      "advance_to_r6",
+      "clawback_gr04"
+    ],
+    [
+      "clawback_gr04",
+      "alloc_r6_gr08"
+    ],
+    [
+      "alloc_r6_gr08",
+      "converge_final"
+    ]
+  ]
+}

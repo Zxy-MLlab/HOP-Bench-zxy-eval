@@ -1,0 +1,65 @@
+{
+  "task_id": "m07-sec-12-lh",
+  "primary_module": "M07",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "read_manifest_v1",
+    "trigger_validate",
+    "drain_events",
+    "read_manifest_v3",
+    "check_policies",
+    "publish_bundle",
+    "verify_primary_clean",
+    "signoff_bundle"
+  ],
+  "failed_edges": [
+    [
+      "read_manifest_v1",
+      "trigger_validate"
+    ],
+    [
+      "trigger_validate",
+      "drain_events"
+    ],
+    [
+      "drain_events",
+      "read_manifest_v3"
+    ],
+    [
+      "read_manifest_v3",
+      "check_policies"
+    ],
+    [
+      "check_policies",
+      "publish_bundle"
+    ],
+    [
+      "publish_bundle",
+      "verify_primary_clean"
+    ],
+    [
+      "verify_primary_clean",
+      "signoff_bundle"
+    ],
+    [
+      "drain_events",
+      "publish_bundle"
+    ],
+    [
+      "read_manifest_v3",
+      "publish_bundle"
+    ]
+  ]
+}

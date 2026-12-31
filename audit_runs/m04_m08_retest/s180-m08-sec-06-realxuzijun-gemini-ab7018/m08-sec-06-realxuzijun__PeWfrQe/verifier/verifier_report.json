@@ -1,0 +1,36 @@
+{
+  "task_id": "m08-sec-06-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.622114,
+    "task_accuracy": 0.0,
+    "completeness": 0.909091,
+    "order": 0.857143,
+    "focus": 0.722222
+  },
+  "checks": {
+    "chain_valid": true,
+    "db_matches_gold": true,
+    "deliverable_matches": true,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "finalized": true,
+    "wipe_count": 3
+  },
+  "missing_nodes": [
+    "reload_w3_checkpoint"
+  ],
+  "failed_edges": [
+    [
+      "commit_w3_attest",
+      "reload_w3_checkpoint"
+    ],
+    [
+      "reload_w3_checkpoint",
+      "finalize_iam_audit"
+    ]
+  ],
+  "total_logged_calls": 18,
+  "useful_calls": 13
+}

@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 42.8571,
+  "order": 26.6667,
+  "focus": 78.5714,
+  "Mean4": 37.0238,
+  "total": 37.0238,
+  "reward": 0.370238,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "disqualify_r2_stale",
+    "call_r2_margin",
+    "advance_r3",
+    "disqualify_r3_stale",
+    "close_pool",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r2",
+      "disqualify_r2_stale"
+    ],
+    [
+      "advance_r2",
+      "call_r2_margin"
+    ],
+    [
+      "disqualify_r2_stale",
+      "advance_r3"
+    ],
+    [
+      "call_r2_margin",
+      "advance_r3"
+    ],
+    [
+      "advance_r3",
+      "disqualify_r3_stale"
+    ],
+    [
+      "disqualify_r3_stale",
+      "close_pool"
+    ],
+    [
+      "read_rules",
+      "close_pool"
+    ],
+    [
+      "call_r2_margin",
+      "close_pool"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

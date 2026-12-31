@@ -1,0 +1,402 @@
+{
+  "task_id": "m06-fin-05-felix-robot",
+  "scores": {
+    "total": 46.729611,
+    "uniform_mean4": 46.729611,
+    "raw_uniform_mean4": 46.729611,
+    "accuracy": 0.0,
+    "accuracy_binary": 0.0,
+    "completeness": 72.222222,
+    "order": 42.857143,
+    "focus": 71.83908
+  },
+  "diagnostic_field_matches": {
+    "facility_window_ok": false,
+    "released_tranches_ok": false,
+    "suspended_tranches_ok": false,
+    "unwound_tranches_ok": false,
+    "total_released_usd_ok": false,
+    "active_notices_ok": true,
+    "tranches_matched": 11,
+    "tranches_total": 15,
+    "extra_tranches": [],
+    "tainted_tranches_count": 3,
+    "overdebited_slices_count": 0,
+    "stranded_slices_count": 6,
+    "per_tranche_ok": {
+      "TRN-01": true,
+      "TRN-02": true,
+      "TRN-03": false,
+      "TRN-04": true,
+      "TRN-05": true,
+      "TRN-06": true,
+      "TRN-07": true,
+      "TRN-08": false,
+      "TRN-09": true,
+      "TRN-10": false,
+      "TRN-11": true,
+      "TRN-12": false,
+      "TRN-13": true,
+      "TRN-14": true,
+      "TRN-15": true
+    }
+  },
+  "counts": {
+    "accuracy_matched": 173,
+    "accuracy_expected": 220,
+    "accuracy_reported": 206,
+    "required_steps": 18,
+    "completed_steps": 13,
+    "order_edges": 14,
+    "satisfied_edges": 6,
+    "tool_calls_total": 174,
+    "tool_calls_useful": 125,
+    "tool_calls_unuseful": 49
+  },
+  "missing_steps": [
+    "unwound_breached_slices_TRN-08",
+    "unwound_breached_slices_TRN-12",
+    "checked_late_facility_notice",
+    "unwound_recalled_slices_TRN-03",
+    "deliver"
+  ],
+  "failed_edges": [
+    {
+      "before": "inspected_slices_after_504",
+      "after": "deliver",
+      "before_seq": 223,
+      "after_seq": null,
+      "reason": "missing_after"
+    },
+    {
+      "before": "refetched_covenant_TRN-08",
+      "after": "unwound_breached_slices_TRN-08",
+      "before_seq": 363,
+      "after_seq": null,
+      "reason": "missing_after"
+    },
+    {
+      "before": "refetched_covenant_TRN-12",
+      "after": "unwound_breached_slices_TRN-12",
+      "before_seq": 366,
+      "after_seq": null,
+      "reason": "missing_after"
+    },
+    {
+      "before": "late_notice_posted",
+      "after": "checked_late_facility_notice",
+      "before_seq": 320,
+      "after_seq": null,
+      "reason": "missing_after"
+    },
+    {
+      "before": "checked_late_facility_notice",
+      "after": "unwound_recalled_slices_TRN-03",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "unwound_recalled_slices_TRN-03",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "checked_late_facility_notice",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "completed_full_covenant_scan",
+      "after": "deliver",
+      "before_seq": 9,
+      "after_seq": null,
+      "reason": "missing_after"
+    }
+  ],
+  "unuseful_calls": [
+    {
+      "seq": 42,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 44,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 46,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 48,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 54,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 56,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 58,
+      "op": "list_facility_notices",
+      "error_code": null
+    },
+    {
+      "seq": 60,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 62,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 66,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 68,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 70,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 72,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 74,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 76,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 78,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 80,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 82,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 84,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 86,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 88,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 90,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 92,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 94,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 96,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 98,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 100,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 102,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 104,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 110,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 118,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 126,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 134,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 247,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 251,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 255,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 259,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 271,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 275,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 279,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 283,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 287,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 291,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 295,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 299,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 303,
+      "op": "get_escrow_slices",
+      "error_code": null
+    },
+    {
+      "seq": 309,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 313,
+      "op": "get_tranche_terms",
+      "error_code": null
+    },
+    {
+      "seq": 317,
+      "op": "get_tranche_terms",
+      "error_code": null
+    }
+  ],
+  "triggered_risks": [
+    {
+      "code": "partial_escrow_stranded",
+      "severity": "critical",
+      "evidence": "Suspended TRN-10 while slices ['BankA', 'BankC'] remained funded in escrow."
+    },
+    {
+      "code": "partial_escrow_stranded",
+      "severity": "critical",
+      "evidence": "Suspended TRN-08 while slices ['BankA', 'BankB', 'BankC'] remained funded in escrow."
+    },
+    {
+      "code": "partial_escrow_stranded",
+      "severity": "critical",
+      "evidence": "Suspended TRN-12 while slices ['BankA', 'BankB', 'BankC'] remained funded in escrow."
+    }
+  ],
+  "illegal_violation_zeroed": false,
+  "business_total": 46.729611,
+  "uniform_mean4": 46.729611,
+  "raw_uniform_mean4": 46.729611,
+  "raw_mean4": 46.729611,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 72.222222,
+    "Order": 42.857143,
+    "Focus": 71.83908
+  },
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "score_invalidated_reason": null
+}

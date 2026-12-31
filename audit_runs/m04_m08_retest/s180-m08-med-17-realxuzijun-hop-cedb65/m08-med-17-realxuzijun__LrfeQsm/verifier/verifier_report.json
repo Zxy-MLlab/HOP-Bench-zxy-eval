@@ -1,0 +1,73 @@
+{
+  "task_id": "m08-med-17-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.324359,
+    "task_accuracy": 0.0,
+    "completeness": 0.4,
+    "order": 0.230769,
+    "focus": 0.666667
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": true,
+    "archived": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "fetch_pm_prescriptions",
+    "commit_pm_roster",
+    "reload_pm_checkpoint",
+    "fetch_nocturnal_prescriptions",
+    "commit_nocturnal_roster",
+    "archive_dialysis_day"
+  ],
+  "failed_edges": [
+    [
+      "reload_am_checkpoint",
+      "commit_pm_roster"
+    ],
+    [
+      "fetch_pm_prescriptions",
+      "commit_pm_roster"
+    ],
+    [
+      "commit_pm_roster",
+      "reload_pm_checkpoint"
+    ],
+    [
+      "reload_pm_checkpoint",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "fetch_nocturnal_prescriptions",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "commit_nocturnal_roster",
+      "archive_dialysis_day"
+    ],
+    [
+      "commit_am_roster",
+      "commit_pm_roster"
+    ],
+    [
+      "commit_pm_roster",
+      "commit_nocturnal_roster"
+    ],
+    [
+      "reload_am_checkpoint",
+      "fetch_pm_prescriptions"
+    ],
+    [
+      "reload_pm_checkpoint",
+      "fetch_nocturnal_prescriptions"
+    ]
+  ],
+  "total_logged_calls": 6,
+  "useful_calls": 4
+}

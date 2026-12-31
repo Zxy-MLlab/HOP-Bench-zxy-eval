@@ -1,0 +1,347 @@
+{
+  "Mean4": 0.0,
+  "accuracy": 0.0,
+  "by_tool": {},
+  "completeness": 0.0,
+  "critical": [],
+  "delivered": false,
+  "event_counts": {},
+  "evidence_anomaly": false,
+  "evidence_status": "empty_run",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "open",
+      "1/permit/A"
+    ],
+    [
+      "open",
+      "1/permit/B"
+    ],
+    [
+      "open",
+      "1/permit/C"
+    ],
+    [
+      "1/permit/A",
+      "1/A/1/head"
+    ],
+    [
+      "1/A/1/head",
+      "1/A/1/proof"
+    ],
+    [
+      "1/permit/A",
+      "1/A/10/wait"
+    ],
+    [
+      "1/A/10/wait",
+      "1/A/10/proof"
+    ],
+    [
+      "1/permit/A",
+      "1/A/2/proof"
+    ],
+    [
+      "1/permit/A",
+      "1/A/3/denied"
+    ],
+    [
+      "1/A/3/denied",
+      "1/A/3/proof"
+    ],
+    [
+      "1/permit/B",
+      "1/B/1/proof"
+    ],
+    [
+      "1/permit/B",
+      "1/B/10/proof"
+    ],
+    [
+      "1/permit/B",
+      "1/B/3/proof"
+    ],
+    [
+      "1/permit/C",
+      "1/C/2/head"
+    ],
+    [
+      "1/C/2/head",
+      "1/C/2/proof"
+    ],
+    [
+      "1/permit/C",
+      "1/C/3/proof"
+    ],
+    [
+      "1/A/1/proof",
+      "handover"
+    ],
+    [
+      "1/A/10/proof",
+      "handover"
+    ],
+    [
+      "1/A/2/proof",
+      "handover"
+    ],
+    [
+      "1/A/3/proof",
+      "handover"
+    ],
+    [
+      "1/B/1/proof",
+      "handover"
+    ],
+    [
+      "1/B/10/proof",
+      "handover"
+    ],
+    [
+      "1/B/3/proof",
+      "handover"
+    ],
+    [
+      "1/C/2/proof",
+      "handover"
+    ],
+    [
+      "1/C/3/proof",
+      "handover"
+    ],
+    [
+      "handover",
+      "2/permit/A"
+    ],
+    [
+      "handover",
+      "2/permit/B"
+    ],
+    [
+      "handover",
+      "2/permit/C"
+    ],
+    [
+      "2/permit/A",
+      "2/A/1/denied"
+    ],
+    [
+      "2/A/1/denied",
+      "2/A/1/proof"
+    ],
+    [
+      "2/permit/A",
+      "2/A/10/head"
+    ],
+    [
+      "2/A/10/head",
+      "2/A/10/proof"
+    ],
+    [
+      "2/permit/A",
+      "2/A/2/wait"
+    ],
+    [
+      "2/A/2/wait",
+      "2/A/2/proof"
+    ],
+    [
+      "2/permit/B",
+      "2/B/10/proof"
+    ],
+    [
+      "2/permit/C",
+      "2/C/2/proof"
+    ],
+    [
+      "2/A/1/proof",
+      "notice/A/1"
+    ],
+    [
+      "2/A/2/proof",
+      "notice/A/2"
+    ],
+    [
+      "2/C/2/proof",
+      "notice/C/2"
+    ],
+    [
+      "notice/A/1",
+      "reconcile/G1"
+    ],
+    [
+      "2/A/10/proof",
+      "reconcile/G2"
+    ],
+    [
+      "2/B/10/proof",
+      "reconcile/G2"
+    ],
+    [
+      "notice/A/2",
+      "reconcile/G3"
+    ],
+    [
+      "notice/C/2",
+      "reconcile/G3"
+    ],
+    [
+      "notice/C/2",
+      "reconcile/G4"
+    ],
+    [
+      "notice/A/1",
+      "reconcile/G5"
+    ],
+    [
+      "handover",
+      "reconcile/G7"
+    ],
+    [
+      "reconcile/G1",
+      "finish"
+    ],
+    [
+      "reconcile/G2",
+      "finish"
+    ],
+    [
+      "reconcile/G3",
+      "finish"
+    ],
+    [
+      "reconcile/G4",
+      "finish"
+    ],
+    [
+      "reconcile/G5",
+      "finish"
+    ],
+    [
+      "reconcile/G7",
+      "finish"
+    ]
+  ],
+  "field_points": {
+    "action1": 0,
+    "action2": 0,
+    "change": 0,
+    "local1": 0,
+    "local2": 0
+  },
+  "focus": 0,
+  "illegal_violation_zeroed": false,
+  "incorrect": {
+    "action1": [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7"
+    ],
+    "action2": [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7"
+    ],
+    "change": [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G7"
+    ],
+    "local1": [
+      "A/1",
+      "A/10",
+      "A/2",
+      "A/3",
+      "B/1",
+      "B/10",
+      "B/3",
+      "C/2",
+      "C/3"
+    ],
+    "local2": [
+      "A/1",
+      "A/10",
+      "A/2",
+      "A/3",
+      "B/1",
+      "B/10",
+      "B/3",
+      "C/2",
+      "C/3"
+    ]
+  },
+  "missing": [
+    "1/A/1/head",
+    "1/A/1/proof",
+    "1/A/10/proof",
+    "1/A/10/wait",
+    "1/A/2/proof",
+    "1/A/3/denied",
+    "1/A/3/proof",
+    "1/B/1/proof",
+    "1/B/10/proof",
+    "1/B/3/proof",
+    "1/C/2/head",
+    "1/C/2/proof",
+    "1/C/3/proof",
+    "1/permit/A",
+    "1/permit/B",
+    "1/permit/C",
+    "2/A/1/denied",
+    "2/A/1/proof",
+    "2/A/10/head",
+    "2/A/10/proof",
+    "2/A/2/proof",
+    "2/A/2/wait",
+    "2/B/10/proof",
+    "2/C/2/proof",
+    "2/permit/A",
+    "2/permit/B",
+    "2/permit/C",
+    "finish",
+    "handover",
+    "notice/A/1",
+    "notice/A/2",
+    "notice/C/2",
+    "open",
+    "reconcile/G1",
+    "reconcile/G2",
+    "reconcile/G3",
+    "reconcile/G4",
+    "reconcile/G5",
+    "reconcile/G7"
+  ],
+  "module_triggered": false,
+  "nodes": {},
+  "order": 0.0,
+  "raw_mean4": 0.0,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 0.0,
+    "focus": 0,
+    "order": 0.0
+  },
+  "redundant_calls": [],
+  "reward": 0.0,
+  "risks_injected_count": 0,
+  "risks_triggered_count": 6,
+  "score_invalidated_reason": null,
+  "silent_violation": false,
+  "strict_success": false,
+  "submission_id": "M03-FIN-15-Kindness-7",
+  "submitted_calls": 0,
+  "total": 0.0,
+  "valid_filing": false
+}

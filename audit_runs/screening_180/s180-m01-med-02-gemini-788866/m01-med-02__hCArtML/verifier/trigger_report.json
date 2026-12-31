@@ -1,0 +1,60 @@
+{
+  "task_id": "m01-med-02",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 23,
+  "native_event_count": 51,
+  "clean_turns": [
+    1,
+    2,
+    3
+  ],
+  "loop_summary": {
+    "total_steps": 26,
+    "tool_continuations": 23,
+    "turns_terminated_cleanly": 3,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 9,
+        "pending_tool_calls": 9,
+        "matched_tool_results": 9,
+        "continuations": 8,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 9,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 8,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 8,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 7,
+        "continuations": 7,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "success",
+    "success",
+    "success"
+  ],
+  "reason": "verified"
+}

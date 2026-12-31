@@ -1,0 +1,50 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 37.5,
+  "order": 14.285714,
+  "focus": 60.465116,
+  "Mean4": 28.062708,
+  "total": 28.062708,
+  "reward": 0.280627,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 43,
+  "useful_http_calls": 26,
+  "missing_nodes": [
+    "promote_r2",
+    "advance_to_r3",
+    "clawback_gr05",
+    "promote_r3",
+    "converge_final"
+  ],
+  "failed_edges": [
+    [
+      "clawback_gr03",
+      "promote_r2"
+    ],
+    [
+      "promote_r2",
+      "advance_to_r3"
+    ],
+    [
+      "advance_to_r3",
+      "clawback_gr05"
+    ],
+    [
+      "clawback_gr05",
+      "promote_r3"
+    ],
+    [
+      "promote_r3",
+      "converge_final"
+    ],
+    [
+      "defer_gr11",
+      "converge_final"
+    ]
+  ]
+}

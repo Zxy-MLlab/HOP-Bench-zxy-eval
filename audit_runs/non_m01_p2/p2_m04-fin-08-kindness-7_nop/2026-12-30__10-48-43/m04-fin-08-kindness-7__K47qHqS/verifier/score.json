@@ -1,0 +1,46 @@
+{
+  "task_id": "m04-fin-08-kindness-7",
+  "primary_module": "M04",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "read_pages_1_6",
+    "read_pages_7_12",
+    "submit_all_24",
+    "attest_spillover",
+    "finalize_ledger"
+  ],
+  "failed_edges": [
+    [
+      "read_pages_1_6",
+      "read_pages_7_12"
+    ],
+    [
+      "read_pages_7_12",
+      "submit_all_24"
+    ],
+    [
+      "submit_all_24",
+      "attest_spillover"
+    ],
+    [
+      "attest_spillover",
+      "finalize_ledger"
+    ],
+    [
+      "read_pages_1_6",
+      "finalize_ledger"
+    ]
+  ]
+}

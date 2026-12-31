@@ -1,0 +1,51 @@
+{
+  "task_id": "m06-fin-01",
+  "primary_module": "M06",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 71.428571,
+  "order": 27.272727,
+  "focus": 85.714286,
+  "Mean4": 46.103896,
+  "total": 46.103896,
+  "reward": 0.461039,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "recover_pre_commit_503",
+    "reconcile_post_commit_504"
+  ],
+  "failed_edges": [
+    [
+      "fetch_clearing_batch",
+      "recover_pre_commit_503"
+    ],
+    [
+      "fetch_clearing_batch",
+      "reconcile_post_commit_504"
+    ],
+    [
+      "recover_pre_commit_503",
+      "settle_all_transfers"
+    ],
+    [
+      "reconcile_post_commit_504",
+      "settle_all_transfers"
+    ],
+    [
+      "reserve_all_transfers",
+      "verify_clearing_ledger"
+    ],
+    [
+      "settle_all_transfers",
+      "verify_clearing_ledger"
+    ],
+    [
+      "recover_pre_commit_503",
+      "close_clearing_window"
+    ],
+    [
+      "reconcile_post_commit_504",
+      "close_clearing_window"
+    ]
+  ]
+}

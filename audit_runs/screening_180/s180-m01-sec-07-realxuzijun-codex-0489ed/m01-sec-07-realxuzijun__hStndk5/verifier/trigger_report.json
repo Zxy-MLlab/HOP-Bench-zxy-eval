@@ -1,0 +1,38 @@
+{
+  "task_id": "m01-sec-07-realxuzijun",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "scope": "observed_session",
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 11,
+  "native_event_count": 36,
+  "clean_turns": [
+    1
+  ],
+  "loop_summary": {
+    "total_steps": 12,
+    "tool_continuations": 11,
+    "turns_terminated_cleanly": 1,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 12,
+        "pending_tool_calls": 11,
+        "matched_tool_results": 11,
+        "continuations": 11,
+        "final_finish_reason": "completed",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "turn.completed"
+  ],
+  "reason": "incomplete_native_loop"
+}

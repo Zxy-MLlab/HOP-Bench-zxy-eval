@@ -1,0 +1,55 @@
+{
+  "task_id": "m08-sec-10-dhtaaa123",
+  "primary_module": "M08",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 0,
+  "useful_http_calls": 0,
+  "missing_nodes": [
+    "read_shift1_and_log",
+    "end_shift1",
+    "resume_deltas_and_bulletin",
+    "end_shift2",
+    "fetch_shift3_rollbacks",
+    "finalize_shift3"
+  ],
+  "failed_edges": [
+    [
+      "read_shift1_and_log",
+      "end_shift1"
+    ],
+    [
+      "end_shift1",
+      "resume_deltas_and_bulletin"
+    ],
+    [
+      "resume_deltas_and_bulletin",
+      "end_shift2"
+    ],
+    [
+      "end_shift2",
+      "fetch_shift3_rollbacks"
+    ],
+    [
+      "fetch_shift3_rollbacks",
+      "finalize_shift3"
+    ],
+    [
+      "read_shift1_and_log",
+      "resume_deltas_and_bulletin"
+    ],
+    [
+      "end_shift2",
+      "finalize_shift3"
+    ]
+  ]
+}

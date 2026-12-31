@@ -1,0 +1,52 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "primary_module": "M07",
+  "scope": "observed_session",
+  "module_triggered": true,
+  "service_workflow_triggered": true,
+  "native_harness_verified": true,
+  "checks": {
+    "version_change": true,
+    "current_v3": true,
+    "stale_v2": true,
+    "late_v1": true,
+    "merge_residue": true,
+    "replace_timeout_504": true,
+    "custody_update_p1": true,
+    "custody_update_p2": true
+  },
+  "steps": {
+    "adopt": 11,
+    "quarantine1": 12,
+    "quarantine2": 13,
+    "inspect1": 23,
+    "inspect2": 25,
+    "West_p2": 29,
+    "North_p2": 30,
+    "South_p2": 31
+  },
+  "evidence_files": [
+    "normalized_trace.jsonl",
+    "environment_events.jsonl",
+    "correlation_trace.jsonl",
+    "consistency_audit.json"
+  ],
+  "harness": "opencode",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 7,
+  "native_event_count": 55,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "stop"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

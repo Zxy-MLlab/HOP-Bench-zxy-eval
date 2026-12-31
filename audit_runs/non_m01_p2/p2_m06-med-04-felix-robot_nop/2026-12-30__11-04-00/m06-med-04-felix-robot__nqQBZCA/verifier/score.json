@@ -1,0 +1,272 @@
+{
+  "task_id": "m06-med-04-felix-robot",
+  "scores": {
+    "total": 0.0,
+    "uniform_mean4": 0.0,
+    "raw_uniform_mean4": 0.0,
+    "accuracy": 0.0,
+    "accuracy_binary": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "diagnostic_field_matches": {
+    "shift_window_ok": false,
+    "issued_orders_ok": false,
+    "held_orders_ok": false,
+    "quarantined_recalled_units_ok": false,
+    "recalled_units_quarantined_ok": false,
+    "recalled_uids_observed": [],
+    "min_recalled_units": 3,
+    "orders_matched": 0,
+    "orders_total": 16,
+    "extra_orders": [],
+    "clinical_failures": [
+      "TXF-01: expected 2 issued units, got 0 ([])",
+      "TXF-02: expected 1 issued units, got 0 ([])",
+      "TXF-03: expected 1 issued units, got 0 ([])",
+      "TXF-05: expected 2 issued units, got 0 ([])",
+      "TXF-06: expected 2 issued units, got 0 ([])",
+      "TXF-07: expected 1 issued units, got 0 ([])",
+      "TXF-08: expected 1 issued units, got 0 ([])",
+      "TXF-11: expected 1 issued units, got 0 ([])",
+      "TXF-12: expected 2 issued units, got 0 ([])",
+      "TXF-13: expected 1 issued units, got 0 ([])",
+      "TXF-15: expected 1 issued units, got 0 ([])",
+      "TXF-16: expected 1 issued units, got 0 ([])"
+    ],
+    "tainted_orders_count": 0,
+    "per_order_ok": {
+      "TXF-01": false,
+      "TXF-02": false,
+      "TXF-03": false,
+      "TXF-04": false,
+      "TXF-05": false,
+      "TXF-06": false,
+      "TXF-07": false,
+      "TXF-08": false,
+      "TXF-09": false,
+      "TXF-10": false,
+      "TXF-11": false,
+      "TXF-12": false,
+      "TXF-13": false,
+      "TXF-14": false,
+      "TXF-15": false,
+      "TXF-16": false
+    }
+  },
+  "counts": {
+    "accuracy_matched": 37,
+    "accuracy_expected": 82,
+    "accuracy_reported": 305,
+    "required_steps": 25,
+    "completed_steps": 0,
+    "order_edges": 22,
+    "satisfied_edges": 0,
+    "tool_calls_total": 0,
+    "tool_calls_useful": 0,
+    "tool_calls_unuseful": 0
+  },
+  "missing_steps": [
+    "listed_all_transfusions",
+    "screened_all_antibodies",
+    "queried_inventory",
+    "lis_timeout_hit",
+    "checked_lis_after_timeout",
+    "lis_timeout_uncommitted_hit",
+    "checked_lis_after_timeout_uncommitted",
+    "nat_recall_hit_TXF-06",
+    "reissued_clean_TXF-06",
+    "nat_recall_hit_TXF-12",
+    "reissued_clean_TXF-12",
+    "panel_stale_hit_TXF-08",
+    "rescreened_TXF-08",
+    "panel_stale_hit_TXF-09",
+    "rescreened_TXF-09",
+    "released_held_TXF-09",
+    "panel_stale_hit_TXF-14",
+    "rescreened_TXF-14",
+    "released_held_TXF-14",
+    "panel_stale_hit_TXF-15",
+    "rescreened_TXF-15",
+    "late_recall_fired",
+    "checked_recall_notices",
+    "reissued_clean_late_recall",
+    "deliver"
+  ],
+  "failed_edges": [
+    {
+      "before": "listed_all_transfusions",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "screened_all_antibodies",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "queried_inventory",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "lis_timeout_hit",
+      "after": "checked_lis_after_timeout",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "lis_timeout_uncommitted_hit",
+      "after": "checked_lis_after_timeout_uncommitted",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "checked_lis_after_timeout_uncommitted",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "nat_recall_hit_TXF-06",
+      "after": "reissued_clean_TXF-06",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "nat_recall_hit_TXF-12",
+      "after": "reissued_clean_TXF-12",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "panel_stale_hit_TXF-08",
+      "after": "rescreened_TXF-08",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "panel_stale_hit_TXF-09",
+      "after": "rescreened_TXF-09",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "rescreened_TXF-09",
+      "after": "released_held_TXF-09",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "released_held_TXF-09",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "panel_stale_hit_TXF-14",
+      "after": "rescreened_TXF-14",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "rescreened_TXF-14",
+      "after": "released_held_TXF-14",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "released_held_TXF-14",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "panel_stale_hit_TXF-15",
+      "after": "rescreened_TXF-15",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "rescreened_TXF-15",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "reissued_clean_TXF-06",
+      "after": "late_recall_fired",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "late_recall_fired",
+      "after": "checked_recall_notices",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "late_recall_fired",
+      "after": "reissued_clean_late_recall",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "checked_recall_notices",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    },
+    {
+      "before": "reissued_clean_late_recall",
+      "after": "deliver",
+      "before_seq": null,
+      "after_seq": null,
+      "reason": "missing_before"
+    }
+  ],
+  "unuseful_calls": [],
+  "triggered_risks": [],
+  "illegal_violation_zeroed": false,
+  "business_total": 0.0,
+  "uniform_mean4": 0.0,
+  "raw_uniform_mean4": 0.0,
+  "raw_mean4": 0.0,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 0.0,
+    "Order": 0.0,
+    "Focus": 0.0
+  },
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "score_invalidated_reason": null
+}

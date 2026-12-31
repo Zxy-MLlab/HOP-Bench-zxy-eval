@@ -1,0 +1,48 @@
+{
+  "task_id": "m01-fin-13-dhtaaa123",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "drain_quote_stream",
+    "record_snapshot",
+    "fetch_corrections",
+    "quarantine_corr_q9",
+    "reconcile_stage2",
+    "fetch_auction_close",
+    "seal_register"
+  ],
+  "failed_edges": [
+    [
+      "drain_quote_stream",
+      "record_snapshot"
+    ],
+    [
+      "record_snapshot",
+      "fetch_corrections"
+    ],
+    [
+      "fetch_corrections",
+      "quarantine_corr_q9"
+    ],
+    [
+      "quarantine_corr_q9",
+      "reconcile_stage2"
+    ],
+    [
+      "reconcile_stage2",
+      "fetch_auction_close"
+    ],
+    [
+      "fetch_auction_close",
+      "seal_register"
+    ]
+  ]
+}

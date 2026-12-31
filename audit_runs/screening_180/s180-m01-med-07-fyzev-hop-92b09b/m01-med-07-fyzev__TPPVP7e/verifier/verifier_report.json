@@ -1,0 +1,65 @@
+{
+  "task_id": "m01-med-07-fyzev",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "calls_used": 11,
+  "call_budget": 40,
+  "missing_nodes": [
+    "r2_quarantine_lots",
+    "r2_rebalance_doses",
+    "advance_r2",
+    "r3_quarantine_and_rebalance",
+    "advance_r3_converge",
+    "seal_coldchain_quota",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r1",
+      "r2_quarantine_lots"
+    ],
+    [
+      "r2_quarantine_lots",
+      "r2_rebalance_doses"
+    ],
+    [
+      "r2_rebalance_doses",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_quarantine_and_rebalance"
+    ],
+    [
+      "r3_quarantine_and_rebalance",
+      "advance_r3_converge"
+    ],
+    [
+      "advance_r3_converge",
+      "seal_coldchain_quota"
+    ],
+    [
+      "inspect_campaign",
+      "seal_coldchain_quota"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 40,
+  "useful_calls": 23,
+  "reward": 0.378125,
+  "task_accuracy": 0.0,
+  "completeness": 0.5,
+  "order": 0.4375,
+  "focus": 0.575
+}

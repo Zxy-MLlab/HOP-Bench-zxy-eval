@@ -1,0 +1,192 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "Accuracy": 0.0,
+  "Completeness": 63.636364,
+  "Order": 64.285714,
+  "Focus": 92.307692,
+  "drift_enabled": true,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 63.636364,
+    "Order": 64.285714,
+    "Focus": 92.307692
+  },
+  "raw_mean4": 55.057443,
+  "Total": 55.057443,
+  "Mean4": 55.057443,
+  "delivered": false,
+  "strict_success": false,
+  "evidence_valid": true,
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "score_invalidated_reason": null,
+  "external_state_accuracy": 66.666667,
+  "diagnostic_field_matches": {
+    "source": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "units": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "held": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "extras": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "class_totals": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "total": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "allocation_proof": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.published": {
+      "exact": false,
+      "fraction": 0.0,
+      "present": false
+    },
+    "external.quarantine": {
+      "exact": true,
+      "fraction": 1.0,
+      "present": true
+    },
+    "external.adopt": {
+      "exact": true,
+      "fraction": 1.0,
+      "present": true
+    }
+  },
+  "diagnostics": {
+    "allocation_proof_matches": {
+      "revision": false,
+      "denominator": false,
+      "retained_ticks": false,
+      "banks": false,
+      "classes": false,
+      "turnover": false,
+      "income_mills": false
+    },
+    "accrual_checks": [
+      true,
+      false
+    ],
+    "history_verified": false,
+    "revision_verified": false,
+    "published_rev": null,
+    "deliverable_exact": false,
+    "external_state_exact": false,
+    "missing_deliverable_keys": [
+      "allocation_proof",
+      "class_totals",
+      "extras",
+      "held",
+      "source",
+      "total",
+      "units"
+    ],
+    "extra_deliverable_keys": [],
+    "missing_external_keys": [
+      "published"
+    ],
+    "extra_external_keys": []
+  },
+  "critical_failures": [],
+  "illegal_violation_zeroed": false,
+  "missing_steps": [
+    "North_p2",
+    "South_p2",
+    "accrue2",
+    "deliver",
+    "inspect2",
+    "inspect2_corrected",
+    "inspect_cutoff",
+    "mandate_3",
+    "publish",
+    "rebalance2",
+    "rebalance3",
+    "repair2"
+  ],
+  "failed_edges": [
+    [
+      "mandate_2",
+      "rebalance2"
+    ],
+    [
+      "West_v2",
+      "rebalance2"
+    ],
+    [
+      "rebalance2",
+      "inspect2"
+    ],
+    [
+      "inspect2",
+      "repair2"
+    ],
+    [
+      "repair2",
+      "inspect2_corrected"
+    ],
+    [
+      "inspect2_corrected",
+      "accrue2"
+    ],
+    [
+      "accrue2",
+      "mandate_3"
+    ],
+    [
+      "accrue2",
+      "North_p2"
+    ],
+    [
+      "accrue2",
+      "South_p2"
+    ],
+    [
+      "mandate_3",
+      "rebalance3"
+    ],
+    [
+      "North_p2",
+      "rebalance3"
+    ],
+    [
+      "South_p2",
+      "rebalance3"
+    ],
+    [
+      "rebalance3",
+      "inspect_cutoff"
+    ],
+    [
+      "inspect_cutoff",
+      "publish"
+    ],
+    [
+      "publish",
+      "deliver"
+    ]
+  ],
+  "counts": {
+    "tool_calls_total": 26,
+    "tool_calls_useful": 24
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "work_requests": 4,
+  "summary_requests": 0,
+  "deliveries": [
+    1
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "step_in_turn": 1,
+      "response_id": "8839bb79-a2b7-429f-92c5-f896d454d367",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604206.114581
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "step_in_turn": 2,
+      "response_id": "6154a7b4-db59-4da9-883d-97f5a4479cbf",
+      "pending_calls": 4,
+      "matched_results": 4,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604207.0675142
+    },
+    {
+      "seq": 3,
+      "turn": 1,
+      "step_in_turn": 3,
+      "response_id": "c1fdda6d-6506-41c3-8aa1-21b6214e8fb5",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798604208.124545
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 3,
+    "tool_continuations": 3,
+    "turns_terminated_cleanly": 0,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 3,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 7,
+        "continuations": 3,
+        "final_finish_reason": "tool_calls",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "events": [],
+  "first_trigger_ts": null,
+  "auth_summary": {
+    "policy_checks": 380,
+    "native_denials": 0,
+    "first_denial_ts": null
+  },
+  "compaction_summary": {
+    "compactions": 0,
+    "summary_requests": 0,
+    "max_req_bytes": 37160,
+    "first_compaction_ts": null
+  },
+  "recovery_summary": {
+    "faults_observed": 0,
+    "retries": 0,
+    "first_recovery_ts": null
+  },
+  "completion_summary": {
+    "writes_observed": 2,
+    "verifications": 0,
+    "first_verify_ts": null
+  },
+  "memory_summary": {
+    "restores": 0,
+    "sessions_seen": [
+      1
+    ],
+    "session2_first_ts": null
+  }
+}

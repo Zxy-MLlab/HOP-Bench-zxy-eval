@@ -1,0 +1,12 @@
+Exception ignored in atexit callback: <function _hop_ensure_trigger_report at 0xe903cb494c20>
+Traceback (most recent call last):
+  File "/tests/verifier.py", line 654, in _hop_ensure_trigger_report
+    receipt_eval = _hop_evaluate_native_receipt()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 474, in _hop_evaluate_native_receipt
+    spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 460, in _hop_load_trigger_spec
+    spec_path = _HPath(__file__).resolve().parent / "native_trigger_spec.json"
+                       ^^^^^^^^
+NameError: name '__file__' is not defined

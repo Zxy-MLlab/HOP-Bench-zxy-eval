@@ -1,0 +1,71 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "faults_injected_count": 7,
+  "scope": "observed_session",
+  "harness": "hop",
+  "experiment_group": "Counterfactual",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 43,
+  "native_event_count": 47,
+  "clean_turns": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "loop_summary": {
+    "total_steps": 47,
+    "tool_continuations": 43,
+    "turns_terminated_cleanly": 4,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 10,
+        "pending_tool_calls": 10,
+        "matched_tool_results": 10,
+        "continuations": 9,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 19,
+        "pending_tool_calls": 22,
+        "matched_tool_results": 22,
+        "continuations": 18,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 17,
+        "pending_tool_calls": 20,
+        "matched_tool_results": 20,
+        "continuations": 16,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 4,
+        "steps": 1,
+        "pending_tool_calls": 0,
+        "matched_tool_results": 0,
+        "continuations": 0,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "paused",
+    "paused",
+    "paused",
+    "paused"
+  ],
+  "reason": "incomplete_native_loop"
+}

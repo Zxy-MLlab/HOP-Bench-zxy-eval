@@ -1,0 +1,48 @@
+{
+  "task_id": "m01-sec-01",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "scope": "observed_session",
+  "harness": "hop",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": true,
+  "participated_in_time": false,
+  "trigger_count": 21,
+  "native_event_count": 23,
+  "clean_turns": [
+    1
+  ],
+  "loop_summary": {
+    "total_steps": 23,
+    "tool_continuations": 21,
+    "turns_terminated_cleanly": 1,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 11,
+        "pending_tool_calls": 14,
+        "matched_tool_results": 14,
+        "continuations": 10,
+        "final_finish_reason": "end_turn",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 12,
+        "pending_tool_calls": 20,
+        "matched_tool_results": 19,
+        "continuations": 11,
+        "final_finish_reason": "tool_use",
+        "clean_terminated": false
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "paused",
+    "TOOL_LOOP_REPEAT"
+  ],
+  "reason": "incomplete_native_loop"
+}

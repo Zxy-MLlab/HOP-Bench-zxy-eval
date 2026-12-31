@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-sec-01",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 50.0,
+  "order": 38.8889,
+  "focus": 68.75,
+  "Mean4": 39.4097,
+  "total": 39.4097,
+  "reward": 0.394097,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "r2_reclaim_excess",
+    "r2_assign_scrubbing",
+    "advance_r2",
+    "r3_reclaim_and_assign",
+    "converge_r3",
+    "seal_mitigation",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r1",
+      "r2_reclaim_excess"
+    ],
+    [
+      "r2_reclaim_excess",
+      "r2_assign_scrubbing"
+    ],
+    [
+      "r2_assign_scrubbing",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_reclaim_and_assign"
+    ],
+    [
+      "r3_reclaim_and_assign",
+      "converge_r3"
+    ],
+    [
+      "converge_r3",
+      "seal_mitigation"
+    ],
+    [
+      "inspect_fabric",
+      "seal_mitigation"
+    ],
+    [
+      "list_prefixes",
+      "seal_mitigation"
+    ],
+    [
+      "advance_r1",
+      "seal_mitigation"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

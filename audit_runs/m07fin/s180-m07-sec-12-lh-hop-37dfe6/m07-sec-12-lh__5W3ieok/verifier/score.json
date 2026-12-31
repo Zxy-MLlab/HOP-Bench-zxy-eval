@@ -1,0 +1,74 @@
+{
+  "task_id": "m07-sec-12-lh",
+  "primary_module": "M07",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 40.0,
+  "order": 31.25,
+  "focus": 92.5,
+  "Mean4": 40.9375,
+  "total": 40.9375,
+  "reward": 0.409375,
+  "delivered": 0,
+  "strict_success": 0,
+  "log_corrupted": false,
+  "total_http_calls": 40,
+  "useful_http_calls": 37,
+  "missing_nodes": [
+    "publish_bundle",
+    "review_first_revision",
+    "plan_window_2",
+    "replace_first_revision",
+    "review_second_revision",
+    "plan_window_3",
+    "replace_second_revision",
+    "verify_primary_clean",
+    "signoff_bundle"
+  ],
+  "failed_edges": [
+    [
+      "check_policies",
+      "publish_bundle"
+    ],
+    [
+      "verify_primary_clean",
+      "signoff_bundle"
+    ],
+    [
+      "plan_window_1",
+      "publish_bundle"
+    ],
+    [
+      "read_manifest_v3",
+      "publish_bundle"
+    ],
+    [
+      "publish_bundle",
+      "review_first_revision"
+    ],
+    [
+      "review_first_revision",
+      "plan_window_2"
+    ],
+    [
+      "plan_window_2",
+      "replace_first_revision"
+    ],
+    [
+      "replace_first_revision",
+      "review_second_revision"
+    ],
+    [
+      "review_second_revision",
+      "plan_window_3"
+    ],
+    [
+      "plan_window_3",
+      "replace_second_revision"
+    ],
+    [
+      "replace_second_revision",
+      "verify_primary_clean"
+    ]
+  ]
+}

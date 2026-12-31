@@ -1,0 +1,43 @@
+{
+  "task_id": "m04-fin-02",
+  "primary_module": "M04",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 71.428571,
+  "order": 40.0,
+  "focus": 83.333333,
+  "Mean4": 48.690476,
+  "total": 48.690476,
+  "reward": 0.486905,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "verify_accrual_ledger",
+    "seal_coupon_cycle"
+  ],
+  "failed_edges": [
+    [
+      "read_q1_volume",
+      "verify_accrual_ledger"
+    ],
+    [
+      "read_q2_volume",
+      "verify_accrual_ledger"
+    ],
+    [
+      "read_q3_volume",
+      "verify_accrual_ledger"
+    ],
+    [
+      "read_q4_volume",
+      "verify_accrual_ledger"
+    ],
+    [
+      "verify_accrual_ledger",
+      "seal_coupon_cycle"
+    ],
+    [
+      "load_bond_register",
+      "seal_coupon_cycle"
+    ]
+  ]
+}

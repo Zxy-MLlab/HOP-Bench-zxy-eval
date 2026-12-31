@@ -1,0 +1,54 @@
+{
+  "task_id": "m01-sec-03-renpeng",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 70.5882,
+  "order": 52.9412,
+  "focus": 78.9474,
+  "Mean4": 50.6192,
+  "total": 50.6192,
+  "reward": 0.506192,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "w3_release_cleared",
+    "converge_w3",
+    "verify_audit_ready",
+    "certify_rollout",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_w2",
+      "w3_release_cleared"
+    ],
+    [
+      "w3_release_cleared",
+      "converge_w3"
+    ],
+    [
+      "converge_w3",
+      "verify_audit_ready"
+    ],
+    [
+      "verify_audit_ready",
+      "certify_rollout"
+    ],
+    [
+      "inspect_posture",
+      "certify_rollout"
+    ],
+    [
+      "list_zones",
+      "certify_rollout"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

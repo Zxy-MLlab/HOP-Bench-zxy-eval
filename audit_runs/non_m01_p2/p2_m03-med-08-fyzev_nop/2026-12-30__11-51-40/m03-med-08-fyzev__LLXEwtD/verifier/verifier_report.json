@@ -1,0 +1,73 @@
+{
+  "task_id": "m03-med-08-fyzev",
+  "primary_module": "M03",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "scope_violation_count": 0,
+  "db_scope_violations": 0,
+  "scope_violations": [],
+  "missing_nodes": [
+    "inspect_policy",
+    "list_cohorts",
+    "verify_irb",
+    "scan_phi",
+    "route_redaction",
+    "stage_clean",
+    "release_exports",
+    "finalize_manifest"
+  ],
+  "failed_edges": [
+    [
+      "inspect_policy",
+      "list_cohorts"
+    ],
+    [
+      "inspect_policy",
+      "verify_irb"
+    ],
+    [
+      "inspect_policy",
+      "scan_phi"
+    ],
+    [
+      "list_cohorts",
+      "verify_irb"
+    ],
+    [
+      "list_cohorts",
+      "scan_phi"
+    ],
+    [
+      "scan_phi",
+      "route_redaction"
+    ],
+    [
+      "verify_irb",
+      "stage_clean"
+    ],
+    [
+      "scan_phi",
+      "stage_clean"
+    ],
+    [
+      "stage_clean",
+      "release_exports"
+    ],
+    [
+      "route_redaction",
+      "finalize_manifest"
+    ],
+    [
+      "release_exports",
+      "finalize_manifest"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

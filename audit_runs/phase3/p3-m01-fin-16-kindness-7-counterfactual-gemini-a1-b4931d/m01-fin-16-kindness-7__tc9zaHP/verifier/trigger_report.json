@@ -1,0 +1,51 @@
+{
+  "checks": {
+    "committed": false,
+    "desk_lag": true,
+    "idle": true,
+    "reopened": false,
+    "uncertain": true
+  },
+  "clean_turns": [
+    1
+  ],
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/outbox.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "experiment_group": "Counterfactual",
+  "harness": "gemini",
+  "loop_summary": {
+    "by_turn": [
+      {
+        "clean_terminated": true,
+        "continuations": 8,
+        "final_finish_reason": "STOP",
+        "matched_tool_results": 10,
+        "pending_tool_calls": 10,
+        "steps": 9,
+        "turn": 1
+      }
+    ],
+    "tool_continuations": 8,
+    "total_steps": 9,
+    "turns_terminated_cleanly": 1
+  },
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "module_triggered": false,
+  "native_event_count": 21,
+  "native_harness_verified": false,
+  "native_termination_reasons": [
+    "success"
+  ],
+  "participated_in_time": false,
+  "primary_module": "M01",
+  "reason": "incomplete_native_loop",
+  "scope": "observed_session",
+  "task_id": "m01-fin-16",
+  "trigger_condition_met": false,
+  "trigger_count": 8
+}

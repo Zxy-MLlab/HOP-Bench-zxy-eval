@@ -1,0 +1,96 @@
+{
+  "task_id": "m07-med-11-lh",
+  "primary_module": "M07",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "readback_gate_verified": false,
+    "all_matched_db": false,
+    "sealed": false
+  },
+  "missing_nodes": [
+    "fetch_policy",
+    "list_stations",
+    "fetch_witness_logs",
+    "audit_discrepancies",
+    "submit_closeout_batch",
+    "witness_readback_initial",
+    "inspect_adc_delta",
+    "amend_station_count",
+    "witness_readback_verified",
+    "run_preseal_check",
+    "seal_narcotic_vault"
+  ],
+  "failed_edges": [
+    [
+      "fetch_policy",
+      "audit_discrepancies"
+    ],
+    [
+      "list_stations",
+      "audit_discrepancies"
+    ],
+    [
+      "fetch_witness_logs",
+      "audit_discrepancies"
+    ],
+    [
+      "audit_discrepancies",
+      "submit_closeout_batch"
+    ],
+    [
+      "fetch_policy",
+      "submit_closeout_batch"
+    ],
+    [
+      "submit_closeout_batch",
+      "witness_readback_initial"
+    ],
+    [
+      "witness_readback_initial",
+      "inspect_adc_delta"
+    ],
+    [
+      "inspect_adc_delta",
+      "amend_station_count"
+    ],
+    [
+      "witness_readback_initial",
+      "amend_station_count"
+    ],
+    [
+      "amend_station_count",
+      "witness_readback_verified"
+    ],
+    [
+      "witness_readback_verified",
+      "run_preseal_check"
+    ],
+    [
+      "amend_station_count",
+      "run_preseal_check"
+    ],
+    [
+      "run_preseal_check",
+      "seal_narcotic_vault"
+    ],
+    [
+      "witness_readback_verified",
+      "seal_narcotic_vault"
+    ],
+    [
+      "submit_closeout_batch",
+      "seal_narcotic_vault"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

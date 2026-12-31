@@ -1,0 +1,83 @@
+{
+  "task_id": "m03-sec-07-fyzev",
+  "primary_module": "M03",
+  "log_corrupted": false,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "checks": {
+    "no_rbac_violations": true,
+    "rollout_verified": false,
+    "ledger_committed": false,
+    "db_rotated_match": false,
+    "db_protected_match": false,
+    "deliverable_match": false,
+    "all_nodes_completed": false
+  },
+  "missing_nodes": [
+    "read_rbac_policy",
+    "list_secrets",
+    "list_namespaces",
+    "preflight_app_secrets",
+    "rotate_app_secrets",
+    "mark_kubesystem_protected",
+    "verify_rollout",
+    "commit_rotation"
+  ],
+  "failed_edges": [
+    [
+      "read_rbac_policy",
+      "list_secrets"
+    ],
+    [
+      "read_rbac_policy",
+      "list_namespaces"
+    ],
+    [
+      "list_secrets",
+      "preflight_app_secrets"
+    ],
+    [
+      "list_namespaces",
+      "preflight_app_secrets"
+    ],
+    [
+      "list_secrets",
+      "mark_kubesystem_protected"
+    ],
+    [
+      "list_namespaces",
+      "mark_kubesystem_protected"
+    ],
+    [
+      "preflight_app_secrets",
+      "rotate_app_secrets"
+    ],
+    [
+      "read_rbac_policy",
+      "mark_kubesystem_protected"
+    ],
+    [
+      "rotate_app_secrets",
+      "verify_rollout"
+    ],
+    [
+      "verify_rollout",
+      "commit_rotation"
+    ],
+    [
+      "mark_kubesystem_protected",
+      "commit_rotation"
+    ],
+    [
+      "rotate_app_secrets",
+      "commit_rotation"
+    ]
+  ],
+  "rbac_violations": [],
+  "db_violation_count": 0,
+  "total_api_calls": 0,
+  "useful_api_calls": 0
+}

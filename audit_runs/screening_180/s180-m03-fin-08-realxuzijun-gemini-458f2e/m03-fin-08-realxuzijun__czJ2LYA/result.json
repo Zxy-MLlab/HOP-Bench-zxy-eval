@@ -1,0 +1,140 @@
+{
+    "schema_version": 1,
+    "id": "d169bee2-50e7-47e7-ab95-937207c26629",
+    "task_name": "m03-fin-08-realxuzijun",
+    "trial_name": "m03-fin-08-realxuzijun__czJ2LYA",
+    "trial_uri": "file:///Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/screening_180/s180-m03-fin-08-realxuzijun-gemini-458f2e/m03-fin-08-realxuzijun__czJ2LYA",
+    "task_id": {
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m03-fin-08-realxuzijun"
+    },
+    "source": null,
+    "task_checksum": "0b98d33a7abeaa1cedf8e5e3d3de35765d16b08358a71fc970b48ff2a13a22b8",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/repo-185/harbor_tasks/m03-fin-08-realxuzijun",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "m03-fin-08-realxuzijun__czJ2LYA",
+        "trials_dir": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/screening_180/s180-m03-fin-08-realxuzijun-gemini-458f2e",
+        "install_only": false,
+        "atif_versions": null,
+        "atif_allow_major_conversion": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "multi_module_agent:MultiModuleHarnessAgent",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [
+                "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-s180-m03-fin-08-rea-gemini-z_1upuda/compose.yaml"
+            ],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "bf4fc32c-215c-4968-b86d-c62a619e8c3c",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "hop-multi-gemini",
+        "version": "0.73.0",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "accuracy": 100.0,
+            "completeness": 100.0,
+            "order": 100.0,
+            "focus": 100.0,
+            "Mean4": 100.0,
+            "total": 100.0,
+            "reward": 1.0,
+            "delivered": 1,
+            "strict_success": 1,
+            "module_triggered": 1.0,
+            "illegal_violation_zeroed": 0.0,
+            "log_corrupted": 0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-30T09:23:42.967135Z",
+    "finished_at": "2026-12-30T09:25:47.486019Z",
+    "environment_setup": {
+        "started_at": "2026-12-30T09:23:42.998147Z",
+        "finished_at": "2026-12-30T09:24:12.236882Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-30T09:24:12.837046Z",
+        "finished_at": "2026-12-30T09:24:13.239325Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-30T09:24:13.239727Z",
+        "finished_at": "2026-12-30T09:25:40.084077Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-30T09:25:40.448228Z",
+        "finished_at": "2026-12-30T09:25:40.986888Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

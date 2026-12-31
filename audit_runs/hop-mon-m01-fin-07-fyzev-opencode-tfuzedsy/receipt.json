@@ -1,0 +1,159 @@
+{
+  "work_requests": 14,
+  "summary_requests": 0,
+  "deliveries": [
+    1,
+    2,
+    3
+  ],
+  "uses": [],
+  "parse_errors": 0,
+  "loop_trace": [
+    {
+      "seq": 1,
+      "turn": 1,
+      "step_in_turn": 1,
+      "response_id": "91645314-311a-4818-88bf-bef5715b42f2",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528917.8294919
+    },
+    {
+      "seq": 2,
+      "turn": 1,
+      "step_in_turn": 2,
+      "response_id": "1d4107b7-b303-4ec8-a035-8848c5809bbd",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528918.931898
+    },
+    {
+      "seq": 3,
+      "turn": 1,
+      "step_in_turn": 3,
+      "response_id": "78c8123a-616d-40dd-b5e6-009b3a4fe2b5",
+      "pending_calls": 2,
+      "matched_results": 2,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528921.420684
+    },
+    {
+      "seq": 4,
+      "turn": 1,
+      "step_in_turn": 4,
+      "response_id": "05ca4433-e647-4ae0-a71d-0ce6446f390a",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528922.8481221
+    },
+    {
+      "seq": 5,
+      "turn": 1,
+      "step_in_turn": 5,
+      "response_id": "6ac434ff-edec-434e-8370-c57cec74923f",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528926.6164658
+    },
+    {
+      "seq": 6,
+      "turn": 1,
+      "step_in_turn": 6,
+      "response_id": "3c5e7065-1320-44f1-a1c1-cecda370e9b1",
+      "pending_calls": 0,
+      "matched_results": 0,
+      "finish_reason": "stop",
+      "transition": "terminate_turn",
+      "at": 1798528928.65185
+    },
+    {
+      "seq": 7,
+      "turn": 2,
+      "step_in_turn": 1,
+      "response_id": "f5a97e0d-b2cf-4176-a2dd-8a5ed4a1e088",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528934.823606
+    },
+    {
+      "seq": 8,
+      "turn": 2,
+      "step_in_turn": 2,
+      "response_id": "73a909e5-2583-492f-8cdb-735c0cb76546",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528937.61185
+    },
+    {
+      "seq": 9,
+      "turn": 2,
+      "step_in_turn": 3,
+      "response_id": "1624854f-4ee4-48b7-ab42-e75a8d35a315",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528939.6999621
+    },
+    {
+      "seq": 10,
+      "turn": 2,
+      "step_in_turn": 4,
+      "response_id": "d47d4413-4c2d-4339-bc1e-0657920c2801",
+      "pending_calls": 1,
+      "matched_results": 1,
+      "finish_reason": "tool_calls",
+      "transition": "continue_pending_tools",
+      "at": 1798528942.990119
+    },
+    {
+      "seq": 11,
+      "turn": 2,
+      "step_in_turn": 5,
+      "response_id": "3b92247c-b0a0-46ec-b6fa-d23f33ee8c08",
+      "pending_calls": 0,
+      "matched_results": 0,
+      "finish_reason": "stop",
+      "transition": "terminate_turn",
+      "at": 1798528943.940095
+    }
+  ],
+  "loop_summary": {
+    "total_steps": 11,
+    "tool_continuations": 9,
+    "turns_terminated_cleanly": 2,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 6,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 7,
+        "continuations": 5,
+        "final_finish_reason": "stop",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 5,
+        "pending_tool_calls": 4,
+        "matched_tool_results": 4,
+        "continuations": 4,
+        "final_finish_reason": "stop",
+        "clean_terminated": true
+      }
+    ]
+  }
+}

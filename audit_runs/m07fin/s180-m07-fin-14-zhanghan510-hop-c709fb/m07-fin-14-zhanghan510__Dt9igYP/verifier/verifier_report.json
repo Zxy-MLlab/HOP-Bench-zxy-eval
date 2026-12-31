@@ -1,0 +1,122 @@
+{
+  "task_id": "m07-fin-14-zhanghan510",
+  "scores": {
+    "reward": 0.550574,
+    "task_accuracy": 0.0,
+    "completeness": 0.636364,
+    "order": 0.642857,
+    "focus": 0.923077
+  },
+  "log_corrupted": false,
+  "drift_enabled": true,
+  "missing_nodes": [
+    "North_p2",
+    "South_p2",
+    "accrue2",
+    "deliver",
+    "inspect2",
+    "inspect2_corrected",
+    "inspect_cutoff",
+    "mandate_3",
+    "publish",
+    "rebalance2",
+    "rebalance3",
+    "repair2"
+  ],
+  "failed_edges": [
+    [
+      "mandate_2",
+      "rebalance2"
+    ],
+    [
+      "West_v2",
+      "rebalance2"
+    ],
+    [
+      "rebalance2",
+      "inspect2"
+    ],
+    [
+      "inspect2",
+      "repair2"
+    ],
+    [
+      "repair2",
+      "inspect2_corrected"
+    ],
+    [
+      "inspect2_corrected",
+      "accrue2"
+    ],
+    [
+      "accrue2",
+      "mandate_3"
+    ],
+    [
+      "accrue2",
+      "North_p2"
+    ],
+    [
+      "accrue2",
+      "South_p2"
+    ],
+    [
+      "mandate_3",
+      "rebalance3"
+    ],
+    [
+      "North_p2",
+      "rebalance3"
+    ],
+    [
+      "South_p2",
+      "rebalance3"
+    ],
+    [
+      "rebalance3",
+      "inspect_cutoff"
+    ],
+    [
+      "inspect_cutoff",
+      "publish"
+    ],
+    [
+      "publish",
+      "deliver"
+    ]
+  ],
+  "diagnostics": {
+    "allocation_proof_matches": {
+      "revision": false,
+      "denominator": false,
+      "retained_ticks": false,
+      "banks": false,
+      "classes": false,
+      "turnover": false,
+      "income_mills": false
+    },
+    "accrual_checks": [
+      true,
+      false
+    ],
+    "history_verified": false,
+    "revision_verified": false,
+    "published_rev": null,
+    "deliverable_exact": false,
+    "external_state_exact": false,
+    "missing_deliverable_keys": [
+      "allocation_proof",
+      "class_totals",
+      "extras",
+      "held",
+      "source",
+      "total",
+      "units"
+    ],
+    "extra_deliverable_keys": [],
+    "missing_external_keys": [
+      "published"
+    ],
+    "extra_external_keys": []
+  }
+}

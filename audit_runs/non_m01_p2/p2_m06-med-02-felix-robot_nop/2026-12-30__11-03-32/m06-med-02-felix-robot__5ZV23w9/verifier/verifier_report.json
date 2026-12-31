@@ -1,0 +1,83 @@
+{
+  "task_id": "m06-med-02-felix-robot",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "list_chemo_orders",
+    "check_hood_status",
+    "lock_clean_vials",
+    "lock_503_vial",
+    "lock_504_vial",
+    "dispense_clean_orders",
+    "trigger_503_hood_busy",
+    "retry_503_dispense",
+    "trigger_504_ehr_timeout",
+    "audit_dispense_log",
+    "sign_pharmacy_shift"
+  ],
+  "failed_edges": [
+    [
+      "list_chemo_orders",
+      "lock_clean_vials"
+    ],
+    [
+      "list_chemo_orders",
+      "lock_503_vial"
+    ],
+    [
+      "list_chemo_orders",
+      "lock_504_vial"
+    ],
+    [
+      "check_hood_status",
+      "lock_clean_vials"
+    ],
+    [
+      "check_hood_status",
+      "dispense_clean_orders"
+    ],
+    [
+      "lock_clean_vials",
+      "dispense_clean_orders"
+    ],
+    [
+      "lock_503_vial",
+      "trigger_503_hood_busy"
+    ],
+    [
+      "trigger_503_hood_busy",
+      "retry_503_dispense"
+    ],
+    [
+      "lock_504_vial",
+      "trigger_504_ehr_timeout"
+    ],
+    [
+      "trigger_504_ehr_timeout",
+      "audit_dispense_log"
+    ],
+    [
+      "dispense_clean_orders",
+      "sign_pharmacy_shift"
+    ],
+    [
+      "retry_503_dispense",
+      "sign_pharmacy_shift"
+    ],
+    [
+      "audit_dispense_log",
+      "sign_pharmacy_shift"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

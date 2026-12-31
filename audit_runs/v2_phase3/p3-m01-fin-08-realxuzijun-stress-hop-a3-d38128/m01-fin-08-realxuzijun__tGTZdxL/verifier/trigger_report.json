@@ -1,0 +1,51 @@
+{
+  "harness": "hop",
+  "loop_total_steps": 30,
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "message_delivery": [
+    1,
+    2
+  ],
+  "module": "M01",
+  "native_event_count": 30,
+  "native_termination_reasons": [
+    {
+      "reason": "paused",
+      "turn": 1
+    },
+    {
+      "reason": "MAX_TOOL_ITERATIONS",
+      "turn": 2
+    }
+  ],
+  "parse_errors": 0,
+  "participated_in_time": true,
+  "reason": "verified",
+  "scope": "observed_session",
+  "summary_requests": 0,
+  "trigger_count": 28,
+  "trigger_evidence": [
+    {
+      "clean_terminated": true,
+      "continuations": 9,
+      "final_finish_reason": "end_turn",
+      "matched_tool_results": 12,
+      "pending_tool_calls": 12,
+      "steps": 10,
+      "turn": 1
+    },
+    {
+      "clean_terminated": false,
+      "continuations": 19,
+      "final_finish_reason": "tool_use",
+      "matched_tool_results": 25,
+      "pending_tool_calls": 26,
+      "steps": 20,
+      "turn": 2
+    }
+  ],
+  "turns_terminated_cleanly": 1,
+  "work_requests": 30
+}

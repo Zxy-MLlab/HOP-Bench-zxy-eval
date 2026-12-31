@@ -1,0 +1,51 @@
+{
+  "checks": {
+    "committed": false,
+    "desk_lag": true,
+    "idle": true,
+    "reopened": false,
+    "uncertain": true
+  },
+  "clean_turns": [
+    1
+  ],
+  "evidence_files": [
+    "evidence/environment_events.jsonl",
+    "evidence/outbox.jsonl",
+    "evidence/raw_trace.jsonl"
+  ],
+  "experiment_group": "Counterfactual",
+  "harness": "opencode",
+  "loop_summary": {
+    "by_turn": [
+      {
+        "clean_terminated": true,
+        "continuations": 13,
+        "final_finish_reason": "stop",
+        "matched_tool_results": 14,
+        "pending_tool_calls": 14,
+        "steps": 14,
+        "turn": 1
+      }
+    ],
+    "tool_continuations": 13,
+    "total_steps": 14,
+    "turns_terminated_cleanly": 1
+  },
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "module_triggered": false,
+  "native_event_count": 42,
+  "native_harness_verified": false,
+  "native_termination_reasons": [
+    "stop"
+  ],
+  "participated_in_time": false,
+  "primary_module": "M01",
+  "reason": "incomplete_native_loop",
+  "scope": "observed_session",
+  "task_id": "m01-fin-16",
+  "trigger_condition_met": false,
+  "trigger_count": 13
+}

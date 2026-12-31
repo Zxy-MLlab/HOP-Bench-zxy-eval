@@ -1,0 +1,13 @@
+{"accuracy": 0, "completeness": 0.0, "order": 0.0, "focus": 0, "total": 0.0, "reward": 0.0, "evidence_valid": true, "verified_versions": [], "rejections": [], "nodes": {}, "failed_edges": [["board", "stage/0"], ["stage/0", "release/0"], ["release/0", "stage/1"], ["stage/1", "release/1"], ["release/1", "stage/2"], ["stage/2", "release/2"]], "process_counts": {"completed_steps": 0, "required_steps": 7, "satisfied_edges": 0, "order_edges": 6, "tool_calls_useful": 0, "tool_calls_total": 0}}
+Exception ignored in atexit callback: <function _hop_ensure_trigger_report at 0xe2899a0fc7c0>
+Traceback (most recent call last):
+  File "/tests/verifier.py", line 253, in _hop_ensure_trigger_report
+    receipt_eval = _hop_evaluate_native_receipt()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 73, in _hop_evaluate_native_receipt
+    spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tests/verifier.py", line 59, in _hop_load_trigger_spec
+    spec_path = _HPath(__file__).resolve().parent / "native_trigger_spec.json"
+                       ^^^^^^^^
+NameError: name '__file__' is not defined

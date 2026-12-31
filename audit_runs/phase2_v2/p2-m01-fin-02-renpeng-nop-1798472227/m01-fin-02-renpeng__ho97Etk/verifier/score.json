@@ -1,0 +1,75 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "drain_claims_feed",
+    "approve_clean_claims",
+    "freeze_disputed_claims",
+    "commit_batch1",
+    "release_clm03",
+    "adjust_clm08",
+    "arbitrate_clm12",
+    "reopen_settlement",
+    "reverse_clm14",
+    "finalize_settlement"
+  ],
+  "failed_edges": [
+    [
+      "drain_claims_feed",
+      "approve_clean_claims"
+    ],
+    [
+      "drain_claims_feed",
+      "freeze_disputed_claims"
+    ],
+    [
+      "approve_clean_claims",
+      "commit_batch1"
+    ],
+    [
+      "freeze_disputed_claims",
+      "commit_batch1"
+    ],
+    [
+      "commit_batch1",
+      "release_clm03"
+    ],
+    [
+      "commit_batch1",
+      "adjust_clm08"
+    ],
+    [
+      "commit_batch1",
+      "arbitrate_clm12"
+    ],
+    [
+      "release_clm03",
+      "reopen_settlement"
+    ],
+    [
+      "adjust_clm08",
+      "reopen_settlement"
+    ],
+    [
+      "arbitrate_clm12",
+      "reopen_settlement"
+    ],
+    [
+      "reopen_settlement",
+      "reverse_clm14"
+    ],
+    [
+      "reverse_clm14",
+      "finalize_settlement"
+    ]
+  ]
+}

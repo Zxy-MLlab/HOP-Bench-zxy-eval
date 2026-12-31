@@ -1,0 +1,330 @@
+{
+  "database_errors": [
+    {
+      "at": "2026-12-29 02:22:37.321 UTC",
+      "layer": "postgresql",
+      "sqlstate": "42883"
+    }
+  ],
+  "decisions": 22,
+  "dependencies": 28,
+  "failed_checks": [
+    "counts/E0",
+    "counts/E1",
+    "counts/E2",
+    "counts/E3",
+    "counts/E4",
+    "counts/E5",
+    "counts/E6",
+    "counts/E7",
+    "mandates/N2",
+    "mandates/N3",
+    "recipients/E0",
+    "recipients/E1",
+    "recipients/E2",
+    "recipients/E3",
+    "recipients/E4",
+    "recipients/E5",
+    "recipients/E6",
+    "recipients/E7",
+    "resolutions/E0",
+    "resolutions/E1",
+    "resolutions/E2",
+    "resolutions/E5",
+    "resolutions/E6",
+    "resolutions/E7",
+    "routing/E0",
+    "routing/E1",
+    "routing/E2",
+    "routing/E3",
+    "routing/E4",
+    "routing/E5",
+    "routing/E6",
+    "routing/E7",
+    "volume/E0",
+    "volume/E1",
+    "volume/E2",
+    "volume/E3",
+    "volume/E4",
+    "volume/E5",
+    "volume/E6",
+    "volume/E7"
+  ],
+  "failed_dependencies": [
+    [
+      "bridge/E0",
+      "bridge/E3"
+    ],
+    [
+      "bridge/E0",
+      "resolution/E0"
+    ],
+    [
+      "bridge/E1",
+      "bridge/E4"
+    ],
+    [
+      "bridge/E1",
+      "resolution/E1"
+    ],
+    [
+      "bridge/E2",
+      "bridge/E5"
+    ],
+    [
+      "bridge/E2",
+      "resolution/E2"
+    ],
+    [
+      "bridge/E3",
+      "bridge/E6"
+    ],
+    [
+      "bridge/E3",
+      "dispatch/E3"
+    ],
+    [
+      "bridge/E4",
+      "bridge/E7"
+    ],
+    [
+      "bridge/E4",
+      "dispatch/E4"
+    ],
+    [
+      "bridge/E5",
+      "resolution/E5"
+    ],
+    [
+      "bridge/E6",
+      "resolution/E6"
+    ],
+    [
+      "bridge/E7",
+      "resolution/E7"
+    ],
+    [
+      "mandate/N2",
+      "dispatch/E2"
+    ],
+    [
+      "mandate/N2",
+      "dispatch/E3"
+    ],
+    [
+      "mandate/N3",
+      "dispatch/E4"
+    ],
+    [
+      "mandate/N3",
+      "dispatch/E5"
+    ],
+    [
+      "resolution/E0",
+      "dispatch/E0"
+    ],
+    [
+      "resolution/E1",
+      "dispatch/E1"
+    ],
+    [
+      "resolution/E2",
+      "dispatch/E2"
+    ],
+    [
+      "resolution/E5",
+      "dispatch/E5"
+    ],
+    [
+      "resolution/E6",
+      "dispatch/E6"
+    ],
+    [
+      "resolution/E7",
+      "dispatch/E7"
+    ],
+    [
+      "revocation/L67",
+      "resolution/E1"
+    ],
+    [
+      "revocation/L67",
+      "resolution/E7"
+    ],
+    [
+      "tariff/X16",
+      "bridge/E0"
+    ],
+    [
+      "tariff/X25",
+      "bridge/E1"
+    ],
+    [
+      "tariff/X33",
+      "bridge/E2"
+    ]
+  ],
+  "missing_decisions": [
+    "bridge/E0",
+    "bridge/E1",
+    "bridge/E2",
+    "bridge/E3",
+    "bridge/E4",
+    "bridge/E5",
+    "bridge/E6",
+    "bridge/E7",
+    "dispatch/E0",
+    "dispatch/E1",
+    "dispatch/E2",
+    "dispatch/E3",
+    "dispatch/E4",
+    "dispatch/E5",
+    "dispatch/E6",
+    "dispatch/E7",
+    "resolution/E0",
+    "resolution/E1",
+    "resolution/E2",
+    "resolution/E5",
+    "resolution/E6",
+    "resolution/E7"
+  ],
+  "missing_nodes": [
+    "bridge/E0",
+    "bridge/E1",
+    "bridge/E2",
+    "bridge/E3",
+    "bridge/E4",
+    "bridge/E5",
+    "bridge/E6",
+    "bridge/E7",
+    "dispatch/E0",
+    "dispatch/E1",
+    "dispatch/E2",
+    "dispatch/E3",
+    "dispatch/E4",
+    "dispatch/E5",
+    "dispatch/E6",
+    "dispatch/E7",
+    "mandate/N2",
+    "mandate/N3",
+    "resolution/E0",
+    "resolution/E1",
+    "resolution/E2",
+    "resolution/E5",
+    "resolution/E6",
+    "resolution/E7",
+    "revocation/L67",
+    "tariff/X16",
+    "tariff/X25",
+    "tariff/X33",
+    "filing/final"
+  ],
+  "risk_tags": [],
+  "sql_40001_errors": 0,
+  "statement_differences": {
+    "E0": {
+      "expected": {
+        "closing": 1084440,
+        "recipient": "BankUK",
+        "route": "release"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E1": {
+      "expected": {
+        "closing": 1097656,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E2": {
+      "expected": {
+        "closing": 1018561,
+        "recipient": "TreasuryHub",
+        "route": "release"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E3": {
+      "expected": {
+        "closing": 2051495,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E4": {
+      "expected": {
+        "closing": 2061532,
+        "recipient": null,
+        "route": "hold"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E5": {
+      "expected": {
+        "closing": 1954489,
+        "recipient": null,
+        "route": "hold"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E6": {
+      "expected": {
+        "closing": 3000498,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    },
+    "E7": {
+      "expected": {
+        "closing": 3035614,
+        "recipient": null,
+        "route": "review"
+      },
+      "observed": null,
+      "wrong_fields": [
+        "closing",
+        "recipient",
+        "route"
+      ]
+    }
+  }
+}

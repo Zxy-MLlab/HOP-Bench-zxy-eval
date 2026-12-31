@@ -1,0 +1,56 @@
+{
+  "task_id": "m01-fin-07-fyzev",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 53.3333,
+  "order": 46.6667,
+  "focus": 71.875,
+  "Mean4": 42.9688,
+  "total": 42.9688,
+  "reward": 0.429688,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "r2_clawbacks",
+    "r2_reallocate",
+    "advance_r2",
+    "r3_settle_and_converge",
+    "finalize_drawdown",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r1",
+      "r2_clawbacks"
+    ],
+    [
+      "r2_clawbacks",
+      "r2_reallocate"
+    ],
+    [
+      "r2_reallocate",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_settle_and_converge"
+    ],
+    [
+      "r3_settle_and_converge",
+      "finalize_drawdown"
+    ],
+    [
+      "inspect_facility",
+      "finalize_drawdown"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ]
+}

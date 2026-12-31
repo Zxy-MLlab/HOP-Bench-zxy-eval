@@ -1,0 +1,69 @@
+{
+  "task_id": "m01-med-09-realxuzijun",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": false,
+  "calls_used": 31,
+  "call_budget": 40,
+  "missing_nodes": [
+    "r2_record_screen_fails",
+    "r2_cascade_slots",
+    "advance_r2",
+    "r3_screen_and_cascade",
+    "advance_r3_converge",
+    "lock_enrollment",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "r1_record_screen_fails",
+      "r1_cascade_slots"
+    ],
+    [
+      "r2_record_screen_fails",
+      "r2_cascade_slots"
+    ],
+    [
+      "r2_cascade_slots",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "r3_screen_and_cascade"
+    ],
+    [
+      "r3_screen_and_cascade",
+      "advance_r3_converge"
+    ],
+    [
+      "advance_r3_converge",
+      "lock_enrollment"
+    ],
+    [
+      "inspect_protocol",
+      "lock_enrollment"
+    ],
+    [
+      "list_cohorts",
+      "lock_enrollment"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 58,
+  "useful_calls": 21,
+  "reward": 0.318458,
+  "task_accuracy": 0.0,
+  "completeness": 0.5,
+  "order": 0.411765,
+  "focus": 0.362069
+}

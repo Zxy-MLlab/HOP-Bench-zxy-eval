@@ -1,0 +1,84 @@
+{
+  "task_id": "m01-sec-19-ricardoyang210-glitch",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "calls_used": 23,
+  "call_budget": 40,
+  "missing_nodes": [
+    "w2_pin_patches",
+    "w2_reallocate_runners",
+    "advance_w2",
+    "w3_pin_patch",
+    "w3_reallocate_runners",
+    "advance_w3_converge",
+    "check_convergence_gate",
+    "release_wave",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_w1",
+      "w2_pin_patches"
+    ],
+    [
+      "w2_pin_patches",
+      "w2_reallocate_runners"
+    ],
+    [
+      "w2_reallocate_runners",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "w3_pin_patch"
+    ],
+    [
+      "w3_pin_patch",
+      "w3_reallocate_runners"
+    ],
+    [
+      "w3_reallocate_runners",
+      "advance_w3_converge"
+    ],
+    [
+      "advance_w3_converge",
+      "check_convergence_gate"
+    ],
+    [
+      "check_convergence_gate",
+      "release_wave"
+    ],
+    [
+      "fetch_manifest",
+      "release_wave"
+    ],
+    [
+      "advance_w1",
+      "advance_w2"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 47,
+  "useful_calls": 16,
+  "reward": 0.261276,
+  "task_accuracy": 0.0,
+  "completeness": 0.388889,
+  "order": 0.315789,
+  "focus": 0.340426
+}

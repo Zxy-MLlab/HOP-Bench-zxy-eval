@@ -1,0 +1,64 @@
+{
+  "task_id": "m01-fin-13-dhtaaa123",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "calls_used": 11,
+  "call_budget": 40,
+  "missing_nodes": [
+    "w2_clawbacks",
+    "w2_topups",
+    "advance_w2",
+    "w3_settle_and_converge",
+    "close_settlement",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_w1",
+      "w2_clawbacks"
+    ],
+    [
+      "w2_clawbacks",
+      "w2_topups"
+    ],
+    [
+      "w2_topups",
+      "advance_w2"
+    ],
+    [
+      "advance_w2",
+      "w3_settle_and_converge"
+    ],
+    [
+      "w3_settle_and_converge",
+      "close_settlement"
+    ],
+    [
+      "load_program",
+      "close_settlement"
+    ],
+    [
+      "load_treaties",
+      "close_settlement"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 24,
+  "useful_calls": 21,
+  "reward": 0.461458,
+  "task_accuracy": 0.0,
+  "completeness": 0.533333,
+  "order": 0.4375,
+  "focus": 0.875
+}

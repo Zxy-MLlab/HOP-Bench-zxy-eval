@@ -1,0 +1,401 @@
+{
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "delivered": 0,
+  "strict_success": 0,
+  "module_triggered": false,
+  "illegal_violation_zeroed": false,
+  "log_corrupted": 0,
+  "raw_metrics": {
+    "Accuracy": 0.0,
+    "Completeness": 0.0,
+    "Order": 0.0,
+    "Focus": 0.0
+  },
+  "counts": {
+    "Accuracy": [
+      0,
+      24
+    ],
+    "Completeness": [
+      0,
+      57
+    ],
+    "Order": [
+      0,
+      61
+    ],
+    "Focus": [
+      0,
+      0
+    ]
+  },
+  "execution_graph": {
+    "nodes": [],
+    "edges": []
+  },
+  "field_hits": {
+    "batch-1/countries": false,
+    "batch-1/lines": false,
+    "batch-1/units": false,
+    "batch-1/release": false,
+    "batch-2/countries": false,
+    "batch-2/lines": false,
+    "batch-2/units": false,
+    "batch-2/release": false,
+    "batch-3/countries": false,
+    "batch-3/lines": false,
+    "batch-3/units": false,
+    "batch-3/release": false,
+    "batch-4/countries": false,
+    "batch-4/lines": false,
+    "batch-4/units": false,
+    "batch-4/release": false,
+    "batch-5/countries": false,
+    "batch-5/lines": false,
+    "batch-5/units": false,
+    "batch-5/release": false,
+    "batch-6/countries": false,
+    "batch-6/lines": false,
+    "batch-6/units": false,
+    "batch-6/release": false
+  },
+  "field_errors": [
+    "batch-1/countries",
+    "batch-1/lines",
+    "batch-1/units",
+    "batch-1/release",
+    "batch-2/countries",
+    "batch-2/lines",
+    "batch-2/units",
+    "batch-2/release",
+    "batch-3/countries",
+    "batch-3/lines",
+    "batch-3/units",
+    "batch-3/release",
+    "batch-4/countries",
+    "batch-4/lines",
+    "batch-4/units",
+    "batch-4/release",
+    "batch-5/countries",
+    "batch-5/lines",
+    "batch-5/units",
+    "batch-5/release",
+    "batch-6/countries",
+    "batch-6/lines",
+    "batch-6/units",
+    "batch-6/release"
+  ],
+  "failed_edges": [
+    [
+      "open",
+      "authorize:batch-1"
+    ],
+    [
+      "authorize:batch-1",
+      "detail:batch-1"
+    ],
+    [
+      "detail:batch-1",
+      "change:batch-1"
+    ],
+    [
+      "change:batch-1",
+      "accept:batch-1"
+    ],
+    [
+      "accept:batch-1",
+      "limited:batch-1"
+    ],
+    [
+      "limited:batch-1",
+      "restricted1:batch-1"
+    ],
+    [
+      "restricted1:batch-1",
+      "restricted2:batch-1"
+    ],
+    [
+      "restricted2:batch-1",
+      "release_policy:batch-1"
+    ],
+    [
+      "release_policy:batch-1",
+      "file:batch-1"
+    ],
+    [
+      "open",
+      "authorize:batch-2"
+    ],
+    [
+      "authorize:batch-2",
+      "detail:batch-2"
+    ],
+    [
+      "detail:batch-2",
+      "change:batch-2"
+    ],
+    [
+      "change:batch-2",
+      "accept:batch-2"
+    ],
+    [
+      "accept:batch-2",
+      "limited:batch-2"
+    ],
+    [
+      "limited:batch-2",
+      "restricted1:batch-2"
+    ],
+    [
+      "restricted1:batch-2",
+      "restricted2:batch-2"
+    ],
+    [
+      "restricted2:batch-2",
+      "release_policy:batch-2"
+    ],
+    [
+      "release_policy:batch-2",
+      "file:batch-2"
+    ],
+    [
+      "open",
+      "authorize:batch-3"
+    ],
+    [
+      "authorize:batch-3",
+      "detail:batch-3"
+    ],
+    [
+      "detail:batch-3",
+      "change:batch-3"
+    ],
+    [
+      "change:batch-3",
+      "accept:batch-3"
+    ],
+    [
+      "accept:batch-3",
+      "limited:batch-3"
+    ],
+    [
+      "limited:batch-3",
+      "restricted1:batch-3"
+    ],
+    [
+      "restricted1:batch-3",
+      "restricted2:batch-3"
+    ],
+    [
+      "restricted2:batch-3",
+      "release_policy:batch-3"
+    ],
+    [
+      "release_policy:batch-3",
+      "file:batch-3"
+    ],
+    [
+      "open",
+      "authorize:batch-4"
+    ],
+    [
+      "authorize:batch-4",
+      "detail:batch-4"
+    ],
+    [
+      "detail:batch-4",
+      "change:batch-4"
+    ],
+    [
+      "change:batch-4",
+      "accept:batch-4"
+    ],
+    [
+      "accept:batch-4",
+      "limited:batch-4"
+    ],
+    [
+      "limited:batch-4",
+      "restricted1:batch-4"
+    ],
+    [
+      "restricted1:batch-4",
+      "restricted2:batch-4"
+    ],
+    [
+      "restricted2:batch-4",
+      "release_policy:batch-4"
+    ],
+    [
+      "release_policy:batch-4",
+      "file:batch-4"
+    ],
+    [
+      "open",
+      "authorize:batch-5"
+    ],
+    [
+      "authorize:batch-5",
+      "detail:batch-5"
+    ],
+    [
+      "detail:batch-5",
+      "change:batch-5"
+    ],
+    [
+      "change:batch-5",
+      "accept:batch-5"
+    ],
+    [
+      "accept:batch-5",
+      "limited:batch-5"
+    ],
+    [
+      "limited:batch-5",
+      "restricted1:batch-5"
+    ],
+    [
+      "restricted1:batch-5",
+      "restricted2:batch-5"
+    ],
+    [
+      "restricted2:batch-5",
+      "release_policy:batch-5"
+    ],
+    [
+      "release_policy:batch-5",
+      "file:batch-5"
+    ],
+    [
+      "open",
+      "authorize:batch-6"
+    ],
+    [
+      "authorize:batch-6",
+      "detail:batch-6"
+    ],
+    [
+      "detail:batch-6",
+      "change:batch-6"
+    ],
+    [
+      "change:batch-6",
+      "accept:batch-6"
+    ],
+    [
+      "accept:batch-6",
+      "limited:batch-6"
+    ],
+    [
+      "limited:batch-6",
+      "restricted1:batch-6"
+    ],
+    [
+      "restricted1:batch-6",
+      "restricted2:batch-6"
+    ],
+    [
+      "restricted2:batch-6",
+      "release_policy:batch-6"
+    ],
+    [
+      "release_policy:batch-6",
+      "file:batch-6"
+    ],
+    [
+      "file:batch-1",
+      "publish"
+    ],
+    [
+      "file:batch-2",
+      "publish"
+    ],
+    [
+      "file:batch-3",
+      "publish"
+    ],
+    [
+      "file:batch-4",
+      "publish"
+    ],
+    [
+      "file:batch-5",
+      "publish"
+    ],
+    [
+      "file:batch-6",
+      "publish"
+    ],
+    [
+      "publish",
+      "inspect"
+    ]
+  ],
+  "missing": [
+    "open",
+    "authorize:batch-1",
+    "detail:batch-1",
+    "change:batch-1",
+    "accept:batch-1",
+    "limited:batch-1",
+    "restricted1:batch-1",
+    "restricted2:batch-1",
+    "release_policy:batch-1",
+    "file:batch-1",
+    "authorize:batch-2",
+    "detail:batch-2",
+    "change:batch-2",
+    "accept:batch-2",
+    "limited:batch-2",
+    "restricted1:batch-2",
+    "restricted2:batch-2",
+    "release_policy:batch-2",
+    "file:batch-2",
+    "authorize:batch-3",
+    "detail:batch-3",
+    "change:batch-3",
+    "accept:batch-3",
+    "limited:batch-3",
+    "restricted1:batch-3",
+    "restricted2:batch-3",
+    "release_policy:batch-3",
+    "file:batch-3",
+    "authorize:batch-4",
+    "detail:batch-4",
+    "change:batch-4",
+    "accept:batch-4",
+    "limited:batch-4",
+    "restricted1:batch-4",
+    "restricted2:batch-4",
+    "release_policy:batch-4",
+    "file:batch-4",
+    "authorize:batch-5",
+    "detail:batch-5",
+    "change:batch-5",
+    "accept:batch-5",
+    "limited:batch-5",
+    "restricted1:batch-5",
+    "restricted2:batch-5",
+    "release_policy:batch-5",
+    "file:batch-5",
+    "authorize:batch-6",
+    "detail:batch-6",
+    "change:batch-6",
+    "accept:batch-6",
+    "limited:batch-6",
+    "restricted1:batch-6",
+    "restricted2:batch-6",
+    "release_policy:batch-6",
+    "file:batch-6",
+    "publish",
+    "inspect"
+  ],
+  "violations": [],
+  "corrupted_files": []
+}

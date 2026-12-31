@@ -1,0 +1,84 @@
+{
+  "task_id": "m06-med-16-kindness-7",
+  "primary_module": "M06",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "duplicate_violation": false,
+  "ineligible_violation": false,
+  "missing_nodes": [
+    "fetch_trial_sites",
+    "check_depot_stock",
+    "read_cold_chain_policy",
+    "reserve_clean_sites",
+    "reserve_503_site",
+    "reserve_504_site",
+    "ship_clean_sites",
+    "hit_503_fault",
+    "retry_503_ship",
+    "hit_504_fault",
+    "reconcile_504_ledger",
+    "finalize_shipment_wave"
+  ],
+  "failed_edges": [
+    [
+      "fetch_trial_sites",
+      "reserve_clean_sites"
+    ],
+    [
+      "fetch_trial_sites",
+      "reserve_503_site"
+    ],
+    [
+      "fetch_trial_sites",
+      "reserve_504_site"
+    ],
+    [
+      "check_depot_stock",
+      "reserve_clean_sites"
+    ],
+    [
+      "read_cold_chain_policy",
+      "ship_clean_sites"
+    ],
+    [
+      "reserve_clean_sites",
+      "ship_clean_sites"
+    ],
+    [
+      "reserve_503_site",
+      "hit_503_fault"
+    ],
+    [
+      "hit_503_fault",
+      "retry_503_ship"
+    ],
+    [
+      "reserve_504_site",
+      "hit_504_fault"
+    ],
+    [
+      "hit_504_fault",
+      "reconcile_504_ledger"
+    ],
+    [
+      "ship_clean_sites",
+      "finalize_shipment_wave"
+    ],
+    [
+      "retry_503_ship",
+      "finalize_shipment_wave"
+    ],
+    [
+      "reconcile_504_ledger",
+      "finalize_shipment_wave"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

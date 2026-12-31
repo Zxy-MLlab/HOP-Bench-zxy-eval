@@ -1,0 +1,74 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "budget_ok": true,
+  "call_count": 5,
+  "call_budget": 40,
+  "budget_violations": 0,
+  "missing_nodes": [
+    "disqualify_r2_stale",
+    "call_r2_margin",
+    "advance_r3",
+    "disqualify_r3_stale",
+    "close_pool",
+    "settle_s2_ticket",
+    "quarantine_poison_ticket",
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "advance_r2",
+      "disqualify_r2_stale"
+    ],
+    [
+      "advance_r2",
+      "call_r2_margin"
+    ],
+    [
+      "disqualify_r2_stale",
+      "advance_r3"
+    ],
+    [
+      "call_r2_margin",
+      "advance_r3"
+    ],
+    [
+      "advance_r3",
+      "disqualify_r3_stale"
+    ],
+    [
+      "disqualify_r3_stale",
+      "close_pool"
+    ],
+    [
+      "read_rules",
+      "close_pool"
+    ],
+    [
+      "call_r2_margin",
+      "close_pool"
+    ],
+    [
+      "settle_s1_ticket",
+      "settle_s2_ticket"
+    ],
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 14,
+  "useful_calls": 11,
+  "reward": 0.370238,
+  "task_accuracy": 0.0,
+  "completeness": 0.428571,
+  "order": 0.266667,
+  "focus": 0.785714
+}

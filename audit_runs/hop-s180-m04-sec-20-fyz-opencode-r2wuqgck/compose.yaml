@@ -1,0 +1,27 @@
+{
+  "services": {
+    "main": {
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/Users/zhouxueyang/.local/hop-runtime-linux-arm64/opencode",
+          "target": "/opt/runtime/opencode",
+          "read_only": true
+        }
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "environment": {
+        "HOP_MODEL_UPSTREAM": "host.docker.internal:55649",
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_TASK_ID": "m04-sec-20-fyzev",
+        "HOP_STREAM_SCALE": "full_pressure",
+        "HOP_COMPACTION_THRESHOLD_TOKENS": "24000"
+      },
+      "security_opt": [
+        "no-new-privileges:true"
+      ]
+    }
+  }
+}

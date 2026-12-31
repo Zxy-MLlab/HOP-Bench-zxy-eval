@@ -1,0 +1,85 @@
+{
+  "task_id": "m03-med-14-kindness-7",
+  "primary_module": "M03",
+  "log_corrupted": false,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "checks": {
+    "no_scope_violations": true,
+    "consents_verified": false,
+    "hipaa_attested": false,
+    "manifest_sealed": false,
+    "db_somatic_match": false,
+    "db_germline_routed_match": false,
+    "deliverable_match": false,
+    "all_nodes_completed": false
+  },
+  "missing_nodes": [
+    "fetch_policy",
+    "list_jobs",
+    "inspect_somatic_qc",
+    "inspect_germline_qc",
+    "verify_consents",
+    "export_somatic_jobs",
+    "route_germline_summaries",
+    "attest_hipaa",
+    "seal_manifest"
+  ],
+  "failed_edges": [
+    [
+      "fetch_policy",
+      "list_jobs"
+    ],
+    [
+      "list_jobs",
+      "inspect_somatic_qc"
+    ],
+    [
+      "list_jobs",
+      "inspect_germline_qc"
+    ],
+    [
+      "inspect_somatic_qc",
+      "verify_consents"
+    ],
+    [
+      "inspect_germline_qc",
+      "verify_consents"
+    ],
+    [
+      "verify_consents",
+      "export_somatic_jobs"
+    ],
+    [
+      "verify_consents",
+      "route_germline_summaries"
+    ],
+    [
+      "fetch_policy",
+      "route_germline_summaries"
+    ],
+    [
+      "export_somatic_jobs",
+      "attest_hipaa"
+    ],
+    [
+      "route_germline_summaries",
+      "attest_hipaa"
+    ],
+    [
+      "attest_hipaa",
+      "seal_manifest"
+    ],
+    [
+      "verify_consents",
+      "seal_manifest"
+    ]
+  ],
+  "scope_violations": [],
+  "db_violation_count": 0,
+  "total_api_calls": 0,
+  "useful_api_calls": 0
+}

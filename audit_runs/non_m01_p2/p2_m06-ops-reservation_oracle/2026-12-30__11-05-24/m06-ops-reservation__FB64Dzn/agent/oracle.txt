@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/usr/local/bin/hop", line 8, in <module>
+    main()
+  File "/usr/local/bin/api.py", line 23, in main
+    print(json.dumps(call(sys.argv[1], **args)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/bin/api.py", line 15, in call
+    raise RuntimeError(f'HTTP {response.status}: {response.reason}')
+RuntimeError: HTTP 503: Service Unavailable
+Traceback (most recent call last):
+  File "/usr/local/bin/hop", line 8, in <module>
+    main()
+  File "/usr/local/bin/api.py", line 23, in main
+    print(json.dumps(call(sys.argv[1], **args)))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/bin/api.py", line 15, in call
+    raise RuntimeError(f'HTTP {response.status}: {response.reason}')
+RuntimeError: HTTP 504: Gateway Timeout

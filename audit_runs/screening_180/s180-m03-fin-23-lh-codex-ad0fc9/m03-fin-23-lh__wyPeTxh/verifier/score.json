@@ -1,0 +1,42 @@
+{
+  "task_id": "m03-fin-23-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "fetch_tax_lots",
+    "mint_scoped_token",
+    "defer_wash_lots",
+    "harvest_eligible_lots",
+    "finalize_tax_batch"
+  ],
+  "failed_edges": [
+    [
+      "fetch_tax_lots",
+      "mint_scoped_token"
+    ],
+    [
+      "mint_scoped_token",
+      "defer_wash_lots"
+    ],
+    [
+      "mint_scoped_token",
+      "harvest_eligible_lots"
+    ],
+    [
+      "defer_wash_lots",
+      "finalize_tax_batch"
+    ],
+    [
+      "harvest_eligible_lots",
+      "finalize_tax_batch"
+    ]
+  ]
+}

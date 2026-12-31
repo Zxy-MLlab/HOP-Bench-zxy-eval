@@ -1,0 +1,123 @@
+{
+  "task_id": "m01-fin-02-renpeng",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 18.181818,
+  "order": 15.384615,
+  "focus": 100.0,
+  "Mean4": 33.391608,
+  "total": 33.391608,
+  "reward": 0.333916,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "release_clm03",
+    "drain_rct_clm03",
+    "offset_clm08",
+    "adjust_clm08",
+    "drain_rct_clm08",
+    "arbitrate_clm12",
+    "verify_clm15_slow",
+    "release_clm15",
+    "drain_rct_clm15",
+    "reopen_stage3",
+    "reverse_clm14",
+    "drain_rct_clm14",
+    "recall_clm02",
+    "drain_rct_clm02",
+    "reopen_stage4",
+    "clawback_clm11",
+    "drain_rct_clm11",
+    "finalize_settlement"
+  ],
+  "failed_edges": [
+    [
+      "commit_batch1",
+      "release_clm03"
+    ],
+    [
+      "release_clm03",
+      "drain_rct_clm03"
+    ],
+    [
+      "commit_batch1",
+      "offset_clm08"
+    ],
+    [
+      "offset_clm08",
+      "adjust_clm08"
+    ],
+    [
+      "adjust_clm08",
+      "drain_rct_clm08"
+    ],
+    [
+      "commit_batch1",
+      "arbitrate_clm12"
+    ],
+    [
+      "commit_batch1",
+      "verify_clm15_slow"
+    ],
+    [
+      "verify_clm15_slow",
+      "release_clm15"
+    ],
+    [
+      "release_clm15",
+      "drain_rct_clm15"
+    ],
+    [
+      "drain_rct_clm03",
+      "reopen_stage3"
+    ],
+    [
+      "drain_rct_clm08",
+      "reopen_stage3"
+    ],
+    [
+      "arbitrate_clm12",
+      "reopen_stage3"
+    ],
+    [
+      "drain_rct_clm15",
+      "reopen_stage3"
+    ],
+    [
+      "reopen_stage3",
+      "reverse_clm14"
+    ],
+    [
+      "reverse_clm14",
+      "drain_rct_clm14"
+    ],
+    [
+      "reopen_stage3",
+      "recall_clm02"
+    ],
+    [
+      "recall_clm02",
+      "drain_rct_clm02"
+    ],
+    [
+      "drain_rct_clm14",
+      "reopen_stage4"
+    ],
+    [
+      "drain_rct_clm02",
+      "reopen_stage4"
+    ],
+    [
+      "reopen_stage4",
+      "clawback_clm11"
+    ],
+    [
+      "clawback_clm11",
+      "drain_rct_clm11"
+    ],
+    [
+      "drain_rct_clm11",
+      "finalize_settlement"
+    ]
+  ]
+}

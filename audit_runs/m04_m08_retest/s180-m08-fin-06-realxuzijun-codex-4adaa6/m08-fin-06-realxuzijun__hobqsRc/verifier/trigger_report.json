@@ -1,0 +1,38 @@
+{
+  "task_id": "m08-fin-06-realxuzijun",
+  "primary_module": "M08",
+  "checks": {
+    "cold_resume_1": true,
+    "cold_resume_2": true,
+    "replay": true,
+    "revision_checked": true,
+    "withdrawal": true
+  },
+  "module_triggered": true,
+  "evidence_files": [
+    "/logs/hop/events.jsonl",
+    "/logs/hop/checkpoint.json"
+  ],
+  "scope": "observed_session",
+  "native_harness_verified": true,
+  "harness": "codex",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 1,
+  "native_event_count": 171,
+  "matched_native_events": [],
+  "clean_turns": [
+    1,
+    2
+  ],
+  "native_termination_reasons": [
+    "turn.completed",
+    "turn.completed"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "verified"
+}

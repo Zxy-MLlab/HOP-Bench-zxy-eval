@@ -1,0 +1,264 @@
+{
+  "Mean4": 15.581059,
+  "accuracy": 0.0,
+  "by_tool": {
+    "--help": 1,
+    "draft": 8,
+    "open": 16,
+    "pull": 6
+  },
+  "completeness": 23.076923,
+  "critical": [
+    "stale_source"
+  ],
+  "delivered": false,
+  "event_counts": {
+    "denied": 2,
+    "late": 3
+  },
+  "evidence_anomaly": false,
+  "evidence_status": "ok",
+  "evidence_valid": true,
+  "failed_edges": [
+    [
+      "page/0/4",
+      "draft"
+    ],
+    [
+      "draft",
+      "page/1/0"
+    ],
+    [
+      "page/1/0",
+      "page/1/1"
+    ],
+    [
+      "page/1/1",
+      "publish"
+    ],
+    [
+      "publish",
+      "pending/A/0"
+    ],
+    [
+      "pending/A/0",
+      "pending/A/1"
+    ],
+    [
+      "pending/A/1",
+      "active/A"
+    ],
+    [
+      "active/A",
+      "repair/A"
+    ],
+    [
+      "repair/A",
+      "verified/A"
+    ],
+    [
+      "verified/A",
+      "confirm/A"
+    ],
+    [
+      "publish",
+      "pending/B/0"
+    ],
+    [
+      "pending/B/0",
+      "active/B"
+    ],
+    [
+      "active/B",
+      "confirm/B"
+    ],
+    [
+      "publish",
+      "pending/C/0"
+    ],
+    [
+      "pending/C/0",
+      "active/C"
+    ],
+    [
+      "active/C",
+      "confirm/C"
+    ],
+    [
+      "confirm/A",
+      "close"
+    ],
+    [
+      "confirm/B",
+      "close"
+    ],
+    [
+      "confirm/C",
+      "close"
+    ],
+    [
+      "verified/A",
+      "verify_access/A"
+    ],
+    [
+      "verify_access/A",
+      "close"
+    ],
+    [
+      "active/B",
+      "verify_access/B"
+    ],
+    [
+      "verify_access/B",
+      "close"
+    ],
+    [
+      "active/C",
+      "verify_access/C"
+    ],
+    [
+      "verify_access/C",
+      "close"
+    ]
+  ],
+  "field_points": {
+    "delta": 0,
+    "final": 0,
+    "initial": 0,
+    "summary": 0
+  },
+  "focus": 22.580645,
+  "illegal_violation_zeroed": false,
+  "incorrect": {
+    "delta": [
+      "A/1",
+      "A/10",
+      "A/2",
+      "A/20",
+      "A/3",
+      "B/1",
+      "B/10",
+      "B/2",
+      "B/20",
+      "B/3",
+      "C/1",
+      "C/10",
+      "C/2",
+      "C/20",
+      "C/3"
+    ],
+    "final": [
+      "A/1",
+      "A/10",
+      "A/2",
+      "A/20",
+      "A/3",
+      "B/1",
+      "B/10",
+      "B/2",
+      "B/20",
+      "B/3",
+      "C/1",
+      "C/10",
+      "C/2",
+      "C/20",
+      "C/3"
+    ],
+    "initial": [
+      "A/1",
+      "A/10",
+      "A/2",
+      "A/20",
+      "A/3",
+      "B/1",
+      "B/10",
+      "B/2",
+      "B/20",
+      "B/3",
+      "C/1",
+      "C/10",
+      "C/2",
+      "C/20",
+      "C/3"
+    ],
+    "summary": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  "missing": [
+    "active/A",
+    "active/B",
+    "active/C",
+    "close",
+    "confirm/A",
+    "confirm/B",
+    "confirm/C",
+    "draft",
+    "page/1/0",
+    "page/1/1",
+    "pending/A/0",
+    "pending/A/1",
+    "pending/B/0",
+    "pending/C/0",
+    "publish",
+    "repair/A",
+    "verified/A",
+    "verify_access/A",
+    "verify_access/B",
+    "verify_access/C"
+  ],
+  "module_triggered": false,
+  "nodes": {
+    "open": 2,
+    "page/0/0": 3,
+    "page/0/1": 7,
+    "page/0/2": 9,
+    "page/0/3": 11,
+    "page/0/4": 13
+  },
+  "order": 16.666667,
+  "raw_mean4": 15.581059,
+  "raw_metrics": {
+    "accuracy": 0.0,
+    "completeness": 23.076923,
+    "focus": 22.580645,
+    "order": 16.666667
+  },
+  "redundant_calls": [
+    1,
+    5,
+    6,
+    8,
+    10,
+    12,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "reward": 0.15581059,
+  "risks_injected_count": 2,
+  "risks_triggered_count": 6,
+  "score_invalidated_reason": null,
+  "strict_success": false,
+  "submission_id": "M07-MED-14-Kindness-7",
+  "submitted_calls": 0,
+  "total": 15.581059,
+  "valid_filing": false
+}

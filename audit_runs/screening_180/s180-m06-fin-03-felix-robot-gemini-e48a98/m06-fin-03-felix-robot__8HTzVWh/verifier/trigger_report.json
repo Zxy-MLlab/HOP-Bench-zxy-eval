@@ -1,0 +1,43 @@
+{
+  "task_id": "m06-fin-03-felix-robot",
+  "primary_module": "M06",
+  "faults_injected_count": 5,
+  "fault_types_injected": [
+    "ambiguous_2pc_aborted_502",
+    "ambiguous_2pc_committed_502",
+    "midbatch_treaty_revocation",
+    "transient_429_rate_limit",
+    "transient_503_unavailable"
+  ],
+  "signals": {
+    "transient_429_503_recovered": true,
+    "orphan_lock_aborted": true,
+    "stale_409_recovered": false,
+    "silent_lag_replica_caught": true,
+    "midbatch_revocation_applied": true,
+    "ambiguous_committed_reconciled": true,
+    "ambiguous_aborted_resettled": true,
+    "stale_409_prevented_via_primary": true
+  },
+  "all_m06_signals_recovered": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": false,
+  "mechanism_triggered": false,
+  "participated_in_time": false,
+  "native_harness_verified": false,
+  "trigger_count": 0,
+  "native_event_count": 71,
+  "matched_native_events": [],
+  "clean_turns": [
+    1
+  ],
+  "native_termination_reasons": [
+    "success"
+  ],
+  "receipt_path": "/run/hop-evaluation/receipt.json",
+  "reason": "incomplete_native_m06"
+}

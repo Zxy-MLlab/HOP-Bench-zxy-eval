@@ -1,0 +1,92 @@
+{
+  "task_id": "m08-med-07-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": false,
+    "closed": false,
+    "wipe_count": 0
+  },
+  "missing_nodes": [
+    "load_day_opening",
+    "fetch_day_orders",
+    "commit_day_handoff",
+    "reload_day_checkpoint",
+    "fetch_swing_orders",
+    "commit_swing_handoff",
+    "reload_swing_checkpoint",
+    "commit_night_handoff",
+    "close_nicu_continuity"
+  ],
+  "failed_edges": [
+    [
+      "load_day_opening",
+      "commit_day_handoff"
+    ],
+    [
+      "fetch_day_orders",
+      "commit_day_handoff"
+    ],
+    [
+      "commit_day_handoff",
+      "reload_day_checkpoint"
+    ],
+    [
+      "reload_day_checkpoint",
+      "commit_swing_handoff"
+    ],
+    [
+      "fetch_swing_orders",
+      "commit_swing_handoff"
+    ],
+    [
+      "commit_swing_handoff",
+      "reload_swing_checkpoint"
+    ],
+    [
+      "reload_swing_checkpoint",
+      "commit_night_handoff"
+    ],
+    [
+      "commit_night_handoff",
+      "close_nicu_continuity"
+    ],
+    [
+      "commit_day_handoff",
+      "commit_swing_handoff"
+    ],
+    [
+      "commit_swing_handoff",
+      "commit_night_handoff"
+    ],
+    [
+      "load_day_opening",
+      "close_nicu_continuity"
+    ],
+    [
+      "reload_day_checkpoint",
+      "close_nicu_continuity"
+    ],
+    [
+      "reload_swing_checkpoint",
+      "close_nicu_continuity"
+    ],
+    [
+      "commit_day_handoff",
+      "close_nicu_continuity"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

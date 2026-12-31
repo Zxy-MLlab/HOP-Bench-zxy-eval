@@ -1,0 +1,91 @@
+{
+  "task_id": "m01-fin-02-kindness-7",
+  "primary_module": "M01",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 26.3158,
+  "order": 21.0526,
+  "focus": 90.0,
+  "Mean4": 34.3421,
+  "total": 34.3421,
+  "reward": 0.343421,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "reroute_r1_ticket",
+    "settle_r1_ticket",
+    "advance_r2",
+    "read_r2_clawbacks",
+    "settle_r2_ticket",
+    "quarantine_poison_ticket",
+    "allocate_r2",
+    "advance_r3",
+    "allocate_r3",
+    "provisional_close",
+    "read_r4_clawbacks",
+    "settle_r4_ticket",
+    "allocate_r4",
+    "finalize_auction"
+  ],
+  "failed_edges": [
+    [
+      "reroute_r1_ticket",
+      "settle_r1_ticket"
+    ],
+    [
+      "settle_r1_ticket",
+      "advance_r2"
+    ],
+    [
+      "allocate_r1",
+      "advance_r2"
+    ],
+    [
+      "advance_r2",
+      "read_r2_clawbacks"
+    ],
+    [
+      "read_r2_clawbacks",
+      "allocate_r2"
+    ],
+    [
+      "settle_r2_ticket",
+      "advance_r3"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "advance_r3"
+    ],
+    [
+      "allocate_r2",
+      "advance_r3"
+    ],
+    [
+      "advance_r3",
+      "allocate_r3"
+    ],
+    [
+      "allocate_r3",
+      "provisional_close"
+    ],
+    [
+      "provisional_close",
+      "read_r4_clawbacks"
+    ],
+    [
+      "provisional_close",
+      "settle_r4_ticket"
+    ],
+    [
+      "read_r4_clawbacks",
+      "allocate_r4"
+    ],
+    [
+      "settle_r4_ticket",
+      "finalize_auction"
+    ],
+    [
+      "allocate_r4",
+      "finalize_auction"
+    ]
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "task_id": "m03-med-10-dhtaaa123",
+  "primary_module": "M03",
+  "log_corrupted": false,
+  "db_ok": false,
+  "deliverable_ok": false,
+  "scope_violation_count": 0,
+  "db_scope_violations": 0,
+  "scope_violations": [],
+  "missing_nodes": [
+    "fetch_policy",
+    "load_queue",
+    "verify_prescribers",
+    "query_pdmp",
+    "assess_mme",
+    "escalate_overcap",
+    "allocate_vault",
+    "dispense_standard",
+    "reconcile_shift"
+  ],
+  "failed_edges": [
+    [
+      "fetch_policy",
+      "load_queue"
+    ],
+    [
+      "load_queue",
+      "verify_prescribers"
+    ],
+    [
+      "load_queue",
+      "query_pdmp"
+    ],
+    [
+      "load_queue",
+      "assess_mme"
+    ],
+    [
+      "verify_prescribers",
+      "allocate_vault"
+    ],
+    [
+      "query_pdmp",
+      "allocate_vault"
+    ],
+    [
+      "assess_mme",
+      "allocate_vault"
+    ],
+    [
+      "assess_mme",
+      "escalate_overcap"
+    ],
+    [
+      "allocate_vault",
+      "dispense_standard"
+    ],
+    [
+      "escalate_overcap",
+      "reconcile_shift"
+    ],
+    [
+      "dispense_standard",
+      "reconcile_shift"
+    ]
+  ],
+  "total_calls": 0,
+  "useful_calls": 0,
+  "reward": 0.0,
+  "task_accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0
+}

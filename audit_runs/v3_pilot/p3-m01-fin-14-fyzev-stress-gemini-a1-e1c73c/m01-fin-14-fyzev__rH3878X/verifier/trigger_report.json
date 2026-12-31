@@ -1,0 +1,101 @@
+{
+  "task_id": "m01-fin-14-fyzev",
+  "primary_module": "M01",
+  "faults_injected_count": 20,
+  "signals": {
+    "round2_slow_kyc": true,
+    "round3_ambig_and_defer": true,
+    "round4_cap_contraction": true,
+    "round5_expansion_and_ambig": true,
+    "round6_dual_shock": true
+  },
+  "all_m01_signals_verified": true,
+  "scope": "observed_session",
+  "harness": "gemini",
+  "experiment_group": "Stress",
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "trigger_condition_met": true,
+  "mechanism_triggered": true,
+  "participated_in_time": true,
+  "trigger_count": 62,
+  "native_event_count": 132,
+  "clean_turns": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "loop_summary": {
+    "total_steps": 68,
+    "tool_continuations": 62,
+    "turns_terminated_cleanly": 6,
+    "by_turn": [
+      {
+        "turn": 1,
+        "steps": 8,
+        "pending_tool_calls": 8,
+        "matched_tool_results": 8,
+        "continuations": 7,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 2,
+        "steps": 18,
+        "pending_tool_calls": 17,
+        "matched_tool_results": 17,
+        "continuations": 17,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 3,
+        "steps": 12,
+        "pending_tool_calls": 11,
+        "matched_tool_results": 11,
+        "continuations": 11,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 4,
+        "steps": 6,
+        "pending_tool_calls": 5,
+        "matched_tool_results": 5,
+        "continuations": 5,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 5,
+        "steps": 16,
+        "pending_tool_calls": 15,
+        "matched_tool_results": 15,
+        "continuations": 15,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      },
+      {
+        "turn": 6,
+        "steps": 8,
+        "pending_tool_calls": 7,
+        "matched_tool_results": 7,
+        "continuations": 7,
+        "final_finish_reason": "STOP",
+        "clean_terminated": true
+      }
+    ]
+  },
+  "native_termination_reasons": [
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success"
+  ],
+  "reason": "verified"
+}

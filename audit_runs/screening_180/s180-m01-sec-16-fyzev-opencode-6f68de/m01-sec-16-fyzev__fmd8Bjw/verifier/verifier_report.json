@@ -1,0 +1,30 @@
+{
+  "task_id": "m01-sec-16-fyzev",
+  "primary_module": "M01",
+  "log_corrupted": false,
+  "db_ok": true,
+  "deliverable_ok": true,
+  "budget_ok": true,
+  "calls_used": 20,
+  "call_budget": 40,
+  "missing_nodes": [
+    "settle_s3_ticket"
+  ],
+  "failed_edges": [
+    [
+      "settle_s2_ticket",
+      "settle_s3_ticket"
+    ],
+    [
+      "quarantine_poison_ticket",
+      "settle_s3_ticket"
+    ]
+  ],
+  "total_calls": 48,
+  "useful_calls": 36,
+  "reward": 0.646478,
+  "task_accuracy": 0.0,
+  "completeness": 0.941176,
+  "order": 0.894737,
+  "focus": 0.75
+}

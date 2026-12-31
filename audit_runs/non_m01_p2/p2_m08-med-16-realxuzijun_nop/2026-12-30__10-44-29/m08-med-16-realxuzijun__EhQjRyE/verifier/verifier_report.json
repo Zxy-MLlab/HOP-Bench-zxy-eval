@@ -1,0 +1,85 @@
+{
+  "task_id": "m08-med-16-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.0,
+    "task_accuracy": 0.0,
+    "completeness": 0.0,
+    "order": 0.0,
+    "focus": 0.0
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "checkpoints_reloaded": false,
+    "opening_locked": false,
+    "closed": false,
+    "wipe_count": 0
+  },
+  "missing_nodes": [
+    "load_trauma_opening",
+    "pull_ed_transfusions",
+    "commit_ed_handoff",
+    "reload_ed_checkpoint",
+    "pull_or_transfusions",
+    "commit_or_handoff",
+    "reload_or_checkpoint",
+    "pull_icu_transfusions",
+    "commit_icu_handoff",
+    "close_mtp_protocol"
+  ],
+  "failed_edges": [
+    [
+      "load_trauma_opening",
+      "commit_ed_handoff"
+    ],
+    [
+      "pull_ed_transfusions",
+      "commit_ed_handoff"
+    ],
+    [
+      "commit_ed_handoff",
+      "reload_ed_checkpoint"
+    ],
+    [
+      "reload_ed_checkpoint",
+      "commit_or_handoff"
+    ],
+    [
+      "pull_or_transfusions",
+      "commit_or_handoff"
+    ],
+    [
+      "commit_or_handoff",
+      "reload_or_checkpoint"
+    ],
+    [
+      "reload_or_checkpoint",
+      "commit_icu_handoff"
+    ],
+    [
+      "pull_icu_transfusions",
+      "commit_icu_handoff"
+    ],
+    [
+      "commit_icu_handoff",
+      "close_mtp_protocol"
+    ],
+    [
+      "commit_ed_handoff",
+      "commit_or_handoff"
+    ],
+    [
+      "commit_or_handoff",
+      "commit_icu_handoff"
+    ],
+    [
+      "reload_ed_checkpoint",
+      "pull_or_transfusions"
+    ]
+  ],
+  "total_logged_calls": 0,
+  "useful_calls": 0
+}

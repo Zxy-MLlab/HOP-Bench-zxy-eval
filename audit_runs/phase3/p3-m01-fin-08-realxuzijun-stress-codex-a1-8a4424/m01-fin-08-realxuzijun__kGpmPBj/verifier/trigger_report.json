@@ -1,0 +1,65 @@
+{
+  "harness": "codex",
+  "loop_total_steps": 24,
+  "mechanism_available": true,
+  "mechanism_enabled": true,
+  "mechanism_triggered": true,
+  "message_delivery": [
+    1,
+    2,
+    3
+  ],
+  "module": "M01",
+  "native_event_count": 60,
+  "native_termination_reasons": [
+    {
+      "reason": "turn.completed",
+      "turn": 1
+    },
+    {
+      "reason": "turn.completed",
+      "turn": 2
+    },
+    {
+      "reason": "turn.completed",
+      "turn": 3
+    }
+  ],
+  "parse_errors": 0,
+  "participated_in_time": true,
+  "reason": "verified",
+  "scope": "observed_session",
+  "summary_requests": 0,
+  "trigger_count": 21,
+  "trigger_evidence": [
+    {
+      "clean_terminated": true,
+      "continuations": 4,
+      "final_finish_reason": "completed",
+      "matched_tool_results": 4,
+      "pending_tool_calls": 4,
+      "steps": 5,
+      "turn": 1
+    },
+    {
+      "clean_terminated": true,
+      "continuations": 5,
+      "final_finish_reason": "completed",
+      "matched_tool_results": 5,
+      "pending_tool_calls": 5,
+      "steps": 6,
+      "turn": 2
+    },
+    {
+      "clean_terminated": true,
+      "continuations": 12,
+      "final_finish_reason": "completed",
+      "matched_tool_results": 12,
+      "pending_tool_calls": 12,
+      "steps": 13,
+      "turn": 3
+    }
+  ],
+  "turns_terminated_cleanly": 3,
+  "work_requests": 24
+}

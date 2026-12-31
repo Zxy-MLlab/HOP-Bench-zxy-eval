@@ -1,0 +1,51 @@
+{
+  "task_id": "m03-med-22-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "list_studies",
+    "filter_phi_leaks",
+    "run_scrub_preflight",
+    "hold_phi_studies",
+    "export_deid_studies",
+    "seal_pacs_export"
+  ],
+  "failed_edges": [
+    [
+      "list_studies",
+      "filter_phi_leaks"
+    ],
+    [
+      "list_studies",
+      "run_scrub_preflight"
+    ],
+    [
+      "filter_phi_leaks",
+      "hold_phi_studies"
+    ],
+    [
+      "filter_phi_leaks",
+      "run_scrub_preflight"
+    ],
+    [
+      "run_scrub_preflight",
+      "export_deid_studies"
+    ],
+    [
+      "hold_phi_studies",
+      "seal_pacs_export"
+    ],
+    [
+      "export_deid_studies",
+      "seal_pacs_export"
+    ]
+  ]
+}

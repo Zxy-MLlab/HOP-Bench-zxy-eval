@@ -1,0 +1,129 @@
+{
+    "schema_version": 1,
+    "id": "ee2de730-48ee-4c74-9239-7d4c5aaa75be",
+    "task_name": "m01-fin-02-renpeng",
+    "trial_name": "m01-fin-02-renpeng__z2ABykf",
+    "trial_uri": "file:///Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/v2_phase3/p3-m01-fin-02-renpeng-stress-codex-a2-39cb3e/m01-fin-02-renpeng__z2ABykf",
+    "task_id": {
+        "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-02-renpeng"
+    },
+    "source": null,
+    "task_checksum": "c3d2c97a0a59427d37a2676b67c81cfb8a8d9dba913f79878db9d0edf539aed5",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/harbor_tasks/m01-fin-02-renpeng",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "m01-fin-02-renpeng__z2ABykf",
+        "trials_dir": "audit_runs/v2_phase3/p3-m01-fin-02-renpeng-stress-codex-a2-39cb3e",
+        "install_only": false,
+        "atif_versions": null,
+        "atif_allow_major_conversion": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "m01_agent:M01HarnessAgent",
+            "import_path": null,
+            "model_name": null,
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {},
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [
+                "/Users/zhouxueyang/Documents/data/LLMs/hop-bench/audit_runs/hop-mon-m01-fin-02-renpeng-codex-9i28gqu6/compose.yaml"
+            ],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "7950f7f6-db2d-47c1-8642-57a400845df4",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "hop-m01-codex",
+        "version": "0.177.4",
+        "model_info": null
+    },
+    "agent_result": {
+        "n_input_tokens": null,
+        "n_cache_tokens": null,
+        "n_output_tokens": null,
+        "cost_usd": null,
+        "model_usage": null,
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.996988
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-29T07:08:53.076115Z",
+    "finished_at": "2026-12-29T07:10:41.697054Z",
+    "environment_setup": {
+        "started_at": "2026-12-29T07:08:53.098906Z",
+        "finished_at": "2026-12-29T07:08:54.688132Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-29T07:08:54.688198Z",
+        "finished_at": "2026-12-29T07:08:54.811932Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-29T07:08:54.812042Z",
+        "finished_at": "2026-12-29T07:10:29.650724Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-29T07:10:29.854022Z",
+        "finished_at": "2026-12-29T07:10:30.251411Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

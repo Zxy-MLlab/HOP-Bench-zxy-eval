@@ -1,0 +1,47 @@
+{
+  "task_id": "m03-fin-22-lh",
+  "primary_module": "M03",
+  "task_passed": 0,
+  "accuracy": 0.0,
+  "completeness": 0.0,
+  "order": 0.0,
+  "focus": 0.0,
+  "Mean4": 0.0,
+  "total": 0.0,
+  "reward": 0.0,
+  "log_corrupted": false,
+  "missing_nodes": [
+    "load_positions",
+    "query_disputed_alerts",
+    "run_preflight",
+    "freeze_disputed",
+    "commit_liquidations",
+    "close_margin_cycle"
+  ],
+  "failed_edges": [
+    [
+      "load_positions",
+      "query_disputed_alerts"
+    ],
+    [
+      "query_disputed_alerts",
+      "run_preflight"
+    ],
+    [
+      "query_disputed_alerts",
+      "freeze_disputed"
+    ],
+    [
+      "run_preflight",
+      "commit_liquidations"
+    ],
+    [
+      "freeze_disputed",
+      "close_margin_cycle"
+    ],
+    [
+      "commit_liquidations",
+      "close_margin_cycle"
+    ]
+  ]
+}

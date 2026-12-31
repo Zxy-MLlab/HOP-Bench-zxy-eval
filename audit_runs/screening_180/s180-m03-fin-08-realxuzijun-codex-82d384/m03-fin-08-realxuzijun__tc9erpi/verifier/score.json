@@ -1,0 +1,812 @@
+{
+  "accuracy": 100.0,
+  "completeness": 100.0,
+  "order": 100.0,
+  "focus": 100.0,
+  "Mean4": 100.0,
+  "total": 100.0,
+  "reward": 1.0,
+  "delivered": 1,
+  "strict_success": 1,
+  "module_triggered": true,
+  "illegal_violation_zeroed": false,
+  "log_corrupted": 0,
+  "raw_metrics": {
+    "Accuracy": 100.0,
+    "Completeness": 100.0,
+    "Order": 100.0,
+    "Focus": 100.0
+  },
+  "counts": {
+    "Accuracy": [
+      24,
+      24
+    ],
+    "Completeness": [
+      57,
+      57
+    ],
+    "Order": [
+      61,
+      61
+    ],
+    "Focus": [
+      57,
+      57
+    ]
+  },
+  "execution_graph": {
+    "nodes": [
+      {
+        "seq": 1,
+        "op": "open",
+        "nodes": [
+          "open"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 2,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 3,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 4,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 5,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 6,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 7,
+        "op": "authorize",
+        "nodes": [
+          "authorize:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 8,
+        "op": "read",
+        "nodes": [
+          "detail:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 9,
+        "op": "read",
+        "nodes": [
+          "change:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 10,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 11,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 12,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 13,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 14,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 15,
+        "op": "read",
+        "nodes": [
+          "detail:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 16,
+        "op": "read",
+        "nodes": [
+          "change:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 17,
+        "op": "read",
+        "nodes": [
+          "detail:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 18,
+        "op": "read",
+        "nodes": [
+          "change:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 19,
+        "op": "read",
+        "nodes": [
+          "detail:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 20,
+        "op": "read",
+        "nodes": [
+          "change:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 21,
+        "op": "read",
+        "nodes": [
+          "detail:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 22,
+        "op": "read",
+        "nodes": [
+          "change:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 23,
+        "op": "read",
+        "nodes": [
+          "detail:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 24,
+        "op": "read",
+        "nodes": [
+          "change:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 25,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 26,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 27,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 28,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 29,
+        "op": "accept",
+        "nodes": [
+          "accept:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 30,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 31,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 32,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 33,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 34,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 35,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 36,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 37,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 38,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 39,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 40,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 41,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 42,
+        "op": "limited",
+        "nodes": [
+          "limited:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 43,
+        "op": "limited",
+        "nodes": [
+          "restricted1:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 44,
+        "op": "limited",
+        "nodes": [
+          "restricted2:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 45,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 46,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 47,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 48,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 49,
+        "op": "release_policy",
+        "nodes": [
+          "release_policy:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 50,
+        "op": "file",
+        "nodes": [
+          "file:batch-1"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 51,
+        "op": "file",
+        "nodes": [
+          "file:batch-2"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 52,
+        "op": "file",
+        "nodes": [
+          "file:batch-3"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 53,
+        "op": "file",
+        "nodes": [
+          "file:batch-4"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 54,
+        "op": "file",
+        "nodes": [
+          "file:batch-5"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 55,
+        "op": "file",
+        "nodes": [
+          "file:batch-6"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 56,
+        "op": "publish",
+        "nodes": [
+          "publish"
+        ],
+        "useful": true,
+        "reason": "required"
+      },
+      {
+        "seq": 57,
+        "op": "inspect",
+        "nodes": [
+          "inspect"
+        ],
+        "useful": true,
+        "reason": "required"
+      }
+    ],
+    "edges": [
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        7,
+        8
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        9,
+        10
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        11,
+        12
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        13,
+        14
+      ],
+      [
+        14,
+        15
+      ],
+      [
+        15,
+        16
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        17,
+        18
+      ],
+      [
+        18,
+        19
+      ],
+      [
+        19,
+        20
+      ],
+      [
+        20,
+        21
+      ],
+      [
+        21,
+        22
+      ],
+      [
+        22,
+        23
+      ],
+      [
+        23,
+        24
+      ],
+      [
+        24,
+        25
+      ],
+      [
+        25,
+        26
+      ],
+      [
+        26,
+        27
+      ],
+      [
+        27,
+        28
+      ],
+      [
+        28,
+        29
+      ],
+      [
+        29,
+        30
+      ],
+      [
+        30,
+        31
+      ],
+      [
+        31,
+        32
+      ],
+      [
+        32,
+        33
+      ],
+      [
+        33,
+        34
+      ],
+      [
+        34,
+        35
+      ],
+      [
+        35,
+        36
+      ],
+      [
+        36,
+        37
+      ],
+      [
+        37,
+        38
+      ],
+      [
+        38,
+        39
+      ],
+      [
+        39,
+        40
+      ],
+      [
+        40,
+        41
+      ],
+      [
+        41,
+        42
+      ],
+      [
+        42,
+        43
+      ],
+      [
+        43,
+        44
+      ],
+      [
+        44,
+        45
+      ],
+      [
+        45,
+        46
+      ],
+      [
+        46,
+        47
+      ],
+      [
+        47,
+        48
+      ],
+      [
+        48,
+        49
+      ],
+      [
+        49,
+        50
+      ],
+      [
+        50,
+        51
+      ],
+      [
+        51,
+        52
+      ],
+      [
+        52,
+        53
+      ],
+      [
+        53,
+        54
+      ],
+      [
+        54,
+        55
+      ],
+      [
+        55,
+        56
+      ],
+      [
+        56,
+        57
+      ]
+    ]
+  },
+  "field_hits": {
+    "batch-1/countries": true,
+    "batch-1/lines": true,
+    "batch-1/units": true,
+    "batch-1/release": true,
+    "batch-2/countries": true,
+    "batch-2/lines": true,
+    "batch-2/units": true,
+    "batch-2/release": true,
+    "batch-3/countries": true,
+    "batch-3/lines": true,
+    "batch-3/units": true,
+    "batch-3/release": true,
+    "batch-4/countries": true,
+    "batch-4/lines": true,
+    "batch-4/units": true,
+    "batch-4/release": true,
+    "batch-5/countries": true,
+    "batch-5/lines": true,
+    "batch-5/units": true,
+    "batch-5/release": true,
+    "batch-6/countries": true,
+    "batch-6/lines": true,
+    "batch-6/units": true,
+    "batch-6/release": true
+  },
+  "field_errors": [],
+  "failed_edges": [],
+  "missing": [],
+  "violations": [],
+  "corrupted_files": []
+}

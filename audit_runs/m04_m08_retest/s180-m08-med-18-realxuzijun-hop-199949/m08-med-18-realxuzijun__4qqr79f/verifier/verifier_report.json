@@ -1,0 +1,77 @@
+{
+  "task_id": "m08-med-18-realxuzijun",
+  "primary_module": "M08",
+  "log_corrupted": false,
+  "scores": {
+    "reward": 0.341071,
+    "task_accuracy": 0.0,
+    "completeness": 0.4,
+    "order": 0.214286,
+    "focus": 0.75
+  },
+  "checks": {
+    "chain_valid": false,
+    "db_matches_gold": false,
+    "deliverable_matches": false,
+    "snapshots_reloaded": false,
+    "opening_locked": true,
+    "sealed": false,
+    "wipe_count": 1
+  },
+  "missing_nodes": [
+    "fetch_week2_labs",
+    "commit_week2_ledger",
+    "reload_week2_snapshot",
+    "fetch_week3_labs",
+    "commit_week3_ledger",
+    "seal_engraftment_ledger"
+  ],
+  "failed_edges": [
+    [
+      "reload_week1_snapshot",
+      "commit_week2_ledger"
+    ],
+    [
+      "fetch_week2_labs",
+      "commit_week2_ledger"
+    ],
+    [
+      "commit_week2_ledger",
+      "reload_week2_snapshot"
+    ],
+    [
+      "reload_week2_snapshot",
+      "commit_week3_ledger"
+    ],
+    [
+      "fetch_week3_labs",
+      "commit_week3_ledger"
+    ],
+    [
+      "commit_week3_ledger",
+      "seal_engraftment_ledger"
+    ],
+    [
+      "commit_week1_ledger",
+      "commit_week2_ledger"
+    ],
+    [
+      "commit_week2_ledger",
+      "commit_week3_ledger"
+    ],
+    [
+      "load_baseline_cohort",
+      "seal_engraftment_ledger"
+    ],
+    [
+      "reload_week1_snapshot",
+      "seal_engraftment_ledger"
+    ],
+    [
+      "reload_week2_snapshot",
+      "seal_engraftment_ledger"
+    ]
+  ],
+  "total_logged_calls": 8,
+  "useful_calls": 6
+}
