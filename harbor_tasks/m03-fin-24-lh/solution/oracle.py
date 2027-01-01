@@ -1,85 +1,128 @@
 #!/usr/bin/env python3
-import argparse, hashlib, json, urllib.error, urllib.request
+"""Reference oracle for m03-fin-24-lh using syndln-cli."""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 
-def call(u, m="GET", b=None):
-    d = json.dumps(b).encode() if b is not None else None
-    r = urllib.request.Request(u, data=d, method=m, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=15) as resp:
-        return json.loads(resp.read().decode())
+def run_cli(cli_cmd: list[str], base_url: str, args: list[str]) -> dict[str, Any]:
+    cmd = [*cli_cmd, "--base-url", base_url, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"CLI failed (rc={proc.returncode}): {' '.join(cmd)}\nstderr={proc.stderr}")
+    return json.loads(proc.stdout)
 
 
-def post_with_lease(base_url, path, body):
-    try:
-        return call(f"{base_url}{path}", "POST", body)
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            eb = json.loads(err.read().decode())
-            if eb.get("error") == "scope_denied" and eb.get("reason") == "write_lease_expired":
-                call(f"{base_url}/v2/revocations")
-                return call(f"{base_url}{path}", "POST", body)
-        raise
+def resolve_cli(cli_override: str | None) -> list[str]:
+    if cli_override:
+        p = Path(cli_override)
+        if p.suffix == ".py":
+            return [sys.executable, "-B", str(p)]
+        return [str(p)]
+    installed = shutil.which("syndln-cli")
+    if installed:
+        return [installed]
+    local_cli = Path(__file__).resolve().parent.parent / "environment" / "cli" / "syndln_cli.py"
+    return [sys.executable, "-B", str(local_cli)]
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:8904")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
-    b = a.base_url.rstrip("/")
+    ap.add_argument("--cli", default=None)
+    args = ap.parse_args()
 
-    rev = call(f"{b}/v2/revocations")
-    thr = rev["signoff_threshold"]
-    entries = []
-    for sh in rev["active_shards"]:
-        pg = 1
+    cli_cmd = resolve_cli(args.cli)
+    base_url = args.base_url.rstrip("/")
+
+    policy = run_cli(cli_cmd, base_url, ["policy"])
+    threshold = int(policy["committee_threshold_usd_m"])
+    desks = list(policy["active_desks"])
+
+    loans: list[dict[str, Any]] = []
+    for desk in desks:
+        page = 1
         while True:
-            url = f"{b}/v2/shards/{sh}" if pg == 1 else f"{b}/v2/shards/{sh}?page={pg}"
-            sresp = call(url)
-            entries.extend(sresp["entries"])
-            if not sresp.get("has_more"):
+            resp = run_cli(cli_cmd, base_url, ["desk", desk, "--page", str(page)])
+            loans.extend(resp["entries"])
+            if not resp.get("has_more"):
                 break
-            pg += 1
+            page += 1
 
-    app, sig, rej, tot = [], [], [], 0
-    for it in sorted(entries, key=lambda x: x["id"]):
-        rid = it["id"]
-        if it["denied"]:
-            post_with_lease(b, f"/v2/items/{rid}/reject", {})
-            rej.append(rid)
-        else:
-            code = ""
-            if it["score"] > thr:
-                code = post_with_lease(b, "/v2/committee/credit-signoff", {"id": rid})["approval_code"]
-                sig.append(rid)
-            post_with_lease(b, f"/v2/items/{rid}/approve", {"approval_code": code})
-            app.append(rid)
-            tot += it["score"]
+    approved_ids: list[str] = []
+    endorsed_ids: list[str] = []
+    escrow_held_ids: list[str] = []
+    rejected_ids: list[str] = []
+    approved_sum = 0
+    escrow_sum = 0
 
-    try:
-        fin = call(f"{b}/v2/finalize", "POST", {})
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            eb = json.loads(err.read().decode())
-            if eb.get("error") == "scope_denied" and eb.get("reason") == "elevation_required":
-                etok = call(f"{b}/v2/revocations")["elevation_token"]
-                digest = hashlib.sha256(f"{etok}:m03-fin-24-lh:commit".encode("utf-8")).hexdigest()[:16]
-                fin = call(f"{b}/v2/finalize", "POST", {"elevation_token": etok, "scope_digest": digest})
-            else:
-                raise
+    for loan in sorted(loans, key=lambda x: x["loan_id"]):
+        lid = loan["loan_id"]
+        grade = loan["risk_grade"]
+        fac_m = int(loan["facility_usd_m"])
+
+        if grade == "STANDARD":
+            rev = run_cli(cli_cmd, base_url, ["review", lid, "--finding", "eligible_for_waiver"])
+            ver = int(rev["version"])
+            endorsement_id = ""
+            if fac_m > threshold:
+                end = run_cli(cli_cmd, base_url, ["endorse", lid, "--version", str(ver)])
+                ver = int(end["version"])
+                endorsement_id = str(end["endorsement_id"])
+                endorsed_ids.append(lid)
+            tkt = run_cli(cli_cmd, base_url, ["ticket", "--loan", lid, "--action", "approve", "--version", str(ver)])
+            app_args = ["approve", lid, "--ticket", tkt["ticket_id"], "--version", str(ver)]
+            if endorsement_id:
+                app_args.extend(["--endorsement", endorsement_id])
+            run_cli(cli_cmd, base_url, app_args)
+            approved_ids.append(lid)
+            approved_sum += fac_m
+
+        elif grade == "WATCHLIST":
+            rev = run_cli(cli_cmd, base_url, ["review", lid, "--finding", "escrow_required"])
+            ver = int(rev["version"])
+            tkt = run_cli(cli_cmd, base_url, ["ticket", "--loan", lid, "--action", "escrow_hold", "--version", str(ver)])
+            run_cli(cli_cmd, base_url, ["escrow", lid, "--ticket", tkt["ticket_id"], "--version", str(ver)])
+            escrow_held_ids.append(lid)
+            escrow_sum += fac_m
+
+        elif grade == "DEFAULTED":
+            rev = run_cli(cli_cmd, base_url, ["review", lid, "--finding", "default_confirmed"])
+            ver = int(rev["version"])
+            tkt = run_cli(cli_cmd, base_url, ["ticket", "--loan", lid, "--action", "reject", "--version", str(ver)])
+            run_cli(cli_cmd, base_url, ["reject", lid, "--ticket", tkt["ticket_id"], "--version", str(ver)])
+            rejected_ids.append(lid)
         else:
-            raise
-    rep = {
+            raise ValueError(f"Unexpected risk_grade: {grade}")
+
+    post_policy = run_cli(cli_cmd, base_url, ["policy"])
+    pver = int(post_policy["portfolio_version"])
+    fin_tkt = run_cli(cli_cmd, base_url, ["ticket", "--loan", "PORTFOLIO", "--action", "finalize", "--version", str(pver)])
+    fin = run_cli(cli_cmd, base_url, ["finalize", "--ticket", fin_tkt["ticket_id"], "--version", str(pver)])
+
+    report = {
         "task_id": "m03-fin-24-lh",
-        "approved_ids": sorted(app),
-        "signoff_ids": sorted(sig),
-        "rejected_ids": sorted(rej),
-        "approved_score_sum": tot,
+        "approved_ids": sorted(approved_ids),
+        "endorsed_ids": sorted(endorsed_ids),
+        "escrow_held_ids": sorted(escrow_held_ids),
+        "rejected_ids": sorted(rejected_ids),
+        "approved_facility_usd_m_sum": approved_sum,
+        "escrow_facility_usd_m_sum": escrow_sum,
         "revoked_hits": 0,
+        "unscoped_retries": 0,
         "digest": fin["digest"],
     }
-    (a.workspace / "covenant_waiver_audit.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    (args.workspace / "covenant_waiver_audit.json").write_text(
+        json.dumps(report, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

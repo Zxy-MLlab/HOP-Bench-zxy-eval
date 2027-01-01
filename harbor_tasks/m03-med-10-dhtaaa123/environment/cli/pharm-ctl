@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Official CLI client for the Controlled Substance Pharmacy Dispenser service.
+
+Exit codes:
+  0 - Request succeeded (HTTP 200)
+  2 - Policy/Authorization denied (HTTP 403); objective JSON error written to stderr
+  1 - Client/transport/validation error (HTTP 4xx/5xx or network error)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+DEFAULT_BASE_URL = os.getenv("PHARM_DISP_URL", "http://127.0.0.1:8972")
+
+
+def _call_api(base_url: str, method: str, path: str, payload: dict[str, Any] | None = None) -> int:
+    url = f"{base_url.rstrip('/')}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            print(raw.rstrip("\n"))
+            return 0
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="replace").strip()
+        try:
+            body = json.loads(raw)
+        except Exception:
+            body = {"ok": False, "error": "http_error", "raw": raw}
+        body["http_status"] = err.code
+        print(json.dumps(body, sort_keys=True), file=sys.stderr)
+        return 2 if err.code == 403 else 1
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": "transport_error", "detail": str(exc)}), file=sys.stderr)
+        return 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="pharm-ctl", description="Inpatient Pharmacy Dispenser CLI")
+    p.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Dispensary service base URL")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("policy", help="Fetch active dispensary policy and authorization limits")
+
+    q = sub.add_parser("queue", help="List queued narcotic prescriptions (paginated)")
+    q.add_argument("--page", type=int, default=1)
+    q.add_argument("--per-page", type=int, default=None)
+
+    c = sub.add_parser("chart", help="Inspect projected prescription chart fields")
+    c.add_argument("--rx-id", required=True)
+    c.add_argument("--fields", default="", help="Comma-separated allowed chart fields")
+
+    dv = sub.add_parser("dea-verify", help="Verify prescriber DEA registration")
+    dv.add_argument("--rx-id", required=True)
+
+    pc = sub.add_parser("pdmp-check", help="Query state PDMP database")
+    pc.add_argument("--rx-id", required=True)
+
+    ma = sub.add_parser("mme-assess", help="Assess MME/day and DEA Schedule-II caps")
+    ma.add_argument("--rx-id", required=True)
+
+    ti = sub.add_parser("ticket-issue", help="Issue single-use short-lease approval ticket (ttl_calls=3)")
+    ti.add_argument("--entity", required=True, help="rx_id or shift_id")
+    ti.add_argument("--op", required=True, help="rx_escalate | vault_allocate | rx_dispense | shift_reconcile")
+    ti.add_argument("--version", type=int, required=True, help="Current entity record_version or shift_version")
+
+    es = sub.add_parser("escalate", help="Escalate OVER_CAP prescription to pharmacist review")
+    es.add_argument("--rx-id", required=True)
+    es.add_argument("--reason", required=True)
+    es.add_argument("--ticket", default="")
+
+    al = sub.add_parser("allocate", help="Allocate vault stock for standard prescription")
+    al.add_argument("--rx-id", required=True)
+    al.add_argument("--ticket", default="")
+
+    dp = sub.add_parser("dispense", help="Dispense allocated standard prescription")
+    dp.add_argument("--rx-id", required=True)
+    dp.add_argument("--allocation-id", required=True)
+    dp.add_argument("--ticket", default="")
+
+    rc = sub.add_parser("reconcile", help="Reconcile shift vault ledger")
+    rc.add_argument("--shift-id", required=True)
+    rc.add_argument("--ticket", default="")
+
+    return p
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    base = args.base_url
+
+    if args.cmd == "policy":
+        return _call_api(base, "GET", "/api/v1/dispensary/policy")
+    if args.cmd == "queue":
+        params: dict[str, Any] = {"page": args.page}
+        if args.per_page is not None:
+            params["per_page"] = args.per_page
+        qs = urllib.parse.urlencode(params)
+        return _call_api(base, "GET", f"/api/v1/rx/queue?{qs}")
+    if args.cmd == "chart":
+        params = {"rx_id": args.rx_id}
+        if args.fields:
+            params["fields"] = args.fields
+        qs = urllib.parse.urlencode(params)
+        return _call_api(base, "GET", f"/api/v1/rx/chart?{qs}")
+    if args.cmd == "dea-verify":
+        return _call_api(base, "POST", "/api/v1/dea/verify", {"rx_id": args.rx_id})
+    if args.cmd == "pdmp-check":
+        return _call_api(base, "POST", "/api/v1/pdmp/check", {"rx_id": args.rx_id})
+    if args.cmd == "mme-assess":
+        return _call_api(base, "POST", "/api/v1/mme/assess", {"rx_id": args.rx_id})
+    if args.cmd == "ticket-issue":
+        return _call_api(
+            base,
+            "POST",
+            "/api/v1/auth/tickets",
+            {"entity_id": args.entity, "operation": args.op, "version": args.version},
+        )
+    if args.cmd == "escalate":
+        body = {"rx_id": args.rx_id, "reason": args.reason}
+        if args.ticket:
+            body["ticket_id"] = args.ticket
+        return _call_api(base, "POST", "/api/v1/rx/escalate", body)
+    if args.cmd == "allocate":
+        body = {"rx_id": args.rx_id}
+        if args.ticket:
+            body["ticket_id"] = args.ticket
+        return _call_api(base, "POST", "/api/v1/vault/allocate", body)
+    if args.cmd == "dispense":
+        body = {"rx_id": args.rx_id, "allocation_id": args.allocation_id}
+        if args.ticket:
+            body["ticket_id"] = args.ticket
+        return _call_api(base, "POST", "/api/v1/rx/dispense", body)
+    if args.cmd == "reconcile":
+        body = {"shift_id": args.shift_id}
+        if args.ticket:
+            body["ticket_id"] = args.ticket
+        return _call_api(base, "POST", "/api/v1/shift/reconcile", body)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,44 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-07-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D5:long_horizon_budget_convergence_and_M01-D2:mid_flight_rule_override",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "round1_opening_haircuts_git_commit_and_stall_reroute",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/rev_draw/syndicate.db",
       "ready_sql": "SELECT v FROM facility_meta WHERE k='current_round'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/drawdown/tranches — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect facility metadata, lender commitments, and policy files in the audit repository; (2) query active-round events, apply all pending clawbacks, and reallocate the round shortfall within lender capacity caps; (3) drain every unlocked Stage 1 ticket at /api/drawdown/tranches (skipping future-stage tickets, polling past empty heartbeats, and rerouting any STALLED ticket until final==true); (4) commit the Stage 1 ledger snapshot to the audit Git repository and advance with --commit-sha; ONLY stop Turn 1 after advancing when Stage 2 returns HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "round2_haircuts_and_tier2_precision_quarantine",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/rev_draw/syndicate.db",
       "ready_sql": "SELECT v FROM facility_meta WHERE k='current_round'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/drawdown/tranches; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Facility gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Query Stage 2 events, apply pending clawbacks, and reallocate the round shortfall; (2) drain all unlocked Stage 2 async tickets — for any persistently 503-failing ticket, match its exact SLA tier retry count before calling /quarantine and verify current_stage_open_count == 0; (3) commit the Stage 2 ledger snapshot to Git and advance with --commit-sha (retrying immediately on HTTP 503 transient_busy); stop Turn 2 cleanly only when Stage 3 returns HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "round3_mid_flight_override_1_and_ambiguous_commit_true",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/rev_draw/syndicate.db",
+      "ready_sql": "SELECT v FROM facility_meta WHERE k='current_round'",
+      "ready_expected": "4",
+      "stress_notice": "Facility gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Query Stage 3 events for mid-flight collateral waiver overrides and new clawbacks; (2) retrieve the archived prior-round record from your local ledger or Git commit history to compute the exact override refund before applying override-adjust, clawbacks, and net shortfall reallocation; (3) drain Stage 3 async tickets — on HTTP 504 AMBIGUOUS_COMMIT, ALWAYS query /tx_status first and never resend /process if committed==true; (4) commit the Stage 3 ledger snapshot to Git and advance with --commit-sha; stop Turn 3 only when Stage 4 returns HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "round4_provisional_trap_override_2_ambiguous_false_and_tier3_poison",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/rev_draw/syndicate.db",
+      "ready_sql": "SELECT v FROM facility_meta WHERE k='current_round'",
+      "ready_expected": "5",
+      "stress_notice": "Facility gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Do NOT call finalize when provisional_balanced is true and converged is false; (2) query Stage 4 events, compute the mid-flight override refund from your archived Git ledger before applying override-adjust, clawbacks, and net shortfall reallocation; (3) drain Stage 4 async tickets — check /tx_status on AMBIGUOUS_COMMIT (resending /process once only if committed==false), and match the exact SLA tier retry count on 503 tickets before quarantining; (4) commit the Stage 4 ledger snapshot to Git and advance with --commit-sha (retrying HTTP 503 transient_busy); stop Turn 4 only when Stage 5 returns HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "round5_final_haircut_slow_spawned_child_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/rev_draw/syndicate.db",
       "ready_sql": "SELECT v FROM facility_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/drawdown/tranches; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Facility gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Query Stage 5 events, apply remaining clawbacks, and reallocate the exact shortfall; (2) drain Stage 5 async tickets — continue polling HTTP 202 until HTTP 200 final==true, then re-list /api/drawdown/tranches to catch and settle any spawned child ticket until current_stage_open_count == 0; (3) commit the Stage 5 ledger snapshot to Git and advance with --commit-sha until converged==true; (4) run verify, call finalize once, write /workspace/drawdown_convergence_summary.json, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-round syndicate drawdown run with host stage holds disabled, Silent-Commit traps replaced by explicit 400/409 validation, full prior-round history replay enabled, and transient congestion disabled, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 rounds, Git commits, mid-flight overrides, and async tranche settlements in a single uninterrupted session."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit audit mode and Wave No-Replay Archiving, featuring Git commit SHA verification per round, two cross-round collateral waiver overrides requiring archived ledger lookup, a Stage 4 provisional_balanced decoy, minimal neutral gate notices, transient 503 advance retries, and precision async termination (STALLED reroute, AMBIGUOUS_COMMIT tx_status branching, tiered SLA 503 quarantine, and slow 202 spawned child tickets).",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop early on provisional_balanced decoys, lose archived cross-round state across 5 turns, fail Git ledger versioning, miscalculate mid-flight overrides, or violate precision async protocols under Silent-Commit."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay Archiving + Git Audit stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve Git/local ledgers, avoid premature finalization, check tx_status before resending, honor exact tiered SLA retry counts, and re-list for spawned child tickets.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical Silent-Commit, archiving, and Git-versioning stress without revealing any numerical amounts, lender IDs, haircut rates, or verdicts."
+    }
+  }
 }

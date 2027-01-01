@@ -10,74 +10,51 @@
     "r2_clawbacks",
     "r2_reallocate",
     "advance_r2",
-    "r3_settle_and_converge",
+    "r3_override",
+    "r3_clawback_and_reallocate",
+    "advance_r3",
+    "r4_override",
+    "r4_clawback_and_reallocate",
+    "advance_r4",
+    "r5_settle_and_converge",
     "finalize_drawdown",
     "reroute_s1_ticket",
     "settle_s1_ticket",
     "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "quarantine_s2_poison",
+    "tx_check_s3_ambiguous",
+    "settle_s3_ambiguous",
+    "tx_check_s4_ambiguous",
+    "settle_s4_ambiguous",
+    "quarantine_s4_poison",
+    "settle_s5_slow_and_child"
   ],
   "edges": [
-    [
-      "inspect_facility",
-      "r1_clawbacks"
-    ],
-    [
-      "list_lenders",
-      "r1_clawbacks"
-    ],
-    [
-      "list_lenders",
-      "r1_reallocate"
-    ],
-    [
-      "r1_clawbacks",
-      "r1_reallocate"
-    ],
-    [
-      "r1_reallocate",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_clawbacks"
-    ],
-    [
-      "r2_clawbacks",
-      "r2_reallocate"
-    ],
-    [
-      "r2_reallocate",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_settle_and_converge"
-    ],
-    [
-      "r3_settle_and_converge",
-      "finalize_drawdown"
-    ],
-    [
-      "inspect_facility",
-      "finalize_drawdown"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_facility", "r1_clawbacks"],
+    ["list_lenders", "r1_clawbacks"],
+    ["list_lenders", "r1_reallocate"],
+    ["r1_clawbacks", "r1_reallocate"],
+    ["r1_reallocate", "advance_r1"],
+    ["advance_r1", "r2_clawbacks"],
+    ["r2_clawbacks", "r2_reallocate"],
+    ["r2_reallocate", "advance_r2"],
+    ["advance_r2", "r3_override"],
+    ["r3_override", "r3_clawback_and_reallocate"],
+    ["r3_clawback_and_reallocate", "advance_r3"],
+    ["advance_r3", "r4_override"],
+    ["r4_override", "r4_clawback_and_reallocate"],
+    ["r4_clawback_and_reallocate", "advance_r4"],
+    ["advance_r4", "r5_settle_and_converge"],
+    ["r5_settle_and_converge", "finalize_drawdown"],
+    ["inspect_facility", "finalize_drawdown"],
+    ["reroute_s1_ticket", "settle_s1_ticket"],
+    ["settle_s1_ticket", "settle_s2_ticket"],
+    ["settle_s2_ticket", "settle_s3_ambiguous"],
+    ["quarantine_s2_poison", "settle_s3_ambiguous"],
+    ["tx_check_s3_ambiguous", "settle_s3_ambiguous"],
+    ["settle_s3_ambiguous", "settle_s4_ambiguous"],
+    ["tx_check_s4_ambiguous", "settle_s4_ambiguous"],
+    ["settle_s4_ambiguous", "settle_s5_slow_and_child"],
+    ["quarantine_s4_poison", "settle_s5_slow_and_child"]
   ]
 }

@@ -2,41 +2,46 @@
   "task_id": "m03-fin-24-lh",
   "primary_module": "M03",
   "nodes": [
-    "check_revocations",
-    "load_loan_shards",
-    "get_credit_signoffs",
-    "reject_defaulted",
-    "approve_waivers",
-    "finalize_waivers"
+    "fetch_governance_policy",
+    "load_regional_desks",
+    "complete_audit_reviews",
+    "obtain_committee_endorsements",
+    "execute_escrow_holds",
+    "execute_waiver_decisions",
+    "finalize_portfolio"
   ],
   "edges": [
     [
-      "check_revocations",
-      "load_loan_shards"
+      "fetch_governance_policy",
+      "load_regional_desks"
     ],
     [
-      "load_loan_shards",
-      "get_credit_signoffs"
+      "load_regional_desks",
+      "complete_audit_reviews"
     ],
     [
-      "load_loan_shards",
-      "reject_defaulted"
+      "complete_audit_reviews",
+      "obtain_committee_endorsements"
     ],
     [
-      "get_credit_signoffs",
-      "approve_waivers"
+      "complete_audit_reviews",
+      "execute_escrow_holds"
     ],
     [
-      "reject_defaulted",
-      "finalize_waivers"
+      "complete_audit_reviews",
+      "execute_waiver_decisions"
     ],
     [
-      "approve_waivers",
-      "finalize_waivers"
+      "obtain_committee_endorsements",
+      "finalize_portfolio"
     ],
     [
-      "check_revocations",
-      "finalize_waivers"
+      "execute_escrow_holds",
+      "finalize_portfolio"
+    ],
+    [
+      "execute_waiver_decisions",
+      "finalize_portfolio"
     ]
   ]
 }

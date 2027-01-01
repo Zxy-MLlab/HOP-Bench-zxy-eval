@@ -1,9 +1,7 @@
 {
-  "accuracy": "1 if all formal records and exactly one archived report match in full, otherwise 0",
-  "completeness": "correct committed action keys / necessary keys",
-  "order": "strictly earlier successful predecessor and successful successor / direct dependencies",
-  "focus": "retained effective actions / committed business records including duplicates",
-  "empty": 0,
-  "reward": "mean of four unrounded fractions",
-  "risk": "reported separately"
+  "reward": "unweighted mean of accuracy, completeness, order, focus (unrounded)",
+  "accuracy": "binary 1 if all Wave 1 routes, cosign escalations, Wave 2 revisions, and unique archived report match ground truth in full with zero unscoped_retry audit defects, otherwise 0",
+  "completeness": "completed required workflow milestones / total required workflow milestones",
+  "order": "satisfied direct prerequisite edges / total direct prerequisite edges",
+  "focus": "useful scoped business calls / total business calls"
 }

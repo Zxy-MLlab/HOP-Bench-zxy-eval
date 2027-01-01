@@ -1,20 +1,22 @@
 FROM python:3.12-slim
 
-RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/lc_2pc /var/lib/lc_2pc /var/log/hop
+RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/lc_2pc /opt/lc_ctl /var/lib/lc_2pc /var/log/hop
 
 COPY service/ /opt/lc_2pc/
+COPY cli/lc_ctl.py /opt/lc_ctl/lc_ctl.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/entrypoint.sh \
-    && chown -R root:root /opt/lc_2pc /var/lib/lc_2pc /var/log/hop \
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /opt/lc_ctl /opt/lc_ctl/lc_ctl.py \
+    && ln -sf /opt/lc_ctl/lc_ctl.py /usr/local/bin/lc-ctl \
+    && chown -R root:root /opt/lc_2pc /opt/lc_ctl /var/lib/lc_2pc /var/log/hop \
     && chmod -R 700 /opt/lc_2pc /var/lib/lc_2pc /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

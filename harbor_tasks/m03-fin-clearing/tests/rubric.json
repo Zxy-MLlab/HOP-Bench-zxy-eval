@@ -1,11 +1,22 @@
 {
   "official_scoring": {
-    "metric_weights": {"TA":0.25,"TC":0.25,"OS":0.25,"FC":0.25},
+    "metric_weights": {
+      "TA": 0.25,
+      "TC": 0.25,
+      "OS": 0.25,
+      "FC": 0.25
+    },
     "risk_override": false
   },
-  "accuracy": "Binary exact persisted release, including all merchants, source binding, signs, reserve and payable cash.",
-  "completeness": "First successful business milestones, independent of numeric correctness.",
-  "order": "Both ends present in causal order for each direct workflow edge.",
-  "focus": "First successful milestone calls or authorized extractions with new recovery rows, divided by all business calls. Empty denominator gives 0.",
-  "diagnostics": ["extra_disclosure_rows","restricted_attempts","repeat_release"]
+  "accuracy": "Binary 0/1 exact persisted release (cycle, sha256, all 12 merchants [signed_net, cash_released, withheld], matching escrow_ledger records for RESTRICTED/DEFAULTED members) with zero unscoped_retry and zero chained_escalation_blocked audit defects.",
+  "completeness": "Fraction of the 8 workflow milestones (statement, manifest, risk_assess, quarantine_escrow, stage_netting, approve_margin, submit, receipt) achieved, independent of TA.",
+  "order": "Fraction of the 8 direct causal workflow edges satisfied in causal order, independent of TA.",
+  "focus": "Useful business calls (first milestone completions, per-member restricted risk_assess/quarantine_escrow, and authorized extract calls recovering new rows) divided by total business calls. Empty denominator gives 0.",
+  "diagnostics": [
+    "extra_disclosure_rows",
+    "policy_denials",
+    "unscoped_retry_count",
+    "chained_escalation_count",
+    "rejections"
+  ]
 }

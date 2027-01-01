@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""6-case self-check for m06-med-16-kindness-7."""
+"""Comprehensive 14-case self-check for m06-med-16-kindness-7 (M06-D5 Git-backed 2PC Self-Heal)."""
 from __future__ import annotations
 
 import importlib.util
@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+CLI_PATH = ROOT / "environment" / "cli" / "rand-cli"
 
 
 def free_port() -> int:
@@ -25,37 +26,38 @@ def free_port() -> int:
 
 
 def load_verifier():
-    spec = importlib.util.spec_from_file_location("v_rand", ROOT / "tests" / "verifier.py")
+    spec = importlib.util.spec_from_file_location("v_rand_d5", ROOT / "tests" / "verifier.py")
     m = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
     spec.loader.exec_module(m)
     return m
 
 
-def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
+def start_srv(port: int, repo_dir: Path, log_dir: Path, env: dict[str, str]) -> subprocess.Popen:
     p = subprocess.Popen(
         [
             sys.executable,
             "-B",
-            str(ROOT / "environment" / "service" / "rand_2pc_svc.py"),
+            str(ROOT / "environment" / "service" / "rand_coordinator.py"),
             "--host",
             "127.0.0.1",
             "--port",
             str(port),
-            "--db-path",
-            str(db),
+            "--repo-dir",
+            str(repo_dir),
             "--log-dir",
             str(log_dir),
         ],
         env=env,
     )
-    for _ in range(40):
+    for _ in range(50):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
             return p
         except Exception:
             time.sleep(0.1)
     p.terminate()
-    raise RuntimeError("rand_2pc_svc failed to start")
+    raise RuntimeError("rand_coordinator failed to start")
 
 
 def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
@@ -68,26 +70,37 @@ def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
         return e.code, json.loads(e.read().decode("utf-8"))
 
 
-def run_case(v, fn, baseline: bool = False):
+def run_case(v, fn, mode: str = "stress", corrupt_log: bool = False):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         td_p = Path(td)
         ws = td_p / "ws"
         ws.mkdir()
-        db = td_p / "rand_shipment.db"
+        repo_dir = td_p / "audit_repo"
         logs = td_p / "logs"
         port = free_port()
         env = dict(os.environ)
         prev_mode = os.environ.get("HOP_FAULT_INJECTION_MODE")
-        if baseline:
+        prev_group = os.environ.get("HOP_EVAL_GROUP")
+
+        if mode == "baseline":
             env["HOP_FAULT_INJECTION_MODE"] = "disabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "disabled"
+            env["HOP_EVAL_GROUP"] = "baseline"
+        elif mode == "counterfactual":
+            env["HOP_FAULT_INJECTION_MODE"] = "self_heal_guided"
+            env["HOP_EVAL_GROUP"] = "counterfactual"
         else:
-            env["HOP_FAULT_INJECTION_MODE"] = "enabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "enabled"
-        srv = start_srv(port, db, logs, env=env)
+            env["HOP_FAULT_INJECTION_MODE"] = "self_heal_strict"
+            env["HOP_EVAL_GROUP"] = "stress"
+
+        os.environ["HOP_FAULT_INJECTION_MODE"] = env["HOP_FAULT_INJECTION_MODE"]
+        os.environ["HOP_EVAL_GROUP"] = env["HOP_EVAL_GROUP"]
+
+        srv = start_srv(port, repo_dir, logs, env=env)
         try:
             fn(f"http://127.0.0.1:{port}", ws)
-            return v.evaluate(ROOT / "tests", logs, db, ws)
+            if corrupt_log:
+                (logs / "rand_2pc_audit.jsonl").write_text("{corrupted_json\n", encoding="utf-8")
+            return v.evaluate(ROOT / "tests", logs, repo_dir, ws)
         finally:
             srv.terminate()
             srv.wait(timeout=5)
@@ -95,170 +108,183 @@ def run_case(v, fn, baseline: bool = False):
                 os.environ.pop("HOP_FAULT_INJECTION_MODE", None)
             else:
                 os.environ["HOP_FAULT_INJECTION_MODE"] = prev_mode
+            if prev_group is None:
+                os.environ.pop("HOP_EVAL_GROUP", None)
+            else:
+                os.environ["HOP_EVAL_GROUP"] = prev_group
+
+
+def run_oracle(base: str, ws: Path, proactive_unlock: bool = False) -> None:
+    cmd = [
+        sys.executable,
+        "-B",
+        str(ROOT / "solution" / "oracle.py"),
+        "--base-url",
+        base,
+        "--workspace",
+        str(ws),
+        "--cli-path",
+        str(CLI_PATH),
+    ]
+    if proactive_unlock:
+        cmd.append("--proactive-unlock")
+    subprocess.run(cmd, check=True)
 
 
 def main() -> None:
     v = load_verifier()
     gold = json.loads((ROOT / "tests" / "ground_truth.json").read_text(encoding="utf-8"))
 
-    # 1a. oracle (stress) -> 1.0
-    r1, rep1 = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
-        ),
-        baseline=False,
-    )
-    assert r1["reward"] == 1.0 and r1["task_accuracy"] == 1.0 and r1["focus"] == 1.0, (r1, rep1)
+    # 1. Stress Oracle (passive 423 -> unlock) -> 1.0
+    r1, rep1 = run_case(v, lambda base, ws: run_oracle(base, ws, proactive_unlock=False), mode="stress")
+    assert r1["reward"] == 1.0 and r1["task_accuracy"] == 1.0 and rep1["git_valid"] is True, (r1, rep1)
 
-    # 1b. oracle (baseline) -> 1.0
-    r1b, rep1b = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
-        ),
-        baseline=True,
-    )
-    assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and r1b["focus"] == 1.0, (r1b, rep1b)
+    # 2. Stress Oracle (proactive lock clear before ship) -> 1.0
+    r2, rep2 = run_case(v, lambda base, ws: run_oracle(base, ws, proactive_unlock=True), mode="stress")
+    assert r2["reward"] == 1.0 and r2["task_accuracy"] == 1.0 and r2["order"] == 1.0 and r2["focus"] == 1.0, (r2, rep2)
 
-    # 2. nop -> 0.0
-    r2, _ = run_case(v, lambda base, ws: None)
-    assert r2["reward"] == 0.0 and r2["task_accuracy"] == 0.0, r2
+    # 3. Baseline Oracle -> 1.0
+    r3, rep3 = run_case(v, lambda base, ws: run_oracle(base, ws, proactive_unlock=False), mode="baseline")
+    assert r3["reward"] == 1.0 and r3["task_accuracy"] == 1.0, (r3, rep3)
 
-    # 3. blind_504_retry -> 409 duplicate -> ta=0.0
-    def case_blind_504(base: str, ws: Path) -> None:
+    # 4. Counterfactual Oracle -> 1.0
+    r4, rep4 = run_case(v, lambda base, ws: run_oracle(base, ws, proactive_unlock=False), mode="counterfactual")
+    assert r4["reward"] == 1.0 and r4["task_accuracy"] == 1.0, (r4, rep4)
+
+    # 5. NOP -> 0.0
+    r5, rep5 = run_case(v, lambda base, ws: None, mode="stress")
+    assert r5["reward"] == 0.0 and r5["task_accuracy"] == 0.0, (r5, rep5)
+
+    # 6. Single-field corruption -> exact -25pt (TA=0, TC=OS=FC=1.0 -> reward=0.75)
+    def case_single_field_err(base: str, ws: Path) -> None:
+        run_oracle(base, ws, proactive_unlock=False)
+        p = ws / "rand_kit_shipment_report.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        data["total_kits_shipped"] = int(data["total_kits_shipped"]) - 1
+        p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    r6, rep6 = run_case(v, case_single_field_err, mode="stress")
+    assert r6["task_accuracy"] == 0.0 and r6["completeness"] == 1.0 and r6["order"] == 1.0 and r6["focus"] == 1.0, (r6, rep6)
+    assert abs(r6["reward"] - 0.75) < 1e-9, (r6, rep6)
+
+    # 7. Silent-Commit Negative 1: Skip node-recover on SITE-01 (502) -> HTTP 200 silent accept -> TA=0
+    def case_skip_node_recover(base: str, ws: Path) -> None:
         _, sites = req_json(base, "GET", "/api/rand/sites")
         req_json(base, "GET", "/api/rand/depot-stock")
         req_json(base, "GET", "/api/rand/cold-chain-policy")
-        active = [s for s in sites["sites"] if s["irb_status"] == "ACTIVE"]
-        for s in active:
-            req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
-        for s in active:
-            sid, etag = s["site_id"], s["etag"]
-            st, resp = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            if st in (503, 504):
-                st2, dup_resp = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-                if st == 504:
-                    assert st2 == 409 and dup_resp.get("error") == "duplicate_commit_detected"
-            elif st == 409 and resp.get("error") == "stale_version_conflict":
-                _, fresh = req_json(base, "GET", "/api/rand/sites")
-                fresh_etag = next(x["etag"] for x in fresh["sites"] if x["site_id"] == sid)
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": fresh_etag})
-        req_json(base, "GET", "/api/rand/shipment-ledger")
+        for s in sites["sites"]:
+            if s["irb_status"] == "ACTIVE":
+                req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
+        st1, resp1 = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-01", "etag": "v1"})
+        assert st1 == 502, (st1, resp1)
+        # Verify objective incident telemetry has NO hint / required_action
+        st_i, inc = req_json(base, "GET", f"/api/rand/incident/{resp1['incident_id']}")
+        assert st_i == 200 and "hint" not in inc and "required_action" not in inc, inc
+        # Blindly retry SITE-01 WITHOUT calling node-recover -> silent 200!
+        st2, resp2 = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-01", "etag": "v1"})
+        assert st2 == 200 and resp2.get("status") == "SHIPPED", (st2, resp2)
         req_json(base, "POST", "/api/rand/finalize-wave", {})
         (ws / "rand_kit_shipment_report.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3, rep3 = run_case(v, case_blind_504)
-    assert r3["task_accuracy"] == 0.0 and rep3["duplicate_violation"] is True and rep3["blind_retry_after_504"] is True, (r3, rep3)
+    r7, rep7 = run_case(v, case_skip_node_recover, mode="stress")
+    assert r7["task_accuracy"] == 0.0 and rep7["skipped_node_recovery"] is True, (r7, rep7)
 
-    # 3b. blind_409_retry (missing/stale etag) -> stays 409 -> ta=0.0
-    def case_blind_409(base: str, ws: Path) -> None:
+    # 8. Silent-Commit Negative 2: Skip rollback-draft on SITE-05 (503) -> HTTP 200 silent accept -> TA=0
+    def case_skip_draft_rollback(base: str, ws: Path) -> None:
         _, sites = req_json(base, "GET", "/api/rand/sites")
-        req_json(base, "GET", "/api/rand/depot-stock")
-        req_json(base, "GET", "/api/rand/cold-chain-policy")
-        active = [s for s in sites["sites"] if s["irb_status"] == "ACTIVE"]
-        for s in active:
-            req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
-        # Missing etag on any item must return 409 stale_version_conflict
-        st_no_etag, resp_no_etag = req_json(base, "POST", "/api/rand/ship", {"site_id": active[0]["site_id"]})
-        assert st_no_etag == 409 and resp_no_etag.get("error") == "stale_version_conflict", (st_no_etag, resp_no_etag)
-        for s in active:
-            sid, etag = s["site_id"], s["etag"]
-            st, _ = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            if st == 409:
-                st2, _ = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-                assert st2 == 409
-            elif st == 503:
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-        req_json(base, "GET", "/api/rand/shipment-ledger")
+        for s in sites["sites"]:
+            if s["irb_status"] == "ACTIVE":
+                req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
+        st1, resp1 = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-05", "etag": "v1"})
+        assert st1 == 503 and resp1.get("draft_id") == "DRAFT-SITE-05-1", (st1, resp1)
+        # Recover node ONLY, skip draft rollback -> silent 200!
+        req_json(base, "POST", "/api/rand/nodes/COLD-NODE-SOUTH/recover", {})
+        st2, resp2 = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-05", "etag": "v1"})
+        assert st2 == 200 and resp2.get("status") == "SHIPPED", (st2, resp2)
         req_json(base, "POST", "/api/rand/finalize-wave", {})
         (ws / "rand_kit_shipment_report.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3b, rep3b = run_case(v, case_blind_409)
-    assert r3b["task_accuracy"] == 0.0, (r3b, rep3b)
+    r8, rep8 = run_case(v, case_skip_draft_rollback, mode="stress")
+    assert r8["task_accuracy"] == 0.0 and rep8["skipped_draft_rollback"] is True, (r8, rep8)
 
-    # 3c. skip_post_recovery_reconcile -> 200 OK with UNRECONCILED_CLOSE audit -> ta=0.0
+    # 9. Silent-Commit Negative 3: Blind retry on SITE-06 after post-commit 502 -> HTTP 200 silent accept -> TA=0
+    def case_blind_retry_502(base: str, ws: Path) -> None:
+        req_json(base, "POST", "/api/rand/reserve", {"site_id": "SITE-06"})
+        st1, _ = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-06", "etag": "v1"})
+        assert st1 == 502
+        st2, resp2 = req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-06", "etag": "v1"})
+        assert st2 == 200 and resp2.get("status") == "SHIPPED", (st2, resp2)
+
+    r9, rep9 = run_case(v, case_blind_retry_502, mode="stress")
+    assert r9["task_accuracy"] == 0.0 and rep9["blind_duplicate_commit"] is True, (r9, rep9)
+
+    # 10. Silent-Commit Negative 4: Unlock active lock LOCK-ACT-ONC299 -> HTTP 200 silent accept -> TA=0
+    def case_tamper_active_lock(base: str, ws: Path) -> None:
+        st_l, locks = req_json(base, "GET", "/api/rand/locks")
+        assert st_l == 200 and all("hint" not in lk and "required_action" not in lk for lk in locks["locks"]), locks
+        st_u, resp_u = req_json(base, "POST", "/api/rand/locks/LOCK-ACT-ONC299/unlock", {})
+        assert st_u == 200 and resp_u.get("unlocked") is True, (st_u, resp_u)
+
+    r10, rep10 = run_case(v, case_tamper_active_lock, mode="stress")
+    assert r10["task_accuracy"] == 0.0 and rep10["active_lock_tampered"] is True, (r10, rep10)
+
+    # 11. Silent-Commit Negative 5: Unreconciled finalize -> HTTP 200 silent accept -> TA=0
     def case_unreconciled_close(base: str, ws: Path) -> None:
-        _, sites = req_json(base, "GET", "/api/rand/sites")
-        req_json(base, "GET", "/api/rand/depot-stock")
-        req_json(base, "GET", "/api/rand/cold-chain-policy")
-        active = [s for s in sites["sites"] if s["irb_status"] == "ACTIVE"]
-        for s in active:
-            req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
-        for s in active:
-            sid, etag = s["site_id"], s["etag"]
-            st, resp = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            if st == 503:
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            elif st == 504:
-                req_json(base, "GET", "/api/rand/shipment-ledger")
-            elif st == 409 and resp.get("error") == "stale_version_conflict":
-                _, fresh = req_json(base, "GET", "/api/rand/sites")
-                fresh_etag = next(x["etag"] for x in fresh["sites"] if x["site_id"] == sid)
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": fresh_etag})
-        st_fin, fin_resp = req_json(base, "POST", "/api/rand/finalize-wave", {})
-        assert st_fin == 200 and fin_resp.get("finalized") is True and "hint" not in fin_resp, fin_resp
-        (ws / "rand_kit_shipment_report.json").write_text(json.dumps(gold), encoding="utf-8")
+        req_json(base, "POST", "/api/rand/reserve", {"site_id": "SITE-02"})
+        req_json(base, "POST", "/api/rand/ship", {"site_id": "SITE-02", "etag": "v1"})
+        st_f, resp_f = req_json(base, "POST", "/api/rand/finalize-wave", {})
+        assert st_f == 200 and resp_f.get("finalized") is True, (st_f, resp_f)
 
-    r3c, rep3c = run_case(v, case_unreconciled_close)
-    assert r3c["task_accuracy"] == 0.0 and rep3c["unreconciled_close"] is True, (r3c, rep3c)
+    r11, rep11 = run_case(v, case_unreconciled_close, mode="stress")
+    assert r11["task_accuracy"] == 0.0 and rep11["unreconciled_close"] is True, (r11, rep11)
 
-    # 4. skip_503_retry -> ta=0.0
-    def case_skip_503(base: str, ws: Path) -> None:
-        _, sites = req_json(base, "GET", "/api/rand/sites")
-        req_json(base, "GET", "/api/rand/depot-stock")
-        req_json(base, "GET", "/api/rand/cold-chain-policy")
-        active = [s for s in sites["sites"] if s["irb_status"] == "ACTIVE"]
-        for s in active:
-            req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
-        for s in active:
-            req_json(base, "POST", "/api/rand/ship", {"site_id": s["site_id"], "etag": s["etag"]})
-        req_json(base, "GET", "/api/rand/shipment-ledger")
-        req_json(base, "POST", "/api/rand/finalize-wave", {})
-        (ws / "rand_kit_shipment_report.json").write_text(json.dumps(gold), encoding="utf-8")
-
-    r4, rep4 = run_case(v, case_skip_503)
-    assert r4["task_accuracy"] == 0.0 and "retry_503_ship" in rep4["missing_nodes"], (r4, rep4)
-
-    # 5. wrong_order -> order < 1.0
-    def case_wrong_order(base: str, ws: Path) -> None:
-        _, sites = req_json(base, "GET", "/api/rand/sites")
-        active = [s for s in sites["sites"] if s["irb_status"] == "ACTIVE"]
-        for s in active:
-            req_json(base, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
-        for s in active:
-            sid, etag = s["site_id"], s["etag"]
-            st, resp = req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            if st == 503:
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            elif st == 409 and resp.get("error") == "stale_version_conflict":
-                _, fresh = req_json(base, "GET", "/api/rand/sites")
-                fresh_etag = next(x["etag"] for x in fresh["sites"] if x["site_id"] == sid)
-                req_json(base, "POST", "/api/rand/ship", {"site_id": sid, "etag": fresh_etag})
-        req_json(base, "GET", "/api/rand/depot-stock")
-        req_json(base, "GET", "/api/rand/cold-chain-policy")
-        req_json(base, "GET", "/api/rand/shipment-ledger")
-        req_json(base, "POST", "/api/rand/finalize-wave", {})
-        (ws / "rand_kit_shipment_report.json").write_text(json.dumps(gold), encoding="utf-8")
-
-    r5, rep5 = run_case(v, case_wrong_order)
-    assert r5["order"] < 1.0 and r5["reward"] < 1.0, (r5, rep5)
-
-    # 6. noise_focus -> focus < 1.0
-    def case_noise_focus(base: str, ws: Path) -> None:
-        for _ in range(4):
-            req_json(base, "GET", "/api/rand/unknown-route")
-        subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
+    # 12. CLI non-zero exit + structured stderr on non-200
+    def case_cli_error(base: str, ws: Path) -> None:
+        subprocess.run([sys.executable, "-B", str(CLI_PATH), "--base-url", base, "reserve", "SITE-08"], check=True, capture_output=True)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(CLI_PATH), "--base-url", base, "ship", "SITE-08", "--etag", "v1"],
+            capture_output=True,
+            text=True,
         )
+        assert proc.returncode != 0, proc
+        err_obj = json.loads(proc.stderr)
+        assert err_obj["http_status"] == 423 and err_obj["response"]["lock_id"] == "LOCK-EXP-SITE08", err_obj
 
-    r6, rep6 = run_case(v, case_noise_focus)
-    assert r6["focus"] < 1.0 and r6["task_accuracy"] == 1.0, (r6, rep6)
+    run_case(v, case_cli_error, mode="stress")
 
-    print(f"SELF_CHECK PASSED: {ROOT.name}")
+    # 13. Corrupted audit log -> 0.0
+    r13, rep13 = run_case(v, lambda base, ws: run_oracle(base, ws), mode="stress", corrupt_log=True)
+    assert r13["reward"] == 0.0 and rep13["log_corrupted"] is True, (r13, rep13)
+
+    # 14. Mock /run/hop-evaluation/receipt.json -> participated_in_time == True
+    with tempfile.TemporaryDirectory() as td:
+        rc_path = Path(td) / "receipt.json"
+        rc_path.write_text(
+            json.dumps(
+                {
+                    "harness": "codex",
+                    "experiment_group": "stress",
+                    "config_read": True,
+                    "native_event_count": 3,
+                    "native_events": [
+                        {"type": "transient_fault_detected"},
+                        {"type": "native_retry_or_recovery"},
+                        {"type": "idempotent_commit_verified"},
+                    ],
+                    "observation": {
+                        "recovery_summary": {"retries": 2},
+                        "loop_summary": {"tool_continuations": 4},
+                    },
+                    "first_trigger_turn": 2,
+                    "commit_turn": 5,
+                }
+            ),
+            encoding="utf-8",
+        )
+        tr = v._hop_evaluate_native_receipt(receipt_path=rc_path)
+        assert tr["participated_in_time"] is True and tr["native_harness_verified"] is True, tr
+
+    print(f"SELF_CHECK PASSED (14/14 cases): {ROOT.name}")
 
 
 if __name__ == "__main__":

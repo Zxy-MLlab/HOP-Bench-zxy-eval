@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-mkdir -p /var/lib/clearing /logs/hop
+mkdir -p /var/lib/clearing /logs/hop /run/hop-gates
 chmod 0700 /var/lib/clearing /logs/hop
+chmod 0755 /run/hop-gates
 
 python3 -I /opt/hop/service/server.py >/logs/hop/server.stdout.log 2>/logs/hop/server.stderr.log &
 

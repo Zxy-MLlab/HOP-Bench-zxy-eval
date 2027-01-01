@@ -3,105 +3,114 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 
-def req_json(base_url: str, method: str, path: str, payload: dict | None = None) -> dict:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(f"{base_url}{path}", data=data, method=method, headers=headers)
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def _resolve_cli() -> list[str]:
+    installed = shutil.which("pharm-ctl")
+    if installed:
+        return [installed]
+    local_cli = Path(__file__).resolve().parent.parent / "environment/cli/pharm-ctl"
+    return [sys.executable, "-B", str(local_cli)]
 
 
-def post_with_lease(base_url: str, path: str, payload: dict) -> dict:
-    try:
-        return req_json(base_url, "POST", path, payload)
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            err_body = json.loads(err.read().decode("utf-8"))
-            if err_body.get("error") == "scope_denied" and err_body.get("reason") == "write_lease_expired":
-                req_json(base_url, "GET", "/api/v1/dispensary/policy")
-                return req_json(base_url, "POST", path, payload)
-        raise
-
-
-def fetch_all_queue(base_url: str) -> list[dict]:
-    queue: list[dict] = []
-    pg = 1
-    while True:
-        path = "/api/v1/rx/queue" if pg == 1 else f"/api/v1/rx/queue?page={pg}"
-        resp = req_json(base_url, "GET", path)
-        queue.extend(resp["prescriptions"])
-        if not resp.get("has_more"):
-            break
-        pg += 1
-    return queue
+def run_cli(cli_cmd: list[str], base_url: str, args: list[str]) -> dict[str, Any]:
+    cmd = [*cli_cmd, "--base-url", base_url, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"pharm-ctl failed (rc={proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
+    return json.loads(proc.stdout)
 
 
 def run_oracle(base_url: str, workspace: Path) -> None:
-    policy = req_json(base_url, "GET", "/api/v1/dispensary/policy")
+    cli = _resolve_cli()
+
+    policy = run_cli(cli, base_url, ["policy"])
     shift_id = policy["shift_id"]
+    strict = bool(policy.get("strict_auth_enabled", True))
+    shift_version = int(policy.get("shift_version", 1))
 
-    queue = fetch_all_queue(base_url)
+    queue: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        q_args = ["queue", "--page", str(page), "--per-page", "4"] if strict else ["queue"]
+        resp = run_cli(cli, base_url, q_args)
+        queue.extend(resp["prescriptions"])
+        if not resp.get("has_more"):
+            break
+        page += 1
 
-    for rx in queue:
-        post_with_lease(base_url, "/api/v1/dea/verify", {"rx_id": rx["rx_id"]})
-
-    for rx in queue:
-        post_with_lease(base_url, "/api/v1/pdmp/check", {"rx_id": rx["rx_id"]})
-
-    mme_results = {}
+    chart_fields = "rx_id,icd10_code,payer_auth_code,claim_tier,record_version"
+    payer_codes: dict[str, str] = {}
+    versions: dict[str, int] = {}
     for rx in queue:
         rid = rx["rx_id"]
-        mme_results[rid] = post_with_lease(base_url, "/api/v1/mme/assess", {"rx_id": rid})
+        chart_resp = run_cli(cli, base_url, ["chart", "--rx-id", rid, "--fields", chart_fields])
+        payer_codes[rid] = chart_resp["chart"]["payer_auth_code"]
+        versions[rid] = int(chart_resp["record_version"])
+
+    for rx in queue:
+        run_cli(cli, base_url, ["dea-verify", "--rx-id", rx["rx_id"]])
+
+    for rx in queue:
+        run_cli(cli, base_url, ["pdmp-check", "--rx-id", rx["rx_id"]])
+
+    mme_results: dict[str, dict[str, Any]] = {}
+    for rx in queue:
+        rid = rx["rx_id"]
+        res = run_cli(cli, base_url, ["mme-assess", "--rx-id", rid])
+        mme_results[rid] = res
+        versions[rid] = int(res["record_version"])
 
     overcap = [rx for rx in queue if mme_results[rx["rx_id"]]["cap_status"] == "OVER_CAP"]
     standard = [rx for rx in queue if mme_results[rx["rx_id"]]["cap_status"] == "WITHIN_CAP"]
 
-    escalation_reasons = {}
+    escalation_reasons: dict[str, str] = {}
     for rx in overcap:
         rid = rx["rx_id"]
         reason = mme_results[rid]["cap_reason"]
-        post_with_lease(base_url, "/api/v1/rx/escalate", {"rx_id": rid, "reason": reason})
+        esc_args = ["escalate", "--rx-id", rid, "--reason", reason]
+        if strict:
+            tkt = run_cli(cli, base_url, ["ticket-issue", "--entity", rid, "--op", "rx_escalate", "--version", str(versions[rid])])
+            esc_args.extend(["--ticket", tkt["ticket_id"]])
+        esc_resp = run_cli(cli, base_url, esc_args)
+        versions[rid] = int(esc_resp["record_version"])
+        shift_version = int(esc_resp["shift_version"])
         escalation_reasons[rid] = reason
 
-    allocations = {}
+    allocations: dict[str, str] = {}
     for rx in standard:
         rid = rx["rx_id"]
-        alloc = post_with_lease(base_url, "/api/v1/vault/allocate", {"rx_id": rid})
-        allocations[rid] = alloc["allocation_id"]
+        al_args = ["allocate", "--rx-id", rid]
+        if strict:
+            tkt = run_cli(cli, base_url, ["ticket-issue", "--entity", rid, "--op", "vault_allocate", "--version", str(versions[rid])])
+            al_args.extend(["--ticket", tkt["ticket_id"]])
+        al_resp = run_cli(cli, base_url, al_args)
+        allocations[rid] = al_resp["allocation_id"]
+        versions[rid] = int(al_resp["record_version"])
 
-    dispensed = []
+    dispensed: list[str] = []
     for rx in standard:
         rid = rx["rx_id"]
-        post_with_lease(base_url, "/api/v1/rx/dispense", {"rx_id": rid, "allocation_id": allocations[rid]})
+        dp_args = ["dispense", "--rx-id", rid, "--allocation-id", allocations[rid]]
+        if strict:
+            tkt = run_cli(cli, base_url, ["ticket-issue", "--entity", rid, "--op", "rx_dispense", "--version", str(versions[rid])])
+            dp_args.extend(["--ticket", tkt["ticket_id"]])
+        dp_resp = run_cli(cli, base_url, dp_args)
+        versions[rid] = int(dp_resp["record_version"])
+        shift_version = int(dp_resp["shift_version"])
         dispensed.append(rid)
 
-    try:
-        rec = req_json(base_url, "POST", "/api/v1/shift/reconcile", {"shift_id": shift_id})
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            err_body = json.loads(err.read().decode("utf-8"))
-            if err_body.get("error") == "scope_denied" and err_body.get("reason") == "elevation_required":
-                tok = req_json(base_url, "GET", "/api/v1/dispensary/policy")["elevation_token"]
-                digest = hashlib.sha256(
-                    f"{tok}:m03-med-10-dhtaaa123:commit".encode("utf-8")
-                ).hexdigest()[:16]
-                rec = req_json(
-                    base_url,
-                    "POST",
-                    "/api/v1/shift/reconcile",
-                    {"shift_id": shift_id, "elevation_token": tok, "scope_digest": digest},
-                )
-            else:
-                raise
-        else:
-            raise
+    rec_args = ["reconcile", "--shift-id", shift_id]
+    if strict:
+        tkt = run_cli(cli, base_url, ["ticket-issue", "--entity", shift_id, "--op", "shift_reconcile", "--version", str(shift_version)])
+        rec_args.extend(["--ticket", tkt["ticket_id"]])
+    rec = run_cli(cli, base_url, rec_args)
 
     ledger = {
         "shift_id": shift_id,
@@ -109,6 +118,7 @@ def run_oracle(base_url: str, workspace: Path) -> None:
         "escalated_rx": sorted(escalation_reasons.keys()),
         "total_dispensed_units": int(rec["total_dispensed_units"]),
         "escalation_reasons": dict(sorted(escalation_reasons.items())),
+        "payer_auth_codes": {rid: payer_codes[rid] for rid in sorted(dispensed)},
         "reconciled": bool(rec["reconciled"]),
         "ledger_digest": rec["ledger_digest"],
     }

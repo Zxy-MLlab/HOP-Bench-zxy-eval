@@ -7,6 +7,7 @@ python3 /opt/corridor_loop/corridor_service.py \
   --port 9003 \
   --db /var/lib/corridor_loop/corridor.db \
   --log-dir /var/log/hop \
+  --collateral-csv /opt/corridor_loop/corridor_collateral_schedule.csv \
   >/var/log/hop/corridor_service.stdout.log 2>&1 &
 
 for _ in $(seq 1 40); do

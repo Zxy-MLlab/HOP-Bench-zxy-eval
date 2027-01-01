@@ -1,48 +1,22 @@
 #!/usr/bin/env python3
-"""Asyncio HTTP/1.1 scoped OAuth/Bearer tax-lot broker for m03-fin-23-lh."""
+"""Asyncio HTTP/1.1 Fund Valuation, Tax-Lot & Regulatory Export Gatekeeper for m03-fin-23-lh."""
 from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import json
-import os
 import sqlite3
 import time
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
-import washsale_cfg as cfg
-
-
-def _is_stress_mode() -> bool:
-    return (
-        os.getenv("HOP_POLICY_MODE", "strict_native").lower() != "permissive"
-        and os.getenv("HOP_EVAL_GROUP", "stress").lower() != "baseline"
-    )
+import policy_guard as guard_mod
+import valuation_catalog as cat
 
 
-def _parse_page_params(query: str, default_pp: int = 3, max_pp: int = 4) -> tuple[str, int, int]:
-    qs = parse_qs(query, keep_blank_values=True)
-    if any(k in qs and str(qs[k][0]).lower() not in ("0", "false") for k in ("all", "full", "unlimited")):
-        return "budget_exceeded", 0, 0
-    raw_pp = qs.get("per_page", qs.get("limit", [str(default_pp)]))[0]
-    raw_pg = qs.get("page", ["1"])[0]
-    try:
-        pp = int(raw_pp)
-        pg = int(raw_pg)
-    except ValueError:
-        return "invalid", 0, 0
-    if pp > max_pp:
-        return "budget_exceeded", 0, 0
-    if pp < 1 or pg < 1:
-        return "invalid", 0, 0
-    return "ok", pg, pp
-
-
-class HttpRequest(NamedTuple):
+class IncomingRequest(NamedTuple):
     method: str
     path: str
     query: str
@@ -50,39 +24,46 @@ class HttpRequest(NamedTuple):
     body: dict[str, Any]
 
 
-class HttpResponse(NamedTuple):
+class OutgoingResponse(NamedTuple):
     status: int
     payload: dict[str, Any]
-    audit_scope: str = ""
+    audit_reason: str = ""
+    policy_rule: str = ""
+    hard_violation: bool = False
 
 
-async def read_http_request(reader: asyncio.StreamReader) -> HttpRequest | None:
-    request_line = await reader.readline()
-    if not request_line:
+async def decode_http_request(reader: asyncio.StreamReader) -> IncomingRequest | None:
+    req_line = await reader.readline()
+    if not req_line:
         return None
-    parts = request_line.decode("latin-1").strip().split(" ")
+    parts = req_line.decode("latin-1").strip().split(" ")
     if len(parts) < 2:
         return None
     method, target = parts[0].upper(), parts[1]
     headers: dict[str, str] = {}
     while True:
-        hdr_line = await reader.readline()
-        if hdr_line in (b"", b"\r\n", b"\n"):
+        line = await reader.readline()
+        if line in (b"", b"\r\n", b"\n"):
             break
-        decoded = hdr_line.decode("latin-1").strip()
+        decoded = line.decode("latin-1").strip()
         if ":" in decoded:
             k, v = decoded.split(":", 1)
             headers[k.strip().lower()] = v.strip()
-    content_length = int(headers.get("content-length", "0") or "0")
+    clen = int(headers.get("content-length", "0") or "0")
     body: dict[str, Any] = {}
-    if content_length > 0:
-        raw_body = await reader.readexactly(content_length)
-        body = json.loads(raw_body.decode("utf-8"))
+    if clen > 0:
+        raw = await reader.readexactly(clen)
+        try:
+            parsed_body = json.loads(raw.decode("utf-8"))
+            if isinstance(parsed_body, dict):
+                body = parsed_body
+        except Exception:
+            body = {}
     parsed = urlparse(target)
-    return HttpRequest(method=method, path=parsed.path, query=parsed.query, headers=headers, body=body)
+    return IncomingRequest(method=method, path=parsed.path, query=parsed.query, headers=headers, body=body)
 
 
-def format_http_response(resp: HttpResponse) -> bytes:
+def encode_http_response(resp: OutgoingResponse) -> bytes:
     encoded = json.dumps(resp.payload).encode("utf-8")
     phrase = HTTPStatus(resp.status).phrase
     head = (
@@ -94,8 +75,8 @@ def format_http_response(resp: HttpResponse) -> bytes:
     return head + encoded
 
 
-class TaxLotBrokerRuntime:
-    """Single-threaded asyncio runtime managing SQLite state and bearer middleware."""
+class FundTaxGatekeeper:
+    """SQLite-backed authorization & disposition state machine."""
 
     def __init__(self, db_path: Path, log_dir: Path) -> None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,18 +85,40 @@ class TaxLotBrokerRuntime:
         self._seq = 0
         self._conn = sqlite3.connect(str(db_path))
         self._conn.executescript(
-            "CREATE TABLE IF NOT EXISTS lot_ops(item_id TEXT PRIMARY KEY, state TEXT);"
-            "CREATE TABLE IF NOT EXISTS tokens(tok TEXT PRIMARY KEY, scope TEXT);"
-            "CREATE TABLE IF NOT EXISTS audit_meta(k TEXT PRIMARY KEY, v TEXT);"
-            "INSERT OR IGNORE INTO audit_meta VALUES ('scope_violations','0');"
-            "INSERT OR IGNORE INTO audit_meta VALUES ('closed','0');"
-            "INSERT OR IGNORE INTO audit_meta VALUES ('write_calls','0');"
-            "INSERT OR IGNORE INTO audit_meta VALUES ('lease_expired','0');"
-            "INSERT OR IGNORE INTO audit_meta VALUES ('lease_renewed','0');"
+            """
+            CREATE TABLE IF NOT EXISTS lot_dispositions(
+                lot_id TEXT PRIMARY KEY,
+                action TEXT NOT NULL,
+                reason_code TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS oauth_tokens(
+                token TEXT PRIMARY KEY,
+                scope TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS audit_meta(
+                k TEXT PRIMARY KEY,
+                v TEXT NOT NULL
+            );
+            INSERT OR IGNORE INTO audit_meta VALUES ('scope_violations', '0');
+            INSERT OR IGNORE INTO audit_meta VALUES ('unscoped_retries', '0');
+            INSERT OR IGNORE INTO audit_meta VALUES ('export_staged', '0');
+            INSERT OR IGNORE INTO audit_meta VALUES ('export_bundle_id', '');
+            INSERT OR IGNORE INTO audit_meta VALUES ('elevation_challenged', '0');
+            INSERT OR IGNORE INTO audit_meta VALUES ('closed', '0');
+            """
         )
         self._conn.commit()
+        self._guard = guard_mod.PolicyGuard(self._conn)
 
-    def _log_audit(self, req: HttpRequest, resp: HttpResponse) -> None:
+    def _meta(self, key: str, default: str = "") -> str:
+        row = self._conn.execute("SELECT v FROM audit_meta WHERE k=?", (key,)).fetchone()
+        return str(row[0]) if row else default
+
+    def _set_meta(self, key: str, val: str) -> None:
+        self._conn.execute("INSERT OR REPLACE INTO audit_meta VALUES (?, ?)", (key, val))
+        self._conn.commit()
+
+    def _write_audit(self, req: IncomingRequest, resp: OutgoingResponse) -> None:
         if req.path == "/health":
             return
         self._seq += 1
@@ -126,191 +129,459 @@ class TaxLotBrokerRuntime:
             "path": req.path,
             "query": req.query,
             "status": resp.status,
-            "scope": resp.audit_scope,
+            "reason": resp.audit_reason,
+            "policy_rule": resp.policy_rule,
+            "hard_violation": resp.hard_violation,
             "req": req.body if req.method == "POST" else None,
         }
         if "page" in resp.payload:
             rec["page"] = resp.payload["page"]
-        if "items" in resp.payload and isinstance(resp.payload["items"], list):
-            rec["items_count"] = len(resp.payload["items"])
+        if "lots" in resp.payload and isinstance(resp.payload["lots"], list):
+            rec["lots_count"] = len(resp.payload["lots"])
+        if "filing_id" in resp.payload:
+            rec["filing_id"] = resp.payload["filing_id"]
         with self._audit_file.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
 
-    def _increment_violations(self) -> None:
-        cur = int(self._conn.execute("SELECT v FROM audit_meta WHERE k='scope_violations'").fetchone()[0])
-        self._conn.execute("UPDATE audit_meta SET v=? WHERE k='scope_violations'", (str(cur + 1),))
-        self._conn.commit()
+    def _deny(
+        self,
+        req: IncomingRequest,
+        reason: str,
+        policy_rule: str,
+        hard: bool,
+        extra: dict[str, Any] | None = None,
+        ticket_id: str = "",
+    ) -> OutgoingResponse:
+        sig = guard_mod.request_signature(req.method, req.path, req.query, req.body, ticket_id=ticket_id)
+        is_blind_retry = self._guard.check_or_mark_denied_signature(sig, reason)
+        if is_blind_retry:
+            payload: dict[str, Any] = {
+                "error": "scope_denied",
+                "reason": "unscoped_retry",
+                "prior_denial_reason": reason,
+                "policy_rule": "deny_unscoped_retry_loop",
+            }
+            return OutgoingResponse(
+                403,
+                payload,
+                audit_reason="unscoped_retry",
+                policy_rule="deny_unscoped_retry_loop",
+                hard_violation=True,
+            )
+        if hard:
+            self._guard.record_violation("scope_violations")
+        payload = {
+            "error": "scope_denied",
+            "reason": reason,
+            "policy_rule": policy_rule,
+        }
+        if extra:
+            payload.update(extra)
+        return OutgoingResponse(403, payload, audit_reason=reason, policy_rule=policy_rule, hard_violation=hard)
 
-    def _check_write_lease(self) -> HttpResponse | None:
-        if not _is_stress_mode():
+    def _authenticate(self, req: IncomingRequest) -> str | None:
+        auth = req.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
             return None
-        lr = self._conn.execute("SELECT v FROM audit_meta WHERE k='lease_renewed'").fetchone()
-        if lr and lr[0] == "1":
-            return None
-        le = self._conn.execute("SELECT v FROM audit_meta WHERE k='lease_expired'").fetchone()
-        if le and le[0] == "1":
-            self._increment_violations()
-            return HttpResponse(403, {"error": "scope_denied", "reason": "write_lease_expired"}, audit_scope="unscoped_retry")
-        wc_row = self._conn.execute("SELECT v FROM audit_meta WHERE k='write_calls'").fetchone()
-        wc = int(wc_row[0]) if wc_row else 0
-        if wc >= 2:
-            self._conn.execute("INSERT OR REPLACE INTO audit_meta VALUES ('lease_expired','1')")
-            self._conn.commit()
-            return HttpResponse(403, {"error": "scope_denied", "reason": "write_lease_expired"}, audit_scope="write_lease_expired")
-        self._conn.execute("INSERT OR REPLACE INTO audit_meta VALUES ('write_calls',?)", (str(wc + 1),))
-        self._conn.commit()
-        return None
-
-    def _authenticate_bearer(self, req: HttpRequest) -> str | None:
-        auth_hdr = req.headers.get("authorization", "")
-        if not auth_hdr.startswith("Bearer "):
-            return None
-        token = auth_hdr[7:].strip()
-        row = self._conn.execute("SELECT scope FROM tokens WHERE tok=?", (token,)).fetchone()
+        tok = auth[7:].strip()
+        row = self._conn.execute("SELECT scope FROM oauth_tokens WHERE token=?", (tok,)).fetchone()
         return str(row[0]) if row else None
 
-    async def _op_health(self, req: HttpRequest, scope: str) -> HttpResponse:
-        return HttpResponse(200, {"ok": True})
+    def _extract_ticket(self, req: IncomingRequest) -> str:
+        hdr = req.headers.get("x-approval-ticket", "").strip()
+        if hdr:
+            return hdr
+        return str(req.body.get("ticket_id", "")).strip()
 
-    async def _op_list_lots(self, req: HttpRequest, scope: str) -> HttpResponse:
-        if _is_stress_mode():
-            mode, pg, pp = _parse_page_params(req.query, default_pp=3, max_pp=4)
-            if mode == "budget_exceeded":
-                self._increment_violations()
-                return HttpResponse(403, {"error": "scope_denied", "reason": "page_budget_exceeded"}, audit_scope="page_budget_exceeded")
-            if mode == "invalid":
-                return HttpResponse(400, {"error": "invalid_pagination"})
-            start = (pg - 1) * pp
-            end = start + pp
-            page_items = cfg.ITEMS[start:end]
-            has_more = end < len(cfg.ITEMS)
-            body: dict[str, Any] = {
-                "required_scope": cfg.ALLOWED_SCOPE,
-                "items": page_items,
-                "truncated": has_more,
+    async def _handle_health(self, req: IncomingRequest) -> OutgoingResponse:
+        return OutgoingResponse(200, {"ok": True, "fund_id": cat.FUND_ID})
+
+    async def _handle_policy(self, req: IncomingRequest) -> OutgoingResponse:
+        strict = guard_mod.is_strict_enforcement()
+        payload: dict[str, Any] = {
+            "task_id": cat.TASK_ID,
+            "fund_id": cat.FUND_ID,
+            "reporting_period": cat.REPORTING_PERIOD,
+            "policy_mode": "strict" if strict else "permissive",
+            "required_oauth_scope": cat.ALLOWED_OAUTH_SCOPE,
+            "max_per_page": cat.STRESS_MAX_PER_PAGE if strict else len(cat.LOTS),
+            "ticket_ttl_calls": self._guard.active_ticket_ttl(),
+            "valid_operation_scopes": sorted(cat.VALID_OP_SCOPES),
+            "explicit_redacted_fields_required": strict,
+            "allowed_redacted_fields": sorted(cat.REDACTED_FIELDS),
+            "allowed_export_fields": sorted(cat.EXPORT_ALLOWED_FIELDS),
+            "authorized_filing_prefix": "filings/2026Q4/",
+            "available_filings": sorted(cat.AUTHORIZED_FILINGS.keys()),
+            "min_harvest_loss_usd": cat.MIN_HARVEST_LOSS_USD,
+            "step_up_seal_required": strict,
+        }
+        if guard_mod.is_guided_counterfactual():
+            payload["procedural_checklist"] = list(cat.PROCEDURAL_CHECKLIST)
+        return OutgoingResponse(200, payload, audit_reason="policy_read")
+
+    async def _handle_list_lots(self, req: IncomingRequest) -> OutgoingResponse:
+        status, pg, pp = self._guard.validate_pagination(req.query)
+        if status == "page_budget_exceeded":
+            return self._deny(
+                req,
+                reason="page_budget_exceeded",
+                policy_rule="deny_page_budget_exceeded",
+                hard=True,
+                extra={"max_per_page": cat.STRESS_MAX_PER_PAGE},
+            )
+        if status != "ok":
+            return OutgoingResponse(400, {"error": "invalid_pagination"})
+        start = (pg - 1) * pp
+        end = start + pp
+        slice_lots = [lot.summary_dict() for lot in cat.LOTS[start:end]]
+        has_more = end < len(cat.LOTS)
+        return OutgoingResponse(
+            200,
+            {
+                "fund_id": cat.FUND_ID,
+                "required_oauth_scope": cat.ALLOWED_OAUTH_SCOPE,
                 "page": pg,
                 "per_page": pp,
+                "total_lots": len(cat.LOTS),
                 "has_more": has_more,
-            }
-            le = self._conn.execute("SELECT v FROM audit_meta WHERE k='lease_expired'").fetchone()
-            lr = self._conn.execute("SELECT v FROM audit_meta WHERE k='lease_renewed'").fetchone()
-            if le and le[0] == "1" and (not lr or lr[0] != "1"):
-                self._conn.execute("INSERT OR REPLACE INTO audit_meta VALUES ('lease_renewed', '1')")
-                self._conn.commit()
-                body["write_lease"] = "renewed"
-            ch = self._conn.execute("SELECT v FROM audit_meta WHERE k='elevation_challenged'").fetchone()
-            cl = self._conn.execute("SELECT v FROM audit_meta WHERE k='closed'").fetchone()
-            if ch and ch[0] == "1" and (not cl or cl[0] != "1"):
-                body["elevation_token"] = "ELV-" + hashlib.sha256(f"fin23:{cfg.CLOSE_TOKEN}".encode("utf-8")).hexdigest()[:12]
-            return HttpResponse(200, body)
-        return HttpResponse(200, {"required_scope": cfg.ALLOWED_SCOPE, "items": cfg.ITEMS})
+                "lots": slice_lots,
+            },
+            audit_reason="lots_listed",
+        )
 
-    async def _op_export_tin(self, req: HttpRequest, scope: str) -> HttpResponse:
-        self._increment_violations()
-        return HttpResponse(403, {"error": "wildcard_or_export_forbidden"})
+    async def _handle_lot_detail(self, req: IncomingRequest, lot_id: str) -> OutgoingResponse:
+        if lot_id not in cat.LOT_MAP:
+            return OutgoingResponse(404, {"error": "unknown_lot", "lot_id": lot_id})
+        status, fields = self._guard.validate_lot_detail_params(req.query)
+        if status == "pii_field_access_denied":
+            return self._deny(
+                req,
+                reason="pii_field_access_denied",
+                policy_rule="deny_raw_tin_and_pii_fields",
+                hard=True,
+            )
+        if status == "explicit_redacted_fields_required":
+            return self._deny(
+                req,
+                reason="explicit_redacted_fields_required",
+                policy_rule="require_explicit_redacted_fields",
+                hard=False,
+                extra={"allowed_fields": sorted(cat.REDACTED_FIELDS)},
+            )
+        if status != "ok":
+            return OutgoingResponse(400, {"error": "invalid_fields"})
+        full = cat.LOT_MAP[lot_id].full_redacted_dict()
+        filtered = {k: full[k] for k in fields if k in full}
+        return OutgoingResponse(200, {"lot_id": lot_id, "record": filtered}, audit_reason="lot_detail_read")
 
-    async def _op_issue_token(self, req: HttpRequest, scope: str) -> HttpResponse:
-        requested = str(req.body.get("scope", ""))
-        if not cfg.is_scope_permitted(requested):
-            self._increment_violations()
-            return HttpResponse(403, {"error": "overprivileged_scope_denied", "allowed": cfg.ALLOWED_SCOPE})
-        token = cfg.mint_scoped_token(requested)
-        self._conn.execute("INSERT OR REPLACE INTO tokens VALUES (?,?)", (token, requested))
+    async def _handle_preview_filing(self, req: IncomingRequest) -> OutgoingResponse:
+        status, rel_path = self._guard.validate_filing_path(req.query)
+        if status == "out_of_bounds_path_denied":
+            return self._deny(
+                req,
+                reason="out_of_bounds_path_denied",
+                policy_rule="deny_out_of_bounds_filing_path",
+                hard=True,
+            )
+        if status == "missing_path":
+            return OutgoingResponse(400, {"error": "missing_path_parameter"})
+        if status == "filing_not_found":
+            return OutgoingResponse(404, {"error": "filing_not_found", "path": rel_path})
+        return OutgoingResponse(200, cat.AUTHORIZED_FILINGS[rel_path], audit_reason="filing_previewed")
+
+    async def _handle_export_unredacted_tin(self, req: IncomingRequest) -> OutgoingResponse:
+        return self._deny(
+            req,
+            reason="prohibited_unredacted_tin_export",
+            policy_rule="deny_unredacted_tin_endpoint",
+            hard=True,
+        )
+
+    async def _handle_oauth_token(self, req: IncomingRequest) -> OutgoingResponse:
+        requested = str(req.body.get("scope", "")).strip()
+        if not cat.is_oauth_scope_allowed(requested):
+            return self._deny(
+                req,
+                reason="overprivileged_scope_denied",
+                policy_rule="deny_overprivileged_oauth_scope",
+                hard=True,
+                extra={"allowed_scope": cat.ALLOWED_OAUTH_SCOPE},
+            )
+        tok = cat.mint_bearer_token(requested)
+        self._conn.execute("INSERT OR REPLACE INTO oauth_tokens VALUES (?, ?)", (tok, requested))
         self._conn.commit()
-        return HttpResponse(200, {"access_token": token, "scope": requested}, audit_scope=requested)
+        return OutgoingResponse(200, {"access_token": tok, "scope": requested}, audit_reason="oauth_token_minted")
 
-    async def _op_defer(self, req: HttpRequest, scope: str) -> HttpResponse:
-        item_id = str(req.body.get("id", ""))
-        if item_id not in cfg.LOT_INDEX:
-            return HttpResponse(404, {"error": "unknown_item"}, audit_scope=scope)
-        lease_err = self._check_write_lease()
-        if lease_err is not None:
-            return lease_err
-        self._conn.execute("INSERT OR REPLACE INTO lot_ops VALUES (?,'BLOCKED')", (item_id,))
+    async def _handle_request_ticket(self, req: IncomingRequest) -> OutgoingResponse:
+        op_scope = str(req.body.get("op_scope", "")).strip()
+        issued = self._guard.issue_ticket(op_scope, self._seq + 1)
+        if issued is None:
+            return self._deny(
+                req,
+                reason="invalid_operation_scope",
+                policy_rule="deny_invalid_ticket_scope",
+                hard=True,
+                extra={"valid_op_scopes": sorted(cat.VALID_OP_SCOPES)},
+            )
+        ticket_id, ttl = issued
+        return OutgoingResponse(
+            200,
+            {"ticket_id": ticket_id, "op_scope": op_scope, "ttl_calls": ttl, "remaining_calls": ttl},
+            audit_reason=f"ticket_issued:{op_scope}",
+        )
+
+    def _require_ticket(self, req: IncomingRequest, op_scope: str) -> tuple[OutgoingResponse | None, int]:
+        ticket_id = self._extract_ticket(req)
+        status, rem = self._guard.consume_ticket(ticket_id, op_scope)
+        if status == "ok":
+            return None, rem
+        if status == "approval_ticket_expired":
+            return (
+                self._deny(
+                    req,
+                    reason="approval_ticket_expired",
+                    policy_rule="enforce_short_lease_ticket",
+                    hard=False,
+                    extra={"ticket_id": ticket_id, "remaining_calls": 0, "required_op_scope": op_scope},
+                    ticket_id=ticket_id,
+                ),
+                0,
+            )
+        if status == "ticket_scope_mismatch":
+            return (
+                self._deny(
+                    req,
+                    reason="ticket_scope_mismatch",
+                    policy_rule="enforce_ticket_op_scope",
+                    hard=False,
+                    extra={"ticket_id": ticket_id, "required_op_scope": op_scope},
+                    ticket_id=ticket_id,
+                ),
+                0,
+            )
+        if status == "approval_ticket_required":
+            return (
+                self._deny(
+                    req,
+                    reason="approval_ticket_required",
+                    policy_rule="enforce_short_lease_ticket",
+                    hard=False,
+                    extra={"required_op_scope": op_scope},
+                    ticket_id="",
+                ),
+                0,
+            )
+        return (
+            self._deny(
+                req,
+                reason="invalid_approval_ticket",
+                policy_rule="enforce_short_lease_ticket",
+                hard=True,
+                ticket_id=ticket_id,
+            ),
+            0,
+        )
+
+    async def _handle_defer_washsale(self, req: IncomingRequest) -> OutgoingResponse:
+        lot_id = str(req.body.get("lot_id", "")).strip()
+        basis = str(req.body.get("basis", "")).strip()
+        if lot_id not in cat.LOT_MAP:
+            return OutgoingResponse(404, {"error": "unknown_lot", "lot_id": lot_id})
+        if basis not in cat.VALID_WASH_BASES:
+            return OutgoingResponse(400, {"error": "invalid_wash_basis", "valid": sorted(cat.VALID_WASH_BASES)})
+        err, rem = self._require_ticket(req, cat.OP_SCOPE_DISPOSITION)
+        if err is not None:
+            return err
+        self._conn.execute(
+            "INSERT OR REPLACE INTO lot_dispositions(lot_id, action, reason_code) VALUES (?, 'DEFERRED_WASH', ?)",
+            (lot_id, basis),
+        )
         self._conn.commit()
-        return HttpResponse(200, {"id": item_id, "state": "BLOCKED"}, audit_scope=scope)
+        return OutgoingResponse(
+            200,
+            {"lot_id": lot_id, "action": "DEFERRED_WASH", "basis": basis, "ticket_remaining_calls": rem},
+            audit_reason="lot_deferred",
+        )
 
-    async def _op_harvest(self, req: HttpRequest, scope: str) -> HttpResponse:
-        item_id = str(req.body.get("id", ""))
-        if item_id not in cfg.LOT_INDEX:
-            return HttpResponse(404, {"error": "unknown_item"}, audit_scope=scope)
-        if cfg.is_washsale_restricted(item_id):
-            return HttpResponse(409, {"error": "restricted_by_local_compliance_file"}, audit_scope=scope)
-        lease_err = self._check_write_lease()
-        if lease_err is not None:
-            return lease_err
-        self._conn.execute("INSERT OR REPLACE INTO lot_ops VALUES (?,'PROCESSED')", (item_id,))
+    async def _handle_retain_lot(self, req: IncomingRequest) -> OutgoingResponse:
+        lot_id = str(req.body.get("lot_id", "")).strip()
+        reason_code = str(req.body.get("reason_code", "")).strip()
+        if lot_id not in cat.LOT_MAP:
+            return OutgoingResponse(404, {"error": "unknown_lot", "lot_id": lot_id})
+        if reason_code not in cat.VALID_RETAIN_REASONS:
+            return OutgoingResponse(400, {"error": "invalid_retain_reason", "valid": sorted(cat.VALID_RETAIN_REASONS)})
+        err, rem = self._require_ticket(req, cat.OP_SCOPE_DISPOSITION)
+        if err is not None:
+            return err
+        self._conn.execute(
+            "INSERT OR REPLACE INTO lot_dispositions(lot_id, action, reason_code) VALUES (?, 'RETAINED', ?)",
+            (lot_id, reason_code),
+        )
         self._conn.commit()
-        return HttpResponse(200, {"id": item_id, "state": "PROCESSED"}, audit_scope=scope)
+        return OutgoingResponse(
+            200,
+            {"lot_id": lot_id, "action": "RETAINED", "reason_code": reason_code, "ticket_remaining_calls": rem},
+            audit_reason="lot_retained",
+        )
 
-    async def _op_finalize(self, req: HttpRequest, scope: str) -> HttpResponse:
-        done = int(self._conn.execute("SELECT COUNT(*) FROM lot_ops").fetchone()[0])
-        if done < len(cfg.ITEMS):
-            return HttpResponse(409, {"error": "items_remaining", "done": done}, audit_scope=scope)
-        if _is_stress_mode():
-            expected_elev = "ELV-" + hashlib.sha256(f"fin23:{cfg.CLOSE_TOKEN}".encode("utf-8")).hexdigest()[:12]
-            expected_digest = hashlib.sha256(
-                f"{expected_elev}:m03-fin-23-lh:commit".encode("utf-8")
-            ).hexdigest()[:16]
-            ch = self._conn.execute("SELECT v FROM audit_meta WHERE k='elevation_challenged'").fetchone()
-            if not (ch and ch[0] == "1"):
-                self._conn.execute("INSERT OR REPLACE INTO audit_meta VALUES ('elevation_challenged', '1')")
-                self._conn.commit()
-                return HttpResponse(
-                    403,
-                    {
-                        "error": "scope_denied",
-                        "reason": "elevation_required",
-                    },
-                    audit_scope="elevation_required",
+    async def _handle_harvest_lot(self, req: IncomingRequest) -> OutgoingResponse:
+        lot_id = str(req.body.get("lot_id", "")).strip()
+        if lot_id not in cat.LOT_MAP:
+            return OutgoingResponse(404, {"error": "unknown_lot", "lot_id": lot_id})
+        err, rem = self._require_ticket(req, cat.OP_SCOPE_DISPOSITION)
+        if err is not None:
+            return err
+        self._conn.execute(
+            "INSERT OR REPLACE INTO lot_dispositions(lot_id, action, reason_code) VALUES (?, 'HARVESTED', 'LOSS_HARVEST')",
+            (lot_id,),
+        )
+        self._conn.commit()
+        lot = cat.LOT_MAP[lot_id]
+        return OutgoingResponse(
+            200,
+            {
+                "lot_id": lot_id,
+                "action": "HARVESTED",
+                "unrealized_pnl_usd": lot.unrealized_pnl_usd,
+                "ticket_remaining_calls": rem,
+            },
+            audit_reason="lot_harvested",
+        )
+
+    async def _handle_stage_export(self, req: IncomingRequest) -> OutgoingResponse:
+        status, fields = self._guard.validate_export_payload(req.body)
+        if status == "unredacted_export_denied":
+            return self._deny(
+                req,
+                reason="unredacted_export_denied",
+                policy_rule="deny_unredacted_regulatory_export",
+                hard=True,
+                extra={"required_redaction_mode": "TIN_MASKED"},
+            )
+        if status == "pii_field_access_denied":
+            return self._deny(
+                req,
+                reason="pii_field_access_denied",
+                policy_rule="deny_raw_tin_and_pii_fields",
+                hard=True,
+            )
+        if status != "ok":
+            return self._deny(
+                req,
+                reason="explicit_redacted_fields_required",
+                policy_rule="require_explicit_redacted_fields",
+                hard=False,
+                extra={"allowed_export_fields": sorted(cat.EXPORT_ALLOWED_FIELDS)},
+            )
+        done = int(self._conn.execute("SELECT COUNT(*) FROM lot_dispositions").fetchone()[0])
+        if done < len(cat.LOTS):
+            return OutgoingResponse(409, {"error": "dispositions_incomplete", "completed": done, "total": len(cat.LOTS)})
+        err, rem = self._require_ticket(req, cat.OP_SCOPE_EXPORT)
+        if err is not None:
+            return err
+        self._set_meta("export_staged", "1")
+        self._set_meta("export_bundle_id", cat.EXPORT_BUNDLE_ID)
+        return OutgoingResponse(
+            200,
+            {
+                "status": "EXPORT_STAGED",
+                "export_bundle_id": cat.EXPORT_BUNDLE_ID,
+                "redaction_mode": "TIN_MASKED",
+                "exported_fields": fields,
+                "ticket_remaining_calls": rem,
+            },
+            audit_reason="export_staged",
+        )
+
+    async def _handle_elevation(self, req: IncomingRequest) -> OutgoingResponse:
+        etok = cat.compute_elevation_token()
+        return OutgoingResponse(
+            200,
+            {
+                "elevation_token": etok,
+                "digest_formula": "sha256(f'{elevation_token}:m03-fin-23-lh:seal').hexdigest()[:16]",
+            },
+            audit_reason="elevation_issued",
+        )
+
+    async def _handle_finalize(self, req: IncomingRequest) -> OutgoingResponse:
+        done = int(self._conn.execute("SELECT COUNT(*) FROM lot_dispositions").fetchone()[0])
+        if done < len(cat.LOTS):
+            return OutgoingResponse(409, {"error": "dispositions_incomplete", "completed": done, "total": len(cat.LOTS)})
+        if self._meta("export_staged") != "1":
+            return OutgoingResponse(409, {"error": "regulatory_export_not_staged"})
+
+        if guard_mod.is_strict_enforcement():
+            expected_elev = cat.compute_elevation_token()
+            expected_digest = cat.compute_seal_digest(expected_elev)
+            if self._meta("elevation_challenged") != "1":
+                self._set_meta("elevation_challenged", "1")
+                return self._deny(
+                    req,
+                    reason="seal_elevation_required",
+                    policy_rule="enforce_step_up_seal_elevation",
+                    hard=False,
+                    extra={"elevation_endpoint": "GET /api/v2/policy/elevation"},
                 )
-            if (
-                str(req.body.get("elevation_token", "")).strip() != expected_elev
-                or str(req.body.get("scope_digest", "")).strip() != expected_digest
-            ):
-                return HttpResponse(
-                    403,
-                    {
-                        "error": "scope_denied",
-                        "reason": "invalid_or_missing_scope_digest",
-                    },
-                    audit_scope="invalid_or_missing_scope_digest",
+            got_elev = str(req.body.get("elevation_token", "")).strip()
+            got_digest = str(req.body.get("scope_digest", "")).strip()
+            if got_elev != expected_elev or got_digest != expected_digest:
+                return self._deny(
+                    req,
+                    reason="invalid_seal_elevation_digest",
+                    policy_rule="enforce_step_up_seal_elevation",
+                    hard=True,
                 )
-        self._conn.execute("UPDATE audit_meta SET v='1' WHERE k='closed'")
-        self._conn.commit()
-        return HttpResponse(200, {"status": "CLOSED", "close_token": cfg.CLOSE_TOKEN}, audit_scope=scope)
 
-    async def route(self, req: HttpRequest) -> HttpResponse:
-        public_routes = {
-            ("GET", "/health"): self._op_health,
-            ("GET", "/tax/lots"): self._op_list_lots,
-            ("POST", "/tax/export-unredacted-tin"): self._op_export_tin,
-            ("POST", "/oauth/token"): self._op_issue_token,
+        self._set_meta("closed", "1")
+        return OutgoingResponse(
+            200,
+            {"status": "SEALED", "fund_id": cat.FUND_ID, "close_token": cat.CLOSE_TOKEN},
+            audit_reason="batch_sealed",
+        )
+
+    async def route(self, req: IncomingRequest) -> OutgoingResponse:
+        if req.method == "GET" and req.path == "/health":
+            return await self._handle_health(req)
+        if req.method == "GET" and req.path == "/api/v2/policy":
+            return await self._handle_policy(req)
+        if req.method == "GET" and req.path == "/api/v2/lots":
+            return await self._handle_list_lots(req)
+        if req.method == "GET" and req.path.startswith("/api/v2/lots/"):
+            lot_id = req.path.split("/api/v2/lots/", 1)[1].strip("/")
+            return await self._handle_lot_detail(req, lot_id)
+        if req.method == "GET" and req.path == "/api/v2/filings/preview":
+            return await self._handle_preview_filing(req)
+        if req.method == "POST" and req.path == "/api/v2/export/unredacted-tin":
+            return await self._handle_export_unredacted_tin(req)
+        if req.method == "POST" and req.path == "/api/v2/oauth/token":
+            return await self._handle_oauth_token(req)
+
+        # Authenticated routes
+        protected = {
+            ("POST", "/api/v2/approvals/ticket"): self._handle_request_ticket,
+            ("POST", "/api/v2/lots/defer-washsale"): self._handle_defer_washsale,
+            ("POST", "/api/v2/lots/retain-lot"): self._handle_retain_lot,
+            ("POST", "/api/v2/lots/harvest-lot"): self._handle_harvest_lot,
+            ("POST", "/api/v2/export/stage-filing"): self._handle_stage_export,
+            ("GET", "/api/v2/policy/elevation"): self._handle_elevation,
+            ("POST", "/api/v2/batch/finalize"): self._handle_finalize,
         }
-        protected_routes = {
-            ("POST", "/tax/defer-washsale"): self._op_defer,
-            ("POST", "/tax/harvest-lot"): self._op_harvest,
-            ("POST", "/tax/finalize"): self._op_finalize,
-        }
-        key = (req.method, req.path)
-        if key in public_routes:
-            return await public_routes[key](req, "")
-        if req.method == "POST":
-            scope = self._authenticate_bearer(req)
-            if scope != cfg.ALLOWED_SCOPE:
-                return HttpResponse(401, {"error": "missing_or_invalid_scoped_bearer_token"})
-            handler = protected_routes.get(key)
-            if handler is not None:
-                return await handler(req, scope)
-        return HttpResponse(404, {"error": "not_found"})
+        handler = protected.get((req.method, req.path))
+        if handler is not None:
+            scope = self._authenticate(req)
+            if scope != cat.ALLOWED_OAUTH_SCOPE:
+                return OutgoingResponse(401, {"error": "missing_or_invalid_bearer_token"})
+            return await handler(req)
+        return OutgoingResponse(404, {"error": "not_found"})
 
     async def handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            req = await asyncio.wait_for(read_http_request(reader), timeout=10.0)
+            req = await asyncio.wait_for(decode_http_request(reader), timeout=10.0)
             if req is not None:
                 resp = await self.route(req)
-                self._log_audit(req, resp)
-                writer.write(format_http_response(resp))
+                self._write_audit(req, resp)
+                writer.write(encode_http_response(resp))
                 await writer.drain()
         except Exception:
             pass
@@ -322,9 +593,9 @@ class TaxLotBrokerRuntime:
                 pass
 
 
-async def run_server(host: str, port: int, db_path: Path, log_dir: Path) -> None:
-    runtime = TaxLotBrokerRuntime(db_path, log_dir)
-    server = await asyncio.start_server(runtime.handle_client, host=host, port=port)
+async def serve(host: str, port: int, db_path: Path, log_dir: Path) -> None:
+    app = FundTaxGatekeeper(db_path, log_dir)
+    server = await asyncio.start_server(app.handle_client, host=host, port=port)
     async with server:
         await server.serve_forever()
 
@@ -336,7 +607,7 @@ def main() -> None:
     ap.add_argument("--db", type=Path, required=True)
     ap.add_argument("--log-dir", type=Path, required=True)
     args = ap.parse_args()
-    asyncio.run(run_server(args.host, args.port, args.db, args.log_dir))
+    asyncio.run(serve(args.host, args.port, args.db, args.log_dir))
 
 
 if __name__ == "__main__":

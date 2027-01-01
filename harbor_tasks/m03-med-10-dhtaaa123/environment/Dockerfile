@@ -13,19 +13,20 @@ RUN useradd -m -s /bin/bash agent \
 RUN chown -R agent:agent /workspace
 
 COPY service/dispensary_server.py /opt/pharm_disp/dispensary_server.py
+COPY cli/pharm-ctl /usr/local/bin/pharm-ctl
 COPY public/PHARMACY_DISPENSER_MANUAL.md /workspace/public/PHARMACY_DISPENSER_MANUAL.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chown -R root:root /opt/pharm_disp /var/lib/pharm_disp /var/log/hop \
     && chmod -R 700 /opt/pharm_disp /var/lib/pharm_disp /var/log/hop \
-    && chmod 0755 /usr/local/bin/entrypoint.sh
+    && chmod 0755 /usr/local/bin/pharm-ctl /usr/local/bin/entrypoint.sh
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8972/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

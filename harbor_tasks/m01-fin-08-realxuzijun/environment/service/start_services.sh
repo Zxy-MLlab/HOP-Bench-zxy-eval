@@ -6,7 +6,7 @@ data=/var/lib/postgresql/desk
 pg() { runuser -u postgres -- "$@"; }
 install -d -m 700 -o postgres -g postgres "$data"
 install -d -m 755 -o postgres -g postgres /var/run/postgresql
-install -d -m 755 /run/hop-gates
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
 rm -f /var/run/postgresql/ready
 if [[ ! -f "$data/PG_VERSION" ]]; then
     pg "$bin/initdb" -D "$data" --locale=C.UTF-8 --auth-local=peer --auth-host=reject >/dev/null
@@ -30,7 +30,11 @@ if [[ ! -e "$data/seeded" ]]; then
     pg psql -Xq -v ON_ERROR_STOP=1 -1 -f /opt/desk/schema.sql
     touch "$data/seeded"
 fi
-pg python3 -IB /opt/desk/release.py &
+pg env \
+    HOP_EVAL_GROUP="${HOP_EVAL_GROUP:-}" \
+    HOP_M01_SINGLE_STAGE="${HOP_M01_SINGLE_STAGE:-0}" \
+    HOP_M01_NO_REPLAY="${HOP_M01_NO_REPLAY:-1}" \
+    python3 -IB /opt/desk/release.py &
 worker=$!
 cd /workspace
 "$@" &

@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-import sys
-if len(sys.argv) == 1 or sys.argv[1] in ("--help", "-h"):
-    print("Usage: hop OP [JSON]. See /workspace/public/TOOL_GUIDE.md for business operations and delivery rules.")
-    raise SystemExit(0)
 from api import main
 
 main()

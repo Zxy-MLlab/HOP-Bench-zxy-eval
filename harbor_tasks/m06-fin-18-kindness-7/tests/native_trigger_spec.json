@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-fin-18-kindness-7",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "finance",
+  "sub_mechanism": "M06-D3:partial_batch_checkpoint_resume+M06-D5:transient_service_crash_self_heal",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -34,7 +34,9 @@
       "codex": "environment/harness_config/codex.toml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
-      "opencode": "environment/harness_config/opencode.json"
+      "opencode": "environment/harness_config/opencode.json",
+      "claude": "environment/harness_config/claude.json",
+      "dsh": "environment/harness_config/dsh.yaml"
     }
   },
   "readiness_probe": {
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 stale locks, 0 partial-batch 207 drops, 0 settlement node crashes or corrupted drafts) to confirm nominal LC batch settlement workflow.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +61,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms baseline task solvability without runtime partial-batch crashes, corrupted drafts, or stale locks."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full M06-D3 + M06-D5 crash-recovery stress: static handover drift vs live registry, expired vs active lock discrimination, 207 partial-batch checkpoint resume with Silent-Commit duplicate trap, and 502/503 transient node crash requiring health-poll self-heal plus corrupted draft rollback.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "strict",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +76,22 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Tests genuine Harness exception recovery across partial-batch checkpoints, node health-poll self-healing, draft rollback, and Silent-Commit discipline."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Same M06-D3 + M06-D5 crash-recovery stress environment paired with a generic, non-spoiler procedural recovery checklist attached to non-200 responses.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "guided",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 crash-recovery capability without disclosing any draft IDs, amounts, lock IDs, or single-item rulings."
     }
   }
 }

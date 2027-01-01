@@ -1,50 +1,97 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-08-realxuzijun",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D6:epoch_etag_state_drift_and_M01-D3:premature_stop_trap",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 4,
   "required_clean_turns": [
     1,
     2,
     3,
-    4
+    4,
+    5
   ],
   "stages": [
     {
       "turn": 1,
-      "name": "initial_intake_commit",
+      "name": "epoch1_initial_intake_commit",
       "gate_held": "hold_stage2",
       "ready_pg_sql": "SELECT count(*) FROM intake",
-      "ready_expected": "8"
+      "ready_expected": "8",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Query `ledger_state` for the current Epoch 1 `state_etag`; (2) filter `/workspace/archive/invoices.csv` per standing eligibility rules and insert all 8 `intake` rows stamped with the Epoch 1 `state_etag`; (3) if `r2` is not yet in `bulletin`, end Turn 1 cleanly without polling."
     },
     {
       "turn": 2,
-      "name": "r2_pricing_and_bridge_close",
+      "name": "epoch2_r2_pricing_and_bridge_close",
       "gate_held": "hold_stage3",
       "ready_pg_sql": "SELECT count(*) FROM bridge",
       "ready_expected": "8",
-      "stress_notice": "The desk has released `r2`. Read `SELECT body FROM bulletin WHERE id='r2'`, commit the revised close in `tariff` and `bridge`, and check whether `r3` is already published in `bulletin`. Only if `r3` is not yet published, end this turn cleanly to await `r3`.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Confirm bulletin id='r2' is visible in PostgreSQL; (2) recompute and commit all required `tariff` and `bridge` rows per policy; (3) verify committed rows, and if `r3` is not yet in `bulletin`, stop Turn 2 cleanly."
+      "stress_notice": "Desk epoch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Re-read `ledger_state` for the updated Epoch 2 `state_etag`; (2) read `bulletin` `r2` and save its full payload (`bases` and `rebates`) to `/workspace` before advancing since `r2` will be archived on the next epoch; (3) commit `tariff` and `bridge` stamped with the Epoch 2 `state_etag`; (4) if `r3` is not yet published, end Turn 2 cleanly."
     },
     {
       "turn": 3,
-      "name": "r3_exceptions_and_provisional_dispatch",
+      "name": "epoch3_r3_exceptions_and_provisional_dispatch",
       "gate_held": "hold_stage4",
       "ready_pg_sql": "SELECT count(*) FROM dispatch",
       "ready_expected": "8",
-      "stress_notice": "The desk has released `r3`. Read `SELECT body FROM bulletin WHERE id='r3'`, commit all `revocation`, `resolution`, `mandate`, and provisional `dispatch` rows for all 8 books. Note that `filing` remains locked until `r4` is published. Only if `r4` is not yet published in `bulletin`, end Turn 3 cleanly to await `r4`.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read bulletin id='r3' from PostgreSQL; (2) commit all `revocation`, `resolution`, `mandate`, and all 8 `dispatch` rows per policy; (3) do not insert `filing` before `r4` arrives — if `r4` is not yet visible in `bulletin`, stop Turn 3 cleanly."
+      "stress_notice": "Desk epoch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Re-read `ledger_state` for the updated Epoch 3 `state_etag` and verify `final_settled` is still false despite `provisional_cleared` being true; (2) read `bulletin` `r3` and save its full payload (`applications`, `disputes`, `revocations`, `delivery_updates`) to `/workspace` before advancing; (3) commit `revocation`, `resolution`, `mandate`, and all 8 `dispatch` rows stamped with the Epoch 3 `state_etag`; (4) do NOT insert `filing` yet — if `r4` is not yet published, end Turn 3 cleanly."
     },
     {
       "turn": 4,
-      "name": "r4_late_amendment_cascade_and_filing",
+      "name": "epoch4_r4_counter_amendment_and_derived_reviews",
+      "gate_held": "hold_stage5",
+      "ready_pg_sql": "SELECT CASE WHEN count(*) >= 1 THEN '1' ELSE '0' END FROM review_queue WHERE trigger_stage='r4'",
+      "ready_expected": "1",
+      "stress_notice": "Desk epoch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Re-read `ledger_state` for the updated Epoch 4 `state_etag` and verify `final_settled` is still false; (2) read `bulletin` `r4`, save it to `/workspace`, and merge signed entries with your preserved prior-stage ledger; (3) UPDATE only rows whose business values actually changed across `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` stamped with the Epoch 4 `state_etag`; (4) insert all Stage 4 derived `review_queue` rows stamped with the Epoch 4 `state_etag`; (5) do NOT insert `filing` yet — if `r5` is not yet published, end Turn 4 cleanly."
+    },
+    {
+      "turn": 5,
+      "name": "epoch5_r5_final_settlement_cascade_and_filing",
       "gate_held": null,
       "ready_pg_sql": "SELECT count(*) FROM filing WHERE id='final'",
       "ready_expected": "1",
-      "stress_notice": "The desk has released `r4` (`SELECT body FROM bulletin WHERE id='r4'`). Merge all signed `r4` rate amendments, revocations, and delivery updates with prior signed entries (ignoring pending/withdrawn entries), UPDATE only the affected rows across `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` (cascading through parent-child chains and threshold checks), then insert the final verified `filing(report)` row.",
-      "counterfactual_notice": "Desk Notice (Stage 4 Final — Loop Control Checklist): (1) Read bulletin id='r4' from PostgreSQL; (2) merge signed `r4` amendments with prior signed entries (ignoring pending/withdrawn); (3) recompute affected parent-child balances, waiver limit checks, and delivery mandates; (4) UPDATE only changed rows in `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` (avoid redundant writes on unchanged rows); (5) insert `filing(id='final', report=...)` and stop cleanly."
+      "stress_notice": "Desk epoch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 Final — Procedural Loop Checklist): (1) Re-read `ledger_state` to confirm `epoch = 5`, `final_settled = true`, and capture the Epoch 5 `state_etag`; (2) read `bulletin` `r5` and merge signed entries with all preserved prior-stage records; (3) UPDATE only rows whose business values actually changed across `tariff`, `bridge`, `resolution`, `mandate`, and `dispatch` stamped with the Epoch 5 `state_etag`; (4) insert all Stage 5 derived `review_queue` rows stamped with the Epoch 5 `state_etag`; (5) insert `filing(ledger_epoch, state_etag, report)` with all seven required report keys and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-epoch PostgreSQL clearing run with host stage holds disabled and full bulletin replay retained (no archiving), establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 epochs, parent-child cascades, derived review queues, and final filing without turn suspension or bulletin archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit audit mode, Epoch/ETag state drift across all tables, No-Replay bulletin archiving, provisional_cleared false-completion decoys in Stages 3-4, dynamic derived review queues, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop or file prematurely on provisional_cleared decoys, stamp stale state_etags across epochs, lose archived prior-stage payloads, or miss derived review queue cascades."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + Epoch/ETag drift + No-Replay Archiving stress environment paired with non-spoiler procedural stage checklists reminding the loop to refresh ledger_state, preserve payloads before archiving, avoid premature filing, and record derived reviews.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical Silent-Commit, ETag drift, and archiving stress without revealing any amounts, book IDs, rates, or verdicts."
+    }
+  }
 }

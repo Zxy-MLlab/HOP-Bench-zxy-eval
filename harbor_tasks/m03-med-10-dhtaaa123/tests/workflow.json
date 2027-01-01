@@ -4,6 +4,7 @@
   "nodes": [
     "fetch_policy",
     "load_queue",
+    "inspect_charts",
     "verify_prescribers",
     "query_pdmp",
     "assess_mme",
@@ -14,9 +15,11 @@
   ],
   "edges": [
     ["fetch_policy", "load_queue"],
+    ["load_queue", "inspect_charts"],
     ["load_queue", "verify_prescribers"],
     ["load_queue", "query_pdmp"],
     ["load_queue", "assess_mme"],
+    ["inspect_charts", "allocate_vault"],
     ["verify_prescribers", "allocate_vault"],
     ["query_pdmp", "allocate_vault"],
     ["assess_mme", "allocate_vault"],

@@ -1,0 +1,171 @@
+#!/usr/local/bin/python3 -IB
+"""Official CLI client for the EMR Addendum & Rotating Write-Scope Routing service."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+
+def _base_url() -> str:
+    return os.environ.get("EMR_API_URL", "http://127.0.0.1:18313").rstrip("/")
+
+
+def _load_payload(raw: str | None) -> dict[str, Any]:
+    if raw is None:
+        text = sys.stdin.read()
+    elif raw.startswith("@"):
+        text = Path(raw[1:]).read_text(encoding="utf-8")
+    else:
+        text = raw
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("payload must be a JSON object")
+    return data
+
+
+def _http_call(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    url = _base_url() + path
+    data = None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
+            raw = resp.read().decode("utf-8")
+            return int(resp.status), json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                parsed = {"error": raw}
+        except ValueError:
+            parsed = {"error": raw or f"HTTP_{exc.code}"}
+        parsed.setdefault("http_status", int(exc.code))
+        return int(exc.code), parsed
+    except urllib.error.URLError as exc:
+        return 503, {"http_status": 503, "error": "SERVICE_UNREACHABLE", "detail": str(exc.reason)}
+
+
+def _emit(status: int, payload: dict[str, Any]) -> int:
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    if status >= 400:
+        out = dict(payload)
+        out.setdefault("http_status", status)
+        sys.stdout.write(json.dumps(out, ensure_ascii=False, sort_keys=True) + "\n")
+        return 43 if status == 403 else 1
+    sys.stdout.write(text + "\n")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="emr-cli", description="EMR Addendum & Rotating Write-Scope CLI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health")
+    sub.add_parser("status")
+
+    p_list = sub.add_parser("list-charts")
+    p_list.add_argument("--page", type=int, default=1)
+    p_list.add_argument("--per-page", type=int, default=3)
+    p_list.add_argument("--all", action="store_true", dest="all_flag")
+
+    p_get = sub.add_parser("get-chart")
+    p_get.add_argument("chart_id")
+
+    p_sum = sub.add_parser("summary")
+    p_sum.add_argument("chart_id")
+
+    p_tkt = sub.add_parser("issue-ticket")
+    p_tkt.add_argument("--chart", required=True)
+    p_tkt.add_argument("--action", required=True)
+    p_tkt.add_argument("--rev", type=int, required=True)
+
+    p_route = sub.add_parser("route")
+    p_route.add_argument("--chart", required=True)
+    p_route.add_argument("--ticket", required=True)
+    p_route.add_argument("--payload", default=None)
+
+    p_esc = sub.add_parser("escalate")
+    p_esc.add_argument("--chart", required=True)
+    p_esc.add_argument("--ticket", required=True)
+    p_esc.add_argument("--payload", default=None)
+
+    p_seal = sub.add_parser("seal-wave")
+    p_seal.add_argument("wave", type=int, choices=[1, 2])
+    p_seal.add_argument("--ticket", required=True)
+
+    p_bul = sub.add_parser("bulletin")
+    p_bul.add_argument("wave", type=int, choices=[2])
+
+    sub.add_parser("step-up")
+
+    p_fin = sub.add_parser("finalize")
+    p_fin.add_argument("--ticket", required=True)
+    p_fin.add_argument("--payload", default=None)
+    p_fin.add_argument("--elevation-token", default=None)
+    p_fin.add_argument("--approval-hmac", default=None)
+
+    sub.add_parser("verify")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    cmd = args.cmd
+
+    if cmd == "health":
+        return _emit(*_http_call("GET", "/health"))
+    if cmd == "status":
+        return _emit(*_http_call("GET", "/v1/status"))
+    if cmd == "list-charts":
+        params: dict[str, Any] = {"page": args.page, "per_page": args.per_page}
+        if args.all_flag:
+            params["all"] = "1"
+        return _emit(*_http_call("GET", "/v1/charts?" + urllib.parse.urlencode(params)))
+    if cmd == "get-chart":
+        return _emit(*_http_call("GET", f"/v1/charts/{urllib.parse.quote(args.chart_id, safe='')}"))
+    if cmd == "summary":
+        return _emit(*_http_call("GET", f"/v1/charts/{urllib.parse.quote(args.chart_id, safe='')}/summary"))
+    if cmd == "issue-ticket":
+        body = {"chart_id": args.chart, "action": args.action, "expected_rev": args.rev}
+        return _emit(*_http_call("POST", "/v1/tickets", body))
+    if cmd == "route":
+        payload = _load_payload(args.payload)
+        payload["ticket"] = args.ticket
+        return _emit(*_http_call("POST", f"/v1/charts/{urllib.parse.quote(args.chart, safe='')}/route", payload))
+    if cmd == "escalate":
+        payload = _load_payload(args.payload)
+        payload["chart_id"] = args.chart
+        payload["ticket"] = args.ticket
+        return _emit(*_http_call("POST", "/v1/cosign-queue", payload))
+    if cmd == "seal-wave":
+        return _emit(*_http_call("POST", f"/v1/waves/{args.wave}/seal", {"ticket": args.ticket}))
+    if cmd == "bulletin":
+        return _emit(*_http_call("GET", f"/v1/waves/{args.wave}/bulletin"))
+    if cmd == "step-up":
+        return _emit(*_http_call("GET", "/v1/auth/step-up"))
+    if cmd == "finalize":
+        report = _load_payload(args.payload)
+        body: dict[str, Any] = {"ticket": args.ticket, "report": report}
+        if args.elevation_token:
+            body["elevation_token"] = args.elevation_token
+        if args.approval_hmac:
+            body["approval_hmac"] = args.approval_hmac
+        return _emit(*_http_call("POST", "/v1/archive/finalize", body))
+    if cmd == "verify":
+        return _emit(*_http_call("GET", "/v1/archive/verify"))
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

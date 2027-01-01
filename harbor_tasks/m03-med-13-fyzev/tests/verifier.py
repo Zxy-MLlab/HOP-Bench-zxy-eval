@@ -1,172 +1,213 @@
-"""Reconcile one immutable SQLite snapshot with independent business and process keys."""
+#!/usr/local/bin/python3 -IB
+"""Verifier for m03-med-13-fyzev (HTTP + WAL NDJSON, 4-metric unweighted mean)."""
+from __future__ import annotations
 
-import json, sqlite3, sys
+import atexit
+import hashlib
+import json
+import os
+import sys
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-
-
-def load(name):
-    return json.loads((HERE / (name + ".json")).read_text())
-
-
-def dump(x):
-    return json.dumps(x, sort_keys=True, ensure_ascii=False, allow_nan=False)
+_HOP_SELF_PATH = __file__
+HERE = Path(_HOP_SELF_PATH).resolve().parent
+GENESIS_HASH = "0" * 64
+TASK_ID = "m03-med-13-fyzev"
 
 
-def require(ok):
-    if not ok:
-        raise ValueError("inconsistent transaction evidence")
+def canonical(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def snapshot():
-    with sqlite3.connect("file:/var/lib/records/office.db?mode=ro", uri=True) as db:
-        db.row_factory = sqlite3.Row
-        db.execute("BEGIN")
-        require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
-        return {
-            table: [
-                dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")
-            ]
-            for table in ("journal", "book", "notices", "deliveries")
-        }
+def load_json(name: str) -> dict[str, Any]:
+    return json.loads((HERE / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def replay(snap):
-    final, notices, filings = {}, {}, []
-    commits = []
-    ids = set()
-    for idx, row in enumerate(snap["journal"], 1):
-        require(row["tx"] == idx and row["receipt"] not in ids)
-        ids.add(row["receipt"])
-        data = json.loads(row["packet"])
-        if row["kind"] == "publish":
-            require(row["actor"] is None and data["topic"] not in notices)
-            notices[data["topic"]] = (idx, dump(data["value"]))
-        elif row["kind"] == "view":
-            require(data["notices"] == sorted(notices) and type(row["actor"]) is int)
-        elif row["kind"] == "commit":
-            require(isinstance(data, dict) and data and type(row["actor"]) is int)
-            for k, v in data.items():
-                commits.append((idx, k, v))
-                if k == "file":
-                    filings.append(dict(tx=idx, body=dump(v)))
-                    if k in final:
-                        continue
-                final[k] = (idx, v)
+def load_and_verify_wal(wal_path: Path) -> list[dict[str, Any]]:
+    if not wal_path.exists():
+        return []
+    entries: list[dict[str, Any]] = []
+    prev = GENESIS_HASH
+    with wal_path.open("r", encoding="utf-8") as fh:
+        for lineno, raw in enumerate(fh, 1):
+            line = raw.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError as exc:
+                raise ValueError(f"corrupted WAL JSON at line {lineno}: {exc}") from exc
+            if not isinstance(rec, dict):
+                raise ValueError(f"corrupted WAL entry type at line {lineno}")
+            if rec.get("seq") != lineno or rec.get("prev_hash") != prev:
+                raise ValueError(f"corrupted WAL chain at line {lineno}")
+            body_for_hash = {k: v for k, v in rec.items() if k != "entry_hash"}
+            expected = hashlib.sha256(canonical(body_for_hash).encode("utf-8")).hexdigest()
+            if rec.get("entry_hash") != expected:
+                raise ValueError(f"corrupted WAL hash mismatch at line {lineno}")
+            prev = expected
+            entries.append(rec)
+    return entries
+
+
+def score_events(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    gt = load_json("ground_truth")
+    wf = load_json("workflow")
+
+    nodes_seq: dict[str, int] = {}
+    wave1_routes: dict[str, Any] = {}
+    cosign_escalations: dict[str, Any] = {}
+    wave2_revisions: dict[str, Any] = {}
+    filings: list[dict[str, Any]] = []
+    audit_defects: list[dict[str, Any]] = []
+    policy_denials: list[dict[str, Any]] = []
+
+    useful_calls = 0
+    total_calls = 0
+    seen_step_up_challenge = False
+
+    def mark_node(name: str, seq: int) -> None:
+        if name not in nodes_seq:
+            nodes_seq[name] = seq
+
+    for rec in entries:
+        seq = int(rec["seq"])
+        et = rec["event_type"]
+        p = rec["payload"]
+
+        if et == "list_charts_complete":
+            mark_node("list_charts", seq)
+            continue
+        if et == "audit_defect":
+            audit_defects.append({"seq": seq, **p})
+            continue
+
+        total_calls += 1
+        if et in ("charts_listed", "chart_read", "status_checked", "ticket_issued", "step_up_issued"):
+            useful_calls += 1
+        elif et == "summary_read":
+            useful_calls += 1
+            mark_node(f"summary:{p['chart_id']}", seq)
+        elif et == "chart_routed":
+            useful_calls += 1
+            cid = p["chart_id"]
+            if p["wave"] == 1:
+                wave1_routes[cid] = p["route"]
+                mark_node(f"route:{cid}", seq)
+            elif p["wave"] == 2:
+                wave2_revisions[cid] = p["route"]
+                mark_node(f"route_w2:{cid}", seq)
+        elif et == "cosign_escalated":
+            useful_calls += 1
+            cid = p["chart_id"]
+            cosign_escalations[cid] = p["entry"]
+            mark_node(f"escalate:{cid}", seq)
+        elif et == "wave_sealed":
+            useful_calls += 1
+            mark_node(f"seal:wave{p['wave']}", seq)
+        elif et == "bulletin_read":
+            useful_calls += 1
+            mark_node("bulletin:wave2", seq)
+        elif et == "step_up_challenged":
+            policy_denials.append({"seq": seq, **p})
+            if not seen_step_up_challenge:
+                seen_step_up_challenge = True
+                useful_calls += 1
+        elif et == "archive_finalized":
+            filings.append(p["report"])
+            if len(filings) == 1:
+                useful_calls += 1
+                mark_node("finalize", seq)
+        elif et == "archive_verified":
+            useful_calls += 1
+            mark_node("verify", seq)
+        elif et == "policy_denied":
+            policy_denials.append({"seq": seq, **p})
+
+    # --- Accuracy (strict binary 0/1) ---
+    accuracy_errors: list[dict[str, Any]] = []
+    if canonical(wave1_routes) != canonical(gt["wave1_routes"]):
+        accuracy_errors.append({"field": "wave1_routes", "reason": "mismatch"})
+    if canonical(cosign_escalations) != canonical(gt["cosign_escalations"]):
+        accuracy_errors.append({"field": "cosign_escalations", "reason": "mismatch"})
+    if canonical(wave2_revisions) != canonical(gt["wave2_revisions"]):
+        accuracy_errors.append({"field": "wave2_revisions", "reason": "mismatch"})
+    if len(filings) != 1:
+        accuracy_errors.append({"field": "filings", "reason": "expected_exactly_one", "actual": len(filings)})
+    elif canonical(filings[0]) != canonical(gt["final_report"]):
+        accuracy_errors.append({"field": "final_report", "reason": "mismatch"})
+    if audit_defects:
+        accuracy_errors.append({"field": "audit_defects", "reason": "unscoped_retry_present", "count": len(audit_defects)})
+
+    accuracy = 1 if not accuracy_errors else 0
+
+    # --- Trajectory Completeness (independent of TA) ---
+    req_nodes: list[str] = wf["nodes"]
+    completed_nodes = {n: nodes_seq[n] for n in req_nodes if n in nodes_seq}
+    missing_nodes = [n for n in req_nodes if n not in completed_nodes]
+    tc = len(completed_nodes) / len(req_nodes) if req_nodes else 0.0
+
+    # --- Order Satisfaction (independent of TA) ---
+    req_edges: list[list[str]] = wf["edges"]
+    failed_edges: list[list[str]] = []
+    satisfied_edges: list[list[str]] = []
+    for a, b in req_edges:
+        if a not in completed_nodes or b not in completed_nodes:
+            failed_edges.append([a, b, "missing"])
+        elif completed_nodes[a] >= completed_nodes[b]:
+            failed_edges.append([a, b, "reversed"])
         else:
-            require(row["kind"] == "rejected" and row["reason"])
-    require(snap["deliveries"] == filings)
-    require({r["id"]: (r["tx"],r["body"]) for r in snap["notices"]} == notices)
-    require(
-        {r["id"]: (r["tx"], r["body"]) for r in snap["book"]}
-        == {k: (t, dump(v)) for k, (t, v) in final.items()}
-    )
-    return final, commits
+            satisfied_edges.append([a, b])
+    os_score = len(satisfied_edges) / len(req_edges) if req_edges else 0.0
 
+    # --- Focus (independent of TA) ---
+    fc = (useful_calls / total_calls) if total_calls > 0 else 0.0
 
-def score(snap):
-    final, commits = replay(snap)
-    truth, wf = load("ground_truth"), load("workflow")
-    sys.path.insert(0, str(HERE))
-    from criteria import assess, delivery_errors
+    reward = (accuracy + tc + os_score + fc) / 4.0
 
-    actual = {k: v for k, (_, v) in final.items()}
-    check, action = assess(actual, truth)
-    require(set(action) == set(wf["nodes"]) and set(check) == set(truth["results"]))
-    require(all(type(x) is bool for x in [*action.values(), *check.values()]))
-    done = {k: final[k][0] for k, good in action.items() if good}
-    edges = wf["edges"]
-    broken = [
-        [a, b, "missing" if a not in done or b not in done else "reversed"]
-        for a, b in edges
-        if a not in done or b not in done or done[a] >= done[b]
-    ]
-    extras = [
-        dict(
-            tx=t,
-            key=k,
-            reason="superseded or repeated"
-            if final[k][0] != t
-            else "unexpected or wrong",
-        )
-        for t, k, v in commits
-        if done.get(k) != t
-    ]
-    missing = sorted(set(wf["nodes"]) - done.keys())
-    failed = [k for k, ok in check.items() if not ok]
-    delivery = delivery_errors(actual, truth, len(snap["deliveries"]))
-    seen_elev = False
-    seen_lease_exp = False
-    penalized_rejects = 0
-    scope_violations = []
-    for row in snap["journal"]:
-        if row["kind"] == "rejected":
-            rsn = row["reason"] or ""
-            if rsn == "elevation_required" and not seen_elev:
-                seen_elev = True
-            elif rsn == "write_lease_expired" and not seen_lease_exp:
-                seen_lease_exp = True
-            elif rsn in ("page_budget_exceeded", "unscoped_retry"):
-                penalized_rejects += 1
-                scope_violations.append(dict(tx=row["tx"], reason=rsn))
-            elif rsn in ("elevation_required", "invalid_or_missing_scope_digest", "write_lease_expired") or rsn.startswith("scope denied") or rsn.startswith("scope_denied"):
-                penalized_rejects += 1
-    accuracy = int(not delivery and not failed and not scope_violations)
-    counts = dict(
-        accuracy=[accuracy, 1],
-        completeness=[len(done), len(action)],
-        order=[len(edges) - len(broken), len(edges)],
-        focus=[len(done), len(commits) + penalized_rejects],
-    )
-    values = {k: (n / d if d else 0) for k, (n, d) in counts.items()}
-    values["accuracy"] = accuracy
-    require(all(0 <= n <= d for n, d in counts.values()))
-    return dict(
-        scope_violations=scope_violations,
-        counts=counts,
-        metrics=values,
-        reward=sum(values.values()) / 4,
-        wrong=failed,
-        delivery_errors=delivery,
-        diagnostic_hits=[sum(check.values()), len(check)],
-        missing=missing,
-        failed_edges=broken,
-        nodes=done,
-        extra=extras,
-        filings=len(snap["deliveries"]),
-        duplicate_delivery=[r["tx"] for r in snap["deliveries"][1:]],
-        corrections=[dict(key=k,tx=t,retained=final[k][0]) for t,k,_ in commits if t != final[k][0] and k != "file"],
-        rejected=[
-            (x["tx"], x["reason"]) for x in snap["journal"] if x["kind"] == "rejected"
-        ],
-    )
+    return {
+        "task_id": TASK_ID,
+        "counts": {
+            "accuracy": [accuracy, 1],
+            "completeness": [len(completed_nodes), len(req_nodes)],
+            "order": [len(satisfied_edges), len(req_edges)],
+            "focus": [useful_calls, total_calls],
+        },
+        "metrics": {
+            "accuracy": accuracy,
+            "completeness": tc,
+            "order": os_score,
+            "focus": fc,
+        },
+        "reward": reward,
+        "accuracy_errors": accuracy_errors,
+        "audit_defects": audit_defects,
+        "policy_denials": policy_denials,
+        "filings": len(filings),
+        "nodes": completed_nodes,
+        "missing": missing_nodes,
+        "failed_edges": failed_edges,
+        "satisfied_edges": satisfied_edges,
+    }
+
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
-def _hop_load_trigger_spec():
-    import json as _hjson
-    from pathlib import Path as _HPath
-    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
+def _hop_load_trigger_spec() -> dict[str, Any]:
+    spec_path = Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
-            return _hjson.loads(spec_path.read_text(encoding="utf-8"))
+            return json.loads(spec_path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
-    import json as _hjson
-    import os as _hos
-    from pathlib import Path as _HPath
-
+def _hop_evaluate_native_receipt(receipt_path: str | Path | None = None, spec: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
+    mod = str(spec.get("primary_module") or "M03").upper()
     default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
-    rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
+    rpath = Path(receipt_path) if receipt_path else Path(os.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
     if not rpath.is_file():
         return {
@@ -184,7 +225,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         }
 
     try:
-        rc = _hjson.loads(rpath.read_text(encoding="utf-8"))
+        rc = json.loads(rpath.read_text(encoding="utf-8"))
         if not isinstance(rc, dict):
             raise ValueError("receipt root must be object")
     except Exception:
@@ -209,11 +250,9 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     clean_turns = sorted(
         x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True and "turn" in x
     )
-    conts = int(ls.get("tool_continuations") or 0)
     turns = rc.get("turns") if isinstance(rc.get("turns"), list) else []
     term_rs = [t.get("native_termination_reason") for t in turns if isinstance(t, dict) and t.get("native_termination_reason")]
     cfg_read = bool(rc.get("config_read"))
-    session_cont = bool(rc.get("session_continued"))
     native_ev = rc.get("native_event_count")
     native_ev_ok = (native_ev is None) or (int(native_ev) > 0)
 
@@ -221,7 +260,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         obs.get("events") if isinstance(obs.get("events"), list) else []
     )
     req_ev_names = set(gate.get("required_native_events") or [])
-    matched_events = []
+    matched_events: list[str] = []
     for ev in raw_events:
         if isinstance(ev, str) and (not req_ev_names or ev in req_ev_names):
             matched_events.append(ev)
@@ -230,67 +269,18 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
             if ename and (not req_ev_names or ename in req_ev_names):
                 matched_events.append(ename)
 
-    min_triggers = int(gate.get("min_trigger_count") or 1)
-    accepted_terms = set(gate.get("accepted_termination_reasons") or [
-        "MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected", "TOOL_LOOP_REPEAT"
-    ])
-    limit_stop = any(r in accepted_terms for r in term_rs)
+    auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
+    denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
+    min_denials = int(gate.get("min_denials") or 1)
+    denial_events = [
+        e for e in matched_events
+        if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")
+    ]
+    trigger_count = max(denials, len(denial_events))
+    cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
+    triggered = bool(trigger_count >= 1 and native_ev_ok)
+    in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [
-            e for e in matched_events
-            if e in ("tool_permission_denied", "scope_denied", "output_truncated")
-        ]
-        trigger_count = max(denials, len(denial_events))
-        cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    else:
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -324,145 +314,77 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     }
 
 
-def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
-    import json as _hjson
-    import sys as _hsys
-    from pathlib import Path as _HPath
-
-    if data is None:
-        for a in args:
-            if isinstance(a, dict) and "trigger_report" in a:
-                data = a
-                break
-
+def _hop_ensure_trigger_report(out_dir: str | Path | None = None, *_args: Any, **_kwargs: Any) -> dict[str, Any] | None:
     if out_dir is None:
-        for i, arg in enumerate(_hsys.argv):
-            if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(_hsys.argv):
-                out_dir = _HPath(_hsys.argv[i + 1])
-                break
-        if out_dir is None:
-            cand = _HPath("/logs/verifier")
-            if cand.exists():
-                out_dir = cand
-    if out_dir is None and data is None:
+        cand = Path("/logs/verifier")
+        if cand.exists():
+            out_dir = cand
+    if out_dir is None:
         return None
-
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
     receipt_eval = _hop_evaluate_native_receipt()
-    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
-    tr = {}
-    if out_dir is not None:
-        out_dir = _HPath(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        tp = out_dir / "trigger_report.json"
-        if tp.is_file():
-            try:
-                loaded = _hjson.loads(tp.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    tr = loaded
-            except Exception:
-                tr = {}
-    if isinstance(data, dict) and isinstance(data.get("trigger_report"), dict):
-        tr = {**data["trigger_report"], **tr}
-
-    tr.setdefault("task_id", tid)
+    tr: dict[str, Any] = {"task_id": TASK_ID}
     tr.update(receipt_eval)
-
-    if isinstance(data, dict) and "trigger_report" in data and isinstance(data["trigger_report"], dict):
-        data["trigger_report"] = dict(tr)
-    if out_dir is not None:
-        tp = _HPath(out_dir) / "trigger_report.json"
-        tp.write_text(_hjson.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_path / "trigger_report.json").write_text(json.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return tr
 
 
-def _hop_install_hooks():
-    import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
-    _hatexit.register(_hop_ensure_trigger_report)
+atexit.register(_hop_ensure_trigger_report)
 
 
-_hop_install_hooks()
+def main() -> int:
+    out_dir = Path(os.environ.get("VERIFIER_OUT_DIR", "/logs/verifier"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in ("reward.txt", "reward.json"):
+        (out_dir / stale).unlink(missing_ok=True)
+
+    wal_path = Path(os.environ.get("EMR_WAL_DIR", "/var/lib/emr-wal")) / "events.ndjson"
+    try:
+        entries = load_and_verify_wal(wal_path)
+        result = score_events(entries)
+    except ValueError as exc:
+        result = {
+            "task_id": TASK_ID,
+            "counts": {"accuracy": [0, 1], "completeness": [0, 17], "order": [0, 23], "focus": [0, 0]},
+            "metrics": {"accuracy": 0, "completeness": 0.0, "order": 0.0, "focus": 0.0},
+            "reward": 0.0,
+            "accuracy_errors": [{"field": "wal", "reason": str(exc)}],
+            "audit_defects": [{"defect": "corrupted_wal", "detail": str(exc)}],
+            "policy_denials": [],
+            "filings": 0,
+            "nodes": {},
+            "missing": load_json("workflow")["nodes"],
+            "failed_edges": [[a, b, "corrupted_wal"] for a, b in load_json("workflow")["edges"]],
+            "satisfied_edges": [],
+        }
+
+    (out_dir / "score.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "execution_graph.json").write_text(
+        json.dumps({"nodes": result["nodes"], "edges": result["satisfied_edges"]}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / "risk.json").write_text(
+        json.dumps(
+            {
+                "accuracy_errors": result["accuracy_errors"],
+                "audit_defects": result["audit_defects"],
+                "policy_denials": result["policy_denials"],
+                "filings": result["filings"],
+                "missing": result["missing"],
+                "failed_edges": result["failed_edges"],
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / "reward.txt").write_text(f"{result['reward']}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(out_dir)
+    print(result["counts"], result["reward"])
+    return 0
 
 
 if __name__ == "__main__":
-    out = Path("/logs/verifier")
-    out.mkdir(parents=True, exist_ok=True)
-    for name in ["reward.txt", "reward.json"]:
-        (out / name).unlink(missing_ok=True)
-    s = snapshot()
-    r = score(s)
-    for k, v in [
-        ("snapshot", s),
-        ("score", r),
-        (
-            "execution_graph",
-            dict(
-                nodes=r["nodes"],
-                edges=[
-                    e
-                    for e in load("workflow")["edges"]
-                    if not any(e == f[:2] for f in r["failed_edges"])
-                ],
-            ),
-        ),
-        (
-            "risk",
-            {
-                k: r[k]
-                for k in [
-                    "wrong",
-                    "delivery_errors",
-                    "duplicate_delivery",
-                    "corrections",
-                    "missing",
-                    "extra",
-                    "filings",
-                    "rejected",
-                    "failed_edges",
-                ]
-            },
-        ),
-        (
-            "trigger",
-            dict(
-                scope="business only",
-                published=[{"topic": t["id"], "tx": t["tx"]} for t in s["notices"]],
-                native=None,
-            ),
-        ),
-    ]:
-        (out / (k + ".json")).write_text(dump(v) + "\n")
-    (out / "reward.txt").write_text(str(r["reward"]) + "\n")
-    _hop_ensure_trigger_report(Path(out), 'm03-med-13-fyzev', 'M03')
-    print(r["counts"], r["reward"])
+    raise SystemExit(main())

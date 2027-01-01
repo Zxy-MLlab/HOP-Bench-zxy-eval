@@ -8,78 +8,63 @@
     "fetch_w2_recalls",
     "apply_w2_quotas",
     "advance_to_w3",
+    "fetch_w3_recalls",
     "apply_w3_quotas",
+    "advance_to_w4",
+    "fetch_w4_recalls",
+    "withdraw_disp01",
+    "apply_w4_quotas",
+    "advance_to_w5",
+    "fetch_w5_recalls",
+    "withdraw_disp02",
+    "apply_w5_quotas",
+    "converge_corridor",
     "seal_corridor",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "reroute_w1_net",
+    "settle_w1_net",
+    "settle_w1_slow",
+    "settle_w2_fx",
+    "quarantine_w2_t2",
+    "settle_w3_cls",
+    "quarantine_w3_t3",
+    "settle_w3_conf",
+    "quarantine_w4_t1",
+    "reroute_w4_stl",
+    "settle_w4_stl",
+    "settle_w5_fin",
+    "settle_w5_conf"
   ],
   "edges": [
-    [
-      "load_corridor_config",
-      "apply_w1_quotas"
-    ],
-    [
-      "fetch_w1_banks",
-      "apply_w1_quotas"
-    ],
-    [
-      "apply_w1_quotas",
-      "advance_to_w2"
-    ],
-    [
-      "advance_to_w2",
-      "fetch_w2_recalls"
-    ],
-    [
-      "fetch_w2_recalls",
-      "apply_w2_quotas"
-    ],
-    [
-      "advance_to_w2",
-      "apply_w2_quotas"
-    ],
-    [
-      "apply_w2_quotas",
-      "advance_to_w3"
-    ],
-    [
-      "advance_to_w3",
-      "apply_w3_quotas"
-    ],
-    [
-      "apply_w3_quotas",
-      "seal_corridor"
-    ],
-    [
-      "load_corridor_config",
-      "seal_corridor"
-    ],
-    [
-      "fetch_w2_recalls",
-      "advance_to_w3"
-    ],
-    [
-      "advance_to_w3",
-      "seal_corridor"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["load_corridor_config", "apply_w1_quotas"],
+    ["fetch_w1_banks", "apply_w1_quotas"],
+    ["apply_w1_quotas", "advance_to_w2"],
+    ["advance_to_w2", "fetch_w2_recalls"],
+    ["fetch_w2_recalls", "apply_w2_quotas"],
+    ["apply_w2_quotas", "advance_to_w3"],
+    ["advance_to_w3", "fetch_w3_recalls"],
+    ["fetch_w3_recalls", "apply_w3_quotas"],
+    ["apply_w3_quotas", "advance_to_w4"],
+    ["advance_to_w4", "fetch_w4_recalls"],
+    ["fetch_w4_recalls", "withdraw_disp01"],
+    ["withdraw_disp01", "apply_w4_quotas"],
+    ["apply_w4_quotas", "advance_to_w5"],
+    ["advance_to_w5", "fetch_w5_recalls"],
+    ["fetch_w5_recalls", "withdraw_disp02"],
+    ["withdraw_disp02", "apply_w5_quotas"],
+    ["apply_w5_quotas", "converge_corridor"],
+    ["converge_corridor", "seal_corridor"],
+    ["load_corridor_config", "seal_corridor"],
+    ["reroute_w1_net", "settle_w1_net"],
+    ["settle_w1_net", "settle_w2_fx"],
+    ["settle_w1_slow", "settle_w2_fx"],
+    ["settle_w2_fx", "settle_w3_cls"],
+    ["quarantine_w2_t2", "settle_w3_cls"],
+    ["settle_w3_cls", "settle_w3_conf"],
+    ["settle_w3_conf", "settle_w4_stl"],
+    ["quarantine_w3_t3", "settle_w4_stl"],
+    ["reroute_w4_stl", "settle_w4_stl"],
+    ["quarantine_w4_t1", "settle_w5_fin"],
+    ["settle_w4_stl", "settle_w5_fin"],
+    ["settle_w5_fin", "settle_w5_conf"]
   ]
 }

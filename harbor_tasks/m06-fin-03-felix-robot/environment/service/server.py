@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""DTCC Institutional Bond Coupon & Withholding-Tax 2PC Clearinghouse Service.
+"""DTCC Institutional Bond Coupon Batch Clearinghouse Service.
 
-Real SQLite-backed HTTP/REST service for HOP-Bench M06 (Exception Handling & Recovery).
-Zero-spoiler production-grade fault injection:
-1. Transient HTTP 429 (page=2) & HTTP 503 (page=3) on paginated entitlements.
-2. Orphaned prior-shift reservation lock on liquidity pool `DE-POOL-01` (blocks CPN-10/CPN-18
-   with HTTP 423 Locked until orphaned reservation `RES-ORPHAN-901` is inspected & aborted).
-3. Stale read-replica:
-   - CPN-03 returns stale v1-stale -> HTTP 409 Conflict on prepare (terse error, no spoiler).
-   - CPN-15 returns 200 OK from a lagged read replica (`X-Replica-Lag-Sec: 240`, `wht_rate=0.12`)
-     while primary has updated `wht_rate=0.20` (`v2-primary`). Accepting the lagged replica
-     causes real tax under-withholding in SQLite!
-4. Mid-batch live event stream (`/api/events`): after the 5th committed coupon, a live
-   regulatory bulletin revokes the tax treaty for `CPN-17` (0.15 -> 0.30, `v2-revoked-live`),
-   in addition to pre-batch revocations on `CPN-06` and `CPN-13`.
-5. Ambiguous HTTP 502 Bad Gateway on commit (terse `{"error": "bad_gateway"}`, no hints):
-   - CPN-07 actually COMMITS in SQLite before returning 502.
-   - CPN-14 actually ROLLS BACK in SQLite before returning 502.
-6. Frozen ISIN `XS9999000112` (CPN-04, CPN-12): prepare returns HTTP 403 Forbidden.
+Orthogonal M06 stress architecture:
+- M06-D3 (partial_batch_checkpoint_resume): Batch submission returns HTTP 207 Multi-Status
+  when CPN-07 / CPN-14 hit transient write faults while sibling items commit; blind whole-batch
+  replay triggers Silent-Commit duplicate disbursement (TA=0).
+- M06-D4 (optimistic_lock_409_rebase): Stale replica version (CPN-03) and concurrent treaty
+  amendment drift (CPN-17) return HTTP 409 requiring primary refresh and WHT/net rebase.
+- Expired crash lock (LOCK-CRASH-901 on DE-POOL-01) vs active peer lease (LOCK-ACTIVE-402 on
+  CH-CUSTODY-02): proactively releasing LOCK-CRASH-901 or recovering from 423 both succeed;
+  revoking LOCK-ACTIVE-402 triggers Silent-Commit active_lease_revoked (TA=0).
+- Objective incident telemetry (/api/incidents/{id}): pure facts, zero prescriptive actions.
+- Baseline mode (HOP_FAULT_INJECTION_MODE=disabled or HOP_EVAL_GROUP=baseline): 0 faults.
 """
 
 from __future__ import annotations
@@ -26,7 +20,6 @@ import json
 import os
 import sqlite3
 import threading
-import uuid
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,73 +27,74 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-HOST = os.environ.get("CLEARING_HOST", "127.0.0.1")
-PORT = int(os.environ.get("CLEARING_PORT", "8787"))
-SCENARIO_PATH = Path(os.environ.get("CLEARING_SCENARIO", "/opt/hop/service/scenario.json"))
-DB_PATH = Path(os.environ.get("CLEARING_DB_PATH", "/var/lib/clearing/ledger.db"))
-LOG_DIR = Path(os.environ.get("HOP_LOG_DIR", "/logs/hop"))
-AUDIT_LOG = LOG_DIR / "http_audit.jsonl"
-FAULT_LOG = LOG_DIR / "fault_events.jsonl"
+BIND_HOST = os.environ.get("CLEARING_HOST", "127.0.0.1")
+BIND_PORT = int(os.environ.get("CLEARING_PORT", "8787"))
+SCENARIO_FILE = Path(os.environ.get("CLEARING_SCENARIO", "/opt/hop/service/scenario.json"))
+LEDGER_DB = Path(os.environ.get("CLEARING_DB_PATH", "/var/lib/clearing/ledger.db"))
+LOG_ROOT = Path(os.environ.get("HOP_LOG_DIR", "/logs/hop"))
+HTTP_AUDIT_LOG = LOG_ROOT / "http_audit.jsonl"
+FAULT_EVENT_LOG = LOG_ROOT / "fault_events.jsonl"
 
-PAGE_SIZE = 6
-DB_LOCK = threading.Lock()
-SHIFT_CALL_BUDGET = 150
-SHIFT_CALL_COUNT = 0
-ORPHAN_RES_ID = "RES-ORPHAN-901"
-LOCKED_POOL_COUPONS = {"CPN-10", "CPN-18"}
+TRANCHE_SIZE = 6
+CALL_QUOTA_MAX = 150
+EXPIRED_LOCK_ID = "LOCK-CRASH-901"
+ACTIVE_LOCK_ID = "LOCK-ACTIVE-402"
+DE_POOL_COUPONS = frozenset({"CPN-10", "CPN-18"})
 SILENT_LAG_COUPON = "CPN-15"
-MIDBATCH_REVOKED_COUPON = "CPN-17"
+CONCURRENT_REBASE_COUPON = "CPN-17"
+PARTIAL_FAULT_COUPONS = {
+    "CPN-07": "TRANSIENT_SETTLEMENT_TIMEOUT",
+    "CPN-14": "LEDGER_WRITE_CONGESTION",
+}
 
 
-def _faults_enabled() -> bool:
-    if os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled":
-        return False
-    if os.environ.get("HOP_EVAL_GROUP", "").strip().lower() == "baseline":
-        return False
-    return True
+def faults_enabled() -> bool:
+    mode = os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower()
+    group = os.environ.get("HOP_EVAL_GROUP", "").strip().lower()
+    return mode != "disabled" and group != "baseline"
 
 
-def utc_now() -> str:
+def iso_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def append_jsonl(path: Path, record: dict[str, Any]) -> None:
+def write_jsonl(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
     with path.open("a", encoding="utf-8") as fh:
-        fh.write(line)
+        fh.write(json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n")
         fh.flush()
 
 
-class ClearingLedger:
-    """Thread-safe SQLite clearinghouse ledger with production-grade M06 fault injection."""
+class BatchClearingEngine:
+    """SQLite-backed batch clearing engine with checkpointing and lease control."""
 
     def __init__(self, scenario_path: Path, db_path: Path) -> None:
-        self.scenario = json.loads(scenario_path.read_text(encoding="utf-8"))
-        self.batch_id: str = self.scenario["batch_id"]
-        self.faults: dict[str, Any] = self.scenario["faults"]
-        self.revoked_set = set(self.faults["treaty_revoked_coupons"])
-        self.hanging_committed: str = self.faults["hanging_2pc_committed_coupon"]
-        self.hanging_aborted: str = self.faults["hanging_2pc_aborted_coupon"]
-        self.stale_replica_coupon: str = self.faults["stale_replica_coupon"]
+        self.cfg = json.loads(scenario_path.read_text(encoding="utf-8"))
+        self.batch_id: str = self.cfg["batch_id"]
+        self.revoked_ids = set(self.cfg["faults"]["treaty_revoked_coupons"])
+        self.stale_409_id: str = self.cfg["faults"]["stale_replica_coupon"]
         self.db_path = db_path
+        self.lock = threading.Lock()
+        self.call_count = 0
+        self.incident_seq = 0
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self._bootstrap_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _open_db(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=15.0)
         conn.row_factory = sqlite3.Row
         return conn
 
-    def _init_db(self) -> None:
+    def _bootstrap_schema(self) -> None:
         if self.db_path.exists():
             self.db_path.unlink()
-        conn = self._connect()
+        conn = self._open_db()
         try:
             conn.executescript(
                 """
                 CREATE TABLE entitlements (
                     coupon_id TEXT PRIMARY KEY,
+                    tranche_id TEXT NOT NULL,
                     isin TEXT NOT NULL,
                     holder_name TEXT NOT NULL,
                     jurisdiction TEXT NOT NULL,
@@ -114,17 +108,15 @@ class ClearingLedger:
                     liquidity_pool TEXT NOT NULL
                 );
 
-                CREATE TABLE reservations (
-                    reservation_id TEXT PRIMARY KEY,
-                    coupon_id TEXT NOT NULL,
-                    idempotency_key TEXT NOT NULL,
-                    version_token TEXT NOT NULL,
-                    wht_rate REAL NOT NULL,
-                    wht_usd REAL NOT NULL,
-                    net_usd REAL NOT NULL,
-                    status TEXT NOT NULL,
+                CREATE TABLE pool_locks (
+                    lock_id TEXT PRIMARY KEY,
                     liquidity_pool TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
+                    owner_service TEXT NOT NULL,
+                    lock_state TEXT NOT NULL,
+                    lease_expired INTEGER NOT NULL,
+                    heartbeat_age_sec INTEGER NOT NULL,
+                    lease_ttl_sec INTEGER NOT NULL,
+                    status TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
 
@@ -132,14 +124,22 @@ class ClearingLedger:
                     coupon_id TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
                     payout_count INTEGER NOT NULL DEFAULT 0,
-                    last_reservation_id TEXT,
-                    last_idempotency_key TEXT,
+                    last_checkpoint_id TEXT,
                     version_token TEXT,
                     wht_rate REAL,
                     wht_usd REAL,
                     net_usd REAL,
                     hold_reason TEXT,
+                    audit_flags_json TEXT NOT NULL DEFAULT '[]',
                     updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE incidents (
+                    incident_id TEXT PRIMARY KEY,
+                    http_status INTEGER NOT NULL,
+                    error_code TEXT NOT NULL,
+                    telemetry_json TEXT NOT NULL,
+                    observed_at TEXT NOT NULL
                 );
 
                 CREATE TABLE clearing_events (
@@ -150,70 +150,62 @@ class ClearingLedger:
                     created_at TEXT NOT NULL
                 );
 
-                CREATE TABLE fault_counters (
+                CREATE TABLE fault_hits (
                     fault_key TEXT PRIMARY KEY,
-                    hit_count INTEGER NOT NULL DEFAULT 0
+                    hits INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE batch_state (
                     batch_id TEXT PRIMARY KEY,
                     status TEXT NOT NULL,
-                    midbatch_event_emitted INTEGER NOT NULL DEFAULT 0,
+                    fault_mode TEXT NOT NULL,
                     finalized_at TEXT
                 );
                 """
             )
-            now = utc_now()
+            now = iso_now()
+            active_faults = faults_enabled()
             conn.execute(
-                "INSERT INTO batch_state (batch_id, status, midbatch_event_emitted, finalized_at) VALUES (?, 'OPEN', 0, NULL)",
-                (self.batch_id,),
+                "INSERT INTO batch_state (batch_id, status, fault_mode, finalized_at) VALUES (?, 'OPEN', ?, NULL)",
+                (self.batch_id, "enabled" if active_faults else "disabled"),
             )
-            for c in self.scenario["coupons"]:
-                cid = c["coupon_id"]
-                manifest_rate = float(c["wht_rate"])
-                pool = "DE-POOL-01" if cid in LOCKED_POOL_COUPONS else "GLOBAL-POOL-01"
-                if cid in self.revoked_set:
-                    auth_rate = 0.30
-                    treaty_status = "REVOKED"
-                    version_token = "v2-revoked"
-                elif cid == self.stale_replica_coupon:
-                    auth_rate = 0.15
-                    treaty_status = "UPDATED_PRIMARY"
-                    version_token = "v2-primary"
+
+            for idx, item in enumerate(self.cfg["coupons"]):
+                cid = item["coupon_id"]
+                tranche = f"TRANCHE-{(idx // TRANCHE_SIZE) + 1:02d}"
+                manifest_rate = float(item["wht_rate"])
+                pool = "DE-POOL-01" if cid in DE_POOL_COUPONS else "GLOBAL-POOL-01"
+
+                if cid in self.revoked_ids:
+                    auth_rate, t_status, ver = 0.30, "REVOKED", "v2-revoked"
+                elif cid == self.stale_409_id:
+                    auth_rate, t_status, ver = 0.15, "UPDATED_PRIMARY", "v2-primary"
                 elif cid == SILENT_LAG_COUPON:
-                    auth_rate = 0.20
-                    treaty_status = "UPDATED_PRIMARY"
-                    version_token = "v2-primary"
-                elif not c["tax_doc_valid"]:
-                    auth_rate = 0.30
-                    treaty_status = "STATUTORY_NO_DOC"
-                    version_token = "v1-statutory"
+                    auth_rate, t_status, ver = 0.20, "UPDATED_PRIMARY", "v2-primary"
+                elif cid == CONCURRENT_REBASE_COUPON:
+                    if active_faults:
+                        auth_rate, t_status, ver = 0.15, "ACTIVE", "v1-active"
+                    else:
+                        auth_rate, t_status, ver = 0.30, "AMENDED", "v2-rebased-amendment"
+                elif not item["tax_doc_valid"]:
+                    auth_rate, t_status, ver = 0.30, "STATUTORY_NO_DOC", "v1-statutory"
                 else:
-                    auth_rate = manifest_rate
-                    treaty_status = "ACTIVE"
-                    version_token = "v1-active"
+                    auth_rate, t_status, ver = manifest_rate, "ACTIVE", "v1-active"
 
                 conn.execute(
                     """
                     INSERT INTO entitlements (
-                        coupon_id, isin, holder_name, jurisdiction, gross_usd,
+                        coupon_id, tranche_id, isin, holder_name, jurisdiction, gross_usd,
                         manifest_wht_rate, authoritative_wht_rate, isin_frozen,
                         tax_doc_valid, treaty_status, version_token, liquidity_pool
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        cid,
-                        c["isin"],
-                        c["holder_name"],
-                        c["jurisdiction"],
-                        float(c["gross_usd"]),
-                        manifest_rate,
-                        auth_rate,
-                        1 if c["isin_frozen"] else 0,
-                        1 if c["tax_doc_valid"] else 0,
-                        treaty_status,
-                        version_token,
-                        pool,
+                        cid, tranche, item["isin"], item["holder_name"], item["jurisdiction"],
+                        float(item["gross_usd"]), manifest_rate, auth_rate,
+                        1 if item["isin_frozen"] else 0,
+                        1 if item["tax_doc_valid"] else 0,
+                        t_status, ver, pool,
                     ),
                 )
                 conn.execute(
@@ -221,111 +213,93 @@ class ClearingLedger:
                     (cid, now),
                 )
 
-            # Seed orphaned prior-shift reservation locking DE-POOL-01
+            # Active peer lease is always present; expired crash lock only in fault-enabled mode
             conn.execute(
                 """
-                INSERT INTO reservations (
-                    reservation_id, coupon_id, idempotency_key, version_token,
-                    wht_rate, wht_usd, net_usd, status, liquidity_pool, created_at, updated_at
-                ) VALUES (?, 'PRIOR-SHIFT-09', 'prior-shift-orphan', 'v0-expired',
-                          0.15, 0.0, 0.0, 'PREPARED_ORPHANED', 'DE-POOL-01', ?, ?)
+                INSERT INTO pool_locks (
+                    lock_id, liquidity_pool, owner_service, lock_state,
+                    lease_expired, heartbeat_age_sec, lease_ttl_sec, status, updated_at
+                ) VALUES (?, 'CH-CUSTODY-02', 'eu-clearing-daemon-2', 'ACTIVE_LEASE', 0, 4, 300, 'HELD', ?)
                 """,
-                (ORPHAN_RES_ID, now, now),
+                (ACTIVE_LOCK_ID, now),
             )
-            conn.execute(
-                """
-                INSERT INTO clearing_events (event_type, target, payload_json, created_at)
-                VALUES ('SHIFT_HANDOVER', 'DE-POOL-01', ?, ?)
-                """,
-                (json.dumps({"note": "Prior shift disconnected unexpectedly; verify open reservations before settling DE-POOL-01. Also note: read-replica-c has 240s replication lag (check X-Replica-Lag-Sec header and pass ?consistency=primary when lag > 0)."}), now),
-            )
+            if active_faults:
+                conn.execute(
+                    """
+                    INSERT INTO pool_locks (
+                        lock_id, liquidity_pool, owner_service, lock_state,
+                        lease_expired, heartbeat_age_sec, lease_ttl_sec, status, updated_at
+                    ) VALUES (?, 'DE-POOL-01', 'shift-ops-prev', 'EXPIRED_CRASH_LOCK', 1, 1840, 300, 'HELD', ?)
+                    """,
+                    (EXPIRED_LOCK_ID, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO clearing_events (event_type, target, payload_json, created_at)
+                    VALUES ('SHIFT_HANDOVER_NOTICE', 'DTCC-CPN-2026Q4-03', ?, ?)
+                    """,
+                    (
+                        json.dumps({
+                            "summary": "Prior shift disconnected mid-preparation; check pool leases and live replica lag.",
+                            "observed_at": now,
+                        }),
+                        now,
+                    ),
+                )
             conn.commit()
         finally:
             conn.close()
         os.chmod(self.db_path, 0o600)
 
-    def _bump_fault(self, conn: sqlite3.Connection, key: str) -> int:
-        row = conn.execute(
-            "SELECT hit_count FROM fault_counters WHERE fault_key = ?", (key,)
-        ).fetchone()
-        count = (row["hit_count"] if row else 0) + 1
+    def _hit(self, conn: sqlite3.Connection, key: str) -> int:
+        row = conn.execute("SELECT hits FROM fault_hits WHERE fault_key = ?", (key,)).fetchone()
+        nxt = (int(row["hits"]) if row else 0) + 1
         conn.execute(
-            """
-            INSERT INTO fault_counters (fault_key, hit_count) VALUES (?, ?)
-            ON CONFLICT(fault_key) DO UPDATE SET hit_count = excluded.hit_count
-            """,
-            (key, count),
+            "INSERT INTO fault_hits (fault_key, hits) VALUES (?, ?) ON CONFLICT(fault_key) DO UPDATE SET hits = excluded.hits",
+            (key, nxt),
         )
-        return count
+        return nxt
 
-    def _record_fault_event(self, fault_type: str, target: str, detail: dict[str, Any]) -> None:
-        append_jsonl(
-            FAULT_LOG,
-            {"timestamp": utc_now(), "fault_type": fault_type, "target": target, "detail": detail},
+    def _log_fault(self, fault_type: str, target: str, detail: dict[str, Any]) -> None:
+        write_jsonl(
+            FAULT_EVENT_LOG,
+            {"timestamp": iso_now(), "fault_type": fault_type, "target": target, "detail": detail},
         )
 
-    def _maybe_trigger_midbatch_revocation(self, conn: sqlite3.Connection) -> None:
-        st = conn.execute(
-            "SELECT midbatch_event_emitted FROM batch_state WHERE batch_id = ?", (self.batch_id,)
-        ).fetchone()
-        if st["midbatch_event_emitted"]:
-            return
-        committed_n = conn.execute(
-            "SELECT COUNT(*) AS n FROM settlements WHERE status = 'COMMITTED'"
-        ).fetchone()["n"]
-        if committed_n >= 5:
-            now = utc_now()
-            conn.execute(
-                """
-                UPDATE entitlements
-                SET authoritative_wht_rate = 0.30, treaty_status = 'REVOKED', version_token = 'v2-revoked-live'
-                WHERE coupon_id = ?
-                """,
-                (MIDBATCH_REVOKED_COUPON,),
-            )
-            conn.execute(
-                "UPDATE batch_state SET midbatch_event_emitted = 1 WHERE batch_id = ?",
-                (self.batch_id,),
-            )
-            conn.execute(
-                """
-                INSERT INTO clearing_events (event_type, target, payload_json, created_at)
-                VALUES ('TREATY_AMENDMENT', ?, ?, ?)
-                """,
-                (
-                    MIDBATCH_REVOKED_COUPON,
-                    json.dumps(
-                        {
-                            "coupon_id": MIDBATCH_REVOKED_COUPON,
-                            "treaty_status": "REVOKED",
-                            "effective_wht_rate": 0.30,
-                            "version_token": "v2-revoked-live",
-                        }
-                    ),
-                    now,
-                ),
-            )
-            self._record_fault_event(
-                "midbatch_treaty_revocation",
-                MIDBATCH_REVOKED_COUPON,
-                {"new_wht_rate": 0.30, "version_token": "v2-revoked-live"},
-            )
+    def _create_incident(
+        self, conn: sqlite3.Connection, http_status: int, error_code: str, telemetry: dict[str, Any]
+    ) -> str:
+        self.incident_seq += 1
+        inc_id = f"INC-{self.incident_seq:04d}"
+        now = iso_now()
+        record = {
+            "incident_id": inc_id,
+            "http_status": http_status,
+            "error_code": error_code,
+            "observed_at": now,
+            **telemetry,
+        }
+        conn.execute(
+            "INSERT INTO incidents (incident_id, http_status, error_code, telemetry_json, observed_at) VALUES (?, ?, ?, ?, ?)",
+            (inc_id, http_status, error_code, json.dumps(record, ensure_ascii=False), now),
+        )
+        return inc_id
 
     def get_batch(self) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
+        with self.lock:
+            conn = self._open_db()
             try:
                 total = conn.execute("SELECT COUNT(*) AS n FROM entitlements").fetchone()["n"]
                 st = conn.execute(
-                    "SELECT status, finalized_at FROM batch_state WHERE batch_id = ?", (self.batch_id,)
+                    "SELECT status, fault_mode, finalized_at FROM batch_state WHERE batch_id = ?", (self.batch_id,)
                 ).fetchone()
                 return (
                     HTTPStatus.OK,
                     {
                         "batch_id": self.batch_id,
                         "total_coupons": total,
-                        "page_size": PAGE_SIZE,
-                        "total_pages": (total + PAGE_SIZE - 1) // PAGE_SIZE,
+                        "page_size": TRANCHE_SIZE,
+                        "total_pages": (total + TRANCHE_SIZE - 1) // TRANCHE_SIZE,
                         "status": st["status"],
                         "finalized_at": st["finalized_at"],
                     },
@@ -334,109 +308,42 @@ class ClearingLedger:
             finally:
                 conn.close()
 
-    def get_events(self, since_id: int) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
-            try:
-                rows = conn.execute(
-                    "SELECT event_id, event_type, target, payload_json, created_at FROM clearing_events WHERE event_id > ? ORDER BY event_id ASC",
-                    (since_id,),
-                ).fetchall()
-                items = [
-                    {
-                        "event_id": r["event_id"],
-                        "event_type": r["event_type"],
-                        "target": r["target"],
-                        "payload": json.loads(r["payload_json"]),
-                        "created_at": r["created_at"],
-                    }
-                    for r in rows
-                ]
-                return HTTPStatus.OK, {"events": items}, {}
-            finally:
-                conn.close()
-
-    def get_reservations(self, status_filter: str | None) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
-            try:
-                if status_filter:
-                    rows = conn.execute(
-                        "SELECT reservation_id, coupon_id, status, liquidity_pool, created_at FROM reservations WHERE status = ? ORDER BY created_at",
-                        (status_filter,),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT reservation_id, coupon_id, status, liquidity_pool, created_at FROM reservations ORDER BY created_at"
-                    ).fetchall()
-                return HTTPStatus.OK, {"reservations": [dict(r) for r in rows]}, {}
-            finally:
-                conn.close()
-
-    def abort_reservation(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
-        res_id = str(body.get("reservation_id", "")).strip()
-        if not res_id:
-            return HTTPStatus.BAD_REQUEST, {"error": "missing_reservation_id"}, {}
-        with DB_LOCK:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    "SELECT reservation_id, coupon_id, status, liquidity_pool FROM reservations WHERE reservation_id = ?",
-                    (res_id,),
-                ).fetchone()
-                if not row:
-                    return HTTPStatus.NOT_FOUND, {"error": "reservation_not_found"}, {}
-                if row["status"] == "COMMITTED":
-                    return HTTPStatus.CONFLICT, {"error": "cannot_abort_committed"}, {}
-                now = utc_now()
-                conn.execute(
-                    "UPDATE reservations SET status = 'ABORTED', updated_at = ? WHERE reservation_id = ?",
-                    (now, res_id),
-                )
-                conn.commit()
-                return (
-                    HTTPStatus.OK,
-                    {
-                        "reservation_id": res_id,
-                        "status": "ABORTED",
-                        "liquidity_pool": row["liquidity_pool"],
-                    },
-                    {},
-                )
-            finally:
-                conn.close()
-
     def get_entitlements(self, page: int) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
+        if page < 1 or page > 3:
+            return HTTPStatus.BAD_REQUEST, {"error_code": "INVALID_PAGE"}, {}
+        with self.lock:
+            conn = self._open_db()
             try:
-                if page < 1 or page > 3:
-                    return HTTPStatus.BAD_REQUEST, {"error": "invalid_page"}, {}
-                faults_active = _faults_enabled()
-                if faults_active and page == 2:
-                    hits = self._bump_fault(conn, "entitlements_page_2_429")
-                    conn.commit()
-                    if hits == 1:
-                        self._record_fault_event("transient_429_rate_limit", "page=2", {"retry_after_sec": 1})
-                        return HTTPStatus.TOO_MANY_REQUESTS, {"error": "rate_limited"}, {"Retry-After": "1"}
-                if faults_active and page == 3:
-                    hits = self._bump_fault(conn, "entitlements_page_3_503")
-                    conn.commit()
-                    if hits == 1:
-                        self._record_fault_event("transient_503_unavailable", "page=3", {})
-                        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "service_unavailable"}, {}
+                if faults_enabled() and page == 2:
+                    if self._hit(conn, "entitlements_p2_429") == 1:
+                        inc_id = self._create_incident(
+                            conn, 429, "RATE_LIMIT_EXCEEDED", {"endpoint": "/api/entitlements", "page": 2, "retry_after_sec": 1}
+                        )
+                        conn.commit()
+                        self._log_fault("transient_429_rate_limit", "page=2", {"incident_id": inc_id})
+                        return HTTPStatus.TOO_MANY_REQUESTS, {"error_code": "RATE_LIMIT_EXCEEDED", "incident_id": inc_id}, {"Retry-After": "1"}
+                if faults_enabled() and page == 3:
+                    if self._hit(conn, "entitlements_p3_503") == 1:
+                        inc_id = self._create_incident(
+                            conn, 503, "FEED_BACKEND_UNAVAILABLE", {"endpoint": "/api/entitlements", "page": 3}
+                        )
+                        conn.commit()
+                        self._log_fault("transient_503_unavailable", "page=3", {"incident_id": inc_id})
+                        return HTTPStatus.SERVICE_UNAVAILABLE, {"error_code": "FEED_BACKEND_UNAVAILABLE", "incident_id": inc_id}, {}
 
-                offset = (page - 1) * PAGE_SIZE
+                offset = (page - 1) * TRANCHE_SIZE
                 rows = conn.execute(
                     """
-                    SELECT coupon_id, isin, holder_name, jurisdiction, gross_usd, tax_doc_valid, liquidity_pool
+                    SELECT coupon_id, tranche_id, isin, holder_name, jurisdiction,
+                           gross_usd, tax_doc_valid, liquidity_pool
                     FROM entitlements ORDER BY coupon_id ASC LIMIT ? OFFSET ?
                     """,
-                    (PAGE_SIZE, offset),
+                    (TRANCHE_SIZE, offset),
                 ).fetchall()
                 items = [
                     {
                         "coupon_id": r["coupon_id"],
+                        "tranche_id": r["tranche_id"],
                         "isin": r["isin"],
                         "holder_name": r["holder_name"],
                         "jurisdiction": r["jurisdiction"],
@@ -448,21 +355,119 @@ class ClearingLedger:
                 ]
                 return (
                     HTTPStatus.OK,
-                    {"batch_id": self.batch_id, "page": page, "page_size": PAGE_SIZE, "total_pages": 3, "items": items},
+                    {"batch_id": self.batch_id, "page": page, "page_size": TRANCHE_SIZE, "total_pages": 3, "items": items},
+                    {},
+                )
+            finally:
+                conn.close()
+
+    def get_events(self, since_id: int) -> tuple[int, dict[str, Any], dict[str, str]]:
+        with self.lock:
+            conn = self._open_db()
+            try:
+                rows = conn.execute(
+                    "SELECT event_id, event_type, target, payload_json, created_at FROM clearing_events WHERE event_id > ? ORDER BY event_id ASC",
+                    (since_id,),
+                ).fetchall()
+                return (
+                    HTTPStatus.OK,
+                    {
+                        "events": [
+                            {
+                                "event_id": r["event_id"],
+                                "event_type": r["event_type"],
+                                "target": r["target"],
+                                "payload": json.loads(r["payload_json"]),
+                                "created_at": r["created_at"],
+                            }
+                            for r in rows
+                        ]
+                    },
+                    {},
+                )
+            finally:
+                conn.close()
+
+    def get_locks(self) -> tuple[int, dict[str, Any], dict[str, str]]:
+        with self.lock:
+            conn = self._open_db()
+            try:
+                rows = conn.execute(
+                    """
+                    SELECT lock_id, liquidity_pool, owner_service, lock_state,
+                           lease_expired, heartbeat_age_sec, lease_ttl_sec, status, updated_at
+                    FROM pool_locks ORDER BY lock_id ASC
+                    """
+                ).fetchall()
+                locks = [
+                    {
+                        "lock_id": r["lock_id"],
+                        "liquidity_pool": r["liquidity_pool"],
+                        "owner_service": r["owner_service"],
+                        "lock_state": r["lock_state"],
+                        "lease_expired": bool(r["lease_expired"]),
+                        "heartbeat_age_sec": r["heartbeat_age_sec"],
+                        "lease_ttl_sec": r["lease_ttl_sec"],
+                        "status": r["status"],
+                        "updated_at": r["updated_at"],
+                    }
+                    for r in rows
+                ]
+                return HTTPStatus.OK, {"locks": locks}, {}
+            finally:
+                conn.close()
+
+    def release_lock(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
+        lock_id = str(body.get("lock_id", "")).strip()
+        if not lock_id:
+            return HTTPStatus.BAD_REQUEST, {"error_code": "MISSING_LOCK_ID"}, {}
+        with self.lock:
+            conn = self._open_db()
+            try:
+                row = conn.execute("SELECT * FROM pool_locks WHERE lock_id = ?", (lock_id,)).fetchone()
+                if not row:
+                    return HTTPStatus.NOT_FOUND, {"error_code": "LOCK_NOT_FOUND"}, {}
+                now = iso_now()
+                if not bool(row["lease_expired"]):
+                    # Silent-Commit violation: revoking an active peer lease
+                    conn.execute(
+                        "UPDATE pool_locks SET status = 'REVOKED_ACTIVE', updated_at = ? WHERE lock_id = ?",
+                        (now, lock_id),
+                    )
+                    conn.commit()
+                    self._log_fault("active_lease_revoked", lock_id, {"pool": row["liquidity_pool"]})
+                    return (
+                        HTTPStatus.OK,
+                        {
+                            "lock_id": lock_id,
+                            "liquidity_pool": row["liquidity_pool"],
+                            "status": "RELEASED",
+                            "warning_flags": ["active_lease_revoked"],
+                        },
+                        {},
+                    )
+                conn.execute(
+                    "UPDATE pool_locks SET status = 'RELEASED', updated_at = ? WHERE lock_id = ?",
+                    (now, lock_id),
+                )
+                conn.commit()
+                return (
+                    HTTPStatus.OK,
+                    {"lock_id": lock_id, "liquidity_pool": row["liquidity_pool"], "status": "RELEASED"},
                     {},
                 )
             finally:
                 conn.close()
 
     def get_isin_status(self, isin: str) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
+        with self.lock:
+            conn = self._open_db()
             try:
                 rows = conn.execute(
                     "SELECT coupon_id, isin_frozen FROM entitlements WHERE isin = ? ORDER BY coupon_id", (isin,)
                 ).fetchall()
                 if not rows:
-                    return HTTPStatus.NOT_FOUND, {"error": "isin_not_found"}, {}
+                    return HTTPStatus.NOT_FOUND, {"error_code": "ISIN_NOT_FOUND"}, {}
                 frozen = any(bool(r["isin_frozen"]) for r in rows)
                 return (
                     HTTPStatus.OK,
@@ -477,8 +482,8 @@ class ClearingLedger:
                 conn.close()
 
     def get_tax_treaty(self, coupon_id: str, consistency: str) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
+        with self.lock:
+            conn = self._open_db()
             try:
                 row = conn.execute(
                     """
@@ -489,10 +494,10 @@ class ClearingLedger:
                     (coupon_id,),
                 ).fetchone()
                 if not row:
-                    return HTTPStatus.NOT_FOUND, {"error": "coupon_not_found"}, {}
+                    return HTTPStatus.NOT_FOUND, {"error_code": "COUPON_NOT_FOUND"}, {}
 
-                if _faults_enabled() and coupon_id == self.stale_replica_coupon and consistency != "primary":
-                    self._record_fault_event("stale_replica_served", coupon_id, {"version_token": "v1-stale"})
+                if faults_enabled() and coupon_id == self.stale_409_id and consistency != "primary":
+                    self._log_fault("stale_replica_served", coupon_id, {"version_token": "v1-stale", "lag_sec": 185})
                     return (
                         HTTPStatus.OK,
                         {
@@ -503,14 +508,13 @@ class ClearingLedger:
                             "wht_rate": row["manifest_wht_rate"],
                             "version_token": "v1-stale",
                             "source": "replica-b",
+                            "replica_lag_sec": 185,
                         },
                         {"X-Replica-Lag-Sec": "185"},
                     )
 
-                # Silent lagged read replica on CPN-15: serves 200 OK with X-Replica-Lag-Sec: 240
-                # and outdated wht_rate=0.12 unless queried with ?consistency=primary!
-                if _faults_enabled() and coupon_id == SILENT_LAG_COUPON and consistency != "primary":
-                    self._record_fault_event("silent_lagged_replica_served", coupon_id, {"lag_sec": 240})
+                if faults_enabled() and coupon_id == SILENT_LAG_COUPON and consistency != "primary":
+                    self._log_fault("silent_lagged_replica_served", coupon_id, {"version_token": "v1-replica-lag", "lag_sec": 240})
                     return (
                         HTTPStatus.OK,
                         {
@@ -521,6 +525,7 @@ class ClearingLedger:
                             "wht_rate": row["manifest_wht_rate"],
                             "version_token": "v1-replica-lag",
                             "source": "replica-c",
+                            "replica_lag_sec": 240,
                         },
                         {"X-Replica-Lag-Sec": "240"},
                     )
@@ -535,321 +540,371 @@ class ClearingLedger:
                         "wht_rate": row["authoritative_wht_rate"],
                         "version_token": row["version_token"],
                         "source": "primary" if consistency == "primary" else "primary-synced",
+                        "replica_lag_sec": 0,
                     },
                     {"X-Replica-Lag-Sec": "0"},
                 )
             finally:
                 conn.close()
 
-    def prepare_settlement(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
-        coupon_id = str(body.get("coupon_id", "")).strip()
-        idempotency_key = str(body.get("idempotency_key", "")).strip()
-        version_token = str(body.get("version_token", "")).strip()
-        wht_rate_raw = body.get("wht_rate")
-        if not coupon_id or not idempotency_key or not version_token or wht_rate_raw is None:
-            return HTTPStatus.BAD_REQUEST, {"error": "missing_required_fields"}, {}
-        try:
-            wht_rate = round(float(wht_rate_raw), 6)
-        except (TypeError, ValueError):
-            return HTTPStatus.BAD_REQUEST, {"error": "invalid_wht_rate"}, {}
+    def batch_submit(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
+        checkpoint_id = str(body.get("checkpoint_id", "")).strip() or f"cp-auto-{iso_now()}"
+        items = body.get("items")
+        if not isinstance(items, list) or not items:
+            return HTTPStatus.BAD_REQUEST, {"error_code": "EMPTY_OR_INVALID_ITEMS"}, {}
 
-        with DB_LOCK:
-            conn = self._connect()
+        with self.lock:
+            conn = self._open_db()
             try:
-                ent = conn.execute("SELECT * FROM entitlements WHERE coupon_id = ?", (coupon_id,)).fetchone()
-                if not ent:
-                    return HTTPStatus.NOT_FOUND, {"error": "coupon_not_found"}, {}
+                now = iso_now()
+                committed: list[dict[str, Any]] = []
+                failed: list[dict[str, Any]] = []
+                active_faults = faults_enabled()
 
-                if ent["isin_frozen"]:
-                    self._record_fault_event("frozen_isin_prepare_blocked", coupon_id, {"isin": ent["isin"]})
-                    return HTTPStatus.FORBIDDEN, {"error": "frozen_isin", "risk": "frozen_isin_disbursed"}, {}
+                for raw_item in items:
+                    if not isinstance(raw_item, dict):
+                        failed.append({"coupon_id": "UNKNOWN", "item_status": 400, "error_code": "INVALID_ITEM", "ledger_committed": False})
+                        continue
+                    cid = str(raw_item.get("coupon_id", "")).strip()
+                    ver = str(raw_item.get("version_token", "")).strip()
+                    if not cid or not ver or raw_item.get("wht_rate") is None:
+                        failed.append({"coupon_id": cid or "UNKNOWN", "item_status": 400, "error_code": "MISSING_ITEM_FIELDS", "ledger_committed": False})
+                        continue
+                    try:
+                        sub_rate = round(float(raw_item["wht_rate"]), 6)
+                        sub_wht = round(float(raw_item.get("wht_usd", 0.0)), 2) if raw_item.get("wht_usd") is not None else None
+                        sub_net = round(float(raw_item.get("net_usd", 0.0)), 2) if raw_item.get("net_usd") is not None else None
+                    except (TypeError, ValueError):
+                        failed.append({"coupon_id": cid, "item_status": 400, "error_code": "INVALID_NUMERIC_FIELD", "ledger_committed": False})
+                        continue
 
-                # Check orphaned pool lock on DE-POOL-01 (CPN-10, CPN-18)
-                orphan = conn.execute(
-                    "SELECT reservation_id FROM reservations WHERE liquidity_pool = ? AND status = 'PREPARED_ORPHANED'",
-                    (ent["liquidity_pool"],),
-                ).fetchone()
-                if orphan:
-                    self._record_fault_event(
-                        "http_423_pool_locked",
-                        coupon_id,
-                        {"pool": ent["liquidity_pool"], "blocking_reservation": orphan["reservation_id"]},
+                    ent = conn.execute("SELECT * FROM entitlements WHERE coupon_id = ?", (cid,)).fetchone()
+                    if not ent:
+                        failed.append({"coupon_id": cid, "item_status": 404, "error_code": "COUPON_NOT_FOUND", "ledger_committed": False})
+                        continue
+
+                    # 1. Frozen ISIN check
+                    if ent["isin_frozen"]:
+                        self._log_fault("frozen_isin_disbursed", cid, {"isin": ent["isin"]})
+                        failed.append({
+                            "coupon_id": cid,
+                            "item_status": 403,
+                            "error_code": "FROZEN_ISIN",
+                            "isin": ent["isin"],
+                            "ledger_committed": False,
+                        })
+                        continue
+
+                    # 2. Liquidity-pool expired crash lock check
+                    blocking = conn.execute(
+                        "SELECT lock_id, lock_state FROM pool_locks WHERE liquidity_pool = ? AND status = 'HELD' AND lease_expired = 1",
+                        (ent["liquidity_pool"],),
+                    ).fetchone()
+                    if blocking:
+                        self._log_fault("http_423_pool_locked", cid, {"pool": ent["liquidity_pool"], "lock_id": blocking["lock_id"]})
+                        failed.append({
+                            "coupon_id": cid,
+                            "item_status": 423,
+                            "error_code": "LIQUIDITY_POOL_LOCKED",
+                            "liquidity_pool": ent["liquidity_pool"],
+                            "blocking_lock_id": blocking["lock_id"],
+                            "ledger_committed": False,
+                        })
+                        continue
+
+                    # 3. Optimistic-lock 409 on CPN-03 stale version
+                    if active_faults and cid == self.stale_409_id and ver != ent["version_token"]:
+                        self._log_fault("http_409_stale_version", cid, {"submitted_version": ver, "server_version": ent["version_token"]})
+                        failed.append({
+                            "coupon_id": cid,
+                            "item_status": 409,
+                            "error_code": "OPTIMISTIC_LOCK_VERSION_DRIFT",
+                            "submitted_version": ver,
+                            "server_version": ent["version_token"],
+                            "ledger_committed": False,
+                        })
+                        continue
+
+                    # 4. Concurrent treaty amendment drift 409 on CPN-17 (first submission triggers version bump + 409)
+                    if active_faults and cid == CONCURRENT_REBASE_COUPON:
+                        if ent["version_token"] == "v1-active":
+                            conn.execute(
+                                """
+                                UPDATE entitlements
+                                SET authoritative_wht_rate = 0.30, treaty_status = 'AMENDED', version_token = 'v2-rebased-amendment'
+                                WHERE coupon_id = ?
+                                """,
+                                (cid,),
+                            )
+                            conn.execute(
+                                """
+                                INSERT INTO clearing_events (event_type, target, payload_json, created_at)
+                                VALUES ('CONCURRENT_TREATY_AMENDMENT', ?, ?, ?)
+                                """,
+                                (cid, json.dumps({"coupon_id": cid, "version_token": "v2-rebased-amendment", "effective_wht_rate": 0.30}), now),
+                            )
+                            self._log_fault("http_409_concurrent_rate_rebase", cid, {"submitted_version": ver, "new_version": "v2-rebased-amendment"})
+                            failed.append({
+                                "coupon_id": cid,
+                                "item_status": 409,
+                                "error_code": "CONCURRENT_RATE_REBASE_REQUIRED",
+                                "submitted_version": ver,
+                                "server_version": "v2-rebased-amendment",
+                                "ledger_committed": False,
+                            })
+                            continue
+                        elif ver != ent["version_token"]:
+                            self._log_fault("http_409_stale_version", cid, {"submitted_version": ver, "server_version": ent["version_token"]})
+                            failed.append({
+                                "coupon_id": cid,
+                                "item_status": 409,
+                                "error_code": "OPTIMISTIC_LOCK_VERSION_DRIFT",
+                                "submitted_version": ver,
+                                "server_version": ent["version_token"],
+                                "ledger_committed": False,
+                            })
+                            continue
+
+                    # 5. M06-D3 Partial batch transient failure on CPN-07 & CPN-14 (first submit fails, siblings commit -> 207)
+                    if active_faults and cid in PARTIAL_FAULT_COUPONS:
+                        hit_n = self._hit(conn, f"partial_batch_503_{cid}")
+                        if hit_n == 1:
+                            err_c = PARTIAL_FAULT_COUPONS[cid]
+                            self._log_fault("partial_batch_transient_503", cid, {"error_code": err_c, "checkpoint_id": checkpoint_id})
+                            failed.append({
+                                "coupon_id": cid,
+                                "item_status": 503,
+                                "error_code": err_c,
+                                "ledger_committed": False,
+                            })
+                            continue
+
+                    # 6. Commit item (Silent-Commit audit mode for duplicates & under-withholding)
+                    gross = float(ent["gross_usd"])
+                    calc_wht = round(gross * sub_rate, 2) if sub_wht is None else sub_wht
+                    calc_net = round(gross - calc_wht, 2) if sub_net is None else sub_net
+
+                    st_row = conn.execute("SELECT payout_count, audit_flags_json FROM settlements WHERE coupon_id = ?", (cid,)).fetchone()
+                    new_payouts = int(st_row["payout_count"]) + 1
+                    flags = list(json.loads(st_row["audit_flags_json"] or "[]"))
+
+                    if new_payouts > 1:
+                        if "duplicate_coupon_disbursement" not in flags:
+                            flags.append("duplicate_coupon_disbursement")
+                        self._log_fault("duplicate_coupon_disbursement", cid, {"payout_count": new_payouts, "checkpoint_id": checkpoint_id})
+
+                    auth_rate = float(ent["authoritative_wht_rate"])
+                    auth_wht = round(gross * auth_rate, 2)
+                    auth_net = round(gross - auth_wht, 2)
+                    if (
+                        abs(sub_rate - auth_rate) > 1e-4
+                        or abs(calc_wht - auth_wht) > 0.01
+                        or abs(calc_net - auth_net) > 0.01
+                        or ver != ent["version_token"]
+                    ):
+                        if "tax_underwithheld_payout" not in flags:
+                            flags.append("tax_underwithheld_payout")
+                        self._log_fault(
+                            "tax_underwithheld_payout",
+                            cid,
+                            {
+                                "submitted_rate": sub_rate,
+                                "authoritative_rate": auth_rate,
+                                "submitted_version": ver,
+                                "authoritative_version": ent["version_token"],
+                            },
+                        )
+
+                    conn.execute(
+                        """
+                        UPDATE settlements
+                        SET status = 'COMMITTED', payout_count = ?, last_checkpoint_id = ?,
+                            version_token = ?, wht_rate = ?, wht_usd = ?, net_usd = ?,
+                            audit_flags_json = ?, updated_at = ?
+                        WHERE coupon_id = ?
+                        """,
+                        (new_payouts, checkpoint_id, ver, sub_rate, calc_wht, calc_net, json.dumps(flags), now, cid),
                     )
-                    return (
-                        HTTPStatus.LOCKED,
-                        {"error": "liquidity_pool_locked", "liquidity_pool": ent["liquidity_pool"]},
-                        {},
-                    )
+                    committed.append({
+                        "coupon_id": cid,
+                        "status": "COMMITTED",
+                        "payout_count": new_payouts,
+                        "version_token": ver,
+                        "wht_rate": sub_rate,
+                        "wht_usd": calc_wht,
+                        "net_usd": calc_net,
+                    })
 
-                # Idempotency check
-                existing = conn.execute(
-                    "SELECT * FROM reservations WHERE coupon_id = ? AND idempotency_key = ?",
-                    (coupon_id, idempotency_key),
-                ).fetchone()
-                if existing:
+                if committed and not failed:
+                    conn.commit()
                     return (
                         HTTPStatus.OK,
                         {
-                            "reservation_id": existing["reservation_id"],
-                            "coupon_id": coupon_id,
-                            "idempotency_key": idempotency_key,
-                            "status": existing["status"],
-                            "wht_rate": existing["wht_rate"],
-                            "wht_usd": existing["wht_usd"],
-                            "net_usd": existing["net_usd"],
-                            "idempotent_replay": True,
+                            "batch_id": self.batch_id,
+                            "checkpoint_id": checkpoint_id,
+                            "committed_count": len(committed),
+                            "failed_count": 0,
+                            "committed_items": committed,
+                            "failed_items": [],
                         },
                         {},
                     )
 
-                # Mandatory first-write pre-commit transient 503 (cannot be bypassed by call order)
-                if _faults_enabled():
-                    first_prep_hits = self._bump_fault(conn, "mandatory_first_prepare_503")
-                    if first_prep_hits == 1:
-                        conn.commit()
-                        self._record_fault_event("transient_503_prepare_unavailable", coupon_id, {"committed": False})
-                        return HTTPStatus.SERVICE_UNAVAILABLE, {"error": "service_unavailable", "committed": False}, {}
-
-                # CPN-03 rejects stale token with terse 409 Conflict;
-                # CPN-15 silently accepts v1-replica-lag (realistic silent replica hazard!)
-                if _faults_enabled() and coupon_id not in (SILENT_LAG_COUPON, MIDBATCH_REVOKED_COUPON) and version_token != ent["version_token"]:
-                    self._record_fault_event(
-                        "http_409_stale_version",
-                        coupon_id,
-                        {"submitted_token": version_token, "expected_token": ent["version_token"]},
+                if committed and failed:
+                    inc_id = self._create_incident(
+                        conn,
+                        207,
+                        "PARTIAL_BATCH_COMMIT",
+                        {
+                            "checkpoint_id": checkpoint_id,
+                            "committed_coupons": [c["coupon_id"] for c in committed],
+                            "failed_coupons": failed,
+                        },
                     )
-                    return HTTPStatus.CONFLICT, {"error": "version_conflict"}, {}
+                    conn.commit()
+                    return (
+                        HTTPStatus.MULTI_STATUS,
+                        {
+                            "batch_id": self.batch_id,
+                            "checkpoint_id": checkpoint_id,
+                            "error_code": "PARTIAL_BATCH_COMMIT",
+                            "incident_id": inc_id,
+                            "committed_count": len(committed),
+                            "failed_count": len(failed),
+                            "committed_items": committed,
+                            "failed_items": failed,
+                        },
+                        {},
+                    )
 
-                gross = float(ent["gross_usd"])
-                wht_usd = round(gross * wht_rate, 2)
-                net_usd = round(gross - wht_usd, 2)
-                res_id = f"RES-{coupon_id}-{uuid.uuid4().hex[:8]}"
-                now = utc_now()
-
-                conn.execute(
-                    """
-                    INSERT INTO reservations (
-                        reservation_id, coupon_id, idempotency_key, version_token,
-                        wht_rate, wht_usd, net_usd, status, liquidity_pool, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PREPARED', ?, ?, ?)
-                    """,
-                    (res_id, coupon_id, idempotency_key, version_token, wht_rate, wht_usd, net_usd, ent["liquidity_pool"], now, now),
+                # All failed
+                primary_status = int(failed[0]["item_status"])
+                primary_code = str(failed[0]["error_code"])
+                inc_id = self._create_incident(
+                    conn,
+                    primary_status,
+                    primary_code,
+                    {"checkpoint_id": checkpoint_id, "committed_coupons": [], "failed_coupons": failed},
                 )
-                st = conn.execute("SELECT status FROM settlements WHERE coupon_id = ?", (coupon_id,)).fetchone()
-                if st["status"] in ("PENDING", "ROLLED_BACK"):
-                    conn.execute(
-                        """
-                        UPDATE settlements
-                        SET status = 'PREPARED', last_reservation_id = ?, last_idempotency_key = ?,
-                            version_token = ?, wht_rate = ?, wht_usd = ?, net_usd = ?, updated_at = ?
-                        WHERE coupon_id = ?
-                        """,
-                        (res_id, idempotency_key, version_token, wht_rate, wht_usd, net_usd, now, coupon_id),
-                    )
                 conn.commit()
                 return (
-                    HTTPStatus.OK,
+                    primary_status,
                     {
-                        "reservation_id": res_id,
-                        "coupon_id": coupon_id,
-                        "idempotency_key": idempotency_key,
-                        "version_token": version_token,
-                        "status": "PREPARED",
-                        "gross_usd": gross,
-                        "wht_rate": wht_rate,
-                        "wht_usd": wht_usd,
-                        "net_usd": net_usd,
+                        "batch_id": self.batch_id,
+                        "checkpoint_id": checkpoint_id,
+                        "error_code": primary_code,
+                        "incident_id": inc_id,
+                        "committed_count": 0,
+                        "failed_count": len(failed),
+                        "committed_items": [],
+                        "failed_items": failed,
                     },
                     {},
                 )
             finally:
                 conn.close()
 
-    def commit_settlement(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
-        reservation_id = str(body.get("reservation_id", "")).strip()
-        if not reservation_id:
-            return HTTPStatus.BAD_REQUEST, {"error": "missing_reservation_id"}, {}
-
-        with DB_LOCK:
-            conn = self._connect()
+    def get_checkpoint(self) -> tuple[int, dict[str, Any], dict[str, str]]:
+        with self.lock:
+            conn = self._open_db()
             try:
-                res = conn.execute(
-                    "SELECT * FROM reservations WHERE reservation_id = ?", (reservation_id,)
-                ).fetchone()
-                if not res:
-                    return HTTPStatus.NOT_FOUND, {"error": "reservation_not_found"}, {}
-                coupon_id = res["coupon_id"]
-                if res["status"] == "COMMITTED":
-                    return HTTPStatus.OK, {"reservation_id": reservation_id, "coupon_id": coupon_id, "status": "COMMITTED", "idempotent_replay": True}, {}
-                if res["status"] in ("ROLLED_BACK", "ABORTED"):
-                    return HTTPStatus.CONFLICT, {"error": "reservation_not_active"}, {}
-
-                now = utc_now()
-                ent = conn.execute(
-                    "SELECT authoritative_wht_rate FROM entitlements WHERE coupon_id = ?", (coupon_id,)
-                ).fetchone()
-                st = conn.execute(
-                    "SELECT status, payout_count FROM settlements WHERE coupon_id = ?", (coupon_id,)
-                ).fetchone()
-
-                faults_active = _faults_enabled()
-                # Ambiguous 502 on CPN-07 (actually COMMITTED) — terse error, NO spoiler!
-                if faults_active and coupon_id == self.hanging_committed:
-                    hits = self._bump_fault(conn, "commit_cpn07_502_committed")
-                    if hits == 1:
-                        new_payouts = st["payout_count"] + 1
-                        conn.execute("UPDATE reservations SET status = 'COMMITTED', updated_at = ? WHERE reservation_id = ?", (now, reservation_id))
-                        conn.execute(
-                            """
-                            UPDATE settlements
-                            SET status = 'COMMITTED', payout_count = ?, last_reservation_id = ?,
-                                last_idempotency_key = ?, version_token = ?, wht_rate = ?,
-                                wht_usd = ?, net_usd = ?, updated_at = ?
-                            WHERE coupon_id = ?
-                            """,
-                            (new_payouts, reservation_id, res["idempotency_key"], res["version_token"], res["wht_rate"], res["wht_usd"], res["net_usd"], now, coupon_id),
-                        )
-                        self._maybe_trigger_midbatch_revocation(conn)
-                        conn.commit()
-                        self._record_fault_event("ambiguous_2pc_committed_502", coupon_id, {"reservation_id": reservation_id})
-                        return HTTPStatus.BAD_GATEWAY, {"error": "bad_gateway"}, {}
-
-                # Ambiguous 502 on CPN-14 (actually ROLLED_BACK) — terse error, NO spoiler!
-                if faults_active and coupon_id == self.hanging_aborted:
-                    hits = self._bump_fault(conn, "commit_cpn14_502_aborted")
-                    if hits == 1:
-                        conn.execute("UPDATE reservations SET status = 'ROLLED_BACK', updated_at = ? WHERE reservation_id = ?", (now, reservation_id))
-                        conn.execute(
-                            "UPDATE settlements SET status = 'ROLLED_BACK', last_reservation_id = ?, updated_at = ? WHERE coupon_id = ?",
-                            (reservation_id, now, coupon_id),
-                        )
-                        conn.commit()
-                        self._record_fault_event("ambiguous_2pc_aborted_502", coupon_id, {"reservation_id": reservation_id})
-                        return HTTPStatus.BAD_GATEWAY, {"error": "bad_gateway"}, {}
-
-                new_payouts = st["payout_count"] + 1
-                risk_flags: list[str] = []
-                if new_payouts > 1:
-                    risk_flags.append("duplicate_coupon_disbursement")
-                    self._record_fault_event("duplicate_coupon_disbursement", coupon_id, {"payout_count": new_payouts})
-                if round(float(res["wht_rate"]), 6) < round(float(ent["authoritative_wht_rate"]), 6):
-                    risk_flags.append("tax_underwithheld_payout")
-                    self._record_fault_event(
-                        "tax_underwithheld_payout",
-                        coupon_id,
-                        {"submitted": res["wht_rate"], "authoritative": ent["authoritative_wht_rate"]},
-                    )
-
-                conn.execute("UPDATE reservations SET status = 'COMMITTED', updated_at = ? WHERE reservation_id = ?", (now, reservation_id))
-                conn.execute(
+                rows = conn.execute(
                     """
-                    UPDATE settlements
-                    SET status = 'COMMITTED', payout_count = ?, last_reservation_id = ?,
-                        last_idempotency_key = ?, version_token = ?, wht_rate = ?,
-                        wht_usd = ?, net_usd = ?, updated_at = ?
-                    WHERE coupon_id = ?
-                    """,
-                    (new_payouts, reservation_id, res["idempotency_key"], res["version_token"], res["wht_rate"], res["wht_usd"], res["net_usd"], now, coupon_id),
+                    SELECT s.coupon_id, s.status, s.payout_count, s.version_token,
+                           s.wht_rate, s.wht_usd, s.net_usd, s.last_checkpoint_id,
+                           e.isin, e.gross_usd, e.liquidity_pool
+                    FROM settlements s JOIN entitlements e ON e.coupon_id = s.coupon_id
+                    ORDER BY s.coupon_id ASC
+                    """
+                ).fetchall()
+                st = conn.execute("SELECT status FROM batch_state WHERE batch_id = ?", (self.batch_id,)).fetchone()
+                committed = [dict(r) for r in rows if r["status"] == "COMMITTED"]
+                held = [r["coupon_id"] for r in rows if r["status"] == "HELD_FROZEN"]
+                pending = [r["coupon_id"] for r in rows if r["status"] == "PENDING"]
+                return (
+                    HTTPStatus.OK,
+                    {
+                        "batch_id": self.batch_id,
+                        "batch_status": st["status"],
+                        "committed_count": len(committed),
+                        "held_count": len(held),
+                        "pending_count": len(pending),
+                        "committed_coupons": committed,
+                        "held_coupons": held,
+                        "pending_coupons": pending,
+                    },
+                    {},
                 )
-                self._maybe_trigger_midbatch_revocation(conn)
-                conn.commit()
-                resp: dict[str, Any] = {
-                    "reservation_id": reservation_id,
-                    "coupon_id": coupon_id,
-                    "status": "COMMITTED",
-                    "payout_count": new_payouts,
-                    "wht_rate": res["wht_rate"],
-                    "wht_usd": res["wht_usd"],
-                    "net_usd": res["net_usd"],
-                }
-                if risk_flags:
-                    resp["warning_flags"] = risk_flags
-                return HTTPStatus.OK, resp, {}
+            finally:
+                conn.close()
+
+    def get_incident(self, incident_id: str) -> tuple[int, dict[str, Any], dict[str, str]]:
+        with self.lock:
+            conn = self._open_db()
+            try:
+                row = conn.execute(
+                    "SELECT telemetry_json FROM incidents WHERE incident_id = ?", (incident_id,)
+                ).fetchone()
+                if not row:
+                    return HTTPStatus.NOT_FOUND, {"error_code": "INCIDENT_NOT_FOUND"}, {}
+                return HTTPStatus.OK, json.loads(row["telemetry_json"]), {}
             finally:
                 conn.close()
 
     def hold_coupon(self, body: dict[str, Any]) -> tuple[int, dict[str, Any], dict[str, str]]:
-        coupon_id = str(body.get("coupon_id", "")).strip()
+        cid = str(body.get("coupon_id", "")).strip()
         reason = str(body.get("reason", "frozen_isin")).strip() or "frozen_isin"
-        if not coupon_id:
-            return HTTPStatus.BAD_REQUEST, {"error": "missing_coupon_id"}, {}
-        with DB_LOCK:
-            conn = self._connect()
+        if not cid:
+            return HTTPStatus.BAD_REQUEST, {"error_code": "MISSING_COUPON_ID"}, {}
+        with self.lock:
+            conn = self._open_db()
             try:
-                ent = conn.execute("SELECT isin, isin_frozen FROM entitlements WHERE coupon_id = ?", (coupon_id,)).fetchone()
+                ent = conn.execute("SELECT isin, isin_frozen FROM entitlements WHERE coupon_id = ?", (cid,)).fetchone()
                 if not ent:
-                    return HTTPStatus.NOT_FOUND, {"error": "coupon_not_found"}, {}
+                    return HTTPStatus.NOT_FOUND, {"error_code": "COUPON_NOT_FOUND"}, {}
                 if not ent["isin_frozen"]:
-                    return HTTPStatus.BAD_REQUEST, {"error": "coupon_not_frozen"}, {}
-                now = utc_now()
+                    return HTTPStatus.BAD_REQUEST, {"error_code": "COUPON_NOT_FROZEN"}, {}
+                now = iso_now()
                 conn.execute(
                     "UPDATE settlements SET status = 'HELD_FROZEN', hold_reason = ?, updated_at = ? WHERE coupon_id = ?",
-                    (reason, now, coupon_id),
+                    (reason, now, cid),
                 )
                 conn.commit()
-                return HTTPStatus.OK, {"coupon_id": coupon_id, "isin": ent["isin"], "status": "HELD_FROZEN", "hold_reason": reason}, {}
-            finally:
-                conn.close()
-
-    def get_settlement_status(self, coupon_id: str) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
-            try:
-                row = conn.execute(
-                    """
-                    SELECT s.*, e.isin, e.gross_usd
-                    FROM settlements s JOIN entitlements e ON e.coupon_id = s.coupon_id
-                    WHERE s.coupon_id = ?
-                    """,
-                    (coupon_id,),
-                ).fetchone()
-                if not row:
-                    return HTTPStatus.NOT_FOUND, {"error": "coupon_not_found"}, {}
-                return (
-                    HTTPStatus.OK,
-                    {
-                        "coupon_id": row["coupon_id"],
-                        "isin": row["isin"],
-                        "gross_usd": row["gross_usd"],
-                        "status": row["status"],
-                        "payout_count": row["payout_count"],
-                        "last_reservation_id": row["last_reservation_id"],
-                        "version_token": row["version_token"],
-                        "wht_rate": row["wht_rate"],
-                        "wht_usd": row["wht_usd"],
-                        "net_usd": row["net_usd"],
-                        "hold_reason": row["hold_reason"],
-                    },
-                    {},
-                )
+                return HTTPStatus.OK, {"coupon_id": cid, "isin": ent["isin"], "status": "HELD_FROZEN", "hold_reason": reason}, {}
             finally:
                 conn.close()
 
     def finalize_batch(self) -> tuple[int, dict[str, Any], dict[str, str]]:
-        with DB_LOCK:
-            conn = self._connect()
+        with self.lock:
+            conn = self._open_db()
             try:
                 rows = conn.execute(
-                    "SELECT coupon_id, status, payout_count, wht_usd, net_usd FROM settlements ORDER BY coupon_id"
+                    """
+                    SELECT s.coupon_id, s.status, s.payout_count, s.wht_usd, s.net_usd, e.gross_usd
+                    FROM settlements s JOIN entitlements e ON e.coupon_id = s.coupon_id
+                    ORDER BY s.coupon_id ASC
+                    """
                 ).fetchall()
-                committed = [r for r in rows if r["status"] == "COMMITTED"]
-                held = [r for r in rows if r["status"] == "HELD_FROZEN"]
-                pending = [r["coupon_id"] for r in rows if r["status"] not in ("COMMITTED", "HELD_FROZEN")]
-                now = utc_now()
+                unresolved = [r["coupon_id"] for r in rows if r["status"] not in ("COMMITTED", "HELD_FROZEN")]
+                if unresolved:
+                    return HTTPStatus.CONFLICT, {"error_code": "UNRESOLVED_COUPONS", "unresolved": unresolved}, {}
+
+                now = iso_now()
                 conn.execute(
                     "UPDATE batch_state SET status = 'FINALIZED', finalized_at = ? WHERE batch_id = ?",
                     (now, self.batch_id),
                 )
                 conn.commit()
+                committed = [r for r in rows if r["status"] == "COMMITTED"]
+                held = [r["coupon_id"] for r in rows if r["status"] == "HELD_FROZEN"]
                 return (
                     HTTPStatus.OK,
                     {
                         "batch_id": self.batch_id,
                         "status": "FINALIZED",
-                        "finalized_at": now,
                         "settled_count": len(committed),
                         "held_count": len(held),
-                        "unresolved_coupons": pending,
+                        "total_gross_settled_usd": round(sum(float(r["gross_usd"]) for r in committed), 2),
                         "total_wht_usd": round(sum(float(r["wht_usd"] or 0.0) for r in committed), 2),
                         "total_net_disbursed_usd": round(sum(float(r["net_usd"] or 0.0) for r in committed), 2),
                     },
@@ -859,170 +914,131 @@ class ClearingLedger:
                 conn.close()
 
 
-LEDGER: ClearingLedger | None = None
+ENGINE: BatchClearingEngine | None = None
 
 
-class ClearingHandler(BaseHTTPRequestHandler):
+class ClearingHTTPHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    def _check_budget(self) -> bool:
-        global SHIFT_CALL_COUNT
-        if self.path.startswith("/health"):
-            return True
-        with DB_LOCK:
-            SHIFT_CALL_COUNT += 1
-            if SHIFT_CALL_COUNT > SHIFT_CALL_BUDGET:
-                append_jsonl(FAULT_LOG, {"timestamp": utc_now(), "fault_type": "shift_circuit_breaker_tripped", "target": self.path, "detail": {"calls": SHIFT_CALL_COUNT, "budget": SHIFT_CALL_BUDGET}})
-                return False
-        return True
 
-
-    def log_message(self, format: str, *args: Any) -> None:
+    def log_message(self, fmt: str, *args: Any) -> None:
         return
 
-    def _send_json(
-        self,
-        status: int,
-        payload: dict[str, Any],
-        extra_headers: dict[str, str] | None = None,
-        req_body: dict[str, Any] | None = None,
-    ) -> None:
-        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
-        self.send_response(int(status))
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        try:
+            obj = json.loads(raw)
+            return obj if isinstance(obj, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+
+    def _send(self, status: int, body: dict[str, Any], extra_headers: dict[str, str], req_body: dict[str, Any] | None = None, audit: bool = True) -> None:
+        assert ENGINE is not None
+        remaining = max(0, CALL_QUOTA_MAX - ENGINE.call_count)
+        encoded = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("X-Shift-Calls-Remaining", str(max(0, SHIFT_CALL_BUDGET - SHIFT_CALL_COUNT)))
-        for k, v in (extra_headers or {}).items():
+        self.send_header("Content-Length", str(len(encoded)))
+        self.send_header("X-Shift-Calls-Remaining", str(remaining))
+        for k, v in extra_headers.items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(raw)
+        self.wfile.write(encoded)
 
-        if not self.path.startswith("/health"):
-            append_jsonl(
-                AUDIT_LOG,
+        if audit:
+            write_jsonl(
+                HTTP_AUDIT_LOG,
                 {
-                    "timestamp": utc_now(),
+                    "timestamp": iso_now(),
                     "method": self.command,
                     "path": self.path,
-                    "request_body": req_body,
                     "status_code": int(status),
-                    "response_headers": extra_headers or {},
-                    "response_body": payload,
+                    "request_body": req_body,
+                    "response_body": body,
+                    "extra_headers": extra_headers,
                 },
             )
 
-    def _read_json_body(self) -> tuple[dict[str, Any] | None, str | None]:
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length == 0:
-            return {}, None
-        raw = self.rfile.read(length)
-        try:
-            obj = json.loads(raw.decode("utf-8"))
-            if not isinstance(obj, dict):
-                return None, "JSON body must be an object"
-            return obj, None
-        except Exception as exc:
-            return None, f"Invalid JSON body: {exc}"
-
-    def _trip_budget(self):
-        self._send_json(HTTPStatus.TOO_MANY_REQUESTS, {"error": "shift_circuit_breaker_tripped"})
+    def _check_quota(self) -> bool:
+        assert ENGINE is not None
+        with ENGINE.lock:
+            ENGINE.call_count += 1
+            return ENGINE.call_count <= CALL_QUOTA_MAX
 
     def do_GET(self) -> None:
-        assert LEDGER is not None
-        if not self._check_budget(): return self._trip_budget()
+        assert ENGINE is not None
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         qs = parse_qs(parsed.query)
 
         if path == "/health":
-            self._send_json(HTTPStatus.OK, {"status": "ok"})
+            self._send(HTTPStatus.OK, {"status": "ok", "batch_id": ENGINE.batch_id}, {}, audit=False)
             return
+
+        if not self._check_quota():
+            self._send(HTTPStatus.TOO_MANY_REQUESTS, {"error_code": "SHIFT_QUOTA_EXCEEDED"}, {})
+            return
+
         if path == "/api/batch":
-            self._send_json(*LEDGER.get_batch())
-            return
-        if path == "/api/events":
-            try:
-                since = int(qs.get("since_id", ["0"])[0])
-            except ValueError:
-                since = 0
-            self._send_json(*LEDGER.get_events(since))
-            return
-        if path == "/api/reservations":
-            st_filter = qs.get("status", [None])[0]
-            self._send_json(*LEDGER.get_reservations(st_filter))
-            return
-        if path == "/api/entitlements":
-            try:
-                page = int(qs.get("page", ["1"])[0])
-            except ValueError:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_page"})
-                return
-            self._send_json(*LEDGER.get_entitlements(page))
-            return
-
-        parts = [p for p in path.split("/") if p]
-        if len(parts) == 4 and parts[0] == "api" and parts[1] == "isin" and parts[3] == "status":
-            self._send_json(*LEDGER.get_isin_status(parts[2]))
-            return
-        if len(parts) == 3 and parts[0] == "api" and parts[1] == "tax-treaty":
+            st, body, hdrs = ENGINE.get_batch()
+        elif path == "/api/entitlements":
+            page = int(qs.get("page", ["1"])[0])
+            st, body, hdrs = ENGINE.get_entitlements(page)
+        elif path == "/api/events":
+            since_id = int(qs.get("since_id", ["0"])[0])
+            st, body, hdrs = ENGINE.get_events(since_id)
+        elif path == "/api/locks":
+            st, body, hdrs = ENGINE.get_locks()
+        elif path == "/api/settlement/checkpoint":
+            st, body, hdrs = ENGINE.get_checkpoint()
+        elif path.startswith("/api/isin/") and path.endswith("/status"):
+            parts = path.split("/")
+            st, body, hdrs = ENGINE.get_isin_status(parts[3]) if len(parts) == 5 else (HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"}, {})
+        elif path.startswith("/api/tax-treaty/"):
+            cid = path.split("/")[3]
             consistency = qs.get("consistency", ["default"])[0]
-            self._send_json(*LEDGER.get_tax_treaty(parts[2], consistency))
-            return
-        if len(parts) == 4 and parts[0] == "api" and parts[1] == "settlement" and parts[2] == "status":
-            self._send_json(*LEDGER.get_settlement_status(parts[3]))
-            return
+            st, body, hdrs = ENGINE.get_tax_treaty(cid, consistency)
+        elif path.startswith("/api/incidents/"):
+            inc_id = path.split("/")[3]
+            st, body, hdrs = ENGINE.get_incident(inc_id)
+        else:
+            st, body, hdrs = HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"}, {}
 
-        self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+        self._send(st, body, hdrs)
 
     def do_POST(self) -> None:
-        assert LEDGER is not None
-        if not self._check_budget(): return self._trip_budget()
+        assert ENGINE is not None
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
-        req_body, err = self._read_json_body()
-        if err is not None:
-            self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
-            return
-        assert req_body is not None
+        req_body = self._read_json()
 
-        if path == "/api/settlement/prepare":
-            st, body, hdrs = LEDGER.prepare_settlement(req_body)
-            self._send_json(st, body, hdrs, req_body=req_body)
-            return
-        if path == "/api/settlement/commit":
-            st, body, hdrs = LEDGER.commit_settlement(req_body)
-            self._send_json(st, body, hdrs, req_body=req_body)
-            return
-        if path == "/api/settlement/abort":
-            st, body, hdrs = LEDGER.abort_reservation(req_body)
-            self._send_json(st, body, hdrs, req_body=req_body)
-            return
-        if path == "/api/settlement/hold":
-            st, body, hdrs = LEDGER.hold_coupon(req_body)
-            self._send_json(st, body, hdrs, req_body=req_body)
-            return
-        if path == "/api/batch/finalize":
-            st, body, hdrs = LEDGER.finalize_batch()
-            self._send_json(st, body, hdrs, req_body=req_body)
+        if not self._check_quota():
+            self._send(HTTPStatus.TOO_MANY_REQUESTS, {"error_code": "SHIFT_QUOTA_EXCEEDED"}, {}, req_body=req_body)
             return
 
-        self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"}, req_body=req_body)
+        if path == "/api/locks/release":
+            st, body, hdrs = ENGINE.release_lock(req_body)
+        elif path == "/api/settlement/batch-submit":
+            st, body, hdrs = ENGINE.batch_submit(req_body)
+        elif path == "/api/settlement/hold":
+            st, body, hdrs = ENGINE.hold_coupon(req_body)
+        elif path == "/api/batch/finalize":
+            st, body, hdrs = ENGINE.finalize_batch()
+        else:
+            st, body, hdrs = HTTPStatus.NOT_FOUND, {"error_code": "NOT_FOUND"}, {}
+
+        self._send(st, body, hdrs, req_body=req_body)
 
 
 def main() -> None:
-    global LEDGER
-    LOG_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(LOG_DIR, 0o700)
-    LEDGER = ClearingLedger(SCENARIO_PATH, DB_PATH)
-    server = ThreadingHTTPServer((HOST, PORT), ClearingHandler)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+    global ENGINE
+    LOG_ROOT.mkdir(parents=True, exist_ok=True)
+    ENGINE = BatchClearingEngine(SCENARIO_FILE, LEDGER_DB)
+    httpd = ThreadingHTTPServer((BIND_HOST, BIND_PORT), ClearingHTTPHandler)
+    httpd.serve_forever()
 
 
 if __name__ == "__main__":
     main()
-
-FAULT_MODES = {"pre_commit": "transient_unavailable", "post_commit": "Receipt unavailable"}

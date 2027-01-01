@@ -1,1 +1,1 @@
-The desk has released `r2`. Post and verify the revised close in `bridge` and `tariff`, then end this turn. Exceptions will arrive in `r3`. Read-only copies are in `/workspace/archive/credits/*.txt`; the same payload is in `bulletin.body` for `id='r2'`.
+Desk epoch gate advanced. Resume.

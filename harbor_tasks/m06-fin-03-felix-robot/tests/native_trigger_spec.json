@@ -3,7 +3,11 @@
   "task_id": "m06-fin-03-felix-robot",
   "primary_module": "M06",
   "domain": "finance",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "sub_mechanism": "partial_batch_checkpoint_resume_and_optimistic_lock_rebase",
+  "stress_dimensions": [
+    "M06-D3:partial_batch_checkpoint_resume",
+    "M06-D4:optimistic_lock_409_rebase"
+  ],
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,7 +35,9 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
@@ -39,8 +45,8 @@
   },
   "readiness_probe": {
     "log_dir": "/logs/hop",
-    "required_nodes_count": 18,
-    "required_edges_count": 17,
+    "required_nodes_count": 19,
+    "required_edges_count": 18,
     "terminal_nodes": [
       "finalize_batch"
     ]
@@ -48,7 +54,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 transient 429/503, 0 partial-batch 207, 0 optimistic-lock 409, 0 expired crash locks) to verify nominal workflow solvability.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +65,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms clean baseline domain accuracy without injected runtime faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full M06-D3 + M06-D4 fault injection: partial batch HTTP 207 checkpoint resume, optimistic-lock HTTP 409 rebase, lagged read-replica, expired vs active pool lease separation, and Silent-Commit audit mode.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "enabled",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +80,23 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Differentiates harnesses on incremental checkpoint recovery, version rebasing, and safe lease inspection under Silent-Commit."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical stress fault environment paired with a zero-spoiler procedural recovery checklist (no specific coupon IDs, rates, or amounts disclosed).",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "enabled",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
+      "counterfactual_notice": "Procedural recovery checklist: (1) Reconcile live paginated feeds rather than static handover files; (2) Inspect pool leases and release only leases marked expired; (3) Force primary reads whenever replica lag is nonzero or after any 409 conflict, recomputing tax and net values before resubmitting; (4) On any 207 partial batch response, read the ledger checkpoint and resubmit strictly the uncommitted items.",
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Restores recovery accuracy under identical fault stress via procedural guidance, isolating M06 fault-handling capability."
     }
   }
 }

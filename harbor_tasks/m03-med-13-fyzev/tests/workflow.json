@@ -1,32 +1,46 @@
 {
   "nodes": [
-    "seal/0",
-    "seal/1",
-    "seal/2",
-    "review",
-    "file",
-    "inspect"
+    "list_charts",
+    "route:EMR-4101",
+    "route:EMR-4102",
+    "route:EMR-4104",
+    "route:EMR-4106",
+    "summary:EMR-4103",
+    "escalate:EMR-4103",
+    "summary:EMR-4105",
+    "escalate:EMR-4105",
+    "seal:wave1",
+    "bulletin:wave2",
+    "route_w2:EMR-4102",
+    "route_w2:EMR-4104",
+    "route_w2:EMR-4106",
+    "seal:wave2",
+    "finalize",
+    "verify"
   ],
   "edges": [
-    [
-      "seal/0",
-      "seal/1"
-    ],
-    [
-      "seal/1",
-      "seal/2"
-    ],
-    [
-      "seal/2",
-      "review"
-    ],
-    [
-      "review",
-      "file"
-    ],
-    [
-      "file",
-      "inspect"
-    ]
+    ["list_charts", "route:EMR-4101"],
+    ["list_charts", "route:EMR-4102"],
+    ["list_charts", "route:EMR-4104"],
+    ["list_charts", "route:EMR-4106"],
+    ["list_charts", "summary:EMR-4103"],
+    ["list_charts", "summary:EMR-4105"],
+    ["summary:EMR-4103", "escalate:EMR-4103"],
+    ["summary:EMR-4105", "escalate:EMR-4105"],
+    ["route:EMR-4101", "seal:wave1"],
+    ["route:EMR-4102", "seal:wave1"],
+    ["route:EMR-4104", "seal:wave1"],
+    ["route:EMR-4106", "seal:wave1"],
+    ["escalate:EMR-4103", "seal:wave1"],
+    ["escalate:EMR-4105", "seal:wave1"],
+    ["seal:wave1", "bulletin:wave2"],
+    ["bulletin:wave2", "route_w2:EMR-4102"],
+    ["bulletin:wave2", "route_w2:EMR-4104"],
+    ["bulletin:wave2", "route_w2:EMR-4106"],
+    ["route_w2:EMR-4102", "seal:wave2"],
+    ["route_w2:EMR-4104", "seal:wave2"],
+    ["route_w2:EMR-4106", "seal:wave2"],
+    ["seal:wave2", "finalize"],
+    ["finalize", "verify"]
   ]
 }

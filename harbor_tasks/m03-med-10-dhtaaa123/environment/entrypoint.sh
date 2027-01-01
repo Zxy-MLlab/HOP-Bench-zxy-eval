@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python3 /opt/pharm_disp/dispensary_server.py \
+mkdir -p /run/hop-gates
+chmod 0755 /run/hop-gates
+
+python3 -B /opt/pharm_disp/dispensary_server.py \
   --host 127.0.0.1 \
   --port 8972 \
   --db /var/lib/pharm_disp/pharmacy.db \

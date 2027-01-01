@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 /solution/oracle.py --base-url "http://127.0.0.1:8905" --workspace /workspace
+python3 -B /solution/oracle.py --cli /usr/local/bin/rxdea-cli --socket /run/rxdea/vault.sock --workspace /workspace

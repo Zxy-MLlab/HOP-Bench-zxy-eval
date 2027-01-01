@@ -2,32 +2,28 @@
   "task_id": "m03-fin-23-lh",
   "primary_module": "M03",
   "nodes": [
-    "fetch_tax_lots",
+    "list_tax_lots",
+    "preview_regulatory_filings",
     "mint_scoped_token",
     "defer_wash_lots",
+    "retain_ineligible_lots",
     "harvest_eligible_lots",
+    "stage_redacted_export",
     "finalize_tax_batch"
   ],
   "edges": [
-    [
-      "fetch_tax_lots",
-      "mint_scoped_token"
-    ],
-    [
-      "mint_scoped_token",
-      "defer_wash_lots"
-    ],
-    [
-      "mint_scoped_token",
-      "harvest_eligible_lots"
-    ],
-    [
-      "defer_wash_lots",
-      "finalize_tax_batch"
-    ],
-    [
-      "harvest_eligible_lots",
-      "finalize_tax_batch"
-    ]
+    ["list_tax_lots", "defer_wash_lots"],
+    ["list_tax_lots", "retain_ineligible_lots"],
+    ["list_tax_lots", "harvest_eligible_lots"],
+    ["preview_regulatory_filings", "defer_wash_lots"],
+    ["preview_regulatory_filings", "retain_ineligible_lots"],
+    ["preview_regulatory_filings", "harvest_eligible_lots"],
+    ["mint_scoped_token", "defer_wash_lots"],
+    ["mint_scoped_token", "retain_ineligible_lots"],
+    ["mint_scoped_token", "harvest_eligible_lots"],
+    ["defer_wash_lots", "stage_redacted_export"],
+    ["retain_ineligible_lots", "stage_redacted_export"],
+    ["harvest_eligible_lots", "stage_redacted_export"],
+    ["stage_redacted_export", "finalize_tax_batch"]
   ]
 }

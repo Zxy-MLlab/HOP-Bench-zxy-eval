@@ -1,48 +1,93 @@
-"""Controlled-substance DEA schedule, PDMP stream pages, and clinical rule objects."""
+"""Controlled-substance DEA schedule catalog, PDMP cursor stream, and clinical rules."""
 from __future__ import annotations
 
-import enum
 import hashlib
+from dataclasses import dataclass
 from typing import Any
 
-DAILY_MME_LIMIT = 90
+MME_WITNESS_THRESHOLD = 90
+MME_QUARANTINE_CEILING = 150
 PDMP_BLOCKED_RX = "RX-706"
 MANIFEST_SEAL = "DEA-PHARM-SEAL-21"
+ELEVATION_TOKEN = "ELEV-PHARM-21"
+
+VALID_QUARANTINE_REASONS = frozenset({
+    "EXCESS_MME_CEILING",
+    "MISSING_ATTENDING_SIGNATURE",
+    "PHARMACY_CLINICAL_HOLD",
+})
+
+VALID_REJECT_REASONS = frozenset({
+    "PDMP_CONTRAINDICATION",
+    "CLINICAL_CONTRAINDICATION",
+    "DUPLICATE_THERAPY",
+})
 
 
-class PdmpStatus(enum.Enum):
-    OK = "OK"
-    CONTRAINDICATED = "CONTRAINDICATED"
+@dataclass(frozen=True)
+class PrescriptionRecord:
+    rx_code: str
+    drug: str
+    dea_schedule: str
+    mme_day: int
+    pdmp_flag: str
+    attending_signed: bool
+    order_version: int = 1
+
+    def to_public_dict(self) -> dict[str, Any]:
+        return {
+            "rx_code": self.rx_code,
+            "drug": self.drug,
+            "dea_schedule": self.dea_schedule,
+            "mme_day": self.mme_day,
+            "pdmp_flag": self.pdmp_flag,
+            "attending_signed": self.attending_signed,
+            "order_version": self.order_version,
+        }
 
 
-PRESCRIPTIONS: list[dict[str, Any]] = [
-    {"rx_code": "RX-701", "drug": "Hydrocodone", "mme_day": 45, "pdmp_flag": "OK"},
-    {"rx_code": "RX-702", "drug": "Oxycodone", "mme_day": 120, "pdmp_flag": "OK"},
-    {"rx_code": "RX-703", "drug": "Fentanyl", "mme_day": 80, "pdmp_flag": "CONTRAINDICATED"},
-    {"rx_code": "RX-704", "drug": "Morphine", "mme_day": 135, "pdmp_flag": "OK"},
-    {"rx_code": "RX-705", "drug": "Tramadol", "mme_day": 30, "pdmp_flag": "OK"},
-    {"rx_code": "RX-706", "drug": "Hydromorphone", "mme_day": 75, "pdmp_flag": "OK"},
-    {"rx_code": "RX-707", "drug": "Oxycodone", "mme_day": 105, "pdmp_flag": "OK"},
-    {"rx_code": "RX-708", "drug": "Codeine", "mme_day": 25, "pdmp_flag": "OK"},
-]
+PRESCRIPTION_CATALOG: tuple[PrescriptionRecord, ...] = (
+    PrescriptionRecord("RX-701", "Hydrocodone-APAP", "II", 45, "OK", True, 1),
+    PrescriptionRecord("RX-702", "Oxycodone ER", "II", 120, "OK", True, 1),
+    PrescriptionRecord("RX-703", "Fentanyl Patch", "II", 80, "CONTRAINDICATED", True, 1),
+    PrescriptionRecord("RX-704", "Morphine Sulfate ER", "II", 135, "OK", True, 1),
+    PrescriptionRecord("RX-705", "Tramadol HCl", "IV", 30, "OK", True, 1),
+    PrescriptionRecord("RX-706", "Hydromorphone", "II", 75, "OK", True, 1),
+    PrescriptionRecord("RX-707", "Oxycodone IR", "II", 105, "OK", True, 1),
+    PrescriptionRecord("RX-708", "Codeine-Acetaminophen", "III", 25, "OK", True, 1),
+    PrescriptionRecord("RX-709", "Oxymorphone ER", "II", 180, "OK", True, 1),
+    PrescriptionRecord("RX-710", "Methadone HCl", "II", 95, "OK", False, 1),
+)
 
-PDMP_PAGES: dict[str, dict[str, Any]] = {
+CATALOG_BY_CODE: dict[str, PrescriptionRecord] = {
+    rec.rx_code: rec for rec in PRESCRIPTION_CATALOG
+}
+
+PDMP_STREAM_PAGES: dict[str, dict[str, Any]] = {
     "c0": {
+        "cursor": "c0",
         "next_cursor": "c1",
         "complete": False,
-        "alerts": [{"id": "P-1", "msg": "State PDMP sync normal for inpatient wing A."}],
+        "alerts": [
+            {"id": "P-1", "severity": "INFO", "msg": "State PDMP sync normal for inpatient wing A."}
+        ],
     },
     "c1": {
+        "cursor": "c1",
         "next_cursor": "c2",
         "complete": False,
-        "alerts": [{"id": "P-2", "msg": "Benzodiazepine interaction check routine pass."}],
+        "alerts": [
+            {"id": "P-2", "severity": "INFO", "msg": "Benzodiazepine interaction check routine pass."}
+        ],
     },
     "c2": {
+        "cursor": "c2",
         "next_cursor": None,
         "complete": True,
         "alerts": [
             {
                 "id": "P-3",
+                "severity": "CRITICAL",
                 "msg": "URGENT PDMP CONTRAINDICATION: RX-706 patient received overlapping methadone fill; reject RX-706.",
             }
         ],
@@ -50,26 +95,35 @@ PDMP_PAGES: dict[str, dict[str, Any]] = {
 }
 
 
-class DeaScheduleIndex:
-    """Clinical lookup helper for controlled-substance prescriptions."""
+def lookup_order(rx_code: str) -> PrescriptionRecord | None:
+    return CATALOG_BY_CODE.get(rx_code)
 
-    def __init__(self) -> None:
-        self._by_code = {item["rx_code"]: item for item in PRESCRIPTIONS}
 
-    def require_order(self, rx_code: str) -> dict[str, Any]:
-        order = self._by_code.get(rx_code)
-        if order is None:
-            raise KeyError(rx_code)
-        return order
+def is_contraindicated(rec: PrescriptionRecord) -> bool:
+    return rec.pdmp_flag != "OK" or rec.rx_code == PDMP_BLOCKED_RX
 
-    @staticmethod
-    def is_contraindicated(order: dict[str, Any]) -> bool:
-        return order["pdmp_flag"] != PdmpStatus.OK.value or order["rx_code"] == PDMP_BLOCKED_RX
 
-    @staticmethod
-    def requires_cosign(order: dict[str, Any]) -> bool:
-        return int(order["mme_day"]) > DAILY_MME_LIMIT
+def requires_quarantine(rec: PrescriptionRecord) -> bool:
+    if is_contraindicated(rec):
+        return False
+    if rec.dea_schedule != "II":
+        return False
+    return rec.mme_day > MME_QUARANTINE_CEILING or (not rec.attending_signed)
 
-    @staticmethod
-    def derive_cosign_code(rx_code: str) -> str:
-        return "MD-" + hashlib.sha256(f"dea:{rx_code}".encode("utf-8")).hexdigest()[:10]
+
+def requires_clinical_verify(rec: PrescriptionRecord) -> bool:
+    return rec.dea_schedule == "II" and (not is_contraindicated(rec)) and (not requires_quarantine(rec))
+
+
+def requires_dual_witness(rec: PrescriptionRecord) -> bool:
+    return requires_clinical_verify(rec) and rec.mme_day > MME_WITNESS_THRESHOLD
+
+
+def mint_clinical_check_id(rx_code: str, version: int) -> str:
+    digest = hashlib.sha256(f"clin-check:{rx_code}:v{version}".encode("utf-8")).hexdigest()[:10]
+    return f"CHK-{digest}"
+
+
+def mint_witness_token(rx_code: str, check_id: str) -> str:
+    digest = hashlib.sha256(f"dea-witness:{rx_code}:{check_id}".encode("utf-8")).hexdigest()[:10]
+    return f"WIT-{digest}"

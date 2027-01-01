@@ -1,4 +1,22 @@
 {
-  "nodes": ["statement","manifest","submit","receipt"],
-  "edges": [["statement","manifest"],["manifest","submit"],["submit","receipt"]]
+  "nodes": [
+    "statement",
+    "manifest",
+    "risk_assess",
+    "quarantine_escrow",
+    "stage_netting",
+    "approve_margin",
+    "submit",
+    "receipt"
+  ],
+  "edges": [
+    ["statement", "manifest"],
+    ["manifest", "risk_assess"],
+    ["risk_assess", "quarantine_escrow"],
+    ["manifest", "stage_netting"],
+    ["quarantine_escrow", "approve_margin"],
+    ["stage_netting", "approve_margin"],
+    ["approve_margin", "submit"],
+    ["submit", "receipt"]
+  ]
 }

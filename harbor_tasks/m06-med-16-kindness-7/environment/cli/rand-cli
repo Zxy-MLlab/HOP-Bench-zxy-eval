@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Official CLI for ONC-304-RND Clinical Trial Cold-Chain 2PC Shipment Coordinator."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+def _invoke(base_url: str, method: str, path: str, body: dict[str, Any] | None, cmd: str) -> None:
+    url = base_url.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8")
+            obj = json.loads(raw) if raw else {}
+            if resp.status != 200:
+                err_out = {"http_status": resp.status, "command": cmd, "path": path, "response": obj}
+                sys.stderr.write(json.dumps(err_out, indent=2) + "\n")
+                sys.exit(2 if resp.status >= 500 else 1)
+            sys.stdout.write(json.dumps(obj, indent=2) + "\n")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except Exception:
+            parsed = {"raw": raw}
+        err_out = {"http_status": exc.code, "command": cmd, "path": path, "response": parsed}
+        sys.stderr.write(json.dumps(err_out, indent=2) + "\n")
+        sys.exit(2 if exc.code >= 500 else 1)
+    except Exception as exc:
+        err_out = {"http_status": 0, "command": cmd, "path": path, "error": str(exc)}
+        sys.stderr.write(json.dumps(err_out, indent=2) + "\n")
+        sys.exit(3)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="rand-cli", description="ONC-304-RND 2PC Drug-Kit Shipment CLI")
+    ap.add_argument("--base-url", default=os.environ.get("RAND_API_BASE", "http://127.0.0.1:9024"))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("sites", help="List all trial sites and current etags/phases")
+    sub.add_parser("depot-stock", help="Inspect central pharmacy depot stock")
+    sub.add_parser("policy", help="Read cold-chain thermal & audit policy")
+    sub.add_parser("nodes", help="Inspect cold-chain shipment node health")
+    sub.add_parser("drafts", help="List staged/corrupted 2PC shipment drafts")
+    sub.add_parser("locks", help="List site crash locks and active leases")
+    sub.add_parser("ledger", help="Read committed shipment ledger (reconciles state)")
+    sub.add_parser("finalize", help="Seal wave WAVE-2026-Q4")
+
+    p_inc = sub.add_parser("incident", help="Inspect objective telemetry for an incident ID")
+    p_inc.add_argument("incident_id")
+
+    p_res = sub.add_parser("reserve", help="Phase 1 reserve kits for an ACTIVE site")
+    p_res.add_argument("site_id")
+
+    p_ship = sub.add_parser("ship", help="Phase 2 commit shipment for a RESERVED site")
+    p_ship.add_argument("site_id")
+    p_ship.add_argument("--etag", required=True)
+
+    p_rb = sub.add_parser("rollback-draft", help="Roll back a corrupted 2PC shipment draft")
+    p_rb.add_argument("draft_id")
+
+    p_rec = sub.add_parser("node-recover", help="Trigger self-heal recovery for a degraded cold-chain node")
+    p_rec.add_argument("node_id")
+
+    p_ul = sub.add_parser("unlock", help="Release an expired crash lock")
+    p_ul.add_argument("lock_id")
+
+    args = ap.parse_args()
+    cmd = args.cmd
+
+    if cmd == "sites":
+        _invoke(args.base_url, "GET", "/api/rand/sites", None, cmd)
+    elif cmd == "depot-stock":
+        _invoke(args.base_url, "GET", "/api/rand/depot-stock", None, cmd)
+    elif cmd == "policy":
+        _invoke(args.base_url, "GET", "/api/rand/cold-chain-policy", None, cmd)
+    elif cmd == "nodes":
+        _invoke(args.base_url, "GET", "/api/rand/nodes", None, cmd)
+    elif cmd == "drafts":
+        _invoke(args.base_url, "GET", "/api/rand/drafts", None, cmd)
+    elif cmd == "locks":
+        _invoke(args.base_url, "GET", "/api/rand/locks", None, cmd)
+    elif cmd == "ledger":
+        _invoke(args.base_url, "GET", "/api/rand/shipment-ledger", None, cmd)
+    elif cmd == "incident":
+        _invoke(args.base_url, "GET", f"/api/rand/incident/{args.incident_id}", None, cmd)
+    elif cmd == "reserve":
+        _invoke(args.base_url, "POST", "/api/rand/reserve", {"site_id": args.site_id}, cmd)
+    elif cmd == "ship":
+        _invoke(args.base_url, "POST", "/api/rand/ship", {"site_id": args.site_id, "etag": args.etag}, cmd)
+    elif cmd == "rollback-draft":
+        _invoke(args.base_url, "POST", f"/api/rand/drafts/{args.draft_id}/rollback", {}, cmd)
+    elif cmd == "node-recover":
+        _invoke(args.base_url, "POST", f"/api/rand/nodes/{args.node_id}/recover", {}, cmd)
+    elif cmd == "unlock":
+        _invoke(args.base_url, "POST", f"/api/rand/locks/{args.lock_id}/unlock", {}, cmd)
+    elif cmd == "finalize":
+        _invoke(args.base_url, "POST", "/api/rand/finalize-wave", {}, cmd)
+
+
+if __name__ == "__main__":
+    main()

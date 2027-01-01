@@ -4,7 +4,9 @@
   "nodes": [
     "read_orders",
     "follow_pdmp_cursors",
-    "obtain_cosigns",
+    "verify_schedule_ii",
+    "obtain_witness_cosigns",
+    "quarantine_restricted",
     "reject_contraindicated",
     "dispense_safe",
     "review_manifest",
@@ -17,7 +19,11 @@
     ],
     [
       "read_orders",
-      "obtain_cosigns"
+      "verify_schedule_ii"
+    ],
+    [
+      "read_orders",
+      "quarantine_restricted"
     ],
     [
       "follow_pdmp_cursors",
@@ -28,8 +34,20 @@
       "dispense_safe"
     ],
     [
-      "obtain_cosigns",
+      "verify_schedule_ii",
+      "obtain_witness_cosigns"
+    ],
+    [
+      "verify_schedule_ii",
       "dispense_safe"
+    ],
+    [
+      "obtain_witness_cosigns",
+      "dispense_safe"
+    ],
+    [
+      "quarantine_restricted",
+      "review_manifest"
     ],
     [
       "reject_contraindicated",

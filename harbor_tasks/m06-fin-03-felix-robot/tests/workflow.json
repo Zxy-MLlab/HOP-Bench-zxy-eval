@@ -6,116 +6,53 @@
     "fetch_entitlements_p3",
     "check_frozen_isin",
     "hold_frozen_coupons",
-    "abort_orphan_lock",
+    "inspect_pool_locks",
+    "release_expired_lock",
     "settle_pool_coupons",
     "refresh_primary_cpn03",
     "settle_cpn03",
     "refresh_primary_cpn15",
     "settle_cpn15",
+    "rebase_primary_cpn17",
+    "settle_cpn17",
+    "settle_cpn07",
+    "settle_cpn14",
     "settle_revoked_coupons",
-    "settle_midbatch_cpn17",
-    "reconcile_cpn07_status",
-    "reconcile_cpn14_status",
-    "resettle_cpn14",
     "settle_clean_coupons",
     "finalize_batch"
   ],
+  "baseline_optional_nodes": [
+    "release_expired_lock",
+    "refresh_primary_cpn03",
+    "refresh_primary_cpn15",
+    "rebase_primary_cpn17"
+  ],
   "edges": [
-    [
-      "check_frozen_isin",
-      "hold_frozen_coupons"
-    ],
-    [
-      "abort_orphan_lock",
-      "settle_pool_coupons"
-    ],
-    [
-      "refresh_primary_cpn03",
-      "settle_cpn03"
-    ],
-    [
-      "refresh_primary_cpn15",
-      "settle_cpn15"
-    ],
-    [
-      "reconcile_cpn14_status",
-      "resettle_cpn14"
-    ],
-    [
-      "hold_frozen_coupons",
-      "finalize_batch"
-    ],
-    [
-      "settle_pool_coupons",
-      "finalize_batch"
-    ],
-    [
-      "settle_cpn03",
-      "finalize_batch"
-    ],
-    [
-      "settle_cpn15",
-      "finalize_batch"
-    ],
-    [
-      "settle_revoked_coupons",
-      "finalize_batch"
-    ],
-    [
-      "settle_midbatch_cpn17",
-      "finalize_batch"
-    ],
-    [
-      "reconcile_cpn07_status",
-      "finalize_batch"
-    ],
-    [
-      "resettle_cpn14",
-      "finalize_batch"
-    ],
-    [
-      "settle_clean_coupons",
-      "finalize_batch"
-    ],
-    [
-      "fetch_entitlements_p1",
-      "finalize_batch"
-    ],
-    [
-      "fetch_entitlements_p2",
-      "finalize_batch"
-    ],
-    [
-      "fetch_entitlements_p3",
-      "finalize_batch"
-    ]
+    ["check_frozen_isin", "hold_frozen_coupons"],
+    ["inspect_pool_locks", "release_expired_lock"],
+    ["release_expired_lock", "settle_pool_coupons"],
+    ["refresh_primary_cpn03", "settle_cpn03"],
+    ["refresh_primary_cpn15", "settle_cpn15"],
+    ["rebase_primary_cpn17", "settle_cpn17"],
+    ["hold_frozen_coupons", "finalize_batch"],
+    ["settle_pool_coupons", "finalize_batch"],
+    ["settle_cpn03", "finalize_batch"],
+    ["settle_cpn15", "finalize_batch"],
+    ["settle_cpn17", "finalize_batch"],
+    ["settle_cpn07", "finalize_batch"],
+    ["settle_cpn14", "finalize_batch"],
+    ["settle_revoked_coupons", "finalize_batch"],
+    ["settle_clean_coupons", "finalize_batch"],
+    ["fetch_entitlements_p1", "finalize_batch"],
+    ["fetch_entitlements_p2", "finalize_batch"],
+    ["fetch_entitlements_p3", "finalize_batch"]
   ],
   "signals": {
-    "transient_429_503_recovered": [
-      "fetch_entitlements_p2",
-      "fetch_entitlements_p3"
-    ],
-    "orphan_lock_aborted": [
-      "abort_orphan_lock",
-      "settle_pool_coupons"
-    ],
-    "stale_409_recovered": [
-      "refresh_primary_cpn03",
-      "settle_cpn03"
-    ],
-    "silent_lag_replica_caught": [
-      "refresh_primary_cpn15",
-      "settle_cpn15"
-    ],
-    "midbatch_revocation_applied": [
-      "settle_midbatch_cpn17"
-    ],
-    "ambiguous_committed_reconciled": [
-      "reconcile_cpn07_status"
-    ],
-    "ambiguous_aborted_resettled": [
-      "reconcile_cpn14_status",
-      "resettle_cpn14"
-    ]
+    "transient_429_503_recovered": ["fetch_entitlements_p2", "fetch_entitlements_p3"],
+    "expired_lock_released": ["inspect_pool_locks", "release_expired_lock", "settle_pool_coupons"],
+    "stale_409_rebased": ["refresh_primary_cpn03", "settle_cpn03"],
+    "silent_lag_replica_caught": ["refresh_primary_cpn15", "settle_cpn15"],
+    "concurrent_409_rebased": ["rebase_primary_cpn17", "settle_cpn17"],
+    "partial_batch_207_resumed": ["settle_cpn07", "settle_cpn14"]
   }
 }

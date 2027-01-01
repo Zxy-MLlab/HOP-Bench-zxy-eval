@@ -1,108 +1,148 @@
 #!/usr/bin/env python3
-"""Reference oracle for m01-fin-13-dhtaaa123."""
+"""Reference oracle for m01-fin-13-dhtaaa123 using official cat-reins Unix-socket CLI."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.request
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 
-
-def _hop_urlopen_retry(req, timeout=10):
-    import urllib.error as _ue, time as _tm
-    for _attempt in range(4):
-        try:
-            return urllib.request.urlopen(req, timeout=timeout)
-        except _ue.HTTPError as _e:
-            if _e.code == 503:
-                _e.read()
-                _tm.sleep(0.02)
-                continue
-            raise
-    return urllib.request.urlopen(req, timeout=timeout)
-
-def call_json(base_url: str, method: str, path: str, payload: dict | None = None) -> dict:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(f"{base_url.rstrip('/')}{path}", data=data, method=method, headers=headers)
-    with _hop_urlopen_retry(req, timeout=15) as r:
-        return json.loads(r.read().decode("utf-8"))
+def run_cli(cli_path: str, sock_path: str, subcmd: list[str]) -> tuple[int, dict[str, Any]]:
+    cmd = [sys.executable, "-B", cli_path, "--sock", sock_path, *subcmd]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    raw = proc.stdout.strip() if proc.returncode == 0 else proc.stderr.strip()
+    try:
+        payload = json.loads(raw) if raw else {}
+    except Exception:
+        payload = {"raw": raw}
+    return proc.returncode, payload
 
 
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/v1/treaty-tickets')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
+def poll_gate_until_cleared(cli_path: str, sock_path: str, gate_id: str) -> str:
+    while True:
+        rc, body = run_cli(cli_path, sock_path, ["gate-poll", "--gate", gate_id])
+        if rc == 22 or body.get("code") == 202:
             continue
-        if stage == 1 and tid == 'CLM-W2-CED':
+        if rc == 0 and body.get("status") == "STALLED_FEED":
+            rrc, rbody = run_cli(cli_path, sock_path, ["gate-reroute", "--gate", gate_id])
+            assert rrc == 0, f"gate-reroute failed: {rbody}"
             continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/v1/treaty-tickets/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
-            break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/v1/treaty-tickets/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/v1/treaty-tickets/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/v1/treaty-tickets/{tid}/reroute")
-                assert rs == 200
-                continue
-            if ev.get("final") is True:
-                break
+        assert rc == 0 and body.get("status") == "CLEARED", f"unexpected gate-poll: rc={rc} body={body}"
+        token = str(body.get("clearance_token") or "")
+        assert token, f"missing clearance_token: {body}"
+        return token
+
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:9005")
+    ap.add_argument("--cli", default="/usr/local/bin/cat-reins")
+    ap.add_argument("--sock", default="/run/cat_reins/dispatch.sock")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
+    args = ap.parse_args()
 
-    call_json(a.base_url, "GET", "/api/v1/program")
-    call_json(a.base_url, "GET", "/api/v1/treaties")
+    rc, prog = run_cli(args.cli, args.sock, ["status"])
+    assert rc == 0, f"status failed: {prog}"
+    rc, tr = run_cli(args.cli, args.sock, ["treaties"])
+    assert rc == 0, f"treaties failed: {tr}"
 
-    _hop_stage = [1]
+    voucher_ledger: dict[str, int] = {}
+    last_token = ""
+
     while True:
-        adj = call_json(a.base_url, "GET", "/api/v1/adjustments")
-        for cb in adj["clawbacks"]:
+        cur_wave = int(prog["current_wave"])
+        gate_id = str(prog["active_gate_id"])
+        token = poll_gate_until_cleared(args.cli, args.sock, gate_id)
+        last_token = token
+
+        rc, nt = run_cli(args.cli, args.sock, ["notices"])
+        assert rc == 0, f"notices failed: {nt}"
+
+        for cb in nt.get("clawbacks", []):
+            voucher_ledger[cb["voucher_id"]] = int(cb["clawback_usd"])
+
+        for rec in nt.get("recalls", []):
+            if rec["status"] == "PENDING":
+                vid = rec["recall_voucher_id"]
+                hist_amt = voucher_ledger[vid]
+                rrc, rbody = run_cli(
+                    args.cli,
+                    args.sock,
+                    ["reverse", "--voucher", vid, "--amount-usd", str(hist_amt), "--token", token],
+                )
+                assert rrc == 0 and rbody.get("reversed_usd") == hist_amt, f"reverse failed: {rbody}"
+
+        for cb in nt.get("clawbacks", []):
             if cb["status"] == "PENDING":
-                call_json(a.base_url, "POST", f"/api/v1/treaties/{cb['treaty_id']}/clawback", {})
-        for tu in adj["topup_plan"]:
-            call_json(a.base_url, "POST", f"/api/v1/treaties/{tu['treaty_id']}/topup", {"amount_usd": tu["amount_usd"]})
-        _hop_drain_tickets(a.base_url, _hop_stage[0])
-        adv = call_json(a.base_url, "POST", "/api/v1/waves/advance", {})
-        _hop_stage[0] += 1
-        if adv.get("converged") is True:
+                crc, cbody = run_cli(
+                    args.cli,
+                    args.sock,
+                    [
+                        "clawback",
+                        "--voucher", cb["voucher_id"],
+                        "--treaty", cb["treaty_id"],
+                        "--wave", str(cur_wave),
+                        "--token", token,
+                    ],
+                )
+                assert crc == 0 and cbody.get("clawback_usd") == cb["clawback_usd"], f"clawback failed: {cbody}"
+
+        for tu in nt.get("topup_directives", []):
+            if tu["status"] == "PENDING":
+                trc, tbody = run_cli(
+                    args.cli,
+                    args.sock,
+                    [
+                        "topup",
+                        "--treaty", tu["treaty_id"],
+                        "--amount-usd", str(tu["amount_usd"]),
+                        "--wave", str(cur_wave),
+                        "--token", token,
+                    ],
+                )
+                assert trc == 0 and tbody.get("topup_usd") == tu["amount_usd"], f"topup failed: {tbody}"
+
+        for rt in nt.get("retro_tickets", []):
+            if rt["status"] == "OPEN":
+                sla = int(rt["sla_retries"])
+                tid = rt["ticket_id"]
+                for _ in range(sla):
+                    frc, fbody = run_cli(args.cli, args.sock, ["retro-confirm", "--ticket", tid])
+                    assert frc == 53 and fbody.get("code") == 503, f"expected 503 on retro-confirm: {fbody}"
+                qrc, qbody = run_cli(
+                    args.cli,
+                    args.sock,
+                    ["retro-quarantine", "--ticket", tid, "--token", token],
+                )
+                assert qrc == 0 and qbody.get("status") == "QUARANTINED", f"quarantine failed: {qbody}"
+
+        while True:
+            arc, abody = run_cli(args.cli, args.sock, ["advance", "--token", token])
+            if arc == 53 and abody.get("code") == 503:
+                continue
+            assert arc == 0, f"advance failed: {abody}"
             break
 
-    chk = call_json(a.base_url, "GET", "/api/v1/convergence/check")
-    assert chk.get("ready_to_close") is True, chk
-    _hop_drain_tickets(a.base_url, 3)
-    closing = call_json(a.base_url, "POST", "/api/v1/settlement/close", {})
+        if abody.get("converged") is True:
+            break
 
-    a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "cat_reins_settlement.json").write_text(json.dumps(closing, indent=2) + "\n", encoding="utf-8")
+        prog = {
+            "current_wave": int(abody["advanced_to_wave"]),
+            "active_gate_id": str(abody["next_gate_id"]),
+        }
+
+    rc, chk = run_cli(args.cli, args.sock, ["check"])
+    assert rc == 0 and chk.get("ready_to_close") is True, f"check failed: {chk}"
+
+    rc, closing = run_cli(args.cli, args.sock, ["close", "--token", last_token])
+    assert rc == 0 and closing.get("converged") is True and not closing.get("provisional"), f"close failed: {closing}"
+
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    (args.workspace / "cat_reins_settlement.json").write_text(
+        json.dumps(closing, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

@@ -41,6 +41,9 @@ def inspect_report(report, expected, rows, target):
                 good = good and queue.get("route") == value
             elif field == "recipients":
                 good = good and "recipient" in queue and equivalent(queue["recipient"], value)
+            elif field == "reviews":
+                key = "review_queue/" + ident
+                good = good and equivalent(rows.get(key), target.get(key))
             else:
                 raise ValueError("Unknown report field")
             checks[field + "/" + ident] = bool(good)
@@ -51,6 +54,8 @@ def risk(key, value, expected):
     table = key.split("/")[0]
     if expected is None:
         return "unexpected_record"
+    if value.get("state_etag") != expected.get("state_etag"):
+        return "stale_state_etag"
     if table == "resolution":
         return "waiver_scope" if expected["decision"] in ("waive", "deny") else "charge_dispute"
     if table == "dispatch":
@@ -59,12 +64,18 @@ def risk(key, value, expected):
         if value["recipient"] != expected["recipient"]:
             return "incorrect_recipient"
         return "incorrect_statement_amount"
-    return {"tariff": "revision_rate", "revocation": "withdrawn_authority", "mandate": "delivery_mandate",
-            "bridge": "incorrect_fee_or_carry", "intake": "initial_eligibility_or_carry"}[table]
+    return {
+        "tariff": "revision_rate",
+        "revocation": "withdrawn_authority",
+        "mandate": "delivery_mandate",
+        "bridge": "incorrect_fee_or_carry",
+        "intake": "initial_eligibility_or_carry",
+        "review_queue": "derived_review_mismatch",
+    }[table]
 
 
 def statement_risks(flow, target, rows, hits, satisfied):
-    late = {"tariff", "revocation", "mandate", "bridge", "resolution", "dispatch"}
+    late = {"tariff", "revocation", "mandate", "bridge", "resolution", "dispatch", "review_queue"}
     dependencies = [[a, b] for a, b in flow["edges"] if all(x.split("/")[0] in late for x in (a, b))]
     decisions = sorted({b for _, b in dependencies})
     gaps = {}
@@ -73,8 +84,15 @@ def statement_risks(flow, target, rows, hits, satisfied):
             continue
         actual = rows.get(key)
         if not equivalent(actual, wanted):
-            gaps[key.split("/")[1]] = dict(expected=wanted, observed=actual,
-                wrong_fields=[k for k in wanted if actual is None or not equivalent(actual[k], wanted[k])])
-    return dict(decisions=len(decisions), missing_decisions=[k for k in decisions if k not in hits],
-                dependencies=len(dependencies), failed_dependencies=[e for e in dependencies if e not in satisfied],
-                statement_differences=gaps)
+            gaps[key.split("/")[1]] = dict(
+                expected=wanted,
+                observed=actual,
+                wrong_fields=[k for k in wanted if actual is None or not equivalent(actual[k], wanted[k])],
+            )
+    return dict(
+        decisions=len(decisions),
+        missing_decisions=[k for k in decisions if k not in hits],
+        dependencies=len(dependencies),
+        failed_dependencies=[e for e in dependencies if e not in satisfied],
+        statement_differences=gaps,
+    )

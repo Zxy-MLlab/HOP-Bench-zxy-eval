@@ -5,12 +5,17 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 RUN apt-get update && apt-get install -y --no-install-recommends curl tmux procps ca-certificates nodejs npm && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --shell /bin/bash agent \
     && install -d -m 0700 /opt/hop /logs/hop /var/lib/clearing \
+    && install -d -m 0755 /opt/dtcc_cli \
     && install -d -o agent -g agent /workspace
 
 COPY service/ /opt/hop/service/
+COPY cli/dtcc_cli.py /opt/dtcc_cli/dtcc_cli.py
 COPY public/ /workspace/public/
 
-RUN chmod 0755 /opt/hop/service/start_services.sh \
+RUN chmod 0755 /opt/hop/service/start_services.sh /opt/dtcc_cli /opt/dtcc_cli/dtcc_cli.py \
+    && ln -sf /opt/dtcc_cli/dtcc_cli.py /usr/local/bin/dtcc-cli \
+    && chown -R root:root /opt/hop /opt/dtcc_cli /var/lib/clearing /logs/hop \
+    && chmod 0700 /opt/hop /opt/hop/service /var/lib/clearing /logs/hop \
     && chown -R agent:agent /workspace
 
 ENV HOP_TASK_ID="m06-fin-03-felix-robot"

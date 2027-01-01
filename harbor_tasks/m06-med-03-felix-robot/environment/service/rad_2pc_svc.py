@@ -15,7 +15,7 @@ from rad_ledger import LedgerOutcome, RadLedger
 
 RouteHandler = Callable[[RadLedger, dict[str, Any] | None], LedgerOutcome]
 ROUTE_REGISTRY: dict[tuple[str, str], RouteHandler] = {}
-FAULT_SIGNATURES = ("fault_pre_commit", "fault_post_commit", "fault_stale_version_409")
+INCIDENT_PREFIX = "/api/rad/incident/"
 
 
 def route(method: str, path: str) -> Callable[[RouteHandler], RouteHandler]:
@@ -33,12 +33,24 @@ def health_endpoint(_ledger: RadLedger, _body: dict[str, Any] | None) -> LedgerO
 
 @route("GET", "/api/rad/orders")
 def orders_endpoint(ledger: RadLedger, _body: dict[str, Any] | None) -> LedgerOutcome:
-    return LedgerOutcome(200, {"queue_id": seed.QUEUE_ID, "orders": ledger.orders_with_versions()})
+    return LedgerOutcome(200, {"queue_id": seed.QUEUE_ID, "orders": ledger.live_orders()})
 
 
 @route("GET", "/api/rad/vault")
 def vault_endpoint(ledger: RadLedger, _body: dict[str, Any] | None) -> LedgerOutcome:
     return LedgerOutcome(200, ledger.vault_info()._asdict())
+
+
+@route("GET", "/api/rad/locks")
+def locks_endpoint(ledger: RadLedger, _body: dict[str, Any] | None) -> LedgerOutcome:
+    items = [lk._asdict() for lk in ledger.list_locks()]
+    return LedgerOutcome(200, {"locks": items})
+
+
+@route("POST", "/api/rad/locks/reclaim")
+def reclaim_lock_endpoint(ledger: RadLedger, body: dict[str, Any] | None) -> LedgerOutcome:
+    lock_id = str((body or {}).get("lock_id", ""))
+    return ledger.reclaim_lock(lock_id)
 
 
 @route("GET", "/api/rad/dispatched")
@@ -105,13 +117,21 @@ class RadHttpProtocol(asyncio.Protocol):
         raw_body = bytes(self._buf[body_start : body_start + need])
         req_obj: dict[str, Any] | None = None
         if method == "POST":
-            req_obj = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            try:
+                req_obj = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+            except Exception:
+                self._finish(400, {"error": "invalid_json"})
+                return
 
-        handler = ROUTE_REGISTRY.get((method, path))
-        if handler is None:
-            outcome = LedgerOutcome(404, {"error": "not_found"})
+        if method == "GET" and path.startswith(INCIDENT_PREFIX):
+            inc_id = path[len(INCIDENT_PREFIX) :].strip("/")
+            outcome = self._ledger.get_incident(inc_id)
         else:
-            outcome = handler(self._ledger, req_obj)
+            handler = ROUTE_REGISTRY.get((method, path))
+            if handler is None:
+                outcome = LedgerOutcome(404, {"error": "not_found"})
+            else:
+                outcome = handler(self._ledger, req_obj)
 
         if path != "/health":
             self._ledger.log_event(method, path, outcome.status, req_obj, outcome.note)

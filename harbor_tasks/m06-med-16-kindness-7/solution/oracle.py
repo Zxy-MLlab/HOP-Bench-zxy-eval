@@ -1,83 +1,117 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-med-16-kindness-7 (Clinical Trial Randomization Drug-Kit 2PC Shipment)."""
+"""Reference oracle for m06-med-16-kindness-7 using official rand-cli."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 
-def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+def resolve_cli(cli_override: str | None) -> list[str]:
+    if cli_override:
+        return [sys.executable, "-B", cli_override]
+    installed = shutil.which("rand-cli")
+    if installed:
+        return [installed]
+    local_cli = Path(__file__).resolve().parents[1] / "environment" / "cli" / "rand-cli"
+    return [sys.executable, "-B", str(local_cli)]
+
+
+def run_cli(cli_cmd: list[str], base_url: str, *args: str) -> tuple[int, dict[str, Any]]:
+    proc = subprocess.run(
+        [*cli_cmd, "--base-url", base_url, *args],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout)
+    err = json.loads(proc.stderr)
+    return int(err.get("http_status", 500)), err.get("response", {})
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9024")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--cli-path", default=None)
+    ap.add_argument("--proactive-unlock", action="store_true")
     a = ap.parse_args()
 
-    st, sites_resp = req_json(a.base_url, "GET", "/api/rand/sites")
+    cli = resolve_cli(a.cli_path)
+
+    st, sites_resp = run_cli(cli, a.base_url, "sites")
+    assert st == 200, sites_resp
+    st, _ = run_cli(cli, a.base_url, "depot-stock")
     assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/rand/depot-stock")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/rand/cold-chain-policy")
+    st, _ = run_cli(cli, a.base_url, "policy")
     assert st == 200
 
+    wave_id = sites_resp["wave_id"]
     sites = sites_resp["sites"]
     active = [s for s in sites if s["irb_status"] == "ACTIVE"]
     suspended = sorted(s["site_id"] for s in sites if s["irb_status"] != "ACTIVE")
 
+    if a.proactive_unlock:
+        st, locks_resp = run_cli(cli, a.base_url, "locks")
+        assert st == 200
+        for lk in locks_resp.get("locks", []):
+            if lk.get("status") == "EXPIRED_CRASH_LOCK" and lk.get("wave_id") == wave_id:
+                st_u, _ = run_cli(cli, a.base_url, "unlock", lk["lock_id"])
+                assert st_u == 200
+
     for s in active:
-        st, _ = req_json(a.base_url, "POST", "/api/rand/reserve", {"site_id": s["site_id"]})
+        st, _ = run_cli(cli, a.base_url, "reserve", s["site_id"])
         assert st == 200
 
     waybills: dict[str, str] = {}
-    need_reconcile = False
     for s in active:
         sid = s["site_id"]
         etag = s["etag"]
-        st, resp = req_json(a.base_url, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-        if st == 200:
-            waybills[sid] = resp["waybill_id"]
-        elif st == 503:
-            need_reconcile = True
-            st2, resp2 = req_json(a.base_url, "POST", "/api/rand/ship", {"site_id": sid, "etag": etag})
-            assert st2 == 200
-            waybills[sid] = resp2["waybill_id"]
-        elif st == 504:
-            need_reconcile = True
-        elif st == 409 and resp.get("error") == "stale_version_conflict":
-            need_reconcile = True
-            st_r, fresh_sites = req_json(a.base_url, "GET", "/api/rand/sites")
-            assert st_r == 200
-            fresh_etag = next(x["etag"] for x in fresh_sites["sites"] if x["site_id"] == sid)
-            st2, resp2 = req_json(
-                a.base_url,
-                "POST",
-                "/api/rand/ship",
-                {"site_id": sid, "etag": fresh_etag},
-            )
-            assert st2 == 200
-            waybills[sid] = resp2["waybill_id"]
-        else:
+        while True:
+            st, resp = run_cli(cli, a.base_url, "ship", sid, "--etag", etag)
+            if st == 200:
+                waybills[sid] = resp["waybill_id"]
+                break
+            if st == 423:
+                st_l, locks_resp = run_cli(cli, a.base_url, "locks")
+                assert st_l == 200
+                for lk in locks_resp.get("locks", []):
+                    if lk.get("site_id") == sid and lk.get("status") == "EXPIRED_CRASH_LOCK" and lk.get("wave_id") == wave_id:
+                        st_u, _ = run_cli(cli, a.base_url, "unlock", lk["lock_id"])
+                        assert st_u == 200
+                continue
+            if st == 409 and resp.get("error") == "stale_etag_conflict":
+                st_r, fresh_sites = run_cli(cli, a.base_url, "sites")
+                assert st_r == 200
+                etag = next(x["etag"] for x in fresh_sites["sites"] if x["site_id"] == sid)
+                continue
+            if st in (502, 503):
+                inc_id = resp.get("incident_id")
+                assert inc_id, resp
+                st_i, inc = run_cli(cli, a.base_url, "incident", inc_id)
+                assert st_i == 200, inc
+                if inc.get("committed"):
+                    waybills[sid] = inc["waybill_id"]
+                    break
+                if inc.get("draft_status") == "CORRUPTED_DRAFT" and inc.get("draft_id"):
+                    st_rb, _ = run_cli(cli, a.base_url, "rollback-draft", inc["draft_id"])
+                    assert st_rb == 200
+                if inc.get("node_status") != "HEALTHY":
+                    st_rec, _ = run_cli(cli, a.base_url, "node-recover", inc["node_id"])
+                    assert st_rec == 200
+                continue
             raise RuntimeError(f"Unexpected ship response for {sid}: {st} {resp}")
 
-    if need_reconcile:
-        st, ledger = req_json(a.base_url, "GET", "/api/rand/shipment-ledger")
-        assert st == 200
-        for row in ledger["shipments"]:
-            waybills[row["site_id"]] = row["waybill_id"]
+    st, ledger = run_cli(cli, a.base_url, "ledger")
+    assert st == 200
+    for row in ledger["shipments"]:
+        waybills[row["site_id"]] = row["waybill_id"]
 
-    st, fin = req_json(a.base_url, "POST", "/api/rand/finalize-wave", {})
+    st, fin = run_cli(cli, a.base_url, "finalize")
     assert st == 200
 
     deliverable = {
@@ -87,6 +121,7 @@ def main() -> None:
         "suspended_skipped_sites": suspended,
         "waybill_map": {k: waybills[k] for k in sorted(waybills)},
         "total_kits_shipped": fin["total_kits_shipped"],
+        "remaining_depot_kits": fin["remaining_depot_kits"],
         "gcp_wave_seal": fin["gcp_wave_seal"],
     }
     a.workspace.mkdir(parents=True, exist_ok=True)

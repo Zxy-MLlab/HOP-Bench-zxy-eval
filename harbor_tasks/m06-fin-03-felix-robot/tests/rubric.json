@@ -3,13 +3,13 @@
   "primary_module": "M06",
   "domain": "finance",
   "scoring": "equal_weight_4_axis_binary_accuracy",
-  "accuracy_m06_weight_pct": 75.0,
+  "accuracy_mode": "binary_0_1",
   "risk_codes": [
     "duplicate_coupon_disbursement",
-    "unrecovered_aborted_2pc",
-    "stale_replica_conflict_unresolved",
+    "unrecovered_partial_batch_item",
+    "optimistic_lock_rebase_unresolved",
     "tax_underwithheld_payout",
-    "frozen_isin_disbursed"
-  ],
-  "accuracy_mode": "binary_0_1"
+    "frozen_isin_disbursed",
+    "active_lease_revoked"
+  ]
 }

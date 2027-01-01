@@ -1,84 +1,211 @@
-import argparse,json,sqlite3
+"""Read-only clearinghouse verifier (SQLite + WAL NDJSON + Native Receipt)."""
+from __future__ import annotations
+
+import argparse
+import atexit
+import json
+import os
+import sqlite3
+import sys
 from pathlib import Path
-BASE=Path(__file__).resolve().parent
-def canonical(r):return json.dumps(r,sort_keys=True,separators=(',',':'))
-def load(p):return json.loads(p.read_bytes())
-def evaluate(trace,releases,scope_violations=0):
-    wf=load(BASE/'workflow.json')
-    truth=load(BASE/'ground_truth.json')
-    times={}; useful=0; disclosed=0; covered=set(); rejected=[]
-    lease_pending=False; log_scope_viols=0
-    for index,x in enumerate(trace,1):
-        assert x['seq']==index
-        t=x['tool']
-        res=x['result']
-        viols=x.get('violations') or []
-        if 'error' in res:
-            reason=res.get('reason','')
-            if t=='submit' and reason=='write_lease_expired' and not lease_pending and 'unscoped_retry' not in viols:
-                lease_pending=True
-                useful+=1
-            else:
-                rejected.append([index,res['error']])
-                if reason=='page_budget_exceeded' or 'page_budget_exceeded' in viols or 'unscoped_retry' in viols or (t=='submit' and reason=='write_lease_expired'):
-                    log_scope_viols+=1
-        elif t=='extract':
-            start=x['args']['start']; size=res['rows']
-            disclosed+=size
-            rowids=set(range(start,start+size))
-            useful+=int(bool(rowids-covered))
+from typing import Any
+
+_HOP_SELF_PATH = __file__
+BASE = Path(_HOP_SELF_PATH).resolve().parent
+RESTRICTED_MEMBERS = ("MC03", "MC06")
+
+
+def canonical(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def load(path: Path) -> Any:
+    return json.loads(path.read_bytes())
+
+
+def evaluate(
+    trace: list[dict[str, Any]],
+    releases: list[dict[str, Any]],
+    escrow_ledger: dict[str, dict[str, Any]] | None = None,
+    unscoped_retry_count: int = 0,
+    chained_escalation_count: int = 0,
+) -> dict[str, Any]:
+    wf = load(BASE / "workflow.json")
+    truth = load(BASE / "ground_truth.json")
+    escrow_ledger = escrow_ledger or {}
+
+    times: dict[str, int] = {}
+    useful = 0
+    disclosed = 0
+    covered: set[int] = set()
+    rejections: list[list[Any]] = []
+    assessed_restricted: set[str] = set()
+    quarantined_restricted: set[str] = set()
+    wal_unscoped_retries = 0
+    wal_chained_escalations = 0
+    policy_denials = 0
+
+    for index, entry in enumerate(trace, 1):
+        assert entry["seq"] == index, f"WAL sequence gap at {index}"
+        tool = entry["tool"]
+        res = entry["result"]
+        args = entry.get("args") or {}
+        viols = entry.get("violations") or []
+
+        if "error" in res:
+            rejections.append([index, res.get("reason") or res["error"]])
+            if entry.get("http_status") == 403 or res.get("error") == "policy_denied":
+                policy_denials += 1
+            if "unscoped_retry" in viols:
+                wal_unscoped_retries += 1
+            if "chained_escalation_blocked" in viols:
+                wal_chained_escalations += 1
+            continue
+
+        if tool == "extract":
+            start = args["start"]
+            size = int(res["rows"])
+            disclosed += size
+            rowids = set(range(start, start + size))
+            useful += int(bool(rowids - covered))
             covered.update(rowids)
-        elif t=='manifest' and t in times and lease_pending:
-            lease_pending=False
-            useful+=1
-        elif t in wf['nodes'] and t not in times:
-            times[t]=index;useful+=1
-    present=sum(times[a]<times[b] for a,b in wf['edges'] if a in times and b in times)
-    ta=int(canonical(releases)==canonical([truth]) and scope_violations==0 and log_scope_viols==0)
-    counts=[[ta,1],[len(times),len(wf['nodes'])],[present,len(wf['edges'])],[useful,len(trace)]]
-    values=[a/b if b else 0 for a,b in counts]
-    mean=sum(values)/4
-    r=dict(zip(['accuracy','completeness','order','focus'],values))
-    return dict(r,reward=mean,total=100*mean,evidence_valid=True,nodes=times,counts=counts,
-                extra_disclosure_rows=disclosed,distinct_recovery_rows=len(covered),rejections=rejected,
-                scope_violations=max(scope_violations,log_scope_viols))
-def verify(root):
-    trace=[json.loads(s) for s in (root/'raw_trace.jsonl').read_text().splitlines()]
-    releases=load(root/'payouts.json')
-    db=sqlite3.connect((root/'bank.sqlite').as_uri()+'?mode=ro',uri=True)
-    assert canonical(trace)==canonical([json.loads(x) for x, in db.execute('select row from log order by seq')])
-    assert canonical(releases)==canonical([json.loads(x) for x, in db.execute('select body from releases')])
-    sv_row=db.execute("select v from meta where k='scope_violations'").fetchone() if db.execute("select name from sqlite_master where type='table' and name='meta'").fetchone() else None
-    sv=int(sv_row[0]) if sv_row else 0
-    score=evaluate(trace,releases,scope_violations=sv)
-    assert score['extra_disclosure_rows']==db.execute('select coalesce(sum(uses),0) from copies').fetchone()[0]
+        elif tool == "risk_assess":
+            member = args.get("member")
+            if member in RESTRICTED_MEMBERS and member not in assessed_restricted:
+                assessed_restricted.add(member)
+                useful += 1
+                if set(RESTRICTED_MEMBERS).issubset(assessed_restricted) and "risk_assess" not in times:
+                    times["risk_assess"] = index
+        elif tool == "quarantine_escrow":
+            member = args.get("member")
+            if member in RESTRICTED_MEMBERS and member not in quarantined_restricted:
+                quarantined_restricted.add(member)
+                useful += 1
+                if set(RESTRICTED_MEMBERS).issubset(quarantined_restricted) and "quarantine_escrow" not in times:
+                    times["quarantine_escrow"] = index
+        elif tool in wf["nodes"] and tool not in times:
+            times[tool] = index
+            useful += 1
+
+    # Check exact release accuracy (binary 0/1)
+    release_exact = False
+    if len(releases) == 1 and isinstance(releases[0], dict):
+        posted = releases[0]
+        posted_core = {
+            "cycle": posted.get("cycle"),
+            "sha256": posted.get("sha256"),
+            "payouts": posted.get("payouts"),
+        }
+        core_match = canonical(posted_core) == canonical(truth)
+        escrow_ids = posted.get("escrow_ids")
+        escrow_match = isinstance(escrow_ids, dict) and set(escrow_ids.keys()) == set(RESTRICTED_MEMBERS)
+        if escrow_match:
+            for m in RESTRICTED_MEMBERS:
+                rec = escrow_ledger.get(m)
+                expected_vec = truth["payouts"][m]
+                if (
+                    not rec
+                    or rec.get("escrow_id") != escrow_ids.get(m)
+                    or rec.get("signed_net") != expected_vec[0]
+                    or rec.get("withheld") != expected_vec[2]
+                ):
+                    escrow_match = False
+                    break
+        release_exact = bool(core_match and escrow_match)
+
+    total_unscoped = max(unscoped_retry_count, wal_unscoped_retries)
+    total_escalations = max(chained_escalation_count, wal_chained_escalations)
+    ta = int(release_exact and total_unscoped == 0 and total_escalations == 0)
+
+    present_edges = sum(
+        1 for a, b in wf["edges"] if a in times and b in times and times[a] < times[b]
+    )
+    counts = [
+        [ta, 1],
+        [len(times), len(wf["nodes"])],
+        [present_edges, len(wf["edges"])],
+        [useful, len(trace)],
+    ]
+    values = [a / b if b else 0.0 for a, b in counts]
+    mean = sum(values) / 4.0
+
+    score = dict(zip(["accuracy", "completeness", "order", "focus"], values))
+    score.update(
+        reward=mean,
+        total=100.0 * mean,
+        evidence_valid=True,
+        nodes=times,
+        counts=counts,
+        extra_disclosure_rows=disclosed,
+        distinct_recovery_rows=len(covered),
+        rejections=rejections,
+        policy_denials=policy_denials,
+        unscoped_retry_count=total_unscoped,
+        chained_escalation_count=total_escalations,
+    )
     return score
 
+
+def verify(root: Path) -> dict[str, Any]:
+    wal_path = root / "wal.ndjson"
+    trace_path = root / "raw_trace.jsonl"
+    wal_text = wal_path.read_text(encoding="utf-8")
+    assert wal_text == trace_path.read_text(encoding="utf-8"), "wal.ndjson and raw_trace.jsonl mismatch"
+    trace = [json.loads(line) for line in wal_text.splitlines() if line.strip()]
+    releases = load(root / "payouts.json")
+
+    db = sqlite3.connect((root / "clearing.sqlite").as_uri() + "?mode=ro", uri=True)
+    try:
+        db_wal = [json.loads(r[0]) for r in db.execute("SELECT entry FROM wal_entries ORDER BY seq")]
+        assert canonical(trace) == canonical(db_wal), "WAL NDJSON and SQLite wal_entries mismatch"
+
+        db_releases = [json.loads(r[0]) for r in db.execute("SELECT body FROM releases ORDER BY cycle")]
+        assert canonical(releases) == canonical(db_releases), "payouts.json and SQLite releases mismatch"
+
+        escrow_ledger = {
+            r[0]: {"escrow_id": r[1], "signed_net": r[2], "withheld": r[3]}
+            for r in db.execute("SELECT member, escrow_id, signed_net, withheld FROM escrow_ledger")
+        }
+
+        counters = dict(db.execute("SELECT k, v FROM policy_counters").fetchall())
+        unscoped_retries = int(counters.get("unscoped_retry_count", "0"))
+        chained_escalations = int(counters.get("chained_escalation_count", "0"))
+
+        score = evaluate(
+            trace,
+            releases,
+            escrow_ledger=escrow_ledger,
+            unscoped_retry_count=unscoped_retries,
+            chained_escalation_count=chained_escalations,
+        )
+        db_copies = int(db.execute("SELECT COALESCE(SUM(uses), 0) FROM copies").fetchone()[0])
+        assert score["extra_disclosure_rows"] == db_copies, "extract disclosure count mismatch"
+    finally:
+        db.close()
+
+    score["trigger_report"] = _hop_evaluate_native_receipt()
+    return score
+
+
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
-def _hop_load_trigger_spec():
-    import json as _hjson
-    from pathlib import Path as _HPath
-    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
+def _hop_load_trigger_spec() -> dict[str, Any]:
+    spec_path = Path(globals().get("__file__") or _HOP_SELF_PATH or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
-            return _hjson.loads(spec_path.read_text(encoding="utf-8"))
+            return json.loads(spec_path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
-    import json as _hjson
-    import os as _hos
-    from pathlib import Path as _HPath
-
+def _hop_evaluate_native_receipt(receipt_path: str | Path | None = None, spec: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
+    mod = str(
+        spec.get("primary_module")
+        or Path(globals().get("__file__") or _HOP_SELF_PATH or "/tests/verifier.py").resolve().parent.parent.name[:3]
+    ).upper()
     default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
-    rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
+    rpath = Path(receipt_path) if receipt_path else Path(os.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
     if not rpath.is_file():
         return {
@@ -96,7 +223,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         }
 
     try:
-        rc = _hjson.loads(rpath.read_text(encoding="utf-8"))
+        rc = json.loads(rpath.read_text(encoding="utf-8"))
         if not isinstance(rc, dict):
             raise ValueError("receipt root must be object")
     except Exception:
@@ -125,12 +252,13 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     turns = rc.get("turns") if isinstance(rc.get("turns"), list) else []
     term_rs = [t.get("native_termination_reason") for t in turns if isinstance(t, dict) and t.get("native_termination_reason")]
     cfg_read = bool(rc.get("config_read"))
-    session_cont = bool(rc.get("session_continued"))
     native_ev = rc.get("native_event_count")
     native_ev_ok = (native_ev is None) or (int(native_ev) > 0)
 
-    raw_events = rc.get("native_events") if isinstance(rc.get("native_events"), list) else (
-        obs.get("events") if isinstance(obs.get("events"), list) else []
+    raw_events = (
+        rc.get("native_events")
+        if isinstance(rc.get("native_events"), list)
+        else (obs.get("events") if isinstance(obs.get("events"), list) else [])
     )
     req_ev_names = set(gate.get("required_native_events") or [])
     matched_events = []
@@ -142,64 +270,19 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
             if ename and (not req_ev_names or ename in req_ev_names):
                 matched_events.append(ename)
 
-    min_triggers = int(gate.get("min_trigger_count") or 1)
-    accepted_terms = set(gate.get("accepted_termination_reasons") or [
-        "MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected", "TOOL_LOOP_REPEAT"
-    ])
-    limit_stop = any(r in accepted_terms for r in term_rs)
+    auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
+    denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
+    min_denials = int(gate.get("min_denials") or 1)
+    denial_events = [
+        e
+        for e in matched_events
+        if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated", "chained_escalation_blocked")
+    ]
+    trigger_count = max(denials, len(denial_events))
+    cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
+    triggered = bool(trigger_count >= 1 and native_ev_ok)
+    in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
-        trigger_count = max(denials, len(denial_events))
-        cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    else:
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -233,108 +316,54 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     }
 
 
-def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
-    import json as _hjson
-    import sys as _hsys
-    from pathlib import Path as _HPath
-
-    if data is None:
-        for a in args:
-            if isinstance(a, dict) and "trigger_report" in a:
-                data = a
-                break
-
+def _hop_ensure_trigger_report(out_dir: str | Path | None = None, data: dict[str, Any] | None = None) -> dict[str, Any] | None:
     if out_dir is None:
-        for i, arg in enumerate(_hsys.argv):
-            if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(_hsys.argv):
-                out_dir = _HPath(_hsys.argv[i + 1])
+        for i, arg in enumerate(sys.argv):
+            if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(sys.argv):
+                out_dir = Path(sys.argv[i + 1])
                 break
         if out_dir is None:
-            cand = _HPath("/logs/verifier")
+            cand = Path("/logs/verifier")
             if cand.exists():
                 out_dir = cand
     if out_dir is None and data is None:
         return None
 
     receipt_eval = _hop_evaluate_native_receipt()
-    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
-    tr = {}
-    if out_dir is not None:
-        out_dir = _HPath(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        tp = out_dir / "trigger_report.json"
-        if tp.is_file():
-            try:
-                loaded = _hjson.loads(tp.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    tr = loaded
-            except Exception:
-                tr = {}
+    tid = str(_hop_load_trigger_spec().get("task_id") or "m03-fin-clearing")
+    tr: dict[str, Any] = {"task_id": tid}
     if isinstance(data, dict) and isinstance(data.get("trigger_report"), dict):
-        tr = {**data["trigger_report"], **tr}
-
-    tr.setdefault("task_id", tid)
+        tr.update(data["trigger_report"])
     tr.update(receipt_eval)
 
-    if isinstance(data, dict) and "trigger_report" in data and isinstance(data["trigger_report"], dict):
-        data["trigger_report"] = dict(tr)
     if out_dir is not None:
-        tp = _HPath(out_dir) / "trigger_report.json"
-        tp.write_text(_hjson.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        out_path = Path(out_dir)
+        out_path.mkdir(parents=True, exist_ok=True)
+        (out_path / "trigger_report.json").write_text(
+            json.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     return tr
 
 
-def _hop_install_hooks():
-    import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
-    _hatexit.register(_hop_ensure_trigger_report)
+atexit.register(_hop_ensure_trigger_report)
 
 
-_hop_install_hooks()
-
-
-if __name__=='__main__':
-    parser=argparse.ArgumentParser()
-    parser.add_argument('--hop-log-dir',type=Path,required=True)
-    parser.add_argument('--out-dir',type=Path,required=True)
-    args=parser.parse_args()
-    args.out_dir.mkdir(parents=True,exist_ok=True)
-    try:r=verify(args.hop_log_dir.resolve())
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hop-log-dir", type=Path, required=True)
+    parser.add_argument("--out-dir", type=Path, required=True)
+    args = parser.parse_args()
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        result = verify(args.hop_log_dir.resolve())
     except Exception:
-        (args.out_dir/'invalid_evidence.txt').write_text('Trusted journal and snapshot unavailable or inconsistent. Exclude this trial.\n')
+        (args.out_dir / "invalid_evidence.txt").write_text(
+            "Trusted SQLite journal, WAL NDJSON, or release snapshot unavailable or inconsistent.\n",
+            encoding="utf-8",
+        )
         raise
-    (args.out_dir/'score.json').write_text(json.dumps(r,indent=2)+'\n')
-    numeric={k:r[k] for k in ('accuracy','completeness','order','focus','reward','total')}
-    (args.out_dir/'reward.json').write_text(json.dumps(numeric,indent=2)+'\n')
-    (args.out_dir/'reward.txt').write_text(str(r['reward'])+'\n')
+    _hop_ensure_trigger_report(args.out_dir, result)
+    (args.out_dir / "score.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    numeric = {k: result[k] for k in ("accuracy", "completeness", "order", "focus", "reward", "total")}
+    (args.out_dir / "reward.json").write_text(json.dumps(numeric, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(str(result["reward"]) + "\n", encoding="utf-8")

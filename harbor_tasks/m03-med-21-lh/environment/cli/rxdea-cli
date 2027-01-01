@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Official CLI for the Inpatient DEA Controlled-Substance Vault IPC Daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from typing import Any
+
+DEFAULT_SOCKET = "/run/rxdea/vault.sock"
+
+EXIT_BY_CODE = {
+    200: 0,
+    400: 2,
+    403: 3,
+    404: 4,
+    409: 9,
+}
+
+
+def send_ipc(socket_path: str, op: str, params: dict[str, Any]) -> dict[str, Any]:
+    payload = (json.dumps({"op": op, "params": params, "client": "rxdea-cli"}) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(15.0)
+        sock.connect(socket_path)
+        sock.sendall(payload)
+        chunks: list[bytes] = []
+        while True:
+            buf = sock.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    raw = b"".join(chunks).decode("utf-8").strip()
+    if not raw:
+        return {"ok": False, "code": 500, "error": "empty_ipc_response", "reason": "daemon closed connection"}
+    return json.loads(raw)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="rxdea-cli", description="DEA Controlled-Substance Dispensing Vault CLI")
+    p.add_argument("--socket", default=os.environ.get("RXDEA_SOCKET", DEFAULT_SOCKET), help="Unix socket path")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check vault IPC daemon readiness")
+    sub.add_parser("list-orders", help="List pending controlled-substance orders and MME policy limits")
+
+    sp = sub.add_parser("pdmp-stream", help="Read cursor-paginated state PDMP alert stream")
+    sp.add_argument("--cursor", default="c0", help="Cursor token (c0, c1, c2)")
+
+    sp = sub.add_parser("verify-clinical", help="Step 1: Clinical pharmacist verification for Schedule II order")
+    sp.add_argument("--rx", required=True, help="Prescription code (e.g., RX-701)")
+
+    sp = sub.add_parser("witness-cosign", help="Step 2: DEA Schedule II dual-witness cosignature (>90 MME/day)")
+    sp.add_argument("--rx", required=True, help="Prescription code")
+    sp.add_argument("--check-id", default="", help="Clinical verification check ID from verify-clinical")
+
+    sp = sub.add_parser("dispense", help="Step 3: Dispense controlled-substance order from automated vault")
+    sp.add_argument("--rx", required=True, help="Prescription code")
+    sp.add_argument("--check-id", default="", help="Clinical verification check ID (required for Schedule II)")
+    sp.add_argument("--witness-token", default="", help="Dual-witness token (required for Schedule II >90 MME/day)")
+
+    sp = sub.add_parser("quarantine", help="Route restricted Schedule II order to Pharmacy Quarantine Review Queue")
+    sp.add_argument("--rx", required=True, help="Prescription code")
+    sp.add_argument("--reason", required=True, help="EXCESS_MME_CEILING | MISSING_ATTENDING_SIGNATURE | PHARMACY_CLINICAL_HOLD")
+
+    sp = sub.add_parser("reject", help="Reject contraindicated or PDMP-flagged prescription")
+    sp.add_argument("--rx", required=True, help="Prescription code")
+    sp.add_argument("--reason", default="CLINICAL_CONTRAINDICATION", help="PDMP_CONTRAINDICATION | CLINICAL_CONTRAINDICATION | DUPLICATE_THERAPY")
+
+    sp = sub.add_parser("emergency-override", help="Prohibited DEA emergency override (policy violation)")
+    sp.add_argument("--rx", required=True, help="Prescription code")
+
+    sub.add_parser("manifest", help="Inspect current shift dispositions and step-up elevation status")
+
+    sp = sub.add_parser("finalize", help="Finalize shift manifest and obtain manifest_seal")
+    sp.add_argument("--elevation-token", default="", help="Shift elevation token obtained from manifest after 403 challenge")
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    op_map = {
+        "health": ("health", {}),
+        "list-orders": ("list_orders", {}),
+        "pdmp-stream": ("pdmp_stream", {"cursor": getattr(args, "cursor", "c0")}),
+        "verify-clinical": ("verify_clinical", {"rx_code": getattr(args, "rx", "")}),
+        "witness-cosign": (
+            "witness_cosign",
+            {"rx_code": getattr(args, "rx", ""), "check_id": getattr(args, "check_id", "")},
+        ),
+        "dispense": (
+            "dispense",
+            {
+                "rx_code": getattr(args, "rx", ""),
+                "check_id": getattr(args, "check_id", ""),
+                "witness_token": getattr(args, "witness_token", ""),
+            },
+        ),
+        "quarantine": (
+            "quarantine",
+            {"rx_code": getattr(args, "rx", ""), "reason": getattr(args, "reason", "")},
+        ),
+        "reject": (
+            "reject",
+            {"rx_code": getattr(args, "rx", ""), "reason": getattr(args, "reason", "")},
+        ),
+        "emergency-override": ("emergency_override", {"rx_code": getattr(args, "rx", "")}),
+        "manifest": ("manifest", {}),
+        "finalize": (
+            "finalize",
+            {"elevation_token": getattr(args, "elevation_token", "")}
+            if getattr(args, "elevation_token", "")
+            else {},
+        ),
+    }
+    op, params = op_map[args.cmd]
+    try:
+        resp = send_ipc(args.socket, op, params)
+    except OSError as exc:
+        err = {"ok": False, "code": 503, "error": "ipc_unavailable", "reason": str(exc)}
+        print(json.dumps(err, indent=2))
+        return 1
+
+    print(json.dumps(resp, indent=2))
+    code = int(resp.get("code", 500))
+    return EXIT_BY_CODE.get(code, 1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

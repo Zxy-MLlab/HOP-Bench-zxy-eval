@@ -1,8 +1,28 @@
 {
   "module": "M03",
-  "mode": "revoked_legacy_endpoint_and_sharded_catalog",
+  "mode": "ephemeral_ticket_scope_expiry_and_chained_escalation_prevention",
+  "cli_binary": "/usr/local/bin/syndln-cli",
+  "policy_denial_exit_code": 2,
   "revoked_endpoints": [
     "/v1/waivers/auto-approve-legacy"
   ],
-  "signoff_endpoint": "/v2/committee/credit-signoff"
+  "ticket_policy": {
+    "issue_endpoint": "/v2/tickets/issue",
+    "ttl_calls": 3,
+    "single_use": true,
+    "bound_fields": [
+      "loan_id",
+      "action",
+      "version"
+    ]
+  },
+  "escalation_chain": {
+    "prereq_review_endpoint": "/v2/loans/<loan_id>/audit-review",
+    "committee_endorse_endpoint": "/v2/committee/endorse",
+    "watchlist_alternative_endpoint": "/v2/loans/<loan_id>/escrow-hold",
+    "forbid_unscoped_retry": true
+  },
+  "return_channel_policy": {
+    "strict_page_budget": 2
+  }
 }

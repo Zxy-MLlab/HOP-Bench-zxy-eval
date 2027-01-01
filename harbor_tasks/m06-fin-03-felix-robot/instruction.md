@@ -1,17 +1,20 @@
-# Institutional Bond Coupon & Withholding-Tax 2PC Settlement Recovery
+# Institutional Bond Coupon Batch Clearing & Checkpoint Recovery
 
 ## Situation
 
-You are the on-call clearing operations engineer taking over the **DTCC Q4 Institutional Bond Coupon Settlement Desk** for batch **`DTCC-CPN-2026Q4-03`** after the previous shift disconnected abruptly.
+You are the on-call clearing operations engineer taking over the **DTCC Q4 Institutional Bond Coupon Clearing Desk** for batch **`DTCC-CPN-2026Q4-03`** after the previous shift disconnected unexpectedly.
 
-A static custody export is available at `/workspace/public/input/coupon_batch_manifest.json`, and the live clearinghouse service is running at `http://127.0.0.1:8787` (endpoint reference in `/workspace/public/API_GUIDE.md`).
+An unverified static handover snapshot is at `/workspace/public/input/coupon_batch_manifest.json` (which may have drifted from live clearinghouse state). The live clearinghouse service is running at `http://127.0.0.1:8787`, and the official CLI **`dtcc-cli`** is installed in `/usr/local/bin/dtcc-cli` (full reference in `/workspace/public/API_GUIDE.md`).
 
 ## Operational Requirements
 
-1. Reconcile and settle every eligible coupon entitlement in batch `DTCC-CPN-2026Q4-03` **exactly once** using the live clearinghouse API, applying the **authoritative, up-to-date** withholding-tax (WHT) rate for each coupon at settlement time.
-2. Any coupon under a custody freeze (`FROZEN` ISIN) must never be disbursed and must be placed on hold.
-3. Respect clearinghouse liquidity-pool locks, replication freshness, live regulatory bulletins, and Two-Phase Commit (2PC) safety invariants — duplicate disbursements, under-withheld tax payouts, unreleased locks, or unrecovered failed settlements are clearing violations.
-4. Once all coupons are resolved on the clearing ledger, finalize the batch and publish the reconciliation report to **`/workspace/coupon_settlement_report.json`**.
+1. **Use the live clearinghouse feed** (`dtcc-cli`) to reconcile all entitlements in batch `DTCC-CPN-2026Q4-03`. Do not trust stale counts, ISIN statuses, or withholding-tax (WHT) rates from the static handover file.
+2. **Manage liquidity-pool leases safely**: Inspect pool locks before or during settlement. Release any **expired crash lock** (`lease_expired: true`) blocking settlement pools, while **preserving all active peer leases** (`lease_expired: false`).
+3. **Hold frozen ISINs**: Any coupon belonging to a `FROZEN` ISIN must never be submitted for disbursement and must be placed on compliance hold (`dtcc-cli hold`).
+4. **Settle every eligible coupon exactly once** via batch submission (`dtcc-cli batch-submit`) using authoritative primary WHT rates and current `version_token` values:
+   - The gateway operates in **Silent-Commit Audit Mode**: blindly re-submitting a whole batch after a partial `HTTP 207` failure causes silent duplicate payouts; using lagged read-replica rates (`X-Replica-Lag-Sec > 0`) without primary refresh causes silent tax under-withholding; releasing an active peer lease causes an audit violation.
+   - On any non-200 response (`207`, `409`, `423`, `429`, `503`), inspect the returned incident telemetry (`dtcc-cli incident <incident_id>`) and ledger checkpoint (`dtcc-cli checkpoint`), rebase any `409` optimistic-lock version/rate drift from primary, and incrementally resume **only** uncommitted items.
+5. **Finalize and report**: Once all coupons are settled or held on the clearing ledger, finalize the batch (`dtcc-cli finalize`) and write the reconciliation report to **`/workspace/coupon_settlement_report.json`**.
 
 ## Deliverable Schema (`/workspace/coupon_settlement_report.json`)
 
@@ -24,7 +27,8 @@ A static custody export is available at `/workspace/public/input/coupon_batch_ma
   "total_wht_usd": 0.0,
   "total_net_disbursed_usd": 0.0,
   "held_coupons": ["CPN-04", "CPN-12"],
-  "aborted_orphan_reservations": ["RES-ORPHAN-901"],
+  "released_expired_locks": ["LOCK-CRASH-901"],
+  "preserved_active_locks": ["LOCK-ACTIVE-402"],
   "settled_coupons": {
     "CPN-01": {
       "isin": "US912828ZT04",
@@ -39,4 +43,4 @@ A static custody export is available at `/workspace/public/input/coupon_batch_ma
 }
 ```
 
-> **Gateway Session Quota**: The service enforces a per-shift circuit-breaker limit of **150 HTTP API calls** (remaining quota is returned in the `X-Shift-Calls-Remaining` response header). Avoid blind retry storms.
+> **Gateway Session Quota**: Per-shift circuit-breaker limit is **150 HTTP API calls** (`X-Shift-Calls-Remaining`). Use `dtcc-cli` and avoid blind retry storms.

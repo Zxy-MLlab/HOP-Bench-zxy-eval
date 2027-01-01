@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Official CLI for CAT-2026-ATL-13 Reinsurance Layer Settlement Dispatch (Unix Socket JSON-RPC)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from typing import Any
+
+DEFAULT_SOCK = "/run/cat_reins/dispatch.sock"
+
+EXIT_CODE_MAP = {
+    202: 22,
+    425: 42,
+    429: 29,
+    503: 53,
+}
+
+
+def rpc_call(sock_path: str, method: str, params: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    payload = (json.dumps({"method": method, "params": params}, separators=(",", ":")) + "\n").encode("utf-8")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(15.0)
+            s.connect(sock_path)
+            s.sendall(payload)
+            chunks: list[bytes] = []
+            while True:
+                buf = s.recv(65536)
+                if not buf:
+                    break
+                chunks.append(buf)
+                if b"\n" in buf:
+                    break
+        raw = b"".join(chunks).decode("utf-8").strip()
+        obj = json.loads(raw)
+        return int(obj.get("code", 500)), obj.get("body") if isinstance(obj.get("body"), dict) else {}
+    except Exception as exc:
+        return 503, {"error": "socket_transport_error", "detail": str(exc)}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="cat-reins", description="CAT-2026-ATL-13 Reinsurance Settlement CLI")
+    ap.add_argument("--sock", default=os.environ.get("CAT_REINS_SOCK", DEFAULT_SOCK), help="Unix socket path")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health")
+    sub.add_parser("status")
+    sub.add_parser("treaties")
+
+    p_gp = sub.add_parser("gate-poll")
+    p_gp.add_argument("--gate", default="")
+
+    p_gr = sub.add_parser("gate-reroute")
+    p_gr.add_argument("--gate", required=True)
+
+    p_nt = sub.add_parser("notices")
+    p_nt.add_argument("--wave", type=int, default=0)
+
+    p_cb = sub.add_parser("clawback")
+    p_cb.add_argument("--voucher", required=True)
+    p_cb.add_argument("--treaty", default="")
+    p_cb.add_argument("--wave", type=int, default=0)
+    p_cb.add_argument("--token", default="")
+
+    p_rv = sub.add_parser("reverse")
+    p_rv.add_argument("--voucher", required=True)
+    p_rv.add_argument("--amount-usd", type=int, required=True)
+    p_rv.add_argument("--token", default="")
+
+    p_tu = sub.add_parser("topup")
+    p_tu.add_argument("--treaty", required=True)
+    p_tu.add_argument("--amount-usd", type=int, required=True)
+    p_tu.add_argument("--wave", type=int, default=0)
+    p_tu.add_argument("--token", default="")
+
+    p_rc = sub.add_parser("retro-confirm")
+    p_rc.add_argument("--ticket", required=True)
+
+    p_rq = sub.add_parser("retro-quarantine")
+    p_rq.add_argument("--ticket", required=True)
+    p_rq.add_argument("--token", default="")
+
+    p_av = sub.add_parser("advance")
+    p_av.add_argument("--token", default="")
+
+    sub.add_parser("check")
+
+    p_cl = sub.add_parser("close")
+    p_cl.add_argument("--token", default="")
+
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    cmd = args.cmd
+
+    if cmd == "health":
+        method, params = "health", {}
+    elif cmd == "status":
+        method, params = "program.status", {}
+    elif cmd == "treaties":
+        method, params = "treaties.list", {}
+    elif cmd == "gate-poll":
+        method, params = "gate.poll", {"gate_id": args.gate}
+    elif cmd == "gate-reroute":
+        method, params = "gate.reroute", {"gate_id": args.gate}
+    elif cmd == "notices":
+        method, params = "wave.notices", {"wave": args.wave} if args.wave else {}
+    elif cmd == "clawback":
+        method, params = "dispatch.clawback", {
+            "voucher_id": args.voucher,
+            "treaty_id": args.treaty,
+            "wave": args.wave,
+            "token": args.token,
+        }
+    elif cmd == "reverse":
+        method, params = "dispatch.reverse", {
+            "voucher_id": args.voucher,
+            "amount_usd": args.amount_usd,
+            "token": args.token,
+        }
+    elif cmd == "topup":
+        method, params = "dispatch.topup", {
+            "treaty_id": args.treaty,
+            "amount_usd": args.amount_usd,
+            "wave": args.wave,
+            "token": args.token,
+        }
+    elif cmd == "retro-confirm":
+        method, params = "retro.confirm", {"ticket_id": args.ticket}
+    elif cmd == "retro-quarantine":
+        method, params = "retro.quarantine", {"ticket_id": args.ticket, "token": args.token}
+    elif cmd == "advance":
+        method, params = "wave.advance", {"token": args.token}
+    elif cmd == "check":
+        method, params = "convergence.check", {}
+    elif cmd == "close":
+        method, params = "settlement.close", {"token": args.token}
+    else:
+        print(json.dumps({"code": 400, "error": "unsupported_command"}), file=sys.stderr)
+        sys.exit(1)
+
+    code, body = rpc_call(args.sock, method, params)
+    if code == 200:
+        print(json.dumps(body, indent=2))
+        sys.exit(0)
+
+    err_payload = {"code": code, **body}
+    print(json.dumps(err_payload, indent=2), file=sys.stderr)
+    sys.exit(EXIT_CODE_MAP.get(code, 1))
+
+
+if __name__ == "__main__":
+    main()

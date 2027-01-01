@@ -1,24 +1,35 @@
 {
   "event_id": "CAT-2026-ATL-13",
-  "waves_settled": 3,
-  "target_ceded_usd": 160000000,
-  "final_ceded_usd": 160000000,
-  "call_budget": 40,
+  "waves_settled": 5,
+  "target_ceded_usd": 170000000,
+  "final_ceded_usd": 170000000,
+  "xol_attachment_usd": 8000000,
+  "l1_treaty_cap_usd": 27000000,
+  "call_budget": 75,
   "applied_clawbacks": [
-    {"wave": 1, "treaty_id": "TRT-A1", "clawback_usd": 4000000},
-    {"wave": 1, "treaty_id": "TRT-B2", "clawback_usd": 2000000},
-    {"wave": 2, "treaty_id": "TRT-C1", "clawback_usd": 3000000},
-    {"wave": 2, "treaty_id": "TRT-D2", "clawback_usd": 2000000},
-    {"wave": 3, "treaty_id": "TRT-B1", "clawback_usd": 2000000}
+    {"wave": 1, "voucher_id": "VCH-W1-CB-A1", "treaty_id": "TRT-A1", "clawback_usd": 4000000},
+    {"wave": 1, "voucher_id": "VCH-W1-CB-B2", "treaty_id": "TRT-B2", "clawback_usd": 2000000},
+    {"wave": 2, "voucher_id": "VCH-W2-CB-C1", "treaty_id": "TRT-C1", "clawback_usd": 3000000},
+    {"wave": 2, "voucher_id": "VCH-W2-CB-D2", "treaty_id": "TRT-D2", "clawback_usd": 2000000},
+    {"wave": 3, "voucher_id": "VCH-W3-CB-B1", "treaty_id": "TRT-B1", "clawback_usd": 3000000},
+    {"wave": 4, "voucher_id": "VCH-W4-CB-B2", "treaty_id": "TRT-B2", "clawback_usd": 2000000},
+    {"wave": 5, "voucher_id": "VCH-W5-CB-C2", "treaty_id": "TRT-C2", "clawback_usd": 4000000}
+  ],
+  "reversed_vouchers": [
+    {"wave": 3, "voucher_id": "VCH-W1-CB-A1", "treaty_id": "TRT-A1", "reversed_usd": 4000000},
+    {"wave": 5, "voucher_id": "VCH-W2-CB-C1", "treaty_id": "TRT-C1", "reversed_usd": 3000000}
+  ],
+  "quarantined_retro_tickets": [
+    "CONF-W4-POISON"
   ],
   "treaty_final_ceded_usd": {
-    "TRT-A1": 21000000,
-    "TRT-A2": 24000000,
-    "TRT-B1": 22000000,
-    "TRT-B2": 16000000,
-    "TRT-C1": 17000000,
+    "TRT-A1": 25000000,
+    "TRT-A2": 25000000,
+    "TRT-B1": 21000000,
+    "TRT-B2": 14000000,
+    "TRT-C1": 20000000,
     "TRT-C2": 23000000,
-    "TRT-D1": 22000000,
-    "TRT-D2": 15000000
+    "TRT-D1": 25000000,
+    "TRT-D2": 17000000
   }
 }

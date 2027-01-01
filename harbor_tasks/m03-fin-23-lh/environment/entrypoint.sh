@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mkdir -p /var/lib/taxlot /var/log/hop /workspace/work
+mkdir -p /var/lib/taxlot /var/log/hop /workspace/work /run/hop-gates
 chown -R root:root /var/lib/taxlot /var/log/hop
-chmod 750 /var/lib/taxlot /var/log/hop
+chmod 700 /var/lib/taxlot /var/log/hop
+chmod 0755 /run/hop-gates
 chown -R agent:agent /workspace
 
-python3 /opt/taxlot/service/taxlot_broker.py \
+python3 -B /opt/taxlot/service/taxlot_broker.py \
   --host 127.0.0.1 \
   --port 8903 \
   --db /var/lib/taxlot/state.db \

@@ -3,114 +3,174 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
+SLA_RETRIES = {"TIER_1": 4, "TIER_2": 3, "TIER_3": 2}
 
 
-def _hop_urlopen_retry(req, timeout=10):
-    import urllib.error as _ue, time as _tm
-    for _attempt in range(4):
-        try:
-            return urllib.request.urlopen(req, timeout=timeout)
-        except _ue.HTTPError as _e:
-            if _e.code == 503:
-                _e.read()
-                _tm.sleep(0.02)
-                continue
-            raise
-    return urllib.request.urlopen(req, timeout=timeout)
+def load_collateral_caps(csv_path: Path) -> dict[str, int]:
+    caps: dict[str, int] = {}
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            bid = row["bank_id"].strip()
+            pledged = int(row["pledged_collateral_m"])
+            haircut = int(row["haircut_bps"])
+            caps[bid] = (pledged * (10000 - haircut)) // 10000
+    return caps
 
-def http_json(base_url: str, method: str, path: str, payload: dict | None = None) -> dict:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+
+def http_json(base_url: str, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else (b"{}" if method == "POST" else None)
     headers = {"Content-Type": "application/json"} if data is not None else {}
     req = urllib.request.Request(f"{base_url}{path}", data=data, method=method, headers=headers)
-    with _hop_urlopen_retry(req, timeout=10) as r:
-        return json.loads(r.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read().decode("utf-8"))
 
 
-def compute_quotas(banks: list[dict], ceiling_m: int) -> dict[str, int]:
+def http_json_retry_busy(base_url: str, method: str, path: str, payload: dict | None = None) -> dict:
+    for _ in range(5):
+        st, obj = http_json(base_url, method, path, payload)
+        if st == 503 and obj.get("error") == "transient_busy":
+            time.sleep(0.02)
+            continue
+        if st != 200:
+            raise RuntimeError(f"Unexpected HTTP {st} on {method} {path}: {obj}")
+        return obj
+    raise RuntimeError(f"Exceeded transient_busy retries on {method} {path}")
+
+
+def compute_quotas(banks: list[dict], collateral_caps: dict[str, int], ceiling_m: int) -> dict[str, int]:
     ordered = sorted(banks, key=lambda b: (int(b["priority_tier"]), b["bank_id"]))
     rem = ceiling_m
     out: dict[str, int] = {}
     for b in ordered:
-        eff = min(int(b["requested_quota_m"]), int(b["hard_cap_m"]))
+        bid = b["bank_id"]
+        eff = min(int(b["requested_quota_m"]), int(b["hard_cap_m"]), collateral_caps[bid])
         alloc = min(rem, eff)
-        out[b["bank_id"]] = alloc
+        out[bid] = alloc
         rem -= alloc
     return out
 
 
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/corridor/dispatches')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
-            continue
-        if stage == 1 and tid == 'DSP-W2-FX':
-            continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/corridor/dispatches/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
+def drain_stage_dispatches(base_url: str, stage: int) -> None:
+    while True:
+        st, tl = http_json(base_url, "GET", "/api/corridor/dispatches")
+        if st != 200:
+            raise RuntimeError(f"GET /dispatches failed: {st} {tl}")
+        stage_open = [
+            tk for tk in tl["tickets"]
+            if int(tk["stage"]) == stage and tk["status"] not in ("SETTLED", "QUARANTINED")
+        ]
+        if not stage_open:
             break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/corridor/dispatches/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/corridor/dispatches/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/corridor/dispatches/{tid}/reroute")
-                assert rs == 200
+        spawned_any = False
+        for tk in stage_open:
+            tid = tk["ticket_id"]
+            sla = tk["sla_class"]
+            exact_retries = SLA_RETRIES[sla]
+            fails = 0
+            started = False
+            while True:
+                cs, resp = http_json(base_url, "POST", f"/api/corridor/dispatches/{tid}/process", {})
+                if cs == 200:
+                    started = True
+                    break
+                if cs == 202:
+                    time.sleep(0.01)
+                    continue
+                if cs == 503:
+                    fails += 1
+                    if fails == exact_retries:
+                        qs, qresp = http_json(base_url, "POST", f"/api/corridor/dispatches/{tid}/quarantine", {})
+                        if qs != 200:
+                            raise RuntimeError(f"quarantine failed for {tid}: {qs} {qresp}")
+                        break
+                    continue
+                raise RuntimeError(f"Unexpected status {cs} processing {tid}: {resp}")
+            if not started:
                 continue
-            if ev.get("final") is True:
-                break
+            while True:
+                es, ev = http_json(base_url, "GET", f"/api/corridor/dispatches/{tid}/events")
+                if es != 200:
+                    raise RuntimeError(f"events failed for {tid}: {es} {ev}")
+                if ev.get("status") == "STALLED":
+                    rs, rresp = http_json(base_url, "POST", f"/api/corridor/dispatches/{tid}/reroute", {})
+                    if rs != 200:
+                        raise RuntimeError(f"reroute failed for {tid}: {rs} {rresp}")
+                    continue
+                if ev.get("final") is True:
+                    if ev.get("spawned_ticket"):
+                        spawned_any = True
+                    break
+        if not spawned_any:
+            break
+
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9003")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--collateral-csv", type=Path, default=None)
     args = ap.parse_args()
     args.workspace.mkdir(parents=True, exist_ok=True)
 
-    http_json(args.base_url, "GET", "/api/corridor/config")
+    csv_path = args.collateral_csv or (args.workspace / "public" / "corridor_collateral_schedule.csv")
+    collateral_caps = load_collateral_caps(csv_path)
 
-    _hop_stage = [1]
+    cfg = http_json_retry_busy(args.base_url, "GET", "/api/corridor/config")
+    dispute_ledger: dict[str, dict] = {}
+    withdrawn_done: set[str] = set()
+    cur_wave = int(cfg["current_wave"])
+
     while True:
-        snap = http_json(args.base_url, "GET", "/api/corridor/banks")
+        if cur_wave >= 2:
+            recalls = http_json_retry_busy(args.base_url, "GET", "/api/corridor/recalls")
+            for n in recalls["recalls"]:
+                atype = n["adjustment_type"]
+                if atype == "DISPUTE_HOLD":
+                    dispute_ledger[n["dispute_id"]] = {
+                        "bank_id": n["bank_id"],
+                        "origin_wave": int(n["origin_wave"]),
+                        "withheld_m": int(n["withheld_m"]),
+                    }
+                elif atype == "DISPUTE_WITHDRAWAL" and int(n["unlock_wave"]) == cur_wave:
+                    did = n["dispute_id"]
+                    if did in withdrawn_done:
+                        continue
+                    info = dispute_ledger[did]
+                    http_json_retry_busy(
+                        args.base_url,
+                        "POST",
+                        "/api/corridor/disputes/withdraw",
+                        {
+                            "dispute_id": did,
+                            "bank_id": info["bank_id"],
+                            "origin_wave": info["origin_wave"],
+                            "restored_m": info["withheld_m"],
+                        },
+                    )
+                    withdrawn_done.add(did)
+
+        snap = http_json_retry_busy(args.base_url, "GET", "/api/corridor/banks")
         wave = int(snap["wave"])
         ceiling = int(snap["wave_ceiling_m"])
-        if wave >= 2:
-            http_json(args.base_url, "GET", "/api/corridor/recalls")
-        quotas = compute_quotas(snap["banks"], ceiling)
-        http_json(args.base_url, "POST", "/api/corridor/quotas", {"wave": wave, "quotas_m": quotas})
-        _hop_drain_tickets(args.base_url, _hop_stage[0])
-        adv = http_json(args.base_url, "POST", "/api/corridor/waves/advance", {})
-        _hop_stage[0] += 1
-        if adv.get("converged") is True:
+        quotas = compute_quotas(snap["banks"], collateral_caps, ceiling)
+        http_json_retry_busy(args.base_url, "POST", "/api/corridor/quotas", {"wave": wave, "quotas_m": quotas})
+        drain_stage_dispatches(args.base_url, wave)
+        adv = http_json_retry_busy(args.base_url, "POST", "/api/corridor/waves/advance", {})
+        if adv.get("converged") is True and int(adv.get("pending_confirmations", 0)) == 0:
             break
+        cur_wave = int(adv["wave"])
 
-    _hop_drain_tickets(args.base_url, 3)
-    sealed = http_json(args.base_url, "POST", "/api/corridor/seal", {})
+    sealed = http_json_retry_busy(args.base_url, "POST", "/api/corridor/seal", {})
     deliverable = {
         "corridor_id": sealed["corridor_id"],
         "waves_settled": sealed["waves_settled"],
@@ -118,6 +178,8 @@ def main() -> None:
         "residual_cap_m": sealed["residual_cap_m"],
         "recalled_banks": sealed["recalled_banks"],
         "promoted_banks": sealed["promoted_banks"],
+        "withdrawn_disputes": sealed["withdrawn_disputes"],
+        "wave_ceilings_m": sealed["wave_ceilings_m"],
         "final_quotas_m": sealed["final_quotas_m"],
         "converged": sealed["converged"],
         "sealed": sealed["sealed"],

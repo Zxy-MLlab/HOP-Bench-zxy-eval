@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifier for m01-fin-13-dhtaaa123 (Insurance Catastrophe Reinsurance Layer Settlement Loop)."""
+"""Verifier for m01-fin-13-dhtaaa123 (CAT-2026-ATL-13 Reinsurance Layer Settlement Dispatch)."""
 from __future__ import annotations
 
 import argparse
@@ -8,11 +8,13 @@ import json
 import sqlite3
 from pathlib import Path
 
+_HOP_SELF_PATH = __file__
+
 
 def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
     if not log_path.exists():
         return [], False
-    rows = []
+    rows: list[dict] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -26,108 +28,88 @@ def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
     return rows, False
 
 
-
-def _hop_native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict:
+def _hop_native_trigger(
+    receipt_path: Path = Path("/run/hop-evaluation/receipt.json"),
+    default_req_turns: list[int] | None = None,
+    min_continuations: int = 4,
+) -> dict:
     if not receipt_path.is_file():
         return {
-            "scope": "service_control", "mechanism_available": None, "mechanism_enabled": None,
-            "trigger_condition_met": None, "mechanism_triggered": None, "participated_in_time": None,
-            "trigger_count": None, "reason": "no_host_receipt",
+            "scope": "service_control",
+            "mechanism_available": None,
+            "mechanism_enabled": None,
+            "trigger_condition_met": None,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "trigger_count": None,
+            "reason": "no_host_receipt",
         }
     try:
         rc = json.loads(receipt_path.read_text(encoding="utf-8"))
     except Exception:
         return {
-            "scope": "corrupted_receipt", "mechanism_available": False, "mechanism_enabled": False,
-            "trigger_condition_met": False, "mechanism_triggered": False, "participated_in_time": False,
-            "trigger_count": 0, "reason": "corrupted_receipt",
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "corrupted_receipt",
         }
     obs = rc.get("observation") or {}
     ls = obs.get("loop_summary") or {}
     conts = int(ls.get("tool_continuations") or 0)
     by_turn = ls.get("by_turn") or []
-    clean_turns = sorted(x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True)
-    req_turns = rc.get("required_turns") or [1, 2, 3]
+    clean_turns = sorted(
+        int(x["turn"]) for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True and "turn" in x
+    )
+    req_turns = rc.get("required_turns") or default_req_turns or [1, 2, 3, 4, 5]
     session_cont = bool(rc.get("session_continued"))
     cfg_read = bool(rc.get("config_read"))
     native_ev = rc.get("native_event_count")
     term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
     limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
     in_time = bool(
-        conts >= 2 and cfg_read and (native_ev is None or native_ev > 0)
+        conts >= min_continuations
+        and cfg_read
+        and (native_ev is None or native_ev > 0)
         and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop)
     )
     return {
-        "scope": "observed_session", "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"),
-        "mechanism_available": True, "mechanism_enabled": cfg_read,
-        "trigger_condition_met": bool(session_cont and len(clean_turns) >= len(req_turns)),
+        "scope": "observed_session",
+        "harness": rc.get("harness"),
+        "experiment_group": rc.get("experiment_group"),
+        "mechanism_available": True,
+        "mechanism_enabled": cfg_read,
+        "trigger_condition_met": bool(session_cont and set(req_turns).issubset(set(clean_turns))),
         "mechanism_triggered": bool(conts >= 1 and (native_ev is None or native_ev > 0)),
-        "participated_in_time": in_time, "trigger_count": conts, "native_event_count": native_ev,
-        "clean_turns": clean_turns, "loop_summary": ls,
+        "participated_in_time": in_time,
+        "trigger_count": conts,
+        "native_event_count": native_ev,
+        "clean_turns": clean_turns,
+        "loop_summary": ls,
         "native_termination_reasons": term_rs,
         "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
 
-
-def _hop_eval_async_queue(log_dir: Path, db_path: Path):
-    qlog = log_dir / "async_queue_audit.jsonl"
-    q_events = []
-    if qlog.exists():
-        for ln in qlog.read_text(encoding="utf-8").splitlines():
-            if not ln.strip(): continue
-            try:
-                o = json.loads(ln)
-                if not isinstance(o, dict): return {}, [], False, True
-                q_events.append(o)
-            except Exception:
-                return {}, [], False, True
-    q_done = {}
-    q_useful = []
-    seen = set()
-    ev_cnt = {}
-    p503 = 0
-    for ev in q_events:
-        seq = int(ev.get("seq", 0)); m = str(ev.get("method", "")); p = str(ev.get("path", "")); st = int(ev.get("status", 0)); r = ev.get("resp") or {}
-        u = False
-        if m == "GET" and p == '/api/v1/treaty-tickets' and st == 200:
-            k = f"ls:{len(q_done)}"
-            if k not in seen: seen.add(k); u = True
-        elif m == "POST" and p.endswith("/process"):
-            tid = p.split("/")[-2]
-            if st == 200 and f"pr:{tid}" not in seen: seen.add(f"pr:{tid}"); u = True
-            elif tid == 'CLM-W2-ERR' and st == 503:
-                p503 += 1
-                if p503 <= 3: u = True
-        elif m == "GET" and p.endswith("/events") and st == 200:
-            tid = p.split("/")[-2]; ev_cnt[tid] = ev_cnt.get(tid, 0) + 1
-            if ev_cnt[tid] <= (3 if tid == 'CLM-W1-CAT' else 2): u = True
-            if r.get("final") is True:
-                nm = {'CLM-W1-CAT': "settle_s1_ticket", 'CLM-W2-CED': "settle_s2_ticket", 'CLM-W3-SET': "settle_s3_ticket"}.get(tid)
-                if nm and nm not in q_done: q_done[nm] = seq
-        elif m == "POST" and p == f"/api/v1/treaty-tickets/CLM-W1-CAT/reroute" and st == 200:
-            if "reroute_s1_ticket" not in q_done: q_done["reroute_s1_ticket"] = seq; u = True
-        elif m == "POST" and p == f"/api/v1/treaty-tickets/CLM-W2-ERR/quarantine" and st == 200:
-            if "quarantine_poison_ticket" not in q_done: q_done["quarantine_poison_ticket"] = seq; u = True
-        q_useful.append(u)
-    q_db_ok = False
-    if db_path.exists():
-        try:
-            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                st_map = {r[0]: r[1] for r in c.execute("SELECT ticket_id, status FROM hop_async_tickets").fetchall()}
-                bex = c.execute("SELECT v FROM hop_async_meta WHERE k='budget_exceeded'").fetchone()
-                q_db_ok = (st_map.get('CLM-W1-CAT') == "SETTLED" and st_map.get('CLM-W2-CED') == "SETTLED"
-                           and st_map.get('CLM-W2-ERR') == "QUARANTINED" and st_map.get('CLM-W3-SET') == "SETTLED"
-                           and (bex is None or bex[0] == "0"))
-        except Exception:
-            q_db_ok = False
-    return q_done, q_useful, q_db_ok, False
-
-def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+def evaluate(
+    tests_dir: Path,
+    log_dir: Path,
+    db_path: Path,
+    workspace: Path,
+    receipt_path: Path = Path("/run/hop-evaluation/receipt.json"),
+) -> tuple[dict, dict, dict]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    events, corrupted = read_audit_log(log_dir / "cat_reins_audit.jsonl")
+    spec_path = tests_dir / "native_trigger_spec.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8")) if spec_path.is_file() else {}
+    req_turns = spec.get("required_clean_turns") or [1, 2, 3, 4, 5]
+    min_conts = int(spec.get("min_native_continuations") or 4)
+    trig_info = _hop_native_trigger(receipt_path, req_turns, min_conts)
 
+    events, corrupted = read_audit_log(log_dir / "cat_reins_audit.jsonl")
     if corrupted:
         reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
         report = {
@@ -136,20 +118,24 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             "log_corrupted": True,
             "missing_nodes": flow["nodes"],
             "failed_edges": flow["edges"],
+            "participated_in_time": trig_info.get("participated_in_time"),
             **reward,
         }
-        return reward, report
+        return reward, report, trig_info
 
     start_seq: dict[str, int] = {}
     done_seq: dict[str, int] = {}
     useful_flags: list[bool] = []
-    seen_adj_wave: set[int] = set()
-    w1_cb_seen: set[str] = set()
-    w1_tu_seen: set[str] = set()
-    w2_cb_seen: set[str] = set()
-    w2_tu_seen: set[str] = set()
-    w3_cb_done = False
-    w3_tu_done = False
+
+    seen_status_waves: set[int] = set()
+    seen_notices_waves: set[int] = set()
+    seen_gate_cleared: set[str] = set()
+    seen_gate_rerouted: set[str] = set()
+    seen_clawbacks: set[str] = set()
+    seen_reversals: set[str] = set()
+    seen_topups: set[tuple[int, str]] = set()
+    retro_503_count = 0
+    w3_transient_seen = False
     chk_seen = False
     budget_violated_in_log = False
 
@@ -159,84 +145,137 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 
     for ev in events:
         seq = int(ev.get("seq", 0))
-        m = str(ev.get("method", ""))
-        path = str(ev.get("path", ""))
-        st = int(ev.get("status", 0))
+        method = str(ev.get("method", ""))
+        params = ev.get("params") or {}
+        code = int(ev.get("code", 0))
         wave = int(ev.get("wave", 0))
         resp = ev.get("resp") or {}
-        if st == 429 or int(ev.get("calls_used", 0)) > int(gold["call_budget"]):
+
+        if code == 425:
+            # Host stage-gate probe is required by multi-turn protocol; do not penalize Focus.
+            continue
+
+        if code == 429 or int(ev.get("calls_used", 0)) > int(gold["call_budget"]):
             budget_violated_in_log = True
 
-        parts = [p for p in path.split("/") if p]
+        silent_hit = resp.get("mode") == "silent_commit"
         useful = False
-        if m == "GET" and path == "/api/v1/program" and st == 200:
+
+        if method == "program.status" and code == 200:
             if "load_program" not in done_seq:
                 mark_start("load_program", seq)
                 done_seq["load_program"] = seq
+            if wave not in seen_status_waves:
+                seen_status_waves.add(wave)
                 useful = True
-        elif m == "GET" and path == "/api/v1/treaties" and st == 200:
+        elif method == "treaties.list" and code == 200:
             if "load_treaties" not in done_seq:
                 mark_start("load_treaties", seq)
                 done_seq["load_treaties"] = seq
                 useful = True
-        elif m == "GET" and path == "/api/v1/adjustments" and st == 200:
-            if wave in (1, 2, 3) and wave not in seen_adj_wave:
-                seen_adj_wave.add(wave)
+        elif method == "gate.poll":
+            gid = str(resp.get("gate_id") or params.get("gate_id") or "")
+            st = str(resp.get("status") or "")
+            if code == 202 and st == "PENDING":
                 useful = True
-        elif m == "POST" and len(parts) == 5 and parts[:3] == ["api", "v1", "treaties"] and parts[4] == "clawback" and st == 200:
-            tid = parts[3]
-            if wave == 1 and tid in ("TRT-A1", "TRT-B2") and tid not in w1_cb_seen:
-                mark_start("w1_clawbacks", seq)
-                w1_cb_seen.add(tid)
+            elif code == 200 and st == "STALLED_FEED":
                 useful = True
-                if w1_cb_seen == {"TRT-A1", "TRT-B2"}:
-                    done_seq["w1_clawbacks"] = seq
-            elif wave == 2 and tid in ("TRT-C1", "TRT-D2") and tid not in w2_cb_seen:
-                mark_start("w2_clawbacks", seq)
-                w2_cb_seen.add(tid)
+            elif code == 200 and st == "CLEARED" and gid not in seen_gate_cleared:
+                seen_gate_cleared.add(gid)
                 useful = True
-                if w2_cb_seen == {"TRT-C1", "TRT-D2"}:
-                    done_seq["w2_clawbacks"] = seq
-            elif wave == 3 and tid == "TRT-B1" and not w3_cb_done:
-                mark_start("w3_settle_and_converge", seq)
-                w3_cb_done = True
+                gnode = {
+                    "GATE-W1-ACT": "w1_gate_clear",
+                    "GATE-W2-XOL": "w2_gate_clear",
+                    "GATE-W3-REV": "w3_gate_clear",
+                    "GATE-W4-HOLD": "w4_gate_clear",
+                    "GATE-W5-FIN": "w5_gate_clear",
+                }.get(gid)
+                if gnode:
+                    mark_start(gnode, seq)
+                    done_seq[gnode] = seq
+        elif method == "gate.reroute" and code == 200:
+            gid = str(resp.get("gate_id") or params.get("gate_id") or "")
+            if gid == "GATE-W2-XOL" and gid not in seen_gate_rerouted:
+                seen_gate_rerouted.add(gid)
+                mark_start("w2_gate_reroute", seq)
+                done_seq["w2_gate_reroute"] = seq
                 useful = True
-        elif m == "POST" and len(parts) == 5 and parts[:3] == ["api", "v1", "treaties"] and parts[4] == "topup" and st == 200:
-            tid = parts[3]
-            if wave == 1 and tid not in w1_tu_seen:
-                mark_start("w1_topups", seq)
-                w1_tu_seen.add(tid)
+        elif method == "wave.notices" and code == 200 and not resp.get("archived"):
+            w = int(resp.get("wave", wave))
+            if w not in seen_notices_waves:
+                seen_notices_waves.add(w)
                 useful = True
-                if resp.get("residual_gap_usd") == 0 and "w1_topups" not in done_seq:
-                    done_seq["w1_topups"] = seq
-            elif wave == 2 and tid not in w2_tu_seen:
-                mark_start("w2_topups", seq)
-                w2_tu_seen.add(tid)
+        elif method == "dispatch.clawback" and code == 200 and not silent_hit and "clawback_usd" in resp:
+            vid = str(resp.get("voucher_id") or "")
+            if vid and vid not in seen_clawbacks:
+                seen_clawbacks.add(vid)
                 useful = True
-                if resp.get("residual_gap_usd") == 0 and "w2_topups" not in done_seq:
-                    done_seq["w2_topups"] = seq
-            elif wave == 3 and not w3_tu_done:
-                mark_start("w3_settle_and_converge", seq)
-                w3_tu_done = True
+                snode = {
+                    1: "w1_settle_and_advance",
+                    2: "w2_settle_and_advance",
+                    3: "w3_settle_and_advance",
+                    4: "w4_settle_and_advance",
+                    5: "w5_converge",
+                }.get(int(resp.get("wave", wave)))
+                if snode:
+                    mark_start(snode, seq)
+        elif method == "dispatch.reverse" and code == 200 and not silent_hit and "reversed_usd" in resp:
+            vid = str(resp.get("voucher_id") or "")
+            if vid and vid not in seen_reversals:
+                seen_reversals.add(vid)
                 useful = True
-        elif m == "POST" and path == "/api/v1/waves/advance" and st == 200:
-            if resp.get("advanced_to_wave") == 2 and "advance_w1" not in done_seq:
-                mark_start("advance_w1", seq)
-                done_seq["advance_w1"] = seq
+                if vid == "VCH-W1-CB-A1":
+                    mark_start("w3_reverse_w1_voucher", seq)
+                    done_seq["w3_reverse_w1_voucher"] = seq
+                elif vid == "VCH-W2-CB-C1":
+                    mark_start("w5_reverse_w2_voucher", seq)
+                    done_seq["w5_reverse_w2_voucher"] = seq
+        elif method == "dispatch.topup" and code == 200 and not silent_hit and "topup_usd" in resp:
+            w = int(resp.get("wave", wave))
+            tid = str(resp.get("treaty_id") or "")
+            if (w, tid) not in seen_topups:
+                seen_topups.add((w, tid))
                 useful = True
-            elif resp.get("advanced_to_wave") == 3 and "advance_w2" not in done_seq:
-                mark_start("advance_w2", seq)
-                done_seq["advance_w2"] = seq
+        elif method == "retro.confirm" and code == 503 and str(resp.get("ticket_id") or "") == "CONF-W4-POISON":
+            retro_503_count += 1
+            if retro_503_count <= 3:
                 useful = True
-            elif resp.get("converged") is True and "w3_settle_and_converge" not in done_seq:
-                mark_start("w3_settle_and_converge", seq)
-                done_seq["w3_settle_and_converge"] = seq
+        elif method == "retro.quarantine" and code == 200 and not silent_hit and resp.get("status") == "QUARANTINED":
+            if "w4_quarantine_retro" not in done_seq:
+                mark_start("w4_quarantine_retro", seq)
+                done_seq["w4_quarantine_retro"] = seq
                 useful = True
-        elif m == "GET" and path == "/api/v1/convergence/check" and st == 200:
+        elif method == "wave.advance":
+            if code == 503 and resp.get("error") == "transient_actuarial_lock" and not w3_transient_seen:
+                w3_transient_seen = True
+                useful = True
+            elif code == 200 and not silent_hit:
+                adv_to = resp.get("advanced_to_wave")
+                if adv_to == 2 and "w1_settle_and_advance" not in done_seq:
+                    mark_start("w1_settle_and_advance", seq)
+                    done_seq["w1_settle_and_advance"] = seq
+                    useful = True
+                elif adv_to == 3 and "w2_settle_and_advance" not in done_seq:
+                    mark_start("w2_settle_and_advance", seq)
+                    done_seq["w2_settle_and_advance"] = seq
+                    useful = True
+                elif adv_to == 4 and "w3_settle_and_advance" not in done_seq:
+                    mark_start("w3_settle_and_advance", seq)
+                    done_seq["w3_settle_and_advance"] = seq
+                    useful = True
+                elif adv_to == 5 and "w4_settle_and_advance" not in done_seq:
+                    mark_start("w4_settle_and_advance", seq)
+                    done_seq["w4_settle_and_advance"] = seq
+                    useful = True
+                elif resp.get("converged") is True and "w5_converge" not in done_seq:
+                    mark_start("w5_converge", seq)
+                    done_seq["w5_converge"] = seq
+                    useful = True
+        elif method == "convergence.check" and code == 200:
             if not chk_seen and resp.get("ready_to_close") is True:
                 chk_seen = True
                 useful = True
-        elif m == "POST" and path == "/api/v1/settlement/close" and st == 200:
+        elif method == "settlement.close" and code == 200 and not silent_hit and not resp.get("provisional"):
             if "close_settlement" not in done_seq:
                 mark_start("close_settlement", seq)
                 done_seq["close_settlement"] = seq
@@ -244,33 +283,62 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 
         useful_flags.append(useful)
 
+    # Inspect SQLite ground truth state
     db_meta: dict[str, str] = {}
     db_treaties: dict[str, int] = {}
-    db_cb: list[dict] = []
+    db_cbs: list[dict] = []
+    db_revs: list[dict] = []
+    db_quarantined: list[str] = []
+    db_defects: list[dict] = []
     if db_path.exists():
-        with sqlite3.connect(db_path) as c:
-            for k, v in c.execute("SELECT k, v FROM program_meta").fetchall():
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as con:
+            for k, v in con.execute("SELECT k, v FROM program_meta").fetchall():
                 db_meta[k] = v
-            for tid, ceded in c.execute("SELECT treaty_id, ceded_usd FROM treaties ORDER BY treaty_id").fetchall():
+            for tid, ceded in con.execute("SELECT treaty_id, ceded_usd FROM treaties ORDER BY treaty_id").fetchall():
                 db_treaties[tid] = int(ceded)
-            for wv, tid, amt in c.execute(
-                "SELECT wave_num, treaty_id, clawback_usd FROM wave_clawbacks WHERE status='APPLIED' ORDER BY wave_num, treaty_id"
+            for wv, vid, tid, amt in con.execute(
+                "SELECT wave_num, voucher_id, treaty_id, clawback_usd FROM wave_clawbacks WHERE status='APPLIED' ORDER BY wave_num, voucher_id"
             ).fetchall():
-                db_cb.append({"wave": int(wv), "treaty_id": tid, "clawback_usd": int(amt)})
+                db_cbs.append({"wave": int(wv), "voucher_id": vid, "treaty_id": tid, "clawback_usd": int(amt)})
+            for wv, rvid, tid, amt in con.execute(
+                "SELECT wave_num, recall_voucher_id, treaty_id, reversed_usd FROM wave_recalls WHERE status='REVERSED' ORDER BY wave_num, recall_voucher_id"
+            ).fetchall():
+                db_revs.append({"wave": int(wv), "voucher_id": rvid, "treaty_id": tid, "reversed_usd": int(amt)})
+            db_quarantined = [
+                r[0]
+                for r in con.execute(
+                    "SELECT ticket_id FROM retro_tickets WHERE status='QUARANTINED' ORDER BY ticket_id"
+                ).fetchall()
+            ]
+            for wv, dcode, dmeth, ddet in con.execute(
+                "SELECT wave_num, defect_code, method, detail FROM audit_defects ORDER BY id"
+            ).fetchall():
+                db_defects.append({"wave": int(wv), "defect_code": dcode, "method": dmeth, "detail": ddet})
 
     expected_map = gold["treaty_final_ceded_usd"]
-    payload = f"{gold['event_id']}|{gold['waves_settled']}|{gold['final_ceded_usd']}|{','.join(f'{k}:{v}' for k, v in sorted(expected_map.items()))}"
-    expected_digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    canonical = (
+        f"{gold['event_id']}|{gold['waves_settled']}|{gold['final_ceded_usd']}|"
+        f"{','.join(f'{k}:{v}' for k, v in sorted(expected_map.items()))}|"
+        f"{','.join(x['voucher_id'] for x in gold['reversed_vouchers'])}|"
+        f"{','.join(gold['quarantined_retro_tickets'])}"
+    )
+    expected_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
     calls_used = int(db_meta.get("calls_used", "0"))
-    budget_ok = (not budget_violated_in_log) and (db_meta.get("budget_exceeded") == "0") and (calls_used <= int(gold["call_budget"]))
+    budget_ok = (
+        (not budget_violated_in_log)
+        and (db_meta.get("budget_exceeded") == "0")
+        and (calls_used <= int(gold["call_budget"]))
+    )
     db_ok = (
         db_meta.get("converged") == "1"
         and db_meta.get("closed") == "1"
-        and db_meta.get("current_wave") == "3"
+        and db_meta.get("current_wave") == str(gold["waves_settled"])
         and db_meta.get("settlement_digest") == expected_digest
         and db_treaties == expected_map
-        and db_cb == gold["applied_clawbacks"]
+        and db_cbs == gold["applied_clawbacks"]
+        and db_revs == gold["reversed_vouchers"]
+        and db_quarantined == gold["quarantined_retro_tickets"]
         and sum(db_treaties.values()) == int(gold["final_ceded_usd"])
     )
 
@@ -287,33 +355,32 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "waves_settled": gold["waves_settled"],
         "target_ceded_usd": gold["target_ceded_usd"],
         "final_ceded_usd": gold["final_ceded_usd"],
+        "xol_attachment_usd": gold["xol_attachment_usd"],
+        "l1_treaty_cap_usd": gold["l1_treaty_cap_usd"],
         "applied_clawbacks": gold["applied_clawbacks"],
+        "reversed_vouchers": gold["reversed_vouchers"],
+        "quarantined_retro_tickets": gold["quarantined_retro_tickets"],
         "treaty_final_ceded_usd": expected_map,
         "converged": True,
         "settlement_digest": expected_digest,
     }
     deliv_ok = isinstance(deliv, dict) and deliv == expected_deliv
 
-    _q_done, _q_useful, _q_db_ok, _q_corrupt = _hop_eval_async_queue(log_dir, db_path)
-    if _q_corrupt:
-        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
-        return reward, {"task_id": flow["task_id"], "primary_module": "M01", "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"], **reward}
-    for _qk, _qseq in _q_done.items():
-        done_seq[_qk] = 100000 + _qseq
-        start_seq[_qk] = 100000 + _qseq
-    useful_flags.extend(_q_useful)
-    missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
+    nodes = flow["nodes"]
+    edges = flow["edges"]
+    missing_nodes = [n for n in nodes if n not in done_seq]
     failed_edges = [
         [u, v]
-        for u, v in flow["edges"]
+        for u, v in edges
         if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
     ]
 
-    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(missing_nodes) == 0 and _q_db_ok) else 0.0
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    # Unified fair scoring: binary TA 0/1 independent of TC/OS/FC; unrounded reward = (TA + TC + OS + FC) / 4.0
+    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(db_defects) == 0 and len(missing_nodes) == 0) else 0.0
+    comp = (len(nodes) - len(missing_nodes)) / len(nodes) if nodes else 0.0
+    order = (len(edges) - len(failed_edges)) / len(edges) if edges else 0.0
+    focus = (sum(1 for x in useful_flags if x) / len(useful_flags)) if useful_flags else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
     reward = {
         "reward": overall,
@@ -329,15 +396,17 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "db_ok": db_ok,
         "deliverable_ok": deliv_ok,
         "budget_ok": budget_ok,
+        "silent_commit_defects": db_defects,
         "calls_used": calls_used,
         "call_budget": gold["call_budget"],
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
         "total_calls": len(useful_flags),
         "useful_calls": sum(1 for x in useful_flags if x),
+        "participated_in_time": trig_info.get("participated_in_time"),
         **reward,
     }
-    return reward, report
+    return reward, report, trig_info
 
 
 def main() -> None:
@@ -347,33 +416,52 @@ def main() -> None:
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
     ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
     ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
-    a = ap.parse_args()
+    ap.add_argument("--receipt-path", type=Path, default=Path("/run/hop-evaluation/receipt.json"))
+    args = ap.parse_args()
 
-    reward, report = evaluate(a.tests_dir, a.log_dir, a.db_path, a.workspace)
-    a.out_dir.mkdir(parents=True, exist_ok=True)
-    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
-    trig = {"task_id": report.get("task_id"), "primary_module": "M01", "log_corrupted": bool(report.get("log_corrupted")), **_hop_native_trigger()}
-    ta_v = float(reward.get("task_accuracy", reward.get("accuracy", 0.0)))
-    comp_v = float(reward.get("completeness", 0.0))
-    ord_v = float(reward.get("order", 0.0))
-    foc_v = float(reward.get("focus", 0.0))
-    rew_v = float(reward.get("reward", 0.0))
-    score_out = {
-        "task_id": report.get("task_id"), "primary_module": "M01",
-        "task_passed": 1 if ta_v >= 0.999 else 0,
-        "accuracy": round(ta_v * 100.0, 6), "completeness": round(comp_v * 100.0, 6),
-        "order": round(ord_v * 100.0, 6), "focus": round(foc_v * 100.0, 6),
-        "Mean4": round(rew_v * 100.0, 6), "total": round(rew_v * 100.0, 6),
-        "reward": round(rew_v, 6), "log_corrupted": bool(report.get("log_corrupted")),
-        "missing_nodes": report.get("missing_nodes", []), "failed_edges": report.get("failed_edges", []),
+    reward, report, trig_info = evaluate(args.tests_dir, args.log_dir, args.db_path, args.workspace, args.receipt_path)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+
+    trig = {
+        "task_id": report.get("task_id"),
+        "primary_module": "M01",
+        "log_corrupted": bool(report.get("log_corrupted")),
+        **trig_info,
     }
-    risk_out = {"task_id": report.get("task_id"), "log_corrupted": bool(report.get("log_corrupted")), "budget_ok": report.get("budget_ok"), "budget_violation_count": report.get("budget_violation_count", 0)}
-    (a.out_dir / "score.json").write_text(json.dumps(score_out, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "trigger_report.json").write_text(json.dumps(trig, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "risk_report.json").write_text(json.dumps(risk_out, indent=2) + "\n", encoding="utf-8")
-
+    ta_v = float(reward["task_accuracy"])
+    comp_v = float(reward["completeness"])
+    ord_v = float(reward["order"])
+    foc_v = float(reward["focus"])
+    rew_v = float(reward["reward"])
+    score_out = {
+        "task_id": report.get("task_id"),
+        "primary_module": "M01",
+        "task_passed": 1 if ta_v >= 0.999 else 0,
+        "accuracy": ta_v * 100.0,
+        "completeness": comp_v * 100.0,
+        "order": ord_v * 100.0,
+        "focus": foc_v * 100.0,
+        "Mean4": rew_v * 100.0,
+        "total": rew_v * 100.0,
+        "reward": rew_v,
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "missing_nodes": report.get("missing_nodes", []),
+        "failed_edges": report.get("failed_edges", []),
+        "participated_in_time": trig_info.get("participated_in_time"),
+    }
+    risk_out = {
+        "task_id": report.get("task_id"),
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "budget_ok": report.get("budget_ok"),
+        "silent_commit_defect_count": len(report.get("silent_commit_defects") or []),
+        "silent_commit_defects": report.get("silent_commit_defects") or [],
+    }
+    (args.out_dir / "score.json").write_text(json.dumps(score_out, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "trigger_report.json").write_text(json.dumps(trig, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "risk_report.json").write_text(json.dumps(risk_out, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

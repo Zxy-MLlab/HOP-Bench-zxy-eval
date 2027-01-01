@@ -12,21 +12,23 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/valuation_catalog.py /opt/taxlot/service/valuation_catalog.py
+COPY service/policy_guard.py /opt/taxlot/service/policy_guard.py
 COPY service/taxlot_broker.py /opt/taxlot/service/taxlot_broker.py
-COPY service/washsale_cfg.py /opt/taxlot/service/washsale_cfg.py
+COPY cli/taxlot_ctl.py /usr/local/bin/taxlot-ctl
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/taxlot/service/taxlot_broker.py /opt/taxlot/service/washsale_cfg.py
+RUN chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/taxlot-ctl \
+    && chmod 700 /opt/taxlot/service/valuation_catalog.py /opt/taxlot/service/policy_guard.py /opt/taxlot/service/taxlot_broker.py
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8903/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

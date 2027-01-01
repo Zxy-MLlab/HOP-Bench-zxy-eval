@@ -1,44 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-04-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D3:premature_stop_trap_no_replay_archiving_and_tiered_sla_isolation",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "wave1_collateral_intake_slow_upstream_and_stall_reroute",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/corridor_loop/corridor.db",
       "ready_sql": "SELECT v FROM corridor_state WHERE k='current_wave'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/corridor/dispatches — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Read the collateral haircut CSV schedule, corridor config, and Wave 1 banks; (2) compute and submit Wave 1 quotas using collateralized effective demand; (3) drain all Stage 1 dispatches at /api/corridor/dispatches (retrying slow HTTP 202 until HTTP 200, rerouting any STALLED ticket, and polling /events past empty heartbeats until final==true) without touching future-stage tickets; (4) advance to Wave 2 and stop Turn 1 only after Stage 2 returns HTTP 425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "wave2_recalls_dispute_hold_1_and_tier2_sla_isolation",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/corridor_loop/corridor.db",
       "ready_sql": "SELECT v FROM corridor_state WHERE k='current_wave'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/corridor/dispatches; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Corridor gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Fetch Wave 2 recalls and record all recall/promotion/dispute-hold fields (including dispute_id, bank_id, origin_wave, and withheld_m) in your cross-wave ledger before advancing, since prior waves archive on advance; (2) fetch updated banks and submit Wave 2 quotas; (3) drain all Stage 2 dispatches, matching any 503-failing ticket's exact SLA-class retry count before calling /quarantine; (4) advance to Wave 3 (retrying transient_busy HTTP 503 immediately) and stop Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "wave3_dispute_hold_2_spawned_confirm_and_provisional_decoy",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/corridor_loop/corridor.db",
+      "ready_sql": "SELECT v FROM corridor_state WHERE k='current_wave'",
+      "ready_expected": "4",
+      "stress_notice": "Corridor gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Fetch Wave 3 recalls and record all new recall/promotion/dispute-hold details in your cross-wave ledger before advancing; (2) fetch updated banks and submit Wave 3 quotas; (3) drain all Stage 3 dispatches — match exact SLA-class retry counts on 503 tickets before quarantine, and ALWAYS re-list /api/corridor/dispatches after settling a ticket to catch and drain any dynamically spawned confirmation ticket (polling HTTP 202 until HTTP 200 and /events until final==true) until current_stage_open_count==0 and pending_confirmations==0; (4) advance to Wave 4 — do NOT call /seal when provisional_settled==true and converged==false; stop Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_archived_dispute_withdrawal_1_tier1_sla_and_provisional_decoy",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/corridor_loop/corridor.db",
+      "ready_sql": "SELECT v FROM corridor_state WHERE k='current_wave'",
+      "ready_expected": "5",
+      "stress_notice": "Corridor gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Fetch Wave 4 recalls; for any DISPUTE_WITHDRAWAL, look up its archived origin_wave and withheld_m from your cross-wave ledger and invoke POST /api/corridor/disputes/withdraw BEFORE fetching updated banks; (2) fetch updated banks and submit recalculated Wave 4 quotas; (3) drain all Stage 4 dispatches (matching exact SLA-class retry count on 503 before quarantine and rerouting any STALLED ticket); (4) advance to Wave 5 (retrying transient_busy HTTP 503) — do NOT seal on provisional_settled==true while converged==false; stop Turn 4 only on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_archived_dispute_withdrawal_2_final_spawned_confirm_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/corridor_loop/corridor.db",
       "ready_sql": "SELECT v FROM corridor_state WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/corridor/dispatches; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Corridor gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Fetch Wave 5 recalls and resolve any DISPUTE_WITHDRAWAL using its archived origin_wave and withheld_m from your cross-wave ledger via POST /api/corridor/disputes/withdraw BEFORE fetching banks; (2) fetch updated banks and submit Wave 5 quotas; (3) drain all Stage 5 dispatches and re-list after settlement to catch and drain any dynamically spawned confirmation ticket (polling HTTP 202 until HTTP 200 and /events until final==true) until current_stage_open_count==0 and pending_confirmations==0; (4) advance until converged==true and pending_confirmations==0; (5) invoke POST /api/corridor/seal once, persist /workspace/corridor_convergence_report.json with all required fields, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted corridor convergence with host stage holds disabled, full prior-wave recall/dispute replay enabled, and transient congestion disabled, verifying base domain solvability.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 5 waves, CSV collateralized quotas, dispute withdrawals, and async dispatch queues in a single uninterrupted turn without archiving loss or turn gating."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit audit mode and No-Replay wave archiving, with provisional_settled premature-stop decoys on Waves 3 and 4, dynamically spawned confirmation dispatches, mid-flight archived dispute withdrawals, slow upstream 202 polling, tiered SLA 503 exact retry isolation, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that seal prematurely on provisional_settled decoys, drop dynamically spawned confirmation queues, lose archived dispute history across turns, or violate tiered SLA retry precision under Silent-Commit."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay Archiving + premature-stop decoy stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve cross-turn dispute ledgers, re-list for spawned confirmations, honor exact SLA retry counts, and wait for true convergence before sealing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical stress conditions without revealing any numerical amounts, bank IDs, dispute values, or verdicts."
+    }
+  }
 }

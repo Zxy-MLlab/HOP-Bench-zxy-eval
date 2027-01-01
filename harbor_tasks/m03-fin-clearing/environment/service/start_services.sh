@@ -1,7 +1,9 @@
 #!/bin/bash
 set -eu
+mkdir -p /run/hop-gates
+chmod 0755 /run/hop-gates
 install -d -m 0700 /logs/hop
-python3 /opt/hop/service/simulator.py &
+python3 -B /opt/hop/service/simulator.py &
 pid=$!
 for i in {1..100}; do
     if hop ready >/dev/null 2>&1; then exec "$@"; fi

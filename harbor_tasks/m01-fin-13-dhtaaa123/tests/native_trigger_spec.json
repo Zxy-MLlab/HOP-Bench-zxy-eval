@@ -1,44 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-13-dhtaaa123",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_cross_wave_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "wave1_actuarial_gate_and_initial_clawbacks",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/cat_reins/reinsurance.db",
       "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/v1/treaty-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect program status and treaties via cat-reins; (2) poll the active actuarial clearance gate past code 202 pending responses until CLEARED and capture its clearance_token before any mutation; (3) fetch current wave notices and record every voucher ID and amount in your cross-wave ledger before advancing (prior waves archive on advance); (4) dispatch all current-wave clawbacks and top-ups with the clearance token, advance to Wave 2, and stop Turn 1 only on code 425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "wave2_xol_shift_and_stalled_gate_reroute",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/cat_reins/reinsurance.db",
       "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/v1/treaty-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Actuarial clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Inspect live program status for any updated XoL attachment or target ceded threshold; (2) poll the Wave 2 actuarial gate — if it reports STALLED_FEED, invoke gate-reroute and continue polling until CLEARED; (3) fetch Wave 2 notices and record all voucher IDs and amounts in your cross-wave ledger before advancing; (4) apply all pending clawbacks and top-up directives using the Wave 2 clearance token, advance to Wave 3, and stop Turn 2 only on code 425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "wave3_rule_revision_and_archived_recall",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/cat_reins/reinsurance.db",
+      "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
+      "ready_expected": "4",
+      "stress_notice": "Actuarial clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Inspect live program status for mid-course rule revisions and updated layer caps; (2) poll the Wave 3 actuarial gate until CLEARED; (3) fetch Wave 3 notices — execute any retroactive voucher recall using the exact historical amount from your cross-wave ledger, apply current-wave clawbacks and top-ups without replaying prior items, and retry wave advance if transient 503 lock occurs; (4) stop Turn 3 only on code 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_interim_freeze_trap_and_retro_quarantine",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/cat_reins/reinsurance.db",
+      "ready_sql": "SELECT v FROM program_meta WHERE k='current_wave'",
+      "ready_expected": "5",
+      "stress_notice": "Actuarial clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Do NOT invoke close when provisional_balanced or interim_audit_freeze is true and converged is false; (2) poll the Wave 4 actuarial gate past multiple code 202 review phases until CLEARED; (3) fetch Wave 4 notices — for any persistently 503-failing retrocession confirmation ticket, retry until attempts equals its exact sla_retries before calling retro-quarantine; (4) apply Wave 4 clawbacks and top-ups, advance to Wave 5, and stop Turn 4 only on code 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_final_recall_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/cat_reins/reinsurance.db",
       "ready_sql": "SELECT v FROM program_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/v1/treaty-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Actuarial clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 5 — Procedural Loop Checklist): (1) Poll the Wave 5 actuarial gate until CLEARED and capture its clearance_token; (2) fetch Wave 5 notices — execute any retroactive recall using the exact historical amount from your cross-wave ledger, then apply remaining clawbacks and top-ups; (3) advance until converged == true, run convergence check, invoke close once with the Wave 5 clearance token, write the authoritative closing JSON to the required deliverable path, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted reinsurance dispatch with host stage holds disabled, prior-wave notice replay enabled, explicit 409 validation guardrails instead of Silent-Commit, and transient congestion disabled, establishing baseline domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 5 reinsurance waves, actuarial gate polling, recalls, and settlement closure without multi-turn suspension, archiving loss, or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated Unix-socket CLI execution loop under Silent-Commit and Cross-Wave No-Replay Archiving, featuring asynchronous actuarial gate polling (202 pending and STALLED_FEED reroute), XoL threshold shifts, mid-course cap revisions, archived retroactive voucher recalls, Wave 4 interim audit freeze premature-stop trap, exact-SLA retrocession quarantine, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Differentiates harnesses on sustained multi-turn loop discipline, asynchronous gate polling, cross-turn ledger retention, premature-stop resistance, and strict silent-commit / no-replay compliance."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay + Async Actuarial Gate stress environment paired with non-spoiler procedural stage checklists reminding the loop to clear gates before mutating, keep cross-wave ledgers, ignore provisional freeze decoys, and match exact quarantine SLA retries.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop execution accuracy under identical Silent-Commit and No-Replay stress without disclosing any dollar amounts, treaty allocations, voucher values, or verdicts."
+    }
+  }
 }

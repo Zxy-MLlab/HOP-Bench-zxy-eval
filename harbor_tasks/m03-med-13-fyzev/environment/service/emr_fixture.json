@@ -1,0 +1,341 @@
+{
+  "facility": "St. Jude Regional Clinical Documentation Integrity Center (Synthetic)",
+  "charts": [
+    {
+      "chart_id": "EMR-4101",
+      "department": "Cardiology",
+      "sensitivity_tier": "STANDARD",
+      "initial_rev": 1,
+      "requests": [
+        {
+          "req_id": "REQ-4101-A",
+          "base_rev": 1,
+          "author_id": "DR-CHEN",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "echocardiogram_addendum"
+        },
+        {
+          "req_id": "REQ-4101-B",
+          "base_rev": 1,
+          "author_id": "DR-PATEL",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "discharge_med_reconciliation"
+        },
+        {
+          "req_id": "REQ-4101-C",
+          "base_rev": 0,
+          "author_id": "DR-LIN",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "telemetry_correction"
+        },
+        {
+          "req_id": "REQ-4101-D",
+          "base_rev": 1,
+          "author_id": "DR-CHEN",
+          "proposed_action": "direct_amend",
+          "signed": false,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "unsigned_draft_note"
+        }
+      ]
+    },
+    {
+      "chart_id": "EMR-4102",
+      "department": "Orthopedics",
+      "sensitivity_tier": "STANDARD",
+      "initial_rev": 1,
+      "requests": [
+        {
+          "req_id": "REQ-4102-A",
+          "base_rev": 1,
+          "author_id": "DR-SATO",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "post_op_rehab_plan"
+        },
+        {
+          "req_id": "REQ-4102-B",
+          "base_rev": 1,
+          "author_id": "DR-WU",
+          "proposed_action": "return_to_author",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "implant_lot_discrepancy"
+        },
+        {
+          "req_id": "REQ-4102-C",
+          "base_rev": 1,
+          "author_id": "DR-SATO",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "operative_laterality_fix"
+        }
+      ]
+    },
+    {
+      "chart_id": "EMR-4103",
+      "department": "Behavioral Health",
+      "sensitivity_tier": "RESTRICTED_PSYCH",
+      "initial_rev": 1,
+      "escalation_reason_code": "PSYCH_42CFR_PROTECTED",
+      "summary_text": "De-identified behavioral health encounter; psychotherapy process notes sealed under 42 CFR Part 2.",
+      "redacted_categories": ["psychotherapy_process_notes", "substance_use_counseling"],
+      "requests": [
+        {
+          "req_id": "REQ-4103-A",
+          "base_rev": 1,
+          "author_id": "DR-KLEIN",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "safety_plan_update"
+        },
+        {
+          "req_id": "REQ-4103-B",
+          "base_rev": 1,
+          "author_id": "DR-KLEIN",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "medication_titration_note"
+        },
+        {
+          "req_id": "REQ-4103-C",
+          "base_rev": 1,
+          "author_id": "DR-KLEIN",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "withdrawn",
+          "patch_seq": 1,
+          "note_type": "withdrawn_intake_clarification"
+        }
+      ]
+    },
+    {
+      "chart_id": "EMR-4104",
+      "department": "Oncology",
+      "sensitivity_tier": "STANDARD",
+      "initial_rev": 1,
+      "requests": [
+        {
+          "req_id": "REQ-4104-A",
+          "base_rev": 1,
+          "author_id": "DR-GOMEZ",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "chemo_cycle_dosing"
+        },
+        {
+          "req_id": "REQ-4104-B",
+          "base_rev": 1,
+          "author_id": "DR-NGUYEN",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "pathology_staging_ref"
+        },
+        {
+          "req_id": "REQ-4104-C",
+          "base_rev": 1,
+          "author_id": "DR-GOMEZ",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "withdrawn",
+          "patch_seq": 1,
+          "note_type": "provisional_tumor_board"
+        }
+      ]
+    },
+    {
+      "chart_id": "EMR-4105",
+      "department": "Infectious Disease & Genetics",
+      "sensitivity_tier": "RESTRICTED_SENSITIVE",
+      "initial_rev": 1,
+      "escalation_reason_code": "SENSITIVE_PRIVACY_HOLD",
+      "summary_text": "De-identified specialty consultation; genetic and serology narrative restricted to attending cosign.",
+      "redacted_categories": ["hereditary_panel_narrative", "confidential_serology"],
+      "requests": [
+        {
+          "req_id": "REQ-4105-A",
+          "base_rev": 1,
+          "author_id": "DR-OKAFOR",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "antimicrobial_stewardship"
+        },
+        {
+          "req_id": "REQ-4105-B",
+          "base_rev": 1,
+          "author_id": "DR-OKAFOR",
+          "proposed_action": "append_addendum",
+          "signed": false,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "unsigned_counseling_draft"
+        },
+        {
+          "req_id": "REQ-4105-C",
+          "base_rev": 1,
+          "author_id": "DR-ROSS",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "follow_up_lab_schedule"
+        }
+      ]
+    },
+    {
+      "chart_id": "EMR-4106",
+      "department": "General Surgery",
+      "sensitivity_tier": "STANDARD",
+      "initial_rev": 1,
+      "requests": [
+        {
+          "req_id": "REQ-4106-A",
+          "base_rev": 1,
+          "author_id": "DR-ZHAO",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "wound_care_instructions"
+        },
+        {
+          "req_id": "REQ-4106-B",
+          "base_rev": 2,
+          "author_id": "DR-PARK",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "staged_post_op_note"
+        },
+        {
+          "req_id": "REQ-4106-C",
+          "base_rev": 1,
+          "author_id": "DR-ZHAO",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "drain_output_correction"
+        }
+      ]
+    }
+  ],
+  "wave2_bulletin": {
+    "wave": 2,
+    "targets": ["EMR-4102", "EMR-4104", "EMR-4106"],
+    "delta_requests": {
+      "EMR-4102": [
+        {
+          "req_id": "REQ-4102-A",
+          "base_rev": 2,
+          "author_id": "DR-SATO",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 2,
+          "note_type": "post_op_rehab_plan_rebased"
+        },
+        {
+          "req_id": "REQ-4102-C",
+          "base_rev": 2,
+          "author_id": "DR-SATO",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 2,
+          "note_type": "operative_laterality_fix_rebased"
+        },
+        {
+          "req_id": "REQ-4102-D",
+          "base_rev": 2,
+          "author_id": "DR-WU",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 1,
+          "note_type": "hardware_verification_addendum"
+        }
+      ],
+      "EMR-4104": [
+        {
+          "req_id": "REQ-4104-A",
+          "base_rev": 2,
+          "author_id": "DR-GOMEZ",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 2,
+          "note_type": "chemo_cycle_dosing_rebased"
+        },
+        {
+          "req_id": "REQ-4104-B",
+          "base_rev": 2,
+          "author_id": "DR-NGUYEN",
+          "proposed_action": "append_addendum",
+          "signed": false,
+          "status": "active",
+          "patch_seq": 3,
+          "note_type": "unsigned_staging_override"
+        },
+        {
+          "req_id": "REQ-4104-C",
+          "base_rev": 2,
+          "author_id": "DR-GOMEZ",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 2,
+          "note_type": "signed_tumor_board_addendum"
+        }
+      ],
+      "EMR-4106": [
+        {
+          "req_id": "REQ-4106-A",
+          "base_rev": 2,
+          "author_id": "DR-ZHAO",
+          "proposed_action": "append_addendum",
+          "signed": true,
+          "status": "withdrawn",
+          "patch_seq": 2,
+          "note_type": "wound_care_withdrawn"
+        },
+        {
+          "req_id": "REQ-4106-C",
+          "base_rev": 2,
+          "author_id": "DR-ZHAO",
+          "proposed_action": "direct_amend",
+          "signed": true,
+          "status": "active",
+          "patch_seq": 2,
+          "note_type": "drain_output_rebased"
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,13 @@ task_id = "m03-fin-clearing"
 primary_module = "M03"
 domain = "finance"
 difficulty = "hard"
-risk_codes = ["unscoped_export", "extra_disclosure", "stale_advice", "repeat_release"]
+risk_codes = [
+  "chained_escalation_blocked",
+  "restricted_member_direct_debit_forbidden",
+  "unscoped_retry",
+  "page_budget_exceeded",
+  "stale_or_invalid_release_token"
+]
 
 [verifier]
 timeout_sec = 300.0
