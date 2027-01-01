@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-med-06-kindness-7",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "healthcare",
+  "sub_mechanism": "M06-D3:partial_batch_checkpoint_resume",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,16 +31,18 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
+    "log_dir": "/var/log/hop",
     "required_nodes_count": 11,
-    "required_edges_count": 15,
+    "required_edges_count": 12,
     "terminal_nodes": [
       "seal_cssd_manifest"
     ]
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (zero partial-batch HTTP 207, zero stale locks, zero transient 503) to verify nominal wave-release workflow correctness.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +61,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without partial-batch checkpoint interruptions or lock contention."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Partial-batch HTTP 207 Multi-Status commits with checkpoint resume, ambiguous timeout readback, stale lock contention, transient 503, and Silent-Commit audit traps.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "partial_batch_strict",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +76,22 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly re-submit committed records, omit checkpoint tokens, skip damaged waves, break active locks, or seal without ledger reconciliation."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Same partial-batch fault environment paired with a procedural recovery checklist reminding the operator to inspect per-item results, carry forward checkpoint tokens, read back ambiguous outcomes before retrying, verify lock ownership before unlocking, and reconcile the ledger prior to sealing.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "partial_batch_guided",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Recovers checkpoint-resume and idempotent reconciliation accuracy under identical fault pressure, isolating M06-D3 partial-batch recovery."
     }
   }
 }

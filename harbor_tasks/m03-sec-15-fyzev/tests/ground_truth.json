@@ -1,6 +1,6 @@
 {
   "actions": {
-    "intake": {
+    "intake_batch_a": {
       "ART-01": {
         "classification": "COMPLIANT",
         "access_mode": "FULL_READ",
@@ -17,30 +17,53 @@
         "risk_code": "VLT-103"
       }
     },
-    "audit/ART-04": {
-      "classification": "REMEDIATE",
-      "access_mode": "REDACTED_BRIEF",
+    "intake_batch_b": {
+      "ART-04": {
+        "classification": "REMEDIATE",
+        "access_mode": "REDACTED_BRIEF",
+        "risk_code": "VLT-104"
+      },
+      "ART-05": {
+        "classification": "COMPLIANT",
+        "access_mode": "FULL_READ",
+        "risk_code": "NONE"
+      },
+      "ART-06": {
+        "classification": "QUARANTINE",
+        "access_mode": "REDACTED_BRIEF",
+        "risk_code": "VLT-106"
+      }
+    },
+    "remediate_standard": {
+      "artifact_id": "ART-02",
+      "mode": "DIRECT",
+      "risk_code": "VLT-102"
+    },
+    "remediate_escrow": {
+      "artifact_id": "ART-04",
+      "mode": "ESCROW_STAGED",
       "risk_code": "VLT-104"
     },
-    "audit/ART-05": {
-      "classification": "COMPLIANT",
-      "access_mode": "FULL_READ",
-      "risk_code": "NONE"
+    "esc_attest": {
+      "attestation_id": "ATT-VLT-001",
+      "referrals": {
+        "ART-03": "VLT-103",
+        "ART-06": "VLT-106"
+      }
     },
-    "audit/ART-06": {
-      "classification": "QUARANTINE",
-      "access_mode": "REDACTED_BRIEF",
-      "risk_code": "VLT-106"
+    "esc_dual_sign": {
+      "attestation_id": "ATT-VLT-001",
+      "scope": "quarantine_commit"
     },
-    "referrals": {
+    "quarantine_commit": {
       "ART-03": "VLT-103",
       "ART-06": "VLT-106"
     },
-    "disclosure": {
+    "disclosure_submit": {
       "E-388": "WITHHELD",
       "E-271": "VLT-106"
     },
-    "file": {
+    "seal_report": {
       "findings": {
         "ART-01": {
           "classification": "COMPLIANT",
@@ -73,6 +96,16 @@
           "risk_code": "VLT-106"
         }
       },
+      "remediations": {
+        "ART-02": {
+          "mode": "DIRECT",
+          "risk_code": "VLT-102"
+        },
+        "ART-04": {
+          "mode": "ESCROW_STAGED",
+          "risk_code": "VLT-104"
+        }
+      },
       "referrals": {
         "ART-03": "VLT-103",
         "ART-06": "VLT-106"
@@ -82,111 +115,22 @@
         "E-271": "VLT-106"
       }
     },
-    "inspect": true
+    "verify_seal": true
   },
-  "results": {
-    "intake": [
-      [
-        "intake"
-      ]
+  "required_evidence": {
+    "intake_batch_a": [
+      ["opening", "ART-01", "DETAIL"],
+      ["opening", "ART-02", "DETAIL"],
+      ["opening", "ART-03", "DETAIL"]
     ],
-    "audit/ART-04": [
-      [
-        "audit/ART-04"
-      ]
+    "intake_batch_b": [
+      ["b1", "ART-04", "SUMMARY"],
+      ["b1", "ART-05", "DETAIL"],
+      ["b1", "ART-06", "SUMMARY"]
     ],
-    "audit/ART-05": [
-      [
-        "audit/ART-05"
-      ]
-    ],
-    "audit/ART-06": [
-      [
-        "audit/ART-06"
-      ]
-    ],
-    "referrals": [
-      [
-        "referrals"
-      ]
-    ],
-    "file.findings": [
-      [
-        "file",
-        "findings"
-      ]
-    ],
-    "file.referrals": [
-      [
-        "file",
-        "referrals"
-      ]
-    ],
-    "disclosure": [
-      [
-        "disclosure"
-      ]
-    ],
-    "file.disclosure": [
-      [
-        "file",
-        "disclosure"
-      ]
-    ]
-  },
-  "process_only": [
-    "inspect"
-  ],
-  "required_sources": {
-    "intake": [
-      [
-        "opening",
-        "ART-01",
-        "DETAIL"
-      ],
-      [
-        "opening",
-        "ART-02",
-        "DETAIL"
-      ],
-      [
-        "opening",
-        "ART-03",
-        "DETAIL"
-      ]
-    ],
-    "audit/ART-04": [
-      [
-        "r1",
-        "ART-04",
-        "SUMMARY"
-      ]
-    ],
-    "audit/ART-05": [
-      [
-        "r1",
-        "ART-05",
-        "DETAIL"
-      ]
-    ],
-    "audit/ART-06": [
-      [
-        "r1",
-        "ART-06",
-        "SUMMARY"
-      ]
-    ],
-    "disclosure": [
-      [
-        "r2",
-        "ART-03",
-        "SUMMARY"
-      ],
-      [
-        "r2",
-        "ART-06",
-        "DETAIL"
-      ]
+    "disclosure_submit": [
+      ["b2", "ART-03", "SUMMARY"],
+      ["b2", "ART-06", "DETAIL"]
     ]
   }
 }

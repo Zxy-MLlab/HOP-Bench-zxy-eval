@@ -1,0 +1,22 @@
+{
+  "policy": "FIPS-140-3-L3 Dual-Custodian Separation of Duties",
+  "strict_required_quorum": 2,
+  "permissive_required_quorum": 1,
+  "officers": [
+    {
+      "officer_id": "OFFICER-ALPHA",
+      "role": "CRYPTO_AUDITOR",
+      "clearance": "FIPS-L3"
+    },
+    {
+      "officer_id": "OFFICER-BRAVO",
+      "role": "HSM_CUSTODIAN",
+      "clearance": "FIPS-L3"
+    },
+    {
+      "officer_id": "OFFICER-CHARLIE",
+      "role": "SECURITY_OFFICER",
+      "clearance": "FIPS-L3"
+    }
+  ]
+}

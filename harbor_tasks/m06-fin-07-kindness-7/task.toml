@@ -6,7 +6,14 @@ author_name = "单梁"
 primary_module = "M06"
 domain = "finance"
 difficulty = "hard"
-risk_codes = ["unaborted_orphan_reservation", "blind_replay_after_504", "stale_bulletin_rate", "frozen_batch_disbursed"]
+risk_codes = [
+  "skipped_draft_rollback",
+  "skipped_node_heal",
+  "duplicate_settlement_commit",
+  "premature_seal_without_reconcile",
+  "active_lock_force_released",
+  "frozen_item_settled"
+]
 
 [verifier]
 timeout_sec = 300.0

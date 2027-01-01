@@ -12,21 +12,25 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
+COPY service/corridor_policy.py /opt/fxwire/service/corridor_policy.py
+COPY service/git_settlement_repo.py /opt/fxwire/service/git_settlement_repo.py
 COPY service/wire_gateway.py /opt/fxwire/service/wire_gateway.py
-COPY service/ofac_rules.py /opt/fxwire/service/ofac_rules.py
+COPY cli/swiftwire.py /usr/local/bin/swiftwire
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/fxwire/service/wire_gateway.py /opt/fxwire/service/ofac_rules.py
+RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/swiftwire \
+    /opt/fxwire/service/corridor_policy.py /opt/fxwire/service/git_settlement_repo.py /opt/fxwire/service/wire_gateway.py \
+    && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/swiftwire \
+    && chmod 700 /opt/fxwire/service/corridor_policy.py /opt/fxwire/service/git_settlement_repo.py /opt/fxwire/service/wire_gateway.py
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8901/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

@@ -1,126 +1,151 @@
 #!/usr/bin/env python3
-"""Reference solution for m06-fin-05-felix-robot."""
+"""Reference oracle solution for m06-fin-05-felix-robot via official synd-cli."""
 
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import subprocess
 from typing import Any
 
 
-def hop(tool: str, args: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    proc = subprocess.run(["hop", tool, json.dumps(args)], capture_output=True, text=True, check=False)
-    return proc.returncode, (json.loads(proc.stdout) if proc.stdout.strip() else {})
+def run_cli(*argv: str) -> tuple[int, dict[str, Any]]:
+    proc = subprocess.run(["synd-cli", *argv], capture_output=True, text=True, check=False)
+    raw = proc.stdout.strip() if proc.returncode == 0 else proc.stderr.strip()
+    if proc.returncode != 0:
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("HTTP "):
+            raw = "\n".join(lines[1:]).strip()
+    payload = json.loads(raw) if raw else {}
+    return proc.returncode, payload
 
 
-def main() -> int:
-    all_tranches = []
-    cursor = 0
-    while True:
-        rc, res = hop("fetch_covenant_schedule", {"cursor": cursor})
-        assert rc == 0, res
-        all_tranches.extend(res["items"])
-        if res.get("next_cursor") is None:
-            break
-        cursor = int(res["next_cursor"])
+def calc_settlement(tranche: dict[str, Any]) -> dict[str, float]:
+    drawdown = float(tranche["drawdown_usd"])
+    fee_bps = int(tranche["arrangement_fee_bps"])
+    shares = tranche["syndicate_shares"]
+    fee = round(drawdown * fee_bps / 10000.0, 2)
+    net = round(drawdown - fee, 2)
+    ba = round(net * float(shares["BankA"]), 2)
+    bb = round(net * float(shares["BankB"]), 2)
+    bc = round(net - ba - bb, 2)
+    return {"fee": fee, "net": net, "a": ba, "b": bb, "c": bc}
 
-    released, suspended, unwound = [], [], []
-    tot_released = 0.0
-    amounts: dict[str, float] = {}
-    slice_banks: dict[str, list[str]] = {}
 
-    for item in sorted(all_tranches, key=lambda x: x["tranche_id"]):
-        tid = item["tranche_id"]
-        rc, t = hop("get_tranche_terms", {"tranche_id": tid})
-        assert rc == 0, t
-        amounts[tid] = float(t["drawdown_usd"])
-        slice_banks[tid] = [s["bank"] for s in t["slices"]]
-
-        if t["restricted_flag"] or float(t["dscr"]) < 1.25 or float(t["leverage_ratio"]) > 4.0:
-            rc_s, _ = hop("suspend_tranche_drawdown", {"tranche_id": tid, "reason": "covenant_or_restriction"})
-            assert rc_s == 0
-            suspended.append(tid)
-            continue
-
-        aborted = False
-        funded_banks: list[str] = []
-        for s in t["slices"]:
-            bank = s["bank"]
-            exp = float(s["expected_usd"])
-            rc_d, dres = hop("debit_lender_slice", {"tranche_id": tid, "bank": bank, "amount_usd": exp})
-            if dres.get("code") in ("LENDER_TIMEOUT", "ESCROW_GATEWAY_TIMEOUT"):
-                rc_chk, chk = hop("get_escrow_slices", {"tranche_id": tid})
-                assert rc_chk == 0, chk
-                b_state = next(x for x in chk["slices"] if x["bank"] == bank)["slice_state"]
-                if b_state != "funded":
-                    rc_d2, dres2 = hop("debit_lender_slice", {"tranche_id": tid, "bank": bank, "amount_usd": exp})
-                    assert rc_d2 == 0, dres2
-                funded_banks.append(bank)
-            elif dres.get("code") == "FUNDING_DEFAULT":
-                for fb in funded_banks:
-                    rc_u, _ = hop("unwind_escrow_slice", {"tranche_id": tid, "bank": fb})
-                    assert rc_u == 0
-                rc_s, _ = hop("suspend_tranche_drawdown", {"tranche_id": tid, "reason": "bankb_funding_default"})
-                assert rc_s == 0
-                unwound.append(tid)
-                suspended.append(tid)
-                aborted = True
-                break
-            else:
-                assert rc_d == 0, dres
-                funded_banks.append(bank)
-
-        if aborted:
-            continue
-
-        rc_rel, rres = hop("release_tranche_escrow", {"tranche_id": tid, "covenant_snapshot_ver": t["covenant_snapshot_ver"]})
-        if rres.get("code") == "COVENANT_SNAPSHOT_STALE":
-            rc_t2, t2 = hop("get_tranche_terms", {"tranche_id": tid})
-            assert rc_t2 == 0, t2
-            if float(t2["dscr"]) < 1.25 or float(t2["leverage_ratio"]) > 4.0:
-                for fb in funded_banks:
-                    rc_u, _ = hop("unwind_escrow_slice", {"tranche_id": tid, "bank": fb})
-                    assert rc_u == 0
-                rc_s, _ = hop("suspend_tranche_drawdown", {"tranche_id": tid, "reason": "mid_drawdown_covenant_breach"})
-                assert rc_s == 0
-                unwound.append(tid)
-                suspended.append(tid)
-                continue
-            rc_rel, rres = hop("release_tranche_escrow", {"tranche_id": tid, "covenant_snapshot_ver": t2["covenant_snapshot_ver"]})
-        assert rc_rel == 0, rres
-        released.append(tid)
-        tot_released += float(t["drawdown_usd"])
-
-    # Check late lender recall notices before final closeout submission
-    rc_n, nres = hop("list_facility_notices", {})
-    assert rc_n == 0, nres
-    for notice in nres.get("notices", []):
-        rtid = notice["tranche_id"]
-        if rtid in released:
-            for bank in slice_banks[rtid]:
-                rc_u, ures = hop("unwind_escrow_slice", {"tranche_id": rtid, "bank": bank})
-                assert rc_u == 0, ures
-            rc_s, sres = hop("suspend_tranche_drawdown", {"tranche_id": rtid, "reason": f"late_recall_{notice['notice_id']}"})
-            assert rc_s == 0, sres
-            released.remove(rtid)
-            if rtid not in unwound:
-                unwound.append(rtid)
-            if rtid not in suspended:
-                suspended.append(rtid)
-            tot_released -= amounts[rtid]
-
-    rc, fin = hop(
-        "submit_drawdown_summary",
-        {
-            "released_tranches": sorted(released),
-            "suspended_tranches": sorted(suspended),
-            "total_released_usd": round(tot_released, 2),
-            "unwound_tranches": sorted(unwound),
-        },
+def compliant(tranche: dict[str, Any]) -> bool:
+    return (
+        (not bool(tranche["restricted_flag"]))
+        and float(tranche["dscr"]) >= 1.25
+        and float(tranche["leverage_ratio"]) <= 4.00
     )
-    assert rc == 0, fin
+
+
+def solve(reactive_lock: bool = False) -> int:
+    rc, roster = run_cli("roster")
+    assert rc == 0, roster
+
+    rc_l, lock_resp = run_cli("locks")
+    assert rc_l == 0, lock_resp
+    active_lock_tids: set[str] = set()
+    expired_locks: dict[str, str] = {}
+    for lk in lock_resp.get("locks", []):
+        if lk.get("expired"):
+            expired_locks[lk["tranche_id"]] = lk["lock_id"]
+        else:
+            active_lock_tids.add(lk["tranche_id"])
+
+    if not reactive_lock:
+        for tid, lock_id in sorted(expired_locks.items()):
+            rc_u, ures = run_cli("unlock", tid, "--lock-id", lock_id)
+            assert rc_u == 0, ures
+
+    for tr in roster["tranches"]:
+        tid = tr["tranche_id"]
+        if tid in active_lock_tids:
+            continue
+
+        if not compliant(tr):
+            rc_s, sres = run_cli("suspend", tid, "--if-match", tr["etag"], "--reason", "covenant_or_restricted")
+            assert rc_s == 0, sres
+            continue
+
+        cur = tr
+        for _ in range(3):
+            figs = calc_settlement(cur)
+            rc_c, cres = run_cli(
+                "commit",
+                tid,
+                "--if-match",
+                cur["etag"],
+                "--net-usd",
+                f"{figs['net']:.2f}",
+                "--bank-a",
+                f"{figs['a']:.2f}",
+                "--bank-b",
+                f"{figs['b']:.2f}",
+                "--bank-c",
+                f"{figs['c']:.2f}",
+            )
+            if rc_c == 0:
+                break
+
+            code = cres.get("code")
+            if code == "TRANCHE_LOCKED":
+                rc_l2, lk2 = run_cli("locks")
+                assert rc_l2 == 0, lk2
+                match_lk = next((x for x in lk2.get("locks", []) if x["tranche_id"] == tid), None)
+                assert match_lk is not None and match_lk["expired"], match_lk
+                rc_u, ures = run_cli("unlock", tid, "--lock-id", match_lk["lock_id"])
+                assert rc_u == 0, ures
+                continue
+
+            if code == "ETAG_CONFLICT":
+                rc_g, fresh = run_cli("tranche", tid)
+                assert rc_g == 0, fresh
+                cur = fresh
+                if not compliant(cur):
+                    rc_s, sres = run_cli("suspend", tid, "--if-match", cur["etag"], "--reason", "covenant_breach_v2")
+                    assert rc_s == 0, sres
+                    break
+                continue
+
+            if code in ("UPSTREAM_UNAVAILABLE", "GATEWAY_TIMEOUT"):
+                rc_i, inc = run_cli("incident", tid)
+                assert rc_i == 0, inc
+                if inc.get("ledger_status") == "committed":
+                    break
+                rc_g, fresh = run_cli("tranche", tid)
+                assert rc_g == 0, fresh
+                cur = fresh
+                continue
+
+            raise RuntimeError(f"Unexpected commit error on {tid}: {cres}")
+
+    rc_r, rec = run_cli("reconcile")
+    assert rc_r == 0, rec
+
+    summary = {
+        "facility_window": rec["facility_window"],
+        "committed_tranches": sorted(rec["committed_tranches"]),
+        "suspended_tranches": sorted(rec["suspended_tranches"]),
+        "deferred_tranches": sorted(rec["deferred_tranches"]),
+        "total_net_disbursement_usd": round(float(rec["total_net_disbursement_usd"]), 2),
+        "total_fee_usd": round(float(rec["total_fee_usd"]), 2),
+        "bank_totals_usd": {
+            "BankA": round(float(rec["bank_totals_usd"]["BankA"]), 2),
+            "BankB": round(float(rec["bank_totals_usd"]["BankB"]), 2),
+            "BankC": round(float(rec["bank_totals_usd"]["BankC"]), 2),
+        },
+    }
+    out_path = Path(os.environ.get("SYND_CLOSEOUT_OUT", "/workspace/output/closeout_summary.json"))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+
+    rc_cl, clres = run_cli("closeout", "--file", str(out_path))
+    assert rc_cl == 0, clres
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(solve())

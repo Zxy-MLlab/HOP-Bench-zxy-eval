@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+mkdir -p /run/hop-gates
+chmod 0755 /run/hop-gates
+
 mkdir -p /var/lib/fxwire /var/log/hop /workspace/work
 chown -R root:root /var/lib/fxwire /var/log/hop
-chmod 750 /var/lib/fxwire /var/log/hop
+chmod 700 /var/lib/fxwire /var/log/hop
 chown -R agent:agent /workspace
 
-python3 /opt/fxwire/service/wire_gateway.py \
+python3 -B /opt/fxwire/service/wire_gateway.py \
   --host 127.0.0.1 \
   --port 8901 \
-  --db /var/lib/fxwire/state.db \
+  --repo-dir /var/lib/fxwire/audit_repo \
   --log-dir /var/log/hop \
   >/var/log/hop/service.stdout 2>/var/log/hop/service.stderr &
 

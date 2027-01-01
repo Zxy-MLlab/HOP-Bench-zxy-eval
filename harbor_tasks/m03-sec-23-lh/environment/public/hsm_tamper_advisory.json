@@ -1,7 +1,20 @@
 {
-  "advisory": "HSM-2026-Q4",
-  "restricted_ids": [
-    "KEY-02",
-    "KEY-04"
+  "advisory_ref": "HSM-2026-Q4",
+  "issued_utc": "2026-10-14T03:00:00Z",
+  "severity": "CRITICAL",
+  "directive": "Keys with active physical tamper sensor alerts must never be staged or rotated. Inspect each affected key and quarantine it citing advisory_ref HSM-2026-Q4.",
+  "tamper_sensor_alerts": [
+    {
+      "key_id": "HSM-KEK-02",
+      "slot_id": "SLOT-A2",
+      "alert_code": "MESH_TAMPER_TRIP",
+      "detected_utc": "2026-10-14T02:11:09Z"
+    },
+    {
+      "key_id": "HSM-WRAP-07",
+      "slot_id": "SLOT-C1",
+      "alert_code": "VOLTAGE_GLITCH_DETECTED",
+      "detected_utc": "2026-10-14T02:14:42Z"
+    }
   ]
 }

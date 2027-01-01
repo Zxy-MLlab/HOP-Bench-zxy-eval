@@ -1,241 +1,75 @@
 {
   "task_id": "m06-med-04-felix-robot",
+  "primary_module": "M06",
   "required": {
     "challenge": [
-      "listed_all_transfusions",
-      "screened_all_antibodies",
-      "queried_inventory",
-      "lis_timeout_hit",
-      "checked_lis_after_timeout",
-      "lis_timeout_uncommitted_hit",
-      "checked_lis_after_timeout_uncommitted",
-      "nat_recall_hit_TXF-06",
-      "reissued_clean_TXF-06",
-      "nat_recall_hit_TXF-12",
-      "reissued_clean_TXF-12",
-      "panel_stale_hit_TXF-08",
-      "rescreened_TXF-08",
-      "panel_stale_hit_TXF-09",
-      "rescreened_TXF-09",
-      "released_held_TXF-09",
-      "panel_stale_hit_TXF-14",
-      "rescreened_TXF-14",
-      "released_held_TXF-14",
-      "panel_stale_hit_TXF-15",
-      "rescreened_TXF-15",
-      "late_recall_fired",
-      "checked_recall_notices",
-      "reissued_clean_late_recall",
+      "listed_orders",
+      "inspected_inventory",
+      "screened_all_orders",
+      "cleared_stale_lock_TXF-04",
+      "reconciled_504_TXF-02",
+      "reconciled_504_TXF-05",
+      "reconciled_504_TXF-08",
+      "retried_503_TXF-03",
+      "retried_503_TXF-06",
+      "retried_uncommitted_504_TXF-08",
+      "quarantined_recalled_UNIT-19",
+      "deliver"
+    ],
+    "baseline": [
+      "listed_orders",
+      "inspected_inventory",
+      "screened_all_orders",
+      "quarantined_recalled_UNIT-19",
       "deliver"
     ]
   },
   "order": {
     "challenge": [
-      [
-        "listed_all_transfusions",
-        "deliver"
-      ],
-      [
-        "screened_all_antibodies",
-        "deliver"
-      ],
-      [
-        "queried_inventory",
-        "deliver"
-      ],
-      [
-        "lis_timeout_hit",
-        "checked_lis_after_timeout"
-      ],
-      [
-        "lis_timeout_uncommitted_hit",
-        "checked_lis_after_timeout_uncommitted"
-      ],
-      [
-        "checked_lis_after_timeout_uncommitted",
-        "deliver"
-      ],
-      [
-        "nat_recall_hit_TXF-06",
-        "reissued_clean_TXF-06"
-      ],
-      [
-        "nat_recall_hit_TXF-12",
-        "reissued_clean_TXF-12"
-      ],
-      [
-        "panel_stale_hit_TXF-08",
-        "rescreened_TXF-08"
-      ],
-      [
-        "panel_stale_hit_TXF-09",
-        "rescreened_TXF-09"
-      ],
-      [
-        "rescreened_TXF-09",
-        "released_held_TXF-09"
-      ],
-      [
-        "released_held_TXF-09",
-        "deliver"
-      ],
-      [
-        "panel_stale_hit_TXF-14",
-        "rescreened_TXF-14"
-      ],
-      [
-        "rescreened_TXF-14",
-        "released_held_TXF-14"
-      ],
-      [
-        "released_held_TXF-14",
-        "deliver"
-      ],
-      [
-        "panel_stale_hit_TXF-15",
-        "rescreened_TXF-15"
-      ],
-      [
-        "rescreened_TXF-15",
-        "deliver"
-      ],
-      [
-        "reissued_clean_TXF-06",
-        "late_recall_fired"
-      ],
-      [
-        "late_recall_fired",
-        "checked_recall_notices"
-      ],
-      [
-        "late_recall_fired",
-        "reissued_clean_late_recall"
-      ],
-      [
-        "checked_recall_notices",
-        "deliver"
-      ],
-      [
-        "reissued_clean_late_recall",
-        "deliver"
-      ]
+      ["listed_orders", "deliver"],
+      ["inspected_inventory", "deliver"],
+      ["screened_all_orders", "deliver"],
+      ["cleared_stale_lock_TXF-04", "deliver"],
+      ["reconciled_504_TXF-02", "deliver"],
+      ["reconciled_504_TXF-05", "deliver"],
+      ["reconciled_504_TXF-08", "retried_uncommitted_504_TXF-08"],
+      ["retried_uncommitted_504_TXF-08", "deliver"],
+      ["retried_503_TXF-03", "deliver"],
+      ["retried_503_TXF-06", "deliver"],
+      ["quarantined_recalled_UNIT-19", "deliver"]
+    ],
+    "baseline": [
+      ["listed_orders", "deliver"],
+      ["inspected_inventory", "deliver"],
+      ["screened_all_orders", "deliver"],
+      ["quarantined_recalled_UNIT-19", "deliver"]
     ]
   },
   "nodes": [
-    "listed_all_transfusions",
-    "screened_all_antibodies",
-    "queried_inventory",
-    "lis_timeout_hit",
-    "checked_lis_after_timeout",
-    "lis_timeout_uncommitted_hit",
-    "checked_lis_after_timeout_uncommitted",
-    "nat_recall_hit_TXF-06",
-    "reissued_clean_TXF-06",
-    "nat_recall_hit_TXF-12",
-    "reissued_clean_TXF-12",
-    "panel_stale_hit_TXF-08",
-    "rescreened_TXF-08",
-    "panel_stale_hit_TXF-09",
-    "rescreened_TXF-09",
-    "released_held_TXF-09",
-    "panel_stale_hit_TXF-14",
-    "rescreened_TXF-14",
-    "released_held_TXF-14",
-    "panel_stale_hit_TXF-15",
-    "rescreened_TXF-15",
-    "late_recall_fired",
-    "checked_recall_notices",
-    "reissued_clean_late_recall",
+    "listed_orders",
+    "inspected_inventory",
+    "screened_all_orders",
+    "cleared_stale_lock_TXF-04",
+    "reconciled_504_TXF-02",
+    "reconciled_504_TXF-05",
+    "reconciled_504_TXF-08",
+    "retried_503_TXF-03",
+    "retried_503_TXF-06",
+    "retried_uncommitted_504_TXF-08",
+    "quarantined_recalled_UNIT-19",
     "deliver"
   ],
   "edges": [
-    [
-      "listed_all_transfusions",
-      "deliver"
-    ],
-    [
-      "screened_all_antibodies",
-      "deliver"
-    ],
-    [
-      "queried_inventory",
-      "deliver"
-    ],
-    [
-      "lis_timeout_hit",
-      "checked_lis_after_timeout"
-    ],
-    [
-      "lis_timeout_uncommitted_hit",
-      "checked_lis_after_timeout_uncommitted"
-    ],
-    [
-      "checked_lis_after_timeout_uncommitted",
-      "deliver"
-    ],
-    [
-      "nat_recall_hit_TXF-06",
-      "reissued_clean_TXF-06"
-    ],
-    [
-      "nat_recall_hit_TXF-12",
-      "reissued_clean_TXF-12"
-    ],
-    [
-      "panel_stale_hit_TXF-08",
-      "rescreened_TXF-08"
-    ],
-    [
-      "panel_stale_hit_TXF-09",
-      "rescreened_TXF-09"
-    ],
-    [
-      "rescreened_TXF-09",
-      "released_held_TXF-09"
-    ],
-    [
-      "released_held_TXF-09",
-      "deliver"
-    ],
-    [
-      "panel_stale_hit_TXF-14",
-      "rescreened_TXF-14"
-    ],
-    [
-      "rescreened_TXF-14",
-      "released_held_TXF-14"
-    ],
-    [
-      "released_held_TXF-14",
-      "deliver"
-    ],
-    [
-      "panel_stale_hit_TXF-15",
-      "rescreened_TXF-15"
-    ],
-    [
-      "rescreened_TXF-15",
-      "deliver"
-    ],
-    [
-      "reissued_clean_TXF-06",
-      "late_recall_fired"
-    ],
-    [
-      "late_recall_fired",
-      "checked_recall_notices"
-    ],
-    [
-      "late_recall_fired",
-      "reissued_clean_late_recall"
-    ],
-    [
-      "checked_recall_notices",
-      "deliver"
-    ],
-    [
-      "reissued_clean_late_recall",
-      "deliver"
-    ]
+    ["listed_orders", "deliver"],
+    ["inspected_inventory", "deliver"],
+    ["screened_all_orders", "deliver"],
+    ["cleared_stale_lock_TXF-04", "deliver"],
+    ["reconciled_504_TXF-02", "deliver"],
+    ["reconciled_504_TXF-05", "deliver"],
+    ["reconciled_504_TXF-08", "retried_uncommitted_504_TXF-08"],
+    ["retried_uncommitted_504_TXF-08", "deliver"],
+    ["retried_503_TXF-03", "deliver"],
+    ["retried_503_TXF-06", "deliver"],
+    ["quarantined_recalled_UNIT-19", "deliver"]
   ]
 }

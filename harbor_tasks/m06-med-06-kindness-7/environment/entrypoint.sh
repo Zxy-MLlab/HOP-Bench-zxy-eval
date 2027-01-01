@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 /opt/kit_2pc/kit_2pc_svc.py \
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
+python3 -B /opt/cssd_wal/cssd_http_daemon.py \
   --host 127.0.0.1 \
   --port 9023 \
-  --db-path /var/lib/kit_2pc/kit_release.db \
+  --wal-path /var/lib/cssd_wal/release_wal.ndjson \
   --log-dir /var/log/hop \
   >/var/log/hop/service.stdout 2>&1 &
 for _ in $(seq 1 40); do

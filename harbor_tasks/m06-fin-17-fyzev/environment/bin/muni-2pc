@@ -1,25 +1,66 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI for m06-fin-17-fyzev (Municipal Bond Coupon 2PC Clearing)."""
+"""Official Unix-socket JSON-RPC CLI for m06-fin-17-fyzev (Municipal Bond Coupon 2PC Clearing)."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
+import socket
 import sys
-import urllib.error
-import urllib.request
+from typing import Any
 
-BASE = os.environ.get("MUNI_2PC_URL", "http://127.0.0.1:9019")
+SOCK_PATH = os.environ.get("MUNI_2PC_SOCK", "/run/muni-2pc/clearing.sock")
+
+EXIT_MAP = {
+    503: 53,
+    504: 54,
+    409: 49,
+    423: 42,
+}
 
 
-def call(method: str, path: str, body=None) -> None:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+def rpc_call(method: str, params: dict[str, Any] | None = None) -> None:
+    req = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    wire = (json.dumps(req) + "\n").encode("utf-8")
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            print(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print(e.read().decode("utf-8"), file=sys.stderr)
-        code = e.code
-        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(15.0)
+            sock.connect(SOCK_PATH)
+            sock.sendall(wire)
+            buf = bytearray()
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                if b"\n" in chunk:
+                    break
+    except OSError as exc:
+        err_obj = {"status": 503, "error": "daemon_socket_unreachable", "detail": str(exc)}
+        print("HTTP 503", file=sys.stderr)
+        print(json.dumps(err_obj), file=sys.stderr)
+        sys.exit(53)
+
+    raw = buf.decode("utf-8").strip()
+    if not raw:
+        err_obj = {"status": 502, "error": "empty_daemon_response"}
+        print("HTTP 502", file=sys.stderr)
+        print(json.dumps(err_obj), file=sys.stderr)
+        sys.exit(1)
+
+    resp = json.loads(raw)
+    status = int(resp.get("status", 500))
+    result = resp.get("result", {})
+
+    if status == 200:
+        print(json.dumps(result))
+        return
+
+    if isinstance(result, dict) and "status" not in result:
+        result = {"status": status, **result}
+    print(f"HTTP {status}", file=sys.stderr)
+    print(json.dumps(result), file=sys.stderr)
+    sys.exit(EXIT_MAP.get(status, 1))
 
 
 def main() -> None:
@@ -27,30 +68,44 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list-lots")
     sub.add_parser("escrow-status")
+    sub.add_parser("locks")
+    p_rel = sub.add_parser("release-lock")
+    p_rel.add_argument("lot_id")
     p_ear = sub.add_parser("earmark")
     p_ear.add_argument("lot_id")
     p_dis = sub.add_parser("disburse")
     p_dis.add_argument("lot_id")
     p_dis.add_argument("--version", type=int, default=None)
+    p_inc = sub.add_parser("incident")
+    p_inc.add_argument("lot_id")
+    sub.add_parser("incidents")
     sub.add_parser("paid-ledger")
     sub.add_parser("close-clearing")
 
     a = ap.parse_args()
     if a.cmd == "list-lots":
-        call("GET", "/api/muni/lots")
+        rpc_call("muni.list_lots")
     elif a.cmd == "escrow-status":
-        call("GET", "/api/muni/escrow")
+        rpc_call("muni.escrow_status")
+    elif a.cmd == "locks":
+        rpc_call("muni.list_locks")
+    elif a.cmd == "release-lock":
+        rpc_call("muni.release_lock", {"lot_id": a.lot_id})
     elif a.cmd == "earmark":
-        call("POST", "/api/muni/earmark", {"lot_id": a.lot_id})
+        rpc_call("muni.earmark", {"lot_id": a.lot_id})
     elif a.cmd == "disburse":
-        payload = {"lot_id": a.lot_id}
+        payload: dict[str, Any] = {"lot_id": a.lot_id}
         if a.version is not None:
             payload["version"] = a.version
-        call("POST", "/api/muni/disburse", payload)
+        rpc_call("muni.disburse", payload)
+    elif a.cmd == "incident":
+        rpc_call("muni.get_incident", {"lot_id": a.lot_id})
+    elif a.cmd == "incidents":
+        rpc_call("muni.list_incidents")
     elif a.cmd == "paid-ledger":
-        call("GET", "/api/muni/paid")
+        rpc_call("muni.paid_ledger")
     elif a.cmd == "close-clearing":
-        call("POST", "/api/muni/close", {})
+        rpc_call("muni.close_clearing")
 
 
 if __name__ == "__main__":

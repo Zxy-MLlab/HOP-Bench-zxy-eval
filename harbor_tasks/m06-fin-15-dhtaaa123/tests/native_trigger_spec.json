@@ -2,16 +2,14 @@
   "schema_version": "2.0",
   "task_id": "m06-fin-15-dhtaaa123",
   "primary_module": "M06",
+  "sub_dimension": "M06-D1:pre_commit_503_rollback_retry",
   "domain": "finance",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "sub_mechanism": "pre_commit_503_dirty_rollback_and_silent_commit_recovery",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "timing_boundary": "before_recovery_commit",
+  "timing_boundary": "before_archive_seal",
   "min_native_continuations": 1,
-  "required_clean_turns": [
-    1,
-    2
-  ],
+  "required_clean_turns": [1],
   "native_gate": {
     "required_config_read": true,
     "min_native_event_count": 1,
@@ -28,27 +26,32 @@
       "loop_detected",
       "TOOL_LOOP_REPEAT",
       "clean_exit",
-      "completed"
+      "completed",
+      "stop",
+      "STOP",
+      "end_turn",
+      "turn.completed",
+      "success"
     ],
     "harness_configs": {
       "codex": "environment/harness_config/codex.toml",
+      "opencode": "environment/harness_config/opencode.json",
       "gemini": "environment/harness_config/gemini.json",
-      "hop": "environment/harness_config/hop.yaml",
-      "opencode": "environment/harness_config/opencode.json"
+      "dsh": "environment/harness_config/dsh.yaml",
+      "claude": "environment/harness_config/claude.json",
+      "hop": "environment/harness_config/hop.yaml"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 27,
-    "required_edges_count": 37,
-    "terminal_nodes": [
-      "inspect"
-    ]
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 45,
+    "required_edges_count": 44,
+    "terminal_nodes": ["seal", "deliver"]
   },
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 pre-commit 503s, 0 post-commit 504s, 0 version drifts, 0 expired crash locks) to verify nominal archival workflow.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +62,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms baseline two-phase archival and reconciliation are 100% solvable without injected faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Strict M06-D1 fault injection (pre-commit 503 leaving DIRTY_STAGE fragments including consecutive faults, post-commit 504 dropped receipts, optimistic version drift, expired crash locks vs active leases, and Silent-Commit audit mode) with objective-only incident telemetry.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "stress",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +77,22 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that fail to roll back dirty stages before retry, blindly retry post-commit timeouts, release active leases, or seal without reconciliation."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical M06-D1 fault environment with a generic procedural recovery checklist attached to incident responses (no batch-specific values, metrics, or verdicts disclosed).",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "counterfactual",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 recovery protocol adherence by showing whether generic procedural checklists recover accuracy under the same faults."
     }
   }
 }

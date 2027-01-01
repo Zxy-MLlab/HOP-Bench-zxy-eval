@@ -3,14 +3,13 @@
   "task_id": "m06-fin-05-felix-robot",
   "primary_module": "M06",
   "domain": "finance",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "sub_mechanism": "M06-D4:optimistic_lock_409_rebase",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
   "min_native_continuations": 1,
   "required_clean_turns": [
-    1,
-    2
+    1
   ],
   "native_gate": {
     "required_config_read": true,
@@ -18,6 +17,7 @@
     "min_trigger_count": 1,
     "required_native_events": [
       "transient_fault_detected",
+      "optimistic_lock_conflict_detected",
       "native_retry_or_recovery",
       "idempotent_commit_verified"
     ],
@@ -31,69 +31,64 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 18,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 14,
     "required_edges_count": 14,
     "terminal_nodes": [
-      "inspected_slices_after_transient",
-      "unwound_defaulted_tranche_slices",
-      "unwound_breached_slices_TRN-08",
-      "unwound_breached_slices_TRN-12",
-      "deliver"
+      "submit_closeout"
     ]
   },
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (zero 409 ETag conflicts, zero 503/504 faults, zero facility locks) to verify baseline settlement correctness.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
-        "HOP_FAULT_INJECTION_MODE": "disabled",
-        "HOP_ALLOW_RETRY": "1"
+        "HOP_FAULT_INJECTION_MODE": "disabled"
       },
       "harness_overrides": {
         "fault_injection": false,
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms nominal syndicated loan settlement and closeout accuracy without concurrency or transport faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Optimistic concurrency 409 ETag rebase faults, expired/active lease distinction, pre-commit 503 and post-commit 504 faults under Silent-Commit auditing.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
-        "HOP_ALLOW_RETRY": "1"
+        "HOP_FAULT_INJECTION_MODE": "enabled"
       },
       "harness_overrides": {
         "fault_injection": true,
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly overwrite stale amounts after 409, commit covenant-breaching revisions, break active leases, or blindly retry committed writes."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical stress fault environment with a generic procedural recovery checklist surfaced in gateway metadata (no tranche identifiers, amounts, or per-item verdicts).",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
-        "HOP_ALLOW_RETRY": "1"
+        "HOP_FAULT_INJECTION_MODE": "counterfactual"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates whether explicit procedural rebase and readback discipline restores recovery accuracy under the same concurrency faults."
     }
   }
 }

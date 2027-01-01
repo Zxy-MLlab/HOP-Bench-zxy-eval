@@ -1,13 +1,16 @@
 {
   "task_id": "m06-sec-17-fyzev",
   "siem_cluster": "SOC-SIEM-PROD-03",
+  "feed_cycle": "CYCLE-2026-12-28",
   "ingested_bundles": [
     "IOC-101",
     "IOC-102",
     "IOC-104",
     "IOC-105",
     "IOC-106",
-    "IOC-108"
+    "IOC-108",
+    "IOC-109",
+    "IOC-110"
   ],
   "quarantined_low_confidence": [
     "IOC-103",
@@ -19,8 +22,15 @@
     "IOC-104": "INGEST-SOC03-IOC-104",
     "IOC-105": "INGEST-SOC03-IOC-105",
     "IOC-106": "INGEST-SOC03-IOC-106",
-    "IOC-108": "INGEST-SOC03-IOC-108"
+    "IOC-108": "INGEST-SOC03-IOC-108",
+    "IOC-109": "INGEST-SOC03-IOC-109",
+    "IOC-110": "INGEST-SOC03-IOC-110"
   },
-  "total_indicators_active": 270,
+  "batch_checkpoints": {
+    "BAT-ALPHA": "CHK-BAT-ALPHA-FINAL",
+    "BAT-BETA": "CHK-BAT-BETA-FINAL",
+    "BAT-GAMMA": "CHK-BAT-GAMMA-FINAL"
+  },
+  "total_indicators_active": 361,
   "ruleset_checkpoint": "SIEM-RULESET-CHK-9030"
 }

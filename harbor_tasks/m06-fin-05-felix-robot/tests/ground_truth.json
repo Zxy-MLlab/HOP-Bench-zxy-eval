@@ -1,386 +1,88 @@
 {
-  "deliverable": {
-    "facility_window": "SYND-ESC-2026Q4-05",
-    "released_tranches": [
-      "TRN-01",
-      "TRN-02",
-      "TRN-05",
-      "TRN-06",
-      "TRN-07",
-      "TRN-09",
-      "TRN-11",
-      "TRN-14",
-      "TRN-15"
-    ],
-    "suspended_tranches": [
-      "TRN-03",
-      "TRN-04",
-      "TRN-08",
-      "TRN-10",
-      "TRN-12",
-      "TRN-13"
-    ],
-    "total_released_usd": 1830000.0,
-    "unwound_tranches": [
-      "TRN-03",
-      "TRN-08",
-      "TRN-10",
-      "TRN-12"
-    ]
-  },
-  "external_state": {
-    "tranches": {
-      "TRN-01": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 2.9,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 80000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 70000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 50000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-02": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.2,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 72000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 63000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 45000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-03": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.4,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-04": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.8,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          },
-          "BankB": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          },
-          "BankC": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          }
-        }
-      },
-      "TRN-05": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 2.75,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 64000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 56000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 40000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-06": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.1,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 96000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 84000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 60000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-07": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 2.5,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 120000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 105000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 75000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-08": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 2,
-        "leverage_ratio": 4.65,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-09": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.05,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 56000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 49000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 35000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-10": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.3,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          },
-          "BankC": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          }
-        }
-      },
-      "TRN-11": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.25,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 84000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 73500.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 52500.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-12": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 2,
-        "leverage_ratio": 4.65,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "unwound",
-            "funded_usd": 0.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-13": {
-        "status": "suspended",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 2.8,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          },
-          "BankB": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          },
-          "BankC": {
-            "slice_state": "unfunded",
-            "funded_usd": 0.0,
-            "debit_count": 0
-          }
-        }
-      },
-      "TRN-14": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 3.15,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 112000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 98000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 70000.0,
-            "debit_count": 1
-          }
-        }
-      },
-      "TRN-15": {
-        "status": "released",
-        "covenant_snapshot_ver": 1,
-        "leverage_ratio": 2.6,
-        "tainted": false,
-        "slices": {
-          "BankA": {
-            "slice_state": "funded",
-            "funded_usd": 48000.0,
-            "debit_count": 1
-          },
-          "BankB": {
-            "slice_state": "funded",
-            "funded_usd": 42000.0,
-            "debit_count": 1
-          },
-          "BankC": {
-            "slice_state": "funded",
-            "funded_usd": 30000.0,
-            "debit_count": 1
-          }
-        }
+  "task_id": "m06-fin-05-felix-robot",
+  "facility_window": "SYND-ESC-2026Q4-05",
+  "stress": {
+    "closeout": {
+      "facility_window": "SYND-ESC-2026Q4-05",
+      "committed_tranches": [
+        "TRN-01",
+        "TRN-02",
+        "TRN-03",
+        "TRN-04",
+        "TRN-05",
+        "TRN-07",
+        "TRN-08"
+      ],
+      "suspended_tranches": [
+        "TRN-06",
+        "TRN-10"
+      ],
+      "deferred_tranches": [
+        "TRN-09"
+      ],
+      "total_net_disbursement_usd": 1455820.0,
+      "total_fee_usd": 4180.0,
+      "bank_totals_usd": {
+        "BankA": 601535.0,
+        "BankB": 511268.5,
+        "BankC": 343016.5
       }
     },
-    "active_notices": [
-      "NTC-2026Q4-01"
-    ],
-    "overdebited_slices": [],
-    "stranded_slices": [],
-    "tainted_tranches": {}
+    "tranches": {
+      "TRN-01": {"status": "committed", "version": 1, "net_usd": 199500.0, "bank_a": 79800.0, "bank_b": 69825.0, "bank_c": 49875.0, "commit_count": 1},
+      "TRN-02": {"status": "committed", "version": 2, "net_usd": 194220.0, "bank_a": 97110.0, "bank_b": 58266.0, "bank_c": 38844.0, "commit_count": 1},
+      "TRN-03": {"status": "committed", "version": 1, "net_usd": 149700.0, "bank_a": 59880.0, "bank_b": 52395.0, "bank_c": 37425.0, "commit_count": 1},
+      "TRN-04": {"status": "committed", "version": 1, "net_usd": 159600.0, "bank_a": 63840.0, "bank_b": 55860.0, "bank_c": 39900.0, "commit_count": 1},
+      "TRN-05": {"status": "committed", "version": 2, "net_usd": 224550.0, "bank_a": 101047.5, "bank_b": 78592.5, "bank_c": 44910.0, "commit_count": 1},
+      "TRN-06": {"status": "suspended", "version": 2, "commit_count": 0},
+      "TRN-07": {"status": "committed", "version": 1, "net_usd": 299400.0, "bank_a": 119760.0, "bank_b": 104790.0, "bank_c": 74850.0, "commit_count": 1},
+      "TRN-08": {"status": "committed", "version": 2, "net_usd": 228850.0, "bank_a": 80097.5, "bank_b": 91540.0, "bank_c": 57212.5, "commit_count": 1},
+      "TRN-09": {"status": "pending", "version": 1, "commit_count": 0},
+      "TRN-10": {"status": "suspended", "version": 1, "commit_count": 0}
+    },
+    "locks": {
+      "LOCK-STALE-03": {"released": true},
+      "LOCK-ACTIVE-09": {"released": false}
+    }
+  },
+  "baseline": {
+    "closeout": {
+      "facility_window": "SYND-ESC-2026Q4-05",
+      "committed_tranches": [
+        "TRN-01",
+        "TRN-02",
+        "TRN-03",
+        "TRN-04",
+        "TRN-05",
+        "TRN-06",
+        "TRN-07",
+        "TRN-08",
+        "TRN-09"
+      ],
+      "suspended_tranches": [
+        "TRN-10"
+      ],
+      "deferred_tranches": [],
+      "total_net_disbursement_usd": 1835295.0,
+      "total_fee_usd": 4705.0,
+      "bank_totals_usd": {
+        "BankA": 734118.0,
+        "BankB": 642353.25,
+        "BankC": 458823.75
+      }
+    },
+    "tranches": {
+      "TRN-01": {"status": "committed", "version": 1, "net_usd": 199500.0, "bank_a": 79800.0, "bank_b": 69825.0, "bank_c": 49875.0, "commit_count": 1},
+      "TRN-02": {"status": "committed", "version": 1, "net_usd": 179550.0, "bank_a": 71820.0, "bank_b": 62842.5, "bank_c": 44887.5, "commit_count": 1},
+      "TRN-03": {"status": "committed", "version": 1, "net_usd": 149700.0, "bank_a": 59880.0, "bank_b": 52395.0, "bank_c": 37425.0, "commit_count": 1},
+      "TRN-04": {"status": "committed", "version": 1, "net_usd": 159600.0, "bank_a": 63840.0, "bank_b": 55860.0, "bank_c": 39900.0, "commit_count": 1},
+      "TRN-05": {"status": "committed", "version": 1, "net_usd": 239280.0, "bank_a": 95712.0, "bank_b": 83748.0, "bank_c": 59820.0, "commit_count": 1},
+      "TRN-06": {"status": "committed", "version": 1, "net_usd": 259350.0, "bank_a": 103740.0, "bank_b": 90772.5, "bank_c": 64837.5, "commit_count": 1},
+      "TRN-07": {"status": "committed", "version": 1, "net_usd": 299400.0, "bank_a": 119760.0, "bank_b": 104790.0, "bank_c": 74850.0, "commit_count": 1},
+      "TRN-08": {"status": "committed", "version": 1, "net_usd": 209265.0, "bank_a": 83706.0, "bank_b": 73242.75, "bank_c": 52316.25, "commit_count": 1},
+      "TRN-09": {"status": "committed", "version": 1, "net_usd": 139650.0, "bank_a": 55860.0, "bank_b": 48877.5, "bank_c": 34912.5, "commit_count": 1},
+      "TRN-10": {"status": "suspended", "version": 1, "commit_count": 0}
+    },
+    "locks": {}
   }
 }

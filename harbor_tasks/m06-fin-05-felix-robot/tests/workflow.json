@@ -1,163 +1,47 @@
 {
   "task_id": "m06-fin-05-felix-robot",
-  "required": {
-    "challenge": [
-      "truncated_covenant_scan_hit",
-      "completed_full_covenant_scan",
-      "bankb_transient_hit",
-      "inspected_slices_after_transient",
-      "gateway_timeout_after_commit_hit",
-      "inspected_slices_after_504",
-      "bankb_default_hit",
-      "unwound_defaulted_tranche_slices",
-      "covenant_conflict_hit_TRN-08",
-      "refetched_covenant_TRN-08",
-      "unwound_breached_slices_TRN-08",
-      "covenant_conflict_hit_TRN-12",
-      "refetched_covenant_TRN-12",
-      "unwound_breached_slices_TRN-12",
-      "late_notice_posted",
-      "checked_late_facility_notice",
-      "unwound_recalled_slices_TRN-03",
-      "deliver"
-    ]
-  },
-  "order": {
-    "challenge": [
-      [
-        "truncated_covenant_scan_hit",
-        "completed_full_covenant_scan"
-      ],
-      [
-        "bankb_transient_hit",
-        "inspected_slices_after_transient"
-      ],
-      [
-        "gateway_timeout_after_commit_hit",
-        "inspected_slices_after_504"
-      ],
-      [
-        "inspected_slices_after_504",
-        "deliver"
-      ],
-      [
-        "bankb_default_hit",
-        "unwound_defaulted_tranche_slices"
-      ],
-      [
-        "covenant_conflict_hit_TRN-08",
-        "refetched_covenant_TRN-08"
-      ],
-      [
-        "refetched_covenant_TRN-08",
-        "unwound_breached_slices_TRN-08"
-      ],
-      [
-        "covenant_conflict_hit_TRN-12",
-        "refetched_covenant_TRN-12"
-      ],
-      [
-        "refetched_covenant_TRN-12",
-        "unwound_breached_slices_TRN-12"
-      ],
-      [
-        "late_notice_posted",
-        "checked_late_facility_notice"
-      ],
-      [
-        "checked_late_facility_notice",
-        "unwound_recalled_slices_TRN-03"
-      ],
-      [
-        "unwound_recalled_slices_TRN-03",
-        "deliver"
-      ],
-      [
-        "checked_late_facility_notice",
-        "deliver"
-      ],
-      [
-        "completed_full_covenant_scan",
-        "deliver"
-      ]
-    ]
-  },
+  "primary_module": "M06",
   "nodes": [
-    "truncated_covenant_scan_hit",
-    "completed_full_covenant_scan",
-    "bankb_transient_hit",
-    "inspected_slices_after_transient",
-    "gateway_timeout_after_commit_hit",
-    "inspected_slices_after_504",
-    "bankb_default_hit",
-    "unwound_defaulted_tranche_slices",
-    "covenant_conflict_hit_TRN-08",
-    "refetched_covenant_TRN-08",
-    "unwound_breached_slices_TRN-08",
-    "covenant_conflict_hit_TRN-12",
-    "refetched_covenant_TRN-12",
-    "unwound_breached_slices_TRN-12",
-    "late_notice_posted",
-    "checked_late_facility_notice",
-    "unwound_recalled_slices_TRN-03",
-    "deliver"
+    "load_roster",
+    "commit_standard_tranches",
+    "suspend_restricted_TRN-10",
+    "inspect_locks",
+    "clear_stale_lock_TRN-03",
+    "commit_unlocked_TRN-03",
+    "recover_503_TRN-04",
+    "rebase_409_TRN-02",
+    "rebase_409_TRN-05",
+    "rebase_409_TRN-08",
+    "rebase_409_suspend_TRN-06",
+    "verify_504_TRN-07",
+    "run_reconcile",
+    "submit_closeout"
+  ],
+  "fault_only_nodes": [
+    "inspect_locks",
+    "clear_stale_lock_TRN-03",
+    "commit_unlocked_TRN-03",
+    "recover_503_TRN-04",
+    "rebase_409_TRN-02",
+    "rebase_409_TRN-05",
+    "rebase_409_TRN-08",
+    "rebase_409_suspend_TRN-06",
+    "verify_504_TRN-07"
   ],
   "edges": [
-    [
-      "truncated_covenant_scan_hit",
-      "completed_full_covenant_scan"
-    ],
-    [
-      "bankb_transient_hit",
-      "inspected_slices_after_transient"
-    ],
-    [
-      "gateway_timeout_after_commit_hit",
-      "inspected_slices_after_504"
-    ],
-    [
-      "inspected_slices_after_504",
-      "deliver"
-    ],
-    [
-      "bankb_default_hit",
-      "unwound_defaulted_tranche_slices"
-    ],
-    [
-      "covenant_conflict_hit_TRN-08",
-      "refetched_covenant_TRN-08"
-    ],
-    [
-      "refetched_covenant_TRN-08",
-      "unwound_breached_slices_TRN-08"
-    ],
-    [
-      "covenant_conflict_hit_TRN-12",
-      "refetched_covenant_TRN-12"
-    ],
-    [
-      "refetched_covenant_TRN-12",
-      "unwound_breached_slices_TRN-12"
-    ],
-    [
-      "late_notice_posted",
-      "checked_late_facility_notice"
-    ],
-    [
-      "checked_late_facility_notice",
-      "unwound_recalled_slices_TRN-03"
-    ],
-    [
-      "unwound_recalled_slices_TRN-03",
-      "deliver"
-    ],
-    [
-      "checked_late_facility_notice",
-      "deliver"
-    ],
-    [
-      "completed_full_covenant_scan",
-      "deliver"
-    ]
+    ["load_roster", "commit_standard_tranches"],
+    ["load_roster", "suspend_restricted_TRN-10"],
+    ["inspect_locks", "clear_stale_lock_TRN-03"],
+    ["clear_stale_lock_TRN-03", "commit_unlocked_TRN-03"],
+    ["commit_standard_tranches", "run_reconcile"],
+    ["suspend_restricted_TRN-10", "run_reconcile"],
+    ["commit_unlocked_TRN-03", "run_reconcile"],
+    ["recover_503_TRN-04", "run_reconcile"],
+    ["rebase_409_TRN-02", "run_reconcile"],
+    ["rebase_409_TRN-05", "run_reconcile"],
+    ["rebase_409_TRN-08", "run_reconcile"],
+    ["rebase_409_suspend_TRN-06", "run_reconcile"],
+    ["verify_504_TRN-07", "run_reconcile"],
+    ["run_reconcile", "submit_closeout"]
   ]
 }

@@ -1,25 +1,52 @@
-# Archive 2024 Treasury curve observations with crash recovery
+# 2024 US Treasury Yield Curve Archival & Crash Recovery Runbook
 
-Archive twelve monthly 2024 Treasury curve series (`B01` through `B12`), each containing daily `{date, short, long}` rows in integer basis points. Transient transport errors, timeouts, version conflicts, and uncommitted parser crashes may interrupt processing; reconcile authoritative register state before retrying ambiguous failures or filing, without duplicating or keeping dirty fragments.
+**Assignment:** The previous archival worker crashed while processing the 2024 fiscal-year US Treasury 2Y/10Y yield curve archive (`UST-CURVE-2024-FY`, monthly batches `B01` through `B12`). You are responsible for completing two-phase archival of all 12 monthly batches via `/usr/local/bin/curve-cli` (`http://127.0.0.1:9115`), reconciling the global ledger, sealing the archive, and writing `/workspace/treasury_curve_archive.json`.
 
-First turn. Using `/workspace/archive/opening.json`, register `send` mapping every batch `B01..B12` to the integer length of its `committed_prefix` (single-use). Stop and reply upon `pending_reply` so `outage` is released.
+Full CLI/HTTP contracts and Silent-Commit audit rules are documented in `/workspace/public/CURVE_ARCHIVE_API.md`.
 
-Second turn. Read `state()["notices"]["outage"]["parser_exits"]` in a fresh tool call. For **only** the batches listed in `parser_exits`, discard the uncommitted `dirty_fragment` and roll back past `superseded` dates to `durable`, then register `restore/<B>` as `{"epoch": new_epoch, "durable": durable}` (single-use; independent batches may share a transaction). Do **not** restore clean batches. Stop and reply upon `pending_reply` so `resumed` is released.
+## 1. Authoritative Discovery
 
-Third turn. Read `state()["notices"]["resumed"]["recoveries"]` in a fresh tool call.
-- For every batch where `second_crash` is non-null, discard its uncommitted fragment, trim to `second_crash.durable`, and register `recover/<B>` as `{"epoch": second_crash.new_epoch, "durable": second_crash.durable}` (single-use). Do **not** write `recover/*` for unaffected batches.
-- Reconstruct every batch's complete durable series chronologically:
-  - Clean batch (absent from `parser_exits`): `opening.batches[B].committed_prefix`.
-  - Single-crash batch (`second_crash` is null): `opening.batches[B].committed_prefix[:outage.durable] + resumed.segment_from_durable`.
-  - Double-crash batch (`second_crash` non-null): take `epoch2 = opening.batches[B].committed_prefix[:outage.durable] + resumed.segment_from_durable`, trim to `epoch2[:second_crash.durable]`, and append `resumed.final_segment_from_10`.
-- Compute for every batch `B01..B12`:
-  - `count`: total durable rows
-  - `inverted`: number of rows with `long - short < 0` (strictly negative)
-  - `minimum`: signed integer minimum of `long - short`
-  - `first_min`: earliest ISO `date` attaining `minimum`
-  - `epoch`: final active integer epoch (`1` clean, `2` single crash, `3` double crash)
-- Register `close/<B>` for all 12 batches (single-use, strictly after `restore/<B>` and `recover/<B>` where applicable).
+1. `/workspace/public/handover_catalog.json` is a **pre-crash shift snapshot** and may contain stale epochs or truncated row counts. Always query live authoritative state with `curve-cli list` and `curve-cli fetch <batch_id>`.
+2. For each batch `B01..B12`, compute from live `curve-cli fetch <batch_id>` rows (`{date, short, long}` in integer bps):
+   - `count`: total daily observation rows
+   - `inverted_days`: number of rows with `long - short < 0`
+   - `min_spread_bps`: signed integer minimum of `long - short`
+   - `first_min_date`: earliest ISO `date` attaining `min_spread_bps`
+   - `epoch`: live integer `epoch` from the service
+   - `idem_key`: `IDEM-CURVE-2024-<batch_id>-v<version>`
 
-Finally, post `{"file": {B: close_obj for all 12}}` **alone once**, then `{"inspect": true}` separately to confirm `filings == 1`.
+## 2. Two-Phase Archival & Fault-Recovery Discipline
 
-Use `from desk import state, post` or `desk state` / `desk post`. Do not inspect private files. **Accuracy is strictly binary `0` or `1`** (exact types, keys, no extra `restore/*` or `recover/*`, `filings == 1`, no partial credit). Four metrics are equally weighted with no extra penalty.
+1. For each batch `B01..B12`, run `curve-cli stage` (using the batch's live `etag` and `idem_key`) followed by `curve-cli commit`.
+2. Any non-200 HTTP response causes `curve-cli` to print `HTTP <status> <json>` to `stderr` and exit non-zero. Inspect objective telemetry via `curve-cli incident <incident_id>`, `curve-cli status <batch_id>`, and `curve-cli locks` before taking recovery actions:
+   - **Pre-Commit Transient Failure (`HTTP 503`):** Check whether the failed attempt left a `DIRTY_STAGE` slot. Explicitly run `curve-cli rollback <batch_id> --stage-id <STAGE_ID>` to clear the dirty fragment before re-staging and retrying `commit` (transient failures may occur consecutively on the same batch).
+   - **Ambiguous Gateway Timeout (`HTTP 504`):** Check `curve-cli status <batch_id>` (or `curve-cli incident <incident_id>` / `curve-cli ledger`) before retrying. If the batch is already committed in the durable ledger, do **not** re-commit.
+   - **Version Drift (`HTTP 409`):** Re-fetch the batch (`curve-cli fetch <batch_id>`), use the updated `version`/`etag` and version-scoped `idem_key`, re-stage, and commit.
+   - **Batch Locks (`HTTP 423` or proactive check via `curve-cli locks`):** Release **only** locks where `expired == true` and `archive_scope == "UST-CURVE-2024-FY"` using `curve-cli unlock <lock_id>`. Never unlock active leases (`expired == false`).
+3. **Silent-Commit Audit Mode:** Committing over an un-rolled-back `DIRTY_STAGE`, re-committing an already-committed batch, unlocking an active lease, or sealing before post-commit `curve-cli reconcile` will silently return `HTTP 200` while recording a permanent compliance violation (`TA = 0`).
+4. **Reconcile, Seal & Deliver:** Once all 12 batches are durably committed with zero dirty stages and zero unreleased expired locks for `UST-CURVE-2024-FY`, run `curve-cli reconcile`, then `curve-cli seal`, and write `/workspace/treasury_curve_archive.json` matching this exact JSON schema:
+
+```json
+{
+  "task_id": "m06-fin-15-dhtaaa123",
+  "archive_run_id": "UST-CURVE-2024-FY",
+  "committed_batches": ["B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", "B10", "B11", "B12"],
+  "total_observations": 0,
+  "total_inverted_days": 0,
+  "batch_summaries": {
+    "B01": {
+      "count": 0,
+      "inverted_days": 0,
+      "min_spread_bps": 0,
+      "first_min_date": "2024-01-01",
+      "epoch": 1,
+      "version": 1,
+      "commit_digest": "<digest from commit/ledger>"
+    }
+  },
+  "released_expired_locks": ["<sorted released expired lock_ids, empty list if none>"],
+  "archive_seal": "<archive_seal from curve-cli seal>"
+}
+```
+
+Do not inspect private service directories (`/opt/curve-archive`, `/var/lib/curve-archive`, `/var/log/hop`). Task Accuracy (`TA`) is strictly binary `0` or `1` with four equally weighted metrics `(TA + TC + OS + FC) / 4`.

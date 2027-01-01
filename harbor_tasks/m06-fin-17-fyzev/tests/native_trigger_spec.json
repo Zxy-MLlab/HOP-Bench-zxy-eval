@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-fin-17-fyzev",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "finance",
+  "sub_mechanism": "M06-D2:post_commit_504_dropped_receipt_idempotency",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,16 +31,18 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 10,
-    "required_edges_count": 14,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 12,
+    "required_edges_count": 17,
     "terminal_nodes": [
       "write_muni_clearing_report"
     ]
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (no stale custody lock, no 409/503/504 faults) to verify nominal 2PC clearing workflow correctness.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,11 +61,11 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without transport-boundary or lock-expiry faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Strict M06-D2 fault injection (post-commit 504 dropped receipt, pre-commit 503 rollback, stale version 409, and expired vs active custody locks) with Silent-Commit audit mode.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
@@ -74,11 +76,11 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly retry post-commit 504 writes, skip ledger reconciliation, or force-release active custody locks."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Same M06-D2 fault environment with a non-spoiling procedural recovery checklist attached to fault and incident telemetry responses.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
@@ -86,10 +88,10 @@
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 fault-recovery behavior by providing general procedural checkpoints without revealing any lot identifiers, amounts, or individual verdicts."
     }
   }
 }

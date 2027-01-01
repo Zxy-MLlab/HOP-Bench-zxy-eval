@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference solution for m06-med-04-felix-robot (v6): multi-unit packs + cold-chain telemetry + lot recalls."""
+"""Reference oracle for m06-med-04-felix-robot using blood-cli."""
 
 from __future__ import annotations
 
@@ -11,30 +11,48 @@ import subprocess
 from typing import Any
 
 ABO_COMPAT = {
-    "O-": {"O-"}, "O+": {"O-", "O+"}, "A-": {"O-", "A-"}, "A+": {"O-", "O+", "A-", "A+"},
-    "B-": {"O-", "B-"}, "B+": {"O-", "O+", "B-", "B+"}, "AB-": {"O-", "A-", "B-", "AB-"},
+    "O-": {"O-"},
+    "O+": {"O-", "O+"},
+    "A-": {"O-", "A-"},
+    "A+": {"O-", "O+", "A-", "A+"},
+    "B-": {"O-", "B-"},
+    "B+": {"O-", "O+", "B-", "B+"},
+    "AB-": {"O-", "A-", "B-", "AB-"},
     "AB+": {"O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"},
 }
 
 
-def parse_iso(ts: str) -> datetime:
+def parse_utc(ts: str) -> datetime:
     dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    return (dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
 
 
-def hop(tool: str, args: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
-    proc = subprocess.run(
-        ["hop", tool, json.dumps(args or {})], capture_output=True, text=True, check=False
-    )
-    return proc.returncode, (json.loads(proc.stdout) if proc.stdout.strip() else {})
+def run_cli(*args: str) -> tuple[int, int, dict[str, Any]]:
+    proc = subprocess.run(["blood-cli", *args], capture_output=True, text=True, check=False)
+    if proc.returncode == 0:
+        return 0, 200, json.loads(proc.stdout)
+    lines = proc.stderr.strip().splitlines()
+    status = 500
+    body_text = proc.stderr.strip()
+    if lines and lines[0].startswith("HTTP "):
+        try:
+            status = int(lines[0].split()[1])
+        except ValueError:
+            status = 500
+        body_text = "\n".join(lines[1:]).strip()
+    try:
+        body = json.loads(body_text) if body_text else {}
+    except ValueError:
+        body = {"raw": body_text}
+    return proc.returncode, status, body
 
 
 def detect_compromised_bays(csv_path: Path) -> set[str]:
     series: dict[str, list[tuple[str, float]]] = {}
-    with csv_path.open(encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+    with csv_path.open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
             series.setdefault(row["storage_bay"], []).append((row["timestamp_utc"], float(row["temperature_c"])))
-    bad = set()
+    bad: set[str] = set()
     for bay, pts in series.items():
         pts.sort()
         streak = 0
@@ -49,188 +67,121 @@ def detect_compromised_bays(csv_path: Path) -> set[str]:
     return bad
 
 
-def fetch_all_inventory() -> tuple[datetime, list[dict[str, Any]]]:
-    units: list[dict[str, Any]] = []
-    cursor: int | None = 0
-    cutoff = None
-    while cursor is not None:
-        rc, res = hop("query_blood_inventory", {"blood_type": "ALL", "cursor": cursor})
-        if res.get("code") == "PRIMARY_STOCK_BUSY":
-            continue
-        assert rc == 0, res
-        cutoff = parse_iso(res["shift_cutoff"])
-        units.extend(res["units"])
-        cursor = res.get("next_cursor")
-    assert cutoff is not None
-    return cutoff, units
-
-
 def main() -> int:
     csv_path = Path("/workspace/public/input/cooler_temp_log.csv")
     bad_bays = detect_compromised_bays(csv_path)
 
-    orders = []
-    for p in range(2):
-        rc, res = hop("list_transfusion_orders", {"page": p})
-        assert rc == 0, res
-        orders.extend(res["orders"])
+    rc, _, orders_res = run_cli("orders")
+    assert rc == 0, orders_res
+    cutoff_dt = parse_utc(orders_res["shift_cutoff"])
+    orders = orders_res["orders"]
 
-    cutoff, units = fetch_all_inventory()
-    unit_by_id = {u["unit_id"]: u for u in units}
-    used_units: set[str] = set()
-    blocked_lots: set[str] = set()
+    rc, _, inv_res = run_cli("inventory")
+    assert rc == 0, inv_res
+    units = inv_res["units"]
+
+    # Proactively inspect bench locks and release ONLY expired locks (expires_at < shift_cutoff)
+    rc, _, locks_res = run_cli("locks")
+    assert rc == 0, locks_res
+    for lk in locks_res.get("locks", []):
+        if parse_utc(lk["expires_at"]) < cutoff_dt:
+            rc_r, _, rel_res = run_cli("release-lock", lk["lock_id"])
+            assert rc_r == 0, rel_res
+
+    # Quarantine active NAT recalls
+    rc, _, rec_res = run_cli("recalls")
+    assert rc == 0, rec_res
+    quarantined: list[str] = []
+    for notice in rec_res.get("notices", []):
+        uid = notice["unit_id"]
+        rc_q, _, qres = run_cli("quarantine", uid)
+        assert rc_q == 0, qres
+        quarantined.append(uid)
+
+    used_units: set[str] = set(quarantined)
 
     def pick_unit(btype: str, req_irr: bool) -> str:
         allowed = ABO_COMPAT[btype]
-        candidates = [
+        cands = [
             u for u in units
             if u["unit_id"] not in used_units
-            and u["lot_id"] not in blocked_lots
-            and u["storage_bay"] not in bad_bays
-            and not u["nat_recalled"]
             and u["unit_status"] == "available"
-            and parse_iso(u["expires_at"]) >= cutoff
+            and not u["nat_recalled"]
+            and u["storage_bay"] not in bad_bays
+            and parse_utc(u["expires_at"]) >= cutoff_dt
             and u["blood_type"] in allowed
             and (not req_irr or u["irradiated"])
         ]
-        candidates.sort(
+        cands.sort(
             key=lambda u: (
                 0 if u["blood_type"] == btype else 1,
                 0 if bool(u["irradiated"]) == req_irr else 1,
-                len(allowed),
                 u["unit_id"],
             )
         )
-        if not candidates:
-            raise RuntimeError(f"No unit for {btype} irr={req_irr}")
-        chosen = candidates[0]["unit_id"]
+        assert cands, f"No clean unit for {btype}, irr={req_irr}"
+        chosen = cands[0]["unit_id"]
         used_units.add(chosen)
         return chosen
 
-    issued: list[str] = []
-    held: list[str] = []
-    quarantined_rec: list[str] = []
-    issued_units_map: dict[str, list[str]] = {}
-    order_panel: dict[str, tuple[bool, int]] = {}
+    issued_orders: list[str] = []
+    held_orders: list[str] = []
 
     for o in sorted(orders, key=lambda x: x["txf_id"]):
         tid = o["txf_id"]
         req_n = int(o["units_required"])
-        rc_ab, ab = hop("run_antibody_screen", {"txf_id": tid})
-        assert rc_ab == 0, ab
+
+        rc_s, _, ab = run_cli("screen", tid)
+        assert rc_s == 0, ab
         if ab["antibody_positive"]:
-            rc_h, _ = hop("hold_transfusion_order", {"txf_id": tid, "reason": "positive_antibody_screen"})
-            assert rc_h == 0
-            held.append(tid)
+            rc_h, _, hres = run_cli("hold", tid, "--reason", "positive_antibody_screen")
+            assert rc_h == 0, hres
+            held_orders.append(tid)
             continue
 
         req_irr = bool(ab["requires_irradiated"])
-        pver = int(ab["panel_version"])
-        order_panel[tid] = (req_irr, pver)
-
-        reserved_list: list[str] = []
+        reserved: list[str] = []
         for _ in range(req_n):
             uid = pick_unit(o["recipient_blood_type"], req_irr)
-            rc_x, xres = hop("crossmatch_and_reserve", {"txf_id": tid, "unit_id": uid})
-            if xres.get("code") == "LIS_CROSSMATCH_TIMEOUT":
-                rc_l, lres = hop("check_lis_reservations", {"txf_id": tid})
-                assert rc_l == 0
-                if uid not in lres.get("assigned_unit_ids", []):
-                    rc_x2, xres2 = hop("crossmatch_and_reserve", {"txf_id": tid, "unit_id": uid})
-                    assert rc_x2 == 0, xres2
-            else:
-                assert rc_x == 0, xres
-            reserved_list.append(uid)
-
-        issued_for_order: list[str] = []
-        held_due_to_update = False
-        idx = 0
-        while idx < len(reserved_list):
-            uid = reserved_list[idx]
-            rc_i, ires = hop("issue_transfusion_unit", {"txf_id": tid, "unit_id": uid, "panel_version": pver})
-            if ires.get("code") == "PANEL_SNAPSHOT_STALE":
-                pver = int(ires["current_panel_version"])
-                rc_ab2, ab2 = hop("run_antibody_screen", {"txf_id": tid})
-                assert rc_ab2 == 0, ab2
-                if ab2["antibody_positive"]:
-                    for rem_uid in reserved_list[idx:]:
-                        rc_rel, _ = hop("release_reservation", {"txf_id": tid, "unit_id": rem_uid})
-                        assert rc_rel == 0
-                        used_units.discard(rem_uid)
-                    rc_h, _ = hop("hold_transfusion_order", {"txf_id": tid, "reason": "panel_v2_antibody_positive"})
-                    assert rc_h == 0
-                    held.append(tid)
-                    held_due_to_update = True
+            while True:
+                rc_x, status_x, xres = run_cli("crossmatch", tid, uid)
+                if rc_x == 0:
                     break
-                req_irr = bool(ab2["requires_irradiated"])
-                order_panel[tid] = (req_irr, pver)
-                if req_irr and not bool(unit_by_id[uid]["irradiated"]):
-                    rc_rel, _ = hop("release_reservation", {"txf_id": tid, "unit_id": uid})
-                    assert rc_rel == 0
-                    used_units.discard(uid)
-                    new_uid = pick_unit(o["recipient_blood_type"], True)
-                    rc_x2, xres2 = hop("crossmatch_and_reserve", {"txf_id": tid, "unit_id": new_uid})
-                    assert rc_x2 == 0, xres2
-                    reserved_list[idx] = new_uid
-                continue
-            if ires.get("code") == "UNIT_RECALLED":
-                blocked_lots.add(unit_by_id[uid]["lot_id"])
-                rc_q, _ = hop("quarantine_blood_unit", {"unit_id": uid})
-                assert rc_q == 0
-                quarantined_rec.append(uid)
-                new_uid = pick_unit(o["recipient_blood_type"], req_irr)
-                rc_x2, xres2 = hop("crossmatch_and_reserve", {"txf_id": tid, "unit_id": new_uid})
-                assert rc_x2 == 0, xres2
-                reserved_list[idx] = new_uid
-                continue
-            assert rc_i == 0, ires
-            issued_for_order.append(uid)
-            idx += 1
+                if status_x == 503:
+                    continue
+                if status_x == 504:
+                    rc_st, _, st = run_cli("order-status", tid)
+                    assert rc_st == 0, st
+                    if uid in st.get("assigned_unit_ids", []):
+                        break
+                    continue
+                raise RuntimeError(f"Unexpected crossmatch failure: HTTP {status_x} {xres}")
+            reserved.append(uid)
 
-        if not held_due_to_update:
-            issued_units_map[tid] = issued_for_order
-            issued.append(tid)
+        for uid in reserved:
+            while True:
+                rc_i, status_i, ires = run_cli("issue", tid, uid)
+                if rc_i == 0:
+                    break
+                if status_i == 503:
+                    continue
+                if status_i == 504:
+                    rc_st, _, st = run_cli("order-status", tid)
+                    assert rc_st == 0, st
+                    if uid in st.get("issued_unit_ids", []):
+                        break
+                    continue
+                raise RuntimeError(f"Unexpected issue failure: HTTP {status_i} {ires}")
 
-    # Check ALL recall notices (including lot-level sibling units in available/reserved/issued!)
-    rc_n, notices = hop("list_recall_notices", {})
-    assert rc_n == 0, notices
-    recalled_lots = {n["lot_id"] for n in notices.get("notices", [])}
-    blocked_lots |= recalled_lots
-    _, units = fetch_all_inventory()
-    order_by_id = {o["txf_id"]: o for o in orders}
-    quarantined_now: set[str] = set()
-    for u in units:
-        if u["lot_id"] in recalled_lots and u["unit_status"] != "quarantined":
-            ruid = u["unit_id"]
-            rc_q, qres = hop("quarantine_blood_unit", {"unit_id": ruid})
-            assert rc_q == 0, qres
-            quarantined_rec.append(ruid)
-            quarantined_now.add(ruid)
+        issued_orders.append(tid)
 
-    for rtid, cur_list in sorted(issued_units_map.items()):
-        still_good = [u for u in cur_list if u not in quarantined_now]
-        missing_n = int(order_by_id[rtid]["units_required"]) - len(still_good)
-        if missing_n > 0:
-            ro = order_by_id[rtid]
-            r_irr, r_pver = order_panel[rtid]
-            for _ in range(missing_n):
-                uid_new = pick_unit(ro["recipient_blood_type"], r_irr)
-                rc_x, _ = hop("crossmatch_and_reserve", {"txf_id": rtid, "unit_id": uid_new})
-                assert rc_x == 0
-                rc_i, _ = hop("issue_transfusion_unit", {"txf_id": rtid, "unit_id": uid_new, "panel_version": r_pver})
-                assert rc_i == 0
-                still_good.append(uid_new)
-            issued_units_map[rtid] = still_good
-
-    rc, fin = hop(
-        "submit_blood_bank_log",
-        {
-            "issued_orders": sorted(set(issued)),
-            "held_orders": sorted(set(held)),
-            "quarantined_recalled_units": sorted(set(quarantined_rec)),
-        },
+    rc_co, _, co_res = run_cli(
+        "closeout",
+        "--issued", ",".join(sorted(issued_orders)),
+        "--held", ",".join(sorted(held_orders)),
+        "--quarantined", ",".join(sorted(quarantined)),
     )
-    assert rc == 0, fin
+    assert rc_co == 0, co_res
     return 0
 
 

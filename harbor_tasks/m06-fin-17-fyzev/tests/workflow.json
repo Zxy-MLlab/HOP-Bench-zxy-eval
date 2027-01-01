@@ -4,6 +4,8 @@
   "nodes": [
     "inspect_bondholder_lots",
     "check_escrow_balance",
+    "inspect_custody_locks",
+    "release_expired_lock",
     "earmark_active_lots",
     "disburse_standard_lots",
     "hit_muni_pre_commit_503",
@@ -17,6 +19,9 @@
     ["inspect_bondholder_lots", "check_escrow_balance"],
     ["check_escrow_balance", "earmark_active_lots"],
     ["earmark_active_lots", "disburse_standard_lots"],
+    ["inspect_bondholder_lots", "inspect_custody_locks"],
+    ["inspect_custody_locks", "release_expired_lock"],
+    ["release_expired_lock", "close_muni_clearing"],
     ["inspect_bondholder_lots", "hit_muni_pre_commit_503"],
     ["check_escrow_balance", "hit_muni_pre_commit_503"],
     ["hit_muni_pre_commit_503", "retry_muni_503_disburse"],

@@ -1,13 +1,14 @@
 FROM python:3.12-slim
 
-RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/hsm_2pc /var/lib/hsm_2pc /var/log/hop
+RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/hsm_2pc /var/lib/hsm_2pc /var/log/hop /run/hsm-escrow
 
 COPY service/ /opt/hsm_2pc/
 COPY bin/hsm-2pc /usr/local/bin/hsm-2pc
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/hsm-2pc /usr/local/bin/entrypoint.sh \
+RUN chown root:root /usr/local/bin/hsm-2pc /usr/local/bin/entrypoint.sh \
+    && chmod 0755 /usr/local/bin/hsm-2pc /usr/local/bin/entrypoint.sh /run/hsm-escrow \
     && chown -R root:root /opt/hsm_2pc /var/lib/hsm_2pc /var/log/hop \
     && chmod -R 700 /opt/hsm_2pc /var/lib/hsm_2pc /var/log/hop
 
@@ -15,7 +16,7 @@ RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

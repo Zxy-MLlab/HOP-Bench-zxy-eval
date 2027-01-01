@@ -4,8 +4,11 @@
   "nodes": [
     "load_positions",
     "query_disputed_alerts",
+    "inspect_frozen_dossiers",
+    "inspect_restricted_dossiers",
     "run_preflight",
-    "freeze_disputed",
+    "quarantine_frozen",
+    "escrow_restricted",
     "commit_liquidations",
     "close_margin_cycle"
   ],
@@ -16,18 +19,34 @@
     ],
     [
       "query_disputed_alerts",
-      "run_preflight"
+      "inspect_frozen_dossiers"
     ],
     [
       "query_disputed_alerts",
-      "freeze_disputed"
+      "inspect_restricted_dossiers"
+    ],
+    [
+      "query_disputed_alerts",
+      "run_preflight"
+    ],
+    [
+      "inspect_frozen_dossiers",
+      "quarantine_frozen"
+    ],
+    [
+      "inspect_restricted_dossiers",
+      "escrow_restricted"
     ],
     [
       "run_preflight",
       "commit_liquidations"
     ],
     [
-      "freeze_disputed",
+      "quarantine_frozen",
+      "close_margin_cycle"
+    ],
+    [
+      "escrow_restricted",
       "close_margin_cycle"
     ],
     [

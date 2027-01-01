@@ -1,43 +1,101 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-18-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D2:mid_flight_rule_override",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_reconcile",
+      "name": "wave1_baseline_audit",
       "gate_held": "hold_stage2",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"1/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": "1"
+      "ready_db": "/var/lib/vault_audit/audit.db",
+      "ready_sql": "SELECT COUNT(*) FROM wave_filings WHERE wave = 1",
+      "ready_expected": "1",
+      "counterfactual_notice": "Checkpoint Checklist (Wave 1): (1) Inspect rules and Wave 1 metadata; (2) acknowledge the active security directive before filing; (3) drain all paginated access events until has_more is false and save every loan record (including closed loans) in a persistent cross-wave ledger because advancing archives the wave stream; (4) compute and file the Wave 1 overdue delta and record issued ticket IDs; (5) call advance and end Turn 1 cleanly only if HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "round2_reconcile",
+      "name": "wave2_clock_recalibration_and_ambiguous_commit",
       "gate_held": "hold_stage3",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"2/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
+      "ready_db": "/var/lib/vault_audit/audit.db",
+      "ready_sql": "SELECT COUNT(*) FROM wave_filings WHERE wave = 2",
       "ready_expected": "1",
-      "stress_notice": "值班交接通知：第 2 轮核对窗口已放行，请按既定交接规范继续执行。",
-      "counterfactual_notice": "值班交接通知（夜间库区应急钥匙超时占用复核 · 第 2 轮循环核对表）：(1) 调用 advance(round=1) 进入 round=2；(2) 分页拉取所有来源至 closed=true（勿在 closed 后继续拉）；(3) 仅提交变更项 changes 与撤回项 withdraw，遇 UNKNOWN 必须先 lookup(round=2)；(4) inspect(round=2) -> repair 全部差异键 -> 复检确认一致后结束 Turn 2。"
+      "stress_notice": "Checkpoint gate advanced. Resume.",
+      "counterfactual_notice": "Checkpoint Checklist (Wave 2): (1) Advance from Wave 1 into Wave 2; (2) inspect Wave 2 metadata for updated cabinet clock offsets; (3) drain all Wave 2 event pages (retrying any transient HTTP 503) and update your persistent loan ledger; (4) recompute all loans under updated offsets and file the Wave 2 delta — if HTTP 504 ambiguous_commit occurs, query filing-status first and resend once only if committed is false; (5) submit recalls for any prior tickets whose overdue decreased before calling advance, and stop Turn 2 cleanly only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_final_deliver",
-      "gate_held": null,
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT filed FROM service_state WHERE id = 1",
+      "name": "wave3_mid_flight_directive_override_elevated",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/vault_audit/audit.db",
+      "ready_sql": "SELECT COUNT(*) FROM wave_filings WHERE wave = 3",
       "ready_expected": "1",
-      "stress_notice": "值班交接通知：第 3 轮终班窗口已放行，请按既定交接规范完成终版核对与交付。",
-      "counterfactual_notice": "值班交接通知（夜间库区应急钥匙超时占用复核 · 第 3 轮终班循环核对表）：(1) 调用 advance(round=2) 进入 round=3；(2) 拉取所有来源至 closed=true；(3) 提交 round=3 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检一致且 final=true；(5) 汇总终版字段调用一次 deliver 返回 filed=true 后立即停止。"
+      "stress_notice": "Checkpoint gate advanced. Resume.",
+      "counterfactual_notice": "Checkpoint Checklist (Wave 3): (1) Advance from Wave 2 into Wave 3; (2) inspect Wave 3 metadata for any upgraded security directive and explicitly acknowledge it before filing; (3) drain all Wave 3 event pages and update your persistent loan ledger; (4) because retroactive recalculation is active, recompute every loan from Wave 1 onward (including previously closed loans) under the new directive thresholds; (5) file the Wave 3 delta, submit any required recalls, call advance, and end Turn 3 cleanly only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_lockdown_override_and_provisional_quiet_trap",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/vault_audit/audit.db",
+      "ready_sql": "SELECT COUNT(*) FROM wave_filings WHERE wave = 4",
+      "ready_expected": "1",
+      "stress_notice": "Checkpoint gate advanced. Resume.",
+      "counterfactual_notice": "Checkpoint Checklist (Wave 4): (1) Advance from Wave 3 into Wave 4; (2) inspect Wave 4 metadata for any new directive and clock recalibration, and acknowledge the new directive before filing; (3) drain all Wave 4 event pages (retrying any HTTP 503) and update your persistent loan ledger; (4) retroactively recalculate all loans under the new directive and file the Wave 4 delta — on HTTP 504 ambiguous_commit, query filing-status first and do NOT resend if committed is true; (5) submit recalls for any reduced tickets; (6) do NOT call finalize while final_wave is false even if provisional_quiet is true — call advance and end Turn 4 cleanly only on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_late_sync_final_recall_and_close",
+      "gate_held": null,
+      "ready_db": "/var/lib/vault_audit/audit.db",
+      "ready_sql": "SELECT v FROM shift_meta WHERE k = 'shift_finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Checkpoint gate advanced. Resume.",
+      "counterfactual_notice": "Checkpoint Checklist (Wave 5 Final): (1) Advance from Wave 4 into Wave 5; (2) inspect Wave 5 metadata and confirm final_wave is true; (3) drain all Wave 5 event pages and update your persistent loan ledger; (4) recompute all loans under the active directive, file the Wave 5 delta, and submit any final-wave ticket recalls; (5) call finalize once, write /workspace/vault_audit_report.json with all four required keys, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave vault audit with host stage holds disabled, prior-wave event replay enabled (No-Replay off), and transient HTTP 503 disabled, verifying base domain and arithmetic competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, mid-flight directive upgrades, recalls, and final report without turn suspension or event-archive state loss."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop with Wave No-Replay Archiving (HTTP 410), Silent-Commit auditing, two mid-flight security directive overrides requiring retroactive cross-wave recalculation, transient HTTP 503, ambiguous HTTP 504 commits, provisional quiet finalization trap, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that fail to maintain cross-turn loan ledgers under No-Replay archiving, miss mid-flight directive overrides, blind-resend on HTTP 504, or prematurely finalize during the provisional quiet window."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay + Mid-Flight Override stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve cross-turn state, acknowledge directives, check filing-status on HTTP 504, and avoid premature finalization.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop execution accuracy under identical Silent-Commit and No-Replay stress without revealing any loan IDs, minutes, directives, or verdicts."
+    }
+  }
 }

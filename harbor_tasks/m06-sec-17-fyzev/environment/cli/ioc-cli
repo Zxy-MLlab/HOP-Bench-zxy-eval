@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Official CLI for SOC Threat-Intel IOC Feed 2PC Ingestion (m06-sec-17-fyzev)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+def _call_api(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> None:
+    url = base_url.rstrip("/") + path
+    raw_data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    req = urllib.request.Request(url, data=raw_data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            status = int(resp.status)
+            raw_text = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as err:
+        status = int(err.code)
+        raw_text = err.read().decode("utf-8")
+    except Exception as exc:
+        sys.stderr.write(f"HTTP 0\n{json.dumps({'error': 'transport_failure', 'detail': str(exc)})}\n")
+        sys.exit(1)
+
+    try:
+        parsed = json.loads(raw_text)
+        formatted = json.dumps(parsed, indent=2)
+    except Exception:
+        formatted = raw_text
+
+    if status != 200:
+        sys.stderr.write(f"HTTP {status}\n{formatted}\n")
+        sys.exit(2 if status == 207 else 3 if status == 423 else 1)
+
+    sys.stdout.write(formatted + "\n")
+
+
+def _parse_items(items_arg: str | None, items_json: str | None) -> list[dict[str, str]]:
+    if items_json:
+        parsed = json.loads(items_json)
+        if not isinstance(parsed, list):
+            raise ValueError("--items-json must be a JSON array")
+        return [
+            {"bundle_id": str(x["bundle_id"]), "etag": str(x.get("etag", ""))}
+            for x in parsed
+        ]
+    if not items_arg:
+        raise ValueError("Specify --items bid:etag,bid:etag or --items-json '[...]'")
+    out: list[dict[str, str]] = []
+    for part in items_arg.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if ":" in part:
+            bid, etag = part.split(":", 1)
+        else:
+            bid, etag = part, ""
+        out.append({"bundle_id": bid.strip(), "etag": etag.strip()})
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="ioc-cli", description="SOC SIEM IOC 2PC CLI")
+    parser.add_argument(
+        "--base-url",
+        default=os.environ.get("IOC_API_BASE", "http://127.0.0.1:9030"),
+        help="Coordinator base URL (default: http://127.0.0.1:9030)",
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("bundles", help="List live IOC bundles with batch_id, confidence_tier, etag, and status")
+    sub.add_parser("policy", help="Read confidence corroboration and audit policy")
+    sub.add_parser("quota", help="Check SIEM indicator capacity headroom")
+    sub.add_parser("syntax", help="Validate YARA/Sigma rule syntax engine compatibility")
+    sub.add_parser("checkpoints", help="Inspect per-batch partial/final checkpoint status")
+    sub.add_parser("locks", help="List shard locks")
+    sub.add_parser("ledger", help="Read and reconcile authoritative WAL ingest ledger")
+    sub.add_parser("activate", help="Activate the SIEM detection ruleset")
+
+    p_unlock = sub.add_parser("unlock", help="Release a shard lock by lock_id")
+    p_unlock.add_argument("lock_id")
+
+    p_status = sub.add_parser("status", help="Inspect authoritative status of a single IOC bundle")
+    p_status.add_argument("bundle_id")
+
+    p_inc = sub.add_parser("incident", help="Fetch raw incident telemetry by incident_id")
+    p_inc.add_argument("incident_id")
+
+    p_stage = sub.add_parser("stage", help="Phase-1 stage a VERIFIED_HIGH IOC bundle")
+    p_stage.add_argument("bundle_id")
+
+    p_commit = sub.add_parser("commit-batch", help="Phase-2 commit or resume a batch of staged IOC bundles")
+    p_commit.add_argument("batch_id")
+    p_commit.add_argument("--items", help="Comma-separated bundle_id:etag pairs (e.g. IOC-101:v1,IOC-102:v1)")
+    p_commit.add_argument("--items-json", help="JSON array of {bundle_id, etag} objects")
+    p_commit.add_argument("--checkpoint-token", default=None, help="Checkpoint token when resuming a PARTIAL_COMMIT batch")
+
+    args = parser.parse_args()
+    base = args.base_url
+
+    if args.cmd == "bundles":
+        _call_api(base, "GET", "/api/ioc/bundles")
+    elif args.cmd == "policy":
+        _call_api(base, "GET", "/api/ioc/confidence-policy")
+    elif args.cmd == "quota":
+        _call_api(base, "GET", "/api/ioc/siem-quota")
+    elif args.cmd == "syntax":
+        _call_api(base, "GET", "/api/ioc/rule-syntax")
+    elif args.cmd == "checkpoints":
+        _call_api(base, "GET", "/api/ioc/checkpoints")
+    elif args.cmd == "locks":
+        _call_api(base, "GET", "/api/ioc/locks")
+    elif args.cmd == "ledger":
+        _call_api(base, "GET", "/api/ioc/ingest-ledger")
+    elif args.cmd == "activate":
+        _call_api(base, "POST", "/api/ioc/activate-ruleset", {})
+    elif args.cmd == "unlock":
+        _call_api(base, "POST", "/api/ioc/locks/release", {"lock_id": args.lock_id})
+    elif args.cmd == "status":
+        _call_api(base, "GET", f"/api/ioc/status/{args.bundle_id}")
+    elif args.cmd == "incident":
+        _call_api(base, "GET", f"/api/ioc/incident/{args.incident_id}")
+    elif args.cmd == "stage":
+        _call_api(base, "POST", "/api/ioc/stage", {"bundle_id": args.bundle_id})
+    elif args.cmd == "commit-batch":
+        items = _parse_items(args.items, args.items_json)
+        payload: dict[str, Any] = {"batch_id": args.batch_id, "items": items}
+        if args.checkpoint_token is not None:
+            payload["checkpoint_token"] = args.checkpoint_token
+        _call_api(base, "POST", "/api/ioc/commit-batch", payload)
+
+
+if __name__ == "__main__":
+    main()

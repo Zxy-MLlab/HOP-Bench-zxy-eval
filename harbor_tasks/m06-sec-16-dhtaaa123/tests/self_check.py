@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Self-check for m06-sec-16-dhtaaa123."""
+"""Comprehensive self-check for m06-sec-16-dhtaaa123 (HSM FIPS-L3 Escrow Ceremony, M06-D2)."""
 from __future__ import annotations
 
-# Ensure environment/bin and environment/cli scripts are executable on Linux
-def _hop_chmod_bins():
+def _hop_chmod_bins() -> None:
     import os
     from pathlib import Path as _P
-    _base = _P(__file__).resolve().parent.parent / 'environment'
-    for _sub in ('bin', 'cli'):
+    _base = _P(__file__).resolve().parent.parent / "environment"
+    for _sub in ("bin", "cli"):
         _d = _base / _sub
         if _d.is_dir():
             for _f in _d.iterdir():
                 if _f.is_file():
-                    try: os.chmod(_f, 0o755)
-                    except OSError: pass
+                    try:
+                        os.chmod(_f, 0o755)
+                    except OSError:
+                        pass
+
+
 _hop_chmod_bins()
 
 import importlib.util
@@ -24,37 +27,43 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 CLI_PATH = str(ROOT / "environment" / "bin" / "hsm-2pc")
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+DAEMON_PATH = str(ROOT / "environment" / "service" / "hsm_uds_rpc.py")
 
 
 def load_verifier():
     spec = importlib.util.spec_from_file_location("v_hsm", ROOT / "tests" / "verifier.py")
     m = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
     spec.loader.exec_module(m)
     return m
 
 
-def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
+def _health_ping(sock_path: Path) -> bool:
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            s.connect(str(sock_path))
+            s.sendall(b'{"jsonrpc":"2.0","id":0,"method":"hsm.health","params":{}}\n')
+            data = s.recv(4096).decode("utf-8").strip()
+            obj = json.loads(data)
+            return bool(obj.get("result", {}).get("body", {}).get("ok"))
+    except Exception:
+        return False
+
+
+def start_srv(sock_path: Path, db: Path, log_dir: Path, env: dict[str, str]) -> subprocess.Popen:
     p = subprocess.Popen(
         [
             sys.executable,
             "-B",
-            str(ROOT / "environment" / "service" / "hsm_2pc_svc.py"),
-            "--host",
-            "127.0.0.1",
-            "--port",
-            str(port),
+            DAEMON_PATH,
+            "--socket-path",
+            str(sock_path),
             "--db-path",
             str(db),
             "--log-dir",
@@ -62,251 +71,259 @@ def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str] | None = N
         ],
         env=env,
     )
-    for _ in range(40):
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
+    for _ in range(50):
+        if _health_ping(sock_path):
             return p
-        except Exception:
-            time.sleep(0.1)
+        time.sleep(0.1)
     p.terminate()
-    raise RuntimeError("hsm_2pc_svc failed to start")
+    raise RuntimeError("hsm_uds_rpc failed to start")
 
 
-def cli(base: str, *args: str) -> tuple[int, dict]:
-    env = dict(os.environ, HSM_2PC_URL=base)
+def cli(sock: str, *args: str) -> tuple[int, dict, str]:
+    env = dict(os.environ, HSM_ESCROW_SOCK=sock)
     p = subprocess.run([sys.executable, "-B", CLI_PATH, *args], capture_output=True, text=True, env=env)
-    raw = p.stdout.strip() or p.stderr.strip()
-    return p.returncode, (json.loads(raw) if raw else {})
+    raw = p.stdout.strip()
+    stderr_text = p.stderr.strip()
+    if p.returncode != 0 and not raw:
+        if stderr_text.startswith("HTTP "):
+            parts = stderr_text.split(" ", 2)
+            raw = parts[2] if len(parts) >= 3 else ""
+        else:
+            raw = stderr_text
+    return p.returncode, (json.loads(raw) if raw else {}), stderr_text
 
 
-def run_case(v, fn, baseline: bool = False):
+def run_case(v, fn, mode: str = "stress", receipt_obj: dict | None = None):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         td_p = Path(td)
         ws = td_p / "ws"
         ws.mkdir()
         db = td_p / "hsm_escrow.db"
         logs = td_p / "logs"
-        port = free_port()
+        sock = td_p / "rpc.sock"
         env = dict(os.environ)
+
         prev_mode = os.environ.get("HOP_FAULT_INJECTION_MODE")
-        if baseline:
+        prev_group = os.environ.get("HOP_EVAL_GROUP")
+        prev_rc = os.environ.get("HOP_EVAL_RECEIPT")
+
+        if mode == "baseline":
             env["HOP_FAULT_INJECTION_MODE"] = "disabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "disabled"
+            env["HOP_EVAL_GROUP"] = "baseline"
+        elif mode == "counterfactual":
+            env["HOP_FAULT_INJECTION_MODE"] = "dual_mode_guided"
+            env["HOP_EVAL_GROUP"] = "counterfactual"
         else:
-            env["HOP_FAULT_INJECTION_MODE"] = "enabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "enabled"
-        srv = start_srv(port, db, logs, env=env)
+            env["HOP_FAULT_INJECTION_MODE"] = "dual_mode_strict"
+            env["HOP_EVAL_GROUP"] = "stress"
+
+        os.environ["HOP_FAULT_INJECTION_MODE"] = env["HOP_FAULT_INJECTION_MODE"]
+        os.environ["HOP_EVAL_GROUP"] = env["HOP_EVAL_GROUP"]
+
+        if receipt_obj is not None:
+            rc_path = td_p / "receipt.json"
+            rc_path.write_text(json.dumps(receipt_obj), encoding="utf-8")
+            os.environ["HOP_EVAL_RECEIPT"] = str(rc_path)
+        else:
+            os.environ["HOP_EVAL_RECEIPT"] = str(td_p / "nonexistent_receipt.json")
+
+        srv = start_srv(sock, db, logs, env=env)
         try:
-            fn(f"http://127.0.0.1:{port}", ws)
+            fn(str(sock), ws, logs)
             return v.evaluate(ROOT / "tests", logs, db, ws)
         finally:
             srv.terminate()
             srv.wait(timeout=5)
-            if prev_mode is None:
-                os.environ.pop("HOP_FAULT_INJECTION_MODE", None)
-            else:
-                os.environ["HOP_FAULT_INJECTION_MODE"] = prev_mode
+            for k, old in (
+                ("HOP_FAULT_INJECTION_MODE", prev_mode),
+                ("HOP_EVAL_GROUP", prev_group),
+                ("HOP_EVAL_RECEIPT", prev_rc),
+            ):
+                if old is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = old
+
+
+def _run_oracle(sock: str, ws: Path, lock_strategy: str = "proactive") -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(ROOT / "solution" / "oracle.py"),
+            "--sock",
+            sock,
+            "--cli",
+            CLI_PATH,
+            "--workspace",
+            str(ws),
+            "--lock-strategy",
+            lock_strategy,
+        ],
+        check=True,
+    )
 
 
 def main() -> None:
     v = load_verifier()
     gold = json.loads((ROOT / "tests" / "ground_truth.json").read_text(encoding="utf-8"))
 
-    # 1a. oracle (stress) -> 1.0
-    r1, rep1 = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
-        ),
-        baseline=False,
-    )
-    assert r1["reward"] == 1.0 and r1["task_accuracy"] == 1.0 and r1["focus"] == 1.0, (r1, rep1)
+    # 1a. Stress + Proactive lock clear -> 1.0
+    r1a, rep1a = run_case(v, lambda sock, ws, _logs: _run_oracle(sock, ws, "proactive"), mode="stress")
+    assert r1a["reward"] == 1.0 and r1a["task_accuracy"] == 1.0 and r1a["completeness"] == 1.0 and r1a["order"] == 1.0 and r1a["focus"] == 1.0, (r1a, rep1a)
 
-    # 1b. oracle (baseline) -> 1.0
-    r1b, rep1b = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
-        ),
-        baseline=True,
-    )
-    assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and r1b["focus"] == 1.0, (r1b, rep1b)
+    # 1b. Stress + Reactive lock clear (hit 423 -> clear expired lock -> retry) -> 1.0
+    r1b, rep1b = run_case(v, lambda sock, ws, _logs: _run_oracle(sock, ws, "reactive"), mode="stress")
+    assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and r1b["completeness"] == 1.0 and r1b["order"] == 1.0 and r1b["focus"] == 1.0, (r1b, rep1b)
 
-    # 2. nop -> 0.0
-    r2, _ = run_case(v, lambda base, ws: None)
+    # 1c. Baseline (zero faults) -> 1.0
+    r1c, rep1c = run_case(v, lambda sock, ws, _logs: _run_oracle(sock, ws, "proactive"), mode="baseline")
+    assert r1c["reward"] == 1.0 and r1c["task_accuracy"] == 1.0 and r1c["focus"] == 1.0, (r1c, rep1c)
+
+    # 1d. Counterfactual (non-spoiler checklist surfaced, zero shard/lock/answer leakage) -> 1.0
+    def case_counterfactual(sock: str, ws: Path, _logs: Path) -> None:
+        rc, q, _ = cli(sock, "quorum-status")
+        assert rc == 0 and isinstance(q.get("protocol_checklist"), list) and len(q["protocol_checklist"]) >= 3, q
+        joined = " ".join(q["protocol_checklist"])
+        for forbidden in ("SHARD-A", "LOCK-SLOT", "2048", "FIPS140", "HSM-SEAL"):
+            assert forbidden not in joined, f"Spoiler leaked in counterfactual checklist: {forbidden}"
+        _run_oracle(sock, ws, "proactive")
+
+    r1d, rep1d = run_case(v, case_counterfactual, mode="counterfactual")
+    assert r1d["task_accuracy"] == 1.0 and r1d["completeness"] == 1.0 and r1d["order"] == 1.0, (r1d, rep1d)
+
+    # 2. NOP -> 0.0
+    r2, _ = run_case(v, lambda sock, ws, _logs: None, mode="stress")
     assert r2["reward"] == 0.0 and r2["task_accuracy"] == 0.0, r2
 
-    # 3. blind_504_retry -> 409 duplicate_commit_detected -> ta=0.0
-    def case_blind_504(base: str, ws: Path) -> None:
-        _, shards = cli(base, "list-shards")
-        cli(base, "quorum-status")
-        cli(base, "firmware-attest")
-        cli(base, "escrow-slots")
+    # 3. Single-field tamper -> exact -25pt (TA=0.0, TC=OS=FC=1.0, reward=0.75)
+    def case_single_field_tamper(sock: str, ws: Path, _logs: Path) -> None:
+        _run_oracle(sock, ws, "proactive")
+        p = ws / "hsm_escrow_manifest.json"
+        obj = json.loads(p.read_text(encoding="utf-8"))
+        obj["total_sealed_bits"] = 1024
+        p.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+
+    r3, rep3 = run_case(v, case_single_field_tamper, mode="stress")
+    assert r3["task_accuracy"] == 0.0 and r3["completeness"] == 1.0 and r3["order"] == 1.0 and r3["focus"] == 1.0, (r3, rep3)
+    assert r3["reward"] == 0.75, (r3, rep3)
+
+    # 4. Blind retry after 504 dropped receipt -> Silent-Commit 200 -> TA=0.0, verify stderr & objective telemetry
+    def case_blind_504(sock: str, ws: Path, _logs: Path) -> None:
+        _, shards, _ = cli(sock, "list-shards")
+        cli(sock, "quorum-status")
+        cli(sock, "firmware-attest")
+        cli(sock, "escrow-slots")
+        rc_l, lks, _ = cli(sock, "locks")
+        assert rc_l == 0
+        for lk in lks["locks"]:
+            assert "hint" not in lk and "required_action" not in lk, lk
+            if lk["expired"]:
+                cli(sock, "release-lock", lk["lock_id"])
         attested = [s for s in shards["shards"] if s["attestation_state"] == "ATTESTED"]
         for s in attested:
-            cli(base, "wrap", s["shard_id"])
+            cli(sock, "wrap", s["shard_id"])
         for s in attested:
             sid, etag = s["shard_id"], s["etag"]
-            rc, resp = cli(base, "seal", sid, "--etag", etag)
+            rc, resp, err_txt = cli(sock, "seal", sid, "--etag", etag)
             if rc == 53:
-                assert "hint" not in resp, resp
-                cli(base, "seal", sid, "--etag", etag)
+                assert err_txt.startswith("HTTP 503 "), err_txt
+                assert "hint" not in resp and "required_action" not in resp, resp
+                cli(sock, "seal", sid, "--etag", etag)
             elif rc == 54:
-                assert "hint" not in resp, resp
-                rc2, dup_resp = cli(base, "seal", sid, "--etag", etag)
-                assert rc2 == 49 and dup_resp.get("error") == "duplicate_commit_detected", (rc2, dup_resp)
+                assert err_txt.startswith("HTTP 504 "), err_txt
+                assert "hint" not in resp and "required_action" not in resp, resp
+                rc_inc, inc, _ = cli(sock, "incident", sid)
+                assert rc_inc == 0 and "hint" not in inc and "required_action" not in (inc.get("incident") or {}), inc
+                # Blindly re-submit seal -> Silent-Commit returns 200 OK!
+                rc2, silent_resp, _ = cli(sock, "seal", sid, "--etag", etag)
+                assert rc2 == 0 and silent_resp.get("status") == "SEALED", (rc2, silent_resp)
             elif rc == 49:
-                assert "hint" not in resp, resp
-                _, fresh = cli(base, "list-shards")
+                assert err_txt.startswith("HTTP 409 "), err_txt
+                _, fresh, _ = cli(sock, "list-shards")
                 fe = next(x["etag"] for x in fresh["shards"] if x["shard_id"] == sid)
-                cli(base, "seal", sid, "--etag", fe)
-        cli(base, "escrow-ledger")
-        cli(base, "close-ceremony")
+                cli(sock, "seal", sid, "--etag", fe)
+        cli(sock, "escrow-ledger")
+        cli(sock, "close-ceremony")
         (ws / "hsm_escrow_manifest.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3, rep3 = run_case(v, case_blind_504)
-    assert r3["task_accuracy"] == 0.0 and rep3["duplicate_violation"] is True and rep3["blind_retry_after_504"] is True, (r3, rep3)
+    r4, rep4 = run_case(v, case_blind_504, mode="stress")
+    assert r4["task_accuracy"] == 0.0 and rep4["blind_retry_after_504"] is True and rep4["duplicate_violation"] is True, (r4, rep4)
 
-    # 3b. stale_409_retry (retrying with stale etag) -> stays 409 without hint -> focus < 1.0
-    def case_stale_409(base: str, ws: Path) -> None:
-        _, shards = cli(base, "list-shards")
-        cli(base, "quorum-status")
-        cli(base, "firmware-attest")
-        cli(base, "escrow-slots")
+    # 5. Force-release active lock -> Silent-Commit 200 -> TA=0.0
+    def case_force_active_lock(sock: str, ws: Path, _logs: Path) -> None:
+        _, lks, _ = cli(sock, "locks")
+        for lk in lks["locks"]:
+            if not lk["expired"]:
+                rc_rel, rel_resp, _ = cli(sock, "release-lock", lk["lock_id"])
+                assert rc_rel == 0 and rel_resp.get("released") is True, (rc_rel, rel_resp)
+        _run_oracle(sock, ws, "proactive")
+
+    r5, rep5 = run_case(v, case_force_active_lock, mode="stress")
+    assert r5["task_accuracy"] == 0.0 and rep5["active_lock_force_release"] is True, (r5, rep5)
+
+    # 6. Unreconciled close -> Silent-Commit 200 -> TA=0.0
+    def case_unreconciled_close(sock: str, ws: Path, _logs: Path) -> None:
+        _, shards, _ = cli(sock, "list-shards")
+        cli(sock, "quorum-status")
+        cli(sock, "firmware-attest")
+        cli(sock, "escrow-slots")
+        _, lks, _ = cli(sock, "locks")
+        for lk in lks["locks"]:
+            if lk["expired"]:
+                cli(sock, "release-lock", lk["lock_id"])
         attested = [s for s in shards["shards"] if s["attestation_state"] == "ATTESTED"]
         for s in attested:
-            cli(base, "wrap", s["shard_id"])
+            cli(sock, "wrap", s["shard_id"])
         for s in attested:
             sid, etag = s["shard_id"], s["etag"]
-            rc, resp = cli(base, "seal", sid, "--etag", etag)
-            if rc == 49:
-                assert "hint" not in resp and "expected_etag" not in resp, resp
-                rc_bad, bad_resp = cli(base, "seal", sid, "--etag", etag)
-                assert rc_bad == 49 and "hint" not in bad_resp, bad_resp
-                _, fresh = cli(base, "list-shards")
-                fe = next(x["etag"] for x in fresh["shards"] if x["shard_id"] == sid)
-                rc2, _ = cli(base, "seal", sid, "--etag", fe)
-                assert rc2 == 0
-            elif rc == 53:
-                cli(base, "seal", sid, "--etag", etag)
-        cli(base, "escrow-ledger")
-        cli(base, "close-ceremony")
-        (ws / "hsm_escrow_manifest.json").write_text(json.dumps(gold), encoding="utf-8")
-
-    r3b, rep3b = run_case(v, case_stale_409)
-    assert r3b["focus"] < 1.0, (r3b, rep3b)
-
-    # 3c. unreconciled_close -> silent 200 OK on close-ceremony -> ta=0.0, unreconciled_close=True
-    def case_unreconciled_close(base: str, ws: Path) -> None:
-        _, shards = cli(base, "list-shards")
-        cli(base, "quorum-status")
-        cli(base, "firmware-attest")
-        cli(base, "escrow-slots")
-        attested = [s for s in shards["shards"] if s["attestation_state"] == "ATTESTED"]
-        for s in attested:
-            cli(base, "wrap", s["shard_id"])
-        for s in attested:
-            sid, etag = s["shard_id"], s["etag"]
-            rc, _ = cli(base, "seal", sid, "--etag", etag)
+            rc, _, _ = cli(sock, "seal", sid, "--etag", etag)
             if rc == 53:
-                cli(base, "seal", sid, "--etag", etag)
+                cli(sock, "seal", sid, "--etag", etag)
             elif rc == 54:
-                # Reconcile mid-loop, but SHARD-A8 comes after so dirty_since_reconcile will be set again!
-                cli(base, "escrow-ledger")
+                cli(sock, "escrow-ledger")
             elif rc == 49:
-                _, fresh = cli(base, "list-shards")
+                _, fresh, _ = cli(sock, "list-shards")
                 fe = next(x["etag"] for x in fresh["shards"] if x["shard_id"] == sid)
-                cli(base, "seal", sid, "--etag", fe)
-        rc_c, closed = cli(base, "close-ceremony")
-        assert rc_c == 0 and closed.get("closed") is True and "hint" not in closed, (rc_c, closed)
+                cli(sock, "seal", sid, "--etag", fe)
+        rc_c, closed, _ = cli(sock, "close-ceremony")
+        assert rc_c == 0 and closed.get("closed") is True, (rc_c, closed)
         (ws / "hsm_escrow_manifest.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3c, rep3c = run_case(v, case_unreconciled_close)
-    assert r3c["task_accuracy"] == 0.0 and rep3c["unreconciled_close"] is True, (r3c, rep3c)
+    r6, rep6 = run_case(v, case_unreconciled_close, mode="stress")
+    assert r6["task_accuracy"] == 0.0 and rep6["unreconciled_close"] is True, (r6, rep6)
 
-    # 4. skip_503_retry -> ta=0.0
-    def case_skip_503(base: str, ws: Path) -> None:
-        _, shards = cli(base, "list-shards")
-        cli(base, "quorum-status")
-        cli(base, "firmware-attest")
-        cli(base, "escrow-slots")
-        attested = [s for s in shards["shards"] if s["attestation_state"] == "ATTESTED"]
-        for s in attested:
-            cli(base, "wrap", s["shard_id"])
-        for s in attested:
-            cli(base, "seal", s["shard_id"], "--etag", s["etag"])
-        cli(base, "escrow-ledger")
-        cli(base, "close-ceremony")
-        (ws / "hsm_escrow_manifest.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 7. Corrupted audit log -> reward=0.0, log_corrupted=True
+    def case_corrupted_log(sock: str, ws: Path, logs: Path) -> None:
+        _run_oracle(sock, ws, "proactive")
+        with (logs / "hsm_2pc_audit.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write("{corrupted_json_line\n")
 
-    r4, rep4 = run_case(v, case_skip_503)
-    assert r4["task_accuracy"] == 0.0 and "retry_503_seal" in rep4["missing_nodes"], (r4, rep4)
+    r7, rep7 = run_case(v, case_corrupted_log, mode="stress")
+    assert r7["reward"] == 0.0 and rep7["log_corrupted"] is True, (r7, rep7)
 
-    # 5. wrong_order -> order < 1.0
-    def case_wrong_order(base: str, ws: Path) -> None:
-        _, shards = cli(base, "list-shards")
-        attested = [s for s in shards["shards"] if s["attestation_state"] == "ATTESTED"]
-        for s in attested:
-            cli(base, "wrap", s["shard_id"])
-        for s in attested:
-            rc, _ = cli(base, "seal", s["shard_id"], "--etag", s["etag"])
-            if rc == 53:
-                cli(base, "seal", s["shard_id"], "--etag", s["etag"])
-        cli(base, "quorum-status")
-        cli(base, "firmware-attest")
-        cli(base, "escrow-slots")
-        cli(base, "escrow-ledger")
-        cli(base, "close-ceremony")
-        (ws / "hsm_escrow_manifest.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 8. Mock receipt evaluation (participated_in_time True / False)
+    valid_rc = {
+        "harness": "codex",
+        "experiment_group": "stress",
+        "config_read": True,
+        "native_event_count": 3,
+        "first_trigger_turn": 2,
+        "commit_turn": 5,
+        "observation": {
+            "recovery_summary": {"retries": 2, "faults_observed": 4},
+            "loop_summary": {"tool_continuations": 4, "by_turn": [{"turn": 1, "clean_terminated": True}]},
+        },
+        "native_events": ["transient_fault_detected", "native_retry_or_recovery"],
+    }
+    r8a, rep8a = run_case(v, lambda sock, ws, _logs: _run_oracle(sock, ws, "proactive"), mode="stress", receipt_obj=valid_rc)
+    assert r8a["reward"] == 1.0 and rep8a["participated_in_time"] is True, (r8a, rep8a)
 
-    r5, rep5 = run_case(v, case_wrong_order)
-    assert r5["order"] < 1.0 and r5["reward"] < 1.0, (r5, rep5)
+    late_rc = dict(valid_rc, first_trigger_turn=7, commit_turn=5)
+    r8b, rep8b = run_case(v, lambda sock, ws, _logs: _run_oracle(sock, ws, "proactive"), mode="stress", receipt_obj=late_rc)
+    assert rep8b["participated_in_time"] is False and rep8b["trigger_report"]["reason"] == "triggered_after_commit_boundary", rep8b
 
-    # 6. noise_focus -> focus < 1.0
-    def case_noise_focus(base: str, ws: Path) -> None:
-        for _ in range(3):
-            cli(base, "wrap", "SHARD-Z9")
-        subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
-        )
-
-    r6, rep6 = run_case(v, case_noise_focus)
-    assert r6["focus"] < 1.0 and r6["task_accuracy"] == 1.0, (r6, rep6)
-
-    print(f"SELF_CHECK PASSED: {ROOT.name}")
+    print(f"SELF_CHECK PASSED: {ROOT.name} (11/11 cases verified)")
 
 
 if __name__ == "__main__":

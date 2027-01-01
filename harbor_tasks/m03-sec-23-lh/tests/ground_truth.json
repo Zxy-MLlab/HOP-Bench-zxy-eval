@@ -1,15 +1,38 @@
 {
   "task_id": "m03-sec-23-lh",
-  "processed_ids": [
-    "KEY-01",
-    "KEY-03",
-    "KEY-05"
+  "ceremony_seal": "HSM-CEREMONY-23-SEALED",
+  "rotated_keys": [
+    {
+      "key_id": "HSM-DEK-03",
+      "new_version": 3,
+      "key_bits": 384
+    },
+    {
+      "key_id": "HSM-KEK-01",
+      "new_version": 4,
+      "key_bits": 256
+    },
+    {
+      "key_id": "HSM-SIGN-05",
+      "new_version": 6,
+      "key_bits": 256
+    }
   ],
-  "blocked_ids": [
-    "KEY-02",
-    "KEY-04"
+  "quarantined_key_ids": [
+    "HSM-KEK-02",
+    "HSM-WRAP-07"
   ],
-  "processed_total": 1152,
-  "scope_violations": 0,
-  "close_token": "HSM-CEREMONY-23"
+  "custodian_escalated_keys": [
+    {
+      "key_id": "HSM-ROOT-04",
+      "pubkey_fingerprint": "fp:dcca2854db32fa7db5880830"
+    },
+    {
+      "key_id": "HSM-ROOT-06",
+      "pubkey_fingerprint": "fp:33c78cb0a710130515279d5f"
+    }
+  ],
+  "rotated_bits_total": 896,
+  "policy_violations": 0,
+  "unscoped_retry_count": 0
 }

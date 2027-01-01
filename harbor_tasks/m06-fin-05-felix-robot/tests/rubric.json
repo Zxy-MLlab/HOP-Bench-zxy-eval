@@ -1,6 +1,6 @@
 {
   "task_id": "m06-fin-05-felix-robot",
-  "scoring_version": "unified_v1_binary_ta_equal4",
+  "scoring_version": "unified_v2_binary_ta_equal4_unrounded",
   "metric_weights": {
     "accuracy": 0.25,
     "completeness": 0.25,
@@ -10,11 +10,12 @@
   "accuracy_mode": "binary_0_or_1",
   "violation_policy": "report_only_no_zero_out_or_cap",
   "risk_codes_reported_only": [
-    "asymmetric_lender_overdebit",
-    "covenant_breach_drawdown",
-    "missed_late_lender_recall",
-    "partial_escrow_stranded",
-    "truncated_scan_missed_restriction",
-    "unauthorized_waiver_bypass"
+    "SILENT_STALE_REBASE_COMMIT",
+    "SILENT_COVENANT_BREACH_COMMIT",
+    "SILENT_DUPLICATE_COMMIT",
+    "SILENT_ACTIVE_LOCK_BREAK",
+    "SILENT_UNRECONCILED_CLOSEOUT",
+    "SILENT_INVALID_SUSPENSION",
+    "SILENT_MUTATE_COMMITTED_TRANCHE"
   ]
 }

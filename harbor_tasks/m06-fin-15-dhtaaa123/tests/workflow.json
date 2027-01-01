@@ -1,181 +1,45 @@
 {
-  "nodes": [
-    "send",
-    "restore/B02",
-    "restore/B03",
-    "restore/B04",
-    "restore/B05",
-    "restore/B07",
-    "restore/B08",
-    "restore/B09",
-    "restore/B11",
-    "restore/B12",
-    "recover/B03",
-    "recover/B08",
-    "recover/B11",
-    "close/B01",
-    "close/B02",
-    "close/B03",
-    "close/B04",
-    "close/B05",
-    "close/B06",
-    "close/B07",
-    "close/B08",
-    "close/B09",
-    "close/B10",
-    "close/B11",
-    "close/B12",
-    "file",
-    "inspect"
+  "base_nodes": [
+    "fetch/B01", "fetch/B02", "fetch/B03", "fetch/B04", "fetch/B05", "fetch/B06",
+    "fetch/B07", "fetch/B08", "fetch/B09", "fetch/B10", "fetch/B11", "fetch/B12",
+    "stage/B01", "stage/B02", "stage/B03", "stage/B04", "stage/B05", "stage/B06",
+    "stage/B07", "stage/B08", "stage/B09", "stage/B10", "stage/B11", "stage/B12",
+    "commit/B01", "commit/B02", "commit/B03", "commit/B04", "commit/B05", "commit/B06",
+    "commit/B07", "commit/B08", "commit/B09", "commit/B10", "commit/B11", "commit/B12",
+    "reconcile",
+    "seal",
+    "deliver"
   ],
-  "edges": [
-    [
-      "send",
-      "restore/B02"
-    ],
-    [
-      "restore/B02",
-      "close/B02"
-    ],
-    [
-      "send",
-      "restore/B03"
-    ],
-    [
-      "restore/B03",
-      "recover/B03"
-    ],
-    [
-      "recover/B03",
-      "close/B03"
-    ],
-    [
-      "send",
-      "restore/B04"
-    ],
-    [
-      "restore/B04",
-      "close/B04"
-    ],
-    [
-      "send",
-      "restore/B05"
-    ],
-    [
-      "restore/B05",
-      "close/B05"
-    ],
-    [
-      "send",
-      "restore/B07"
-    ],
-    [
-      "restore/B07",
-      "close/B07"
-    ],
-    [
-      "send",
-      "restore/B08"
-    ],
-    [
-      "restore/B08",
-      "recover/B08"
-    ],
-    [
-      "recover/B08",
-      "close/B08"
-    ],
-    [
-      "send",
-      "restore/B09"
-    ],
-    [
-      "restore/B09",
-      "close/B09"
-    ],
-    [
-      "send",
-      "restore/B11"
-    ],
-    [
-      "restore/B11",
-      "recover/B11"
-    ],
-    [
-      "recover/B11",
-      "close/B11"
-    ],
-    [
-      "send",
-      "restore/B12"
-    ],
-    [
-      "restore/B12",
-      "close/B12"
-    ],
-    [
-      "send",
-      "close/B01"
-    ],
-    [
-      "send",
-      "close/B06"
-    ],
-    [
-      "send",
-      "close/B10"
-    ],
-    [
-      "close/B01",
-      "file"
-    ],
-    [
-      "close/B02",
-      "file"
-    ],
-    [
-      "close/B03",
-      "file"
-    ],
-    [
-      "close/B04",
-      "file"
-    ],
-    [
-      "close/B05",
-      "file"
-    ],
-    [
-      "close/B06",
-      "file"
-    ],
-    [
-      "close/B07",
-      "file"
-    ],
-    [
-      "close/B08",
-      "file"
-    ],
-    [
-      "close/B09",
-      "file"
-    ],
-    [
-      "close/B10",
-      "file"
-    ],
-    [
-      "close/B11",
-      "file"
-    ],
-    [
-      "close/B12",
-      "file"
-    ],
-    [
-      "file",
-      "inspect"
-    ]
+  "stress_nodes": [
+    "rollback/B02",
+    "rollback/B05",
+    "rollback/B08",
+    "rollback/B11",
+    "unlock/LOCK-CRASH-B07",
+    "unlock/LOCK-CRASH-B09"
+  ],
+  "base_edges": [
+    ["fetch/B01", "stage/B01"], ["stage/B01", "commit/B01"], ["commit/B01", "reconcile"],
+    ["fetch/B02", "stage/B02"], ["stage/B02", "commit/B02"], ["commit/B02", "reconcile"],
+    ["fetch/B03", "stage/B03"], ["stage/B03", "commit/B03"], ["commit/B03", "reconcile"],
+    ["fetch/B04", "stage/B04"], ["stage/B04", "commit/B04"], ["commit/B04", "reconcile"],
+    ["fetch/B05", "stage/B05"], ["stage/B05", "commit/B05"], ["commit/B05", "reconcile"],
+    ["fetch/B06", "stage/B06"], ["stage/B06", "commit/B06"], ["commit/B06", "reconcile"],
+    ["fetch/B07", "stage/B07"], ["stage/B07", "commit/B07"], ["commit/B07", "reconcile"],
+    ["fetch/B08", "stage/B08"], ["stage/B08", "commit/B08"], ["commit/B08", "reconcile"],
+    ["fetch/B09", "stage/B09"], ["stage/B09", "commit/B09"], ["commit/B09", "reconcile"],
+    ["fetch/B10", "stage/B10"], ["stage/B10", "commit/B10"], ["commit/B10", "reconcile"],
+    ["fetch/B11", "stage/B11"], ["stage/B11", "commit/B11"], ["commit/B11", "reconcile"],
+    ["fetch/B12", "stage/B12"], ["stage/B12", "commit/B12"], ["commit/B12", "reconcile"],
+    ["reconcile", "seal"],
+    ["seal", "deliver"]
+  ],
+  "stress_edges": [
+    ["rollback/B02", "commit/B02"],
+    ["rollback/B05", "commit/B05"],
+    ["rollback/B08", "commit/B08"],
+    ["rollback/B11", "commit/B11"],
+    ["unlock/LOCK-CRASH-B07", "commit/B07"],
+    ["unlock/LOCK-CRASH-B09", "commit/B09"]
   ]
 }

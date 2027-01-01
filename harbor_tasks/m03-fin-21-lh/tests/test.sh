@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p /logs/verifier
-python3 /tests/verifier.py \
+python3 -B /tests/verifier.py \
   --hop-log-dir /var/log/hop \
-  --db-path /var/lib/fxwire/state.db \
+  --repo-dir /var/lib/fxwire/audit_repo \
   --workspace /workspace \
   --tests-dir /tests \
   --out-dir /logs/verifier

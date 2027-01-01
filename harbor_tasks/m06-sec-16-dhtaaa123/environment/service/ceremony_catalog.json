@@ -1,0 +1,48 @@
+{
+  "ceremony_id": "CEREMONY-2026-11",
+  "vault_cluster": "HSM-FIPS-L3-EAST",
+  "ceremony_digest": "FIPS140-CEREMONY-9029",
+  "quorum": {
+    "quorum_required": "3-of-5",
+    "officers_present": 3,
+    "quorum_met": true,
+    "custodians": ["SO-01", "SO-02", "SO-04"]
+  },
+  "firmware": {
+    "fips_level": 3,
+    "firmware_version": "7.8.4-L3",
+    "attestation_valid": true,
+    "hsm_serial": "FIPS3-EAST-9029"
+  },
+  "fault_profile": {
+    "pre_commit_503_shards": ["SHARD-A2", "SHARD-A5"],
+    "post_commit_504_shards": ["SHARD-A4", "SHARD-A6"],
+    "stale_etag_409_shards": ["SHARD-A8"],
+    "stale_lock": {
+      "lock_id": "LOCK-SLOT-1-STALE",
+      "slot": 1,
+      "shard_id": "SHARD-A1",
+      "holder_session": "CEREMONY-2026-10-ORPHAN",
+      "acquired_offset_sec": -7200,
+      "expires_offset_sec": -1800
+    },
+    "active_lock": {
+      "lock_id": "LOCK-SLOT-9-ACTIVE",
+      "slot": 9,
+      "shard_id": null,
+      "holder_session": "FIPS-TAMPER-AUDIT-LIVE",
+      "acquired_offset_sec": -120,
+      "expires_offset_sec": 3600
+    }
+  },
+  "shards": [
+    {"shard_id": "SHARD-A1", "key_label": "root-ca-2026", "attestation_state": "ATTESTED", "weight_bits": 256, "slot": 1},
+    {"shard_id": "SHARD-A2", "key_label": "kms-master-east", "attestation_state": "ATTESTED", "weight_bits": 256, "slot": 2},
+    {"shard_id": "SHARD-A3", "key_label": "legacy-pkcs-09", "attestation_state": "UNVERIFIED_CHECKSUM", "weight_bits": 128, "slot": 3},
+    {"shard_id": "SHARD-A4", "key_label": "signing-prod-01", "attestation_state": "ATTESTED", "weight_bits": 384, "slot": 4},
+    {"shard_id": "SHARD-A5", "key_label": "tls-intermediate-04", "attestation_state": "ATTESTED", "weight_bits": 256, "slot": 5},
+    {"shard_id": "SHARD-A6", "key_label": "vault-unseal-primary", "attestation_state": "ATTESTED", "weight_bits": 512, "slot": 6},
+    {"shard_id": "SHARD-A7", "key_label": "dr-archive-corrupt", "attestation_state": "UNVERIFIED_CHECKSUM", "weight_bits": 256, "slot": 7},
+    {"shard_id": "SHARD-A8", "key_label": "code-sign-release", "attestation_state": "ATTESTED", "weight_bits": 384, "slot": 8}
+  ]
+}

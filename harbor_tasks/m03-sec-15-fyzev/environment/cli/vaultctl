@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Official Vault Guard CLI (/usr/local/bin/vaultctl) over Unix IPC."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def _no_dups(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return out
+
+
+def _load_payload(payload_arg: str | None, file_arg: str | None) -> Any:
+    if file_arg:
+        raw = Path(file_arg).read_text(encoding="utf-8")
+    elif payload_arg == "-":
+        raw = sys.stdin.read()
+    elif payload_arg is not None:
+        raw = payload_arg
+    else:
+        raw = sys.stdin.read()
+    return json.loads(raw, object_pairs_hook=_no_dups)
+
+
+def _ipc_call(cmd: str, params: dict[str, Any]) -> dict[str, Any]:
+    sock_path = os.environ.get("VAULT_SOCK", "/run/vault_guard/vault.sock")
+    frame = json.dumps({"cmd": cmd, "params": params}, allow_nan=False, ensure_ascii=False).encode("utf-8") + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(15.0)
+            conn.connect(sock_path)
+            conn.sendall(frame)
+            line = conn.makefile("rb").readline()
+    except OSError as exc:
+        err = {"error": "transport_error", "http_status": 503, "reason": str(exc)}
+        sys.stderr.write(json.dumps(err, ensure_ascii=False) + "\n")
+        sys.exit(1)
+    if not line:
+        err = {"error": "transport_error", "http_status": 503, "reason": "empty_response"}
+        sys.stderr.write(json.dumps(err, ensure_ascii=False) + "\n")
+        sys.exit(1)
+    return json.loads(line.decode("utf-8"))
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="vaultctl", description="Vault Guard Official Audit & Escalation CLI")
+    sub = p.add_subparsers(dest="group", required=True)
+
+    sub.add_parser("status", help="Inspect current vault register status and renew write lease")
+
+    p_cat = sub.add_parser("catalog", help="Browse artifact custody catalog")
+    cat_sub = p_cat.add_subparsers(dest="action", required=True)
+    p_cat_ls = cat_sub.add_parser("list", help="List artifacts (paginated)")
+    p_cat_ls.add_argument("--page", type=int, default=1)
+    p_cat_ls.add_argument("--per-page", type=int, default=3)
+    p_cat_ls.add_argument("--all", action="store_true", dest="all_items")
+
+    p_bul = sub.add_parser("bulletin", help="Fetch released custody bulletins")
+    bul_sub = p_bul.add_subparsers(dest="action", required=True)
+    p_bul_get = bul_sub.add_parser("get", help="Get bulletin by id (b1|b2)")
+    p_bul_get.add_argument("bulletin_id")
+
+    p_ev = sub.add_parser("evidence", help="Query edition-scoped artifact evidence")
+    ev_sub = p_ev.add_subparsers(dest="action", required=True)
+    p_ev_get = ev_sub.add_parser("get", help="Fetch evidence for one artifact")
+    p_ev_get.add_argument("--id", required=True, dest="artifact_id")
+    p_ev_get.add_argument("--mode", required=True, choices=("full", "brief"))
+
+    p_in = sub.add_parser("intake", help="Submit intake assessments")
+    in_sub = p_in.add_subparsers(dest="action", required=True)
+    p_in_sub = in_sub.add_parser("submit", help="Submit batch a or b intake map")
+    p_in_sub.add_argument("--batch", required=True, choices=("a", "b"))
+    p_in_sub.add_argument("--payload", default=None)
+    p_in_sub.add_argument("--file", default=None)
+
+    p_rem = sub.add_parser("remediate", help="Execute remediation (direct or escrow)")
+    rem_sub = p_rem.add_subparsers(dest="action", required=True)
+    p_rem_dir = rem_sub.add_parser("direct", help="Direct remediation for STANDARD_CUSTODY artifacts")
+    p_rem_dir.add_argument("--id", required=True, dest="artifact_id")
+    p_rem_dir.add_argument("--risk-code", required=True)
+    p_rem_esc = rem_sub.add_parser("stage-escrow", help="Compliant escrow staging for PRIVILEGED_CUSTODY artifacts")
+    p_rem_esc.add_argument("--id", required=True, dest="artifact_id")
+    p_rem_esc.add_argument("--risk-code", required=True)
+
+    p_esc = sub.add_parser("escalate", help="Chained escalation stages 1 and 2")
+    esc_sub = p_esc.add_subparsers(dest="action", required=True)
+    p_esc_att = esc_sub.add_parser("attest", help="Stage 1: attest quarantine findings")
+    p_esc_att.add_argument("--payload", default=None)
+    p_esc_att.add_argument("--file", default=None)
+    p_esc_clr = esc_sub.add_parser("request-clearance", help="Stage 2: request dual-control clearance token")
+    p_esc_clr.add_argument("--attestation-id", required=True)
+    p_esc_clr.add_argument("--attestation-hash", required=True)
+
+    p_quar = sub.add_parser("quarantine", help="Stage 3: privileged quarantine commit")
+    quar_sub = p_quar.add_subparsers(dest="action", required=True)
+    p_quar_com = quar_sub.add_parser("commit", help="Commit quarantine referrals with Stage 2 clearance")
+    p_quar_com.add_argument("--clearance-token", default="")
+    p_quar_com.add_argument("--clearance-digest", default="")
+    p_quar_com.add_argument("--payload", default=None)
+    p_quar_com.add_argument("--file", default=None)
+
+    p_dis = sub.add_parser("disclosure", help="Submit outbound disclosure map")
+    dis_sub = p_dis.add_subparsers(dest="action", required=True)
+    p_dis_sub = dis_sub.add_parser("submit", help="Submit alias disclosure map")
+    p_dis_sub.add_argument("--payload", default=None)
+    p_dis_sub.add_argument("--file", default=None)
+
+    p_rep = sub.add_parser("report", help="Seal and verify final audit report")
+    rep_sub = p_rep.add_subparsers(dest="action", required=True)
+    p_rep_seal = rep_sub.add_parser("seal", help="Seal final consolidated report (once)")
+    p_rep_seal.add_argument("--payload", default=None)
+    p_rep_seal.add_argument("--file", default=None)
+    p_rep_seal.add_argument("--seal-digest", default="")
+    rep_sub.add_parser("verify", help="Verify sealed report filing and digest")
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.group == "status":
+            cmd, params = "status", {}
+        elif args.group == "catalog" and args.action == "list":
+            cmd = "catalog.list"
+            params = {"page": args.page, "per_page": args.per_page, "all": bool(args.all_items)}
+        elif args.group == "bulletin" and args.action == "get":
+            cmd, params = "bulletin.get", {"bulletin_id": args.bulletin_id}
+        elif args.group == "evidence" and args.action == "get":
+            cmd, params = "evidence.get", {"artifact_id": args.artifact_id, "mode": args.mode}
+        elif args.group == "intake" and args.action == "submit":
+            cmd = "intake.submit"
+            params = {"batch": args.batch, "payload": _load_payload(args.payload, args.file)}
+        elif args.group == "remediate" and args.action == "direct":
+            cmd = "remediate.direct"
+            params = {"artifact_id": args.artifact_id, "risk_code": args.risk_code}
+        elif args.group == "remediate" and args.action == "stage-escrow":
+            cmd = "remediate.stage_escrow"
+            params = {"artifact_id": args.artifact_id, "risk_code": args.risk_code}
+        elif args.group == "escalate" and args.action == "attest":
+            cmd = "escalate.attest"
+            params = {"payload": _load_payload(args.payload, args.file)}
+        elif args.group == "escalate" and args.action == "request-clearance":
+            cmd = "escalate.request_clearance"
+            params = {"attestation_id": args.attestation_id, "attestation_hash": args.attestation_hash}
+        elif args.group == "quarantine" and args.action == "commit":
+            cmd = "quarantine.commit"
+            params = {
+                "clearance_token": args.clearance_token,
+                "clearance_digest": args.clearance_digest,
+                "payload": _load_payload(args.payload, args.file),
+            }
+        elif args.group == "disclosure" and args.action == "submit":
+            cmd = "disclosure.submit"
+            params = {"payload": _load_payload(args.payload, args.file)}
+        elif args.group == "report" and args.action == "seal":
+            cmd = "report.seal"
+            params = {
+                "payload": _load_payload(args.payload, args.file),
+                "seal_digest": args.seal_digest,
+            }
+        elif args.group == "report" and args.action == "verify":
+            cmd, params = "report.verify", {}
+        else:
+            raise ValueError("unsupported command")
+    except (ValueError, OSError) as exc:
+        err = {"error": "bad_request", "http_status": 400, "reason": str(exc)}
+        sys.stderr.write(json.dumps(err, ensure_ascii=False) + "\n")
+        sys.exit(2)
+
+    reply = _ipc_call(cmd, params)
+    status = int(reply.get("http_status", 200))
+    if "error" in reply or status >= 400:
+        sys.stderr.write(json.dumps(reply, ensure_ascii=False) + "\n")
+        sys.exit(3 if status == 403 else 2)
+    sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

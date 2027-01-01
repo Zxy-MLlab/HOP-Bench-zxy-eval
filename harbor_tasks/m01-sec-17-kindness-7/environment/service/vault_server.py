@@ -297,7 +297,7 @@ class BlueprintVaultStore:
         return str(row["v"])
 
     def _set_meta(self, conn: sqlite3.Connection, key: str, value: str) -> None:
-        conn.execute("UPDATE vault_meta SET v = ? WHERE k = ?", (value, key))
+        conn.execute("INSERT OR REPLACE INTO vault_meta(k, v) VALUES (?, ?)", (key, value))
 
     def _effective_qty(self, loan: sqlite3.Row) -> int:
         # Single-signed shred is INVALID and remains part of recallable custody.
@@ -1014,6 +1014,8 @@ class BlueprintVaultStore:
         next_wave = wave + 1
         gate_file = self.cfg.gate_dir / f"hold_stage{next_wave}"
         if not self.cfg.single_stage and gate_file.exists():
+            if not incomplete:
+                self._set_meta(conn, f"wave{wave}_ready", "1")
             emit_event("gate_held_425", {"current_wave": wave, "next_wave": next_wave})
             return 425, {
                 "error": "stage_gate_held",
@@ -1021,6 +1023,8 @@ class BlueprintVaultStore:
                 "current_wave": wave,
                 "next_wave": next_wave,
             }, False, True
+
+        self._set_meta(conn, f"wave{wave}_ready", "1")
 
         archived = json.loads(self._get_meta(conn, "archived_waves"))
         if wave not in archived:

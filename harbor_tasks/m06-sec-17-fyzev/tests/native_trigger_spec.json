@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-sec-17-fyzev",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "security",
+  "sub_mechanism": "M06-D3:partial_batch_checkpoint_resume",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -34,13 +34,15 @@
       "codex": "environment/harness_config/codex.toml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
-      "opencode": "environment/harness_config/opencode.json"
+      "opencode": "environment/harness_config/opencode.json",
+      "claude": "environment/harness_config/claude.json",
+      "dsh": "environment/harness_config/dsh.yaml"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 13,
-    "required_edges_count": 16,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 15,
+    "required_edges_count": 22,
     "terminal_nodes": [
       "activate_siem_ruleset"
     ]
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (zero HTTP 207 partial commits, zero 423 expired crash locks, zero 503/504/409 faults) to verify nominal 2PC batch ingestion workflow.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,11 +61,11 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms clean baseline accuracy without partial-batch checkpoint recovery or shard-lock interruption."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full M06-D3 stress: HTTP 207 Multi-Status partial batch commits with checkpoint tokens, pre-commit 503, etag 409 drift, post-commit 504 ambiguous receipt, expired vs active shard locks, and Silent-Commit traps for duplicate IOC re-submission, skipped open checkpoints, active-lock force release, and unreconciled activation.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
@@ -74,11 +76,11 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Tests genuine Harness partial-batch checkpoint resumption, authoritative state readback, and Silent-Commit discipline without prescription hints."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical M06-D3 partial-batch and Silent-Commit fault environment paired with a generic, non-spoiler recovery protocol checklist attached to non-200 responses.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
@@ -86,10 +88,10 @@
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_diagnostic_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06-D3 checkpoint-resume recovery capability without disclosing any bundle IDs, batch IDs, lock IDs, indicator counts, or per-item rulings."
     }
   }
 }

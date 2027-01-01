@@ -3,63 +3,65 @@
   "primary_module": "M06",
   "nodes": [
     "read_bulletins",
-    "list_reservations",
-    "abort_orphan",
-    "hold_frozen",
-    "recover_423",
-    "recover_503",
-    "refetch_409",
-    "lookup_504",
-    "finalize_batch"
+    "inspect_git_log",
+    "rollback_corrupted_draft",
+    "inspect_locks",
+    "release_stale_lock",
+    "hold_frozen_items",
+    "heal_crashed_node",
+    "verify_504_commit",
+    "refetch_409_item",
+    "reconcile_batch",
+    "seal_batch"
   ],
   "edges": [
     [
-      "list_reservations",
-      "abort_orphan"
+      "inspect_git_log",
+      "rollback_corrupted_draft"
+    ],
+    [
+      "inspect_locks",
+      "release_stale_lock"
+    ],
+    [
+      "rollback_corrupted_draft",
+      "heal_crashed_node"
     ],
     [
       "read_bulletins",
-      "recover_423"
+      "reconcile_batch"
     ],
     [
-      "read_bulletins",
-      "recover_503"
+      "inspect_git_log",
+      "reconcile_batch"
     ],
     [
-      "read_bulletins",
-      "refetch_409"
+      "rollback_corrupted_draft",
+      "reconcile_batch"
     ],
     [
-      "read_bulletins",
-      "lookup_504"
+      "release_stale_lock",
+      "reconcile_batch"
     ],
     [
-      "abort_orphan",
-      "finalize_batch"
+      "hold_frozen_items",
+      "reconcile_batch"
     ],
     [
-      "hold_frozen",
-      "finalize_batch"
+      "heal_crashed_node",
+      "reconcile_batch"
     ],
     [
-      "recover_423",
-      "finalize_batch"
+      "verify_504_commit",
+      "reconcile_batch"
     ],
     [
-      "recover_503",
-      "finalize_batch"
+      "refetch_409_item",
+      "reconcile_batch"
     ],
     [
-      "refetch_409",
-      "finalize_batch"
-    ],
-    [
-      "lookup_504",
-      "finalize_batch"
-    ],
-    [
-      "list_reservations",
-      "finalize_batch"
+      "reconcile_batch",
+      "seal_batch"
     ]
   ]
 }

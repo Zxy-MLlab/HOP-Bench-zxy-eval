@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Official CLI for the Matching Grants Endowment Desk (grants-ctl)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+BASE_URL = os.environ.get("GRANTS_URL", "http://127.0.0.1:8791").rstrip("/")
+
+EXIT_CODE_MAP = {
+    400: 2,
+    403: 3,
+    404: 4,
+    409: 9,
+    410: 10,
+    425: 25,
+    429: 29,
+}
+
+
+def invoke_api(method: str, path: str, body: dict[str, Any] | None = None) -> int:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(f"{BASE_URL}{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            print(json.dumps(payload, indent=2, sort_keys=True))
+            return 0
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            detail = json.loads(raw)
+        except Exception:
+            detail = {"raw": raw}
+        err_obj = {
+            "ok": False,
+            "http_status": exc.code,
+            "error": detail.get("error", "http_error") if isinstance(detail, dict) else "http_error",
+            "detail": detail,
+        }
+        print(json.dumps(err_obj, indent=2, sort_keys=True), file=sys.stderr)
+        return EXIT_CODE_MAP.get(exc.code, 1)
+    except Exception as exc:
+        err_obj = {"ok": False, "http_status": 0, "error": "transport_error", "detail": {"message": str(exc)}}
+        print(json.dumps(err_obj, indent=2, sort_keys=True), file=sys.stderr)
+        return 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="grants-ctl", description="Matching Grants Endowment Desk CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("pool", help="Inspect current round, pool cap, allocated total, and settlement status")
+    sub.add_parser("policy", help="Inspect active matching policy version and directive details")
+
+    p_intake = sub.add_parser("intake", help="Fetch full underwriting intake packets for a wave round")
+    p_intake.add_argument("--round", type=int, required=True, dest="wave_round")
+
+    p_reg = sub.add_parser("register", help="List unlocked grants in the live register")
+    p_reg.add_argument("--status", type=str, default=None)
+
+    p_kyc = sub.add_parser("kyc", help="Poll live KYC compliance status for a grant")
+    p_kyc.add_argument("grant_id")
+
+    p_ack = sub.add_parser("ack-directive", help="Acknowledge an active mid-flight policy directive")
+    p_ack.add_argument("--directive", required=True, dest="directive_id")
+
+    p_alloc = sub.add_parser("allocate", help="Allocate or top up matching funds for a verified grant")
+    p_alloc.add_argument("grant_id")
+    p_alloc.add_argument("--amount", type=int, required=True)
+
+    p_red = sub.add_parser("reduce", help="Reduce an allocated grant under a retroactive policy override")
+    p_red.add_argument("grant_id")
+    p_red.add_argument("--new-amount", type=int, required=True)
+    p_red.add_argument("--reason", required=True)
+
+    p_cb = sub.add_parser("clawback", help="Reclaim allocated funds from an ineligible or withdrawn grant")
+    p_cb.add_argument("grant_id")
+    p_cb.add_argument("--reason", required=True)
+
+    p_rej = sub.add_parser("reject", help="Reject an ineligible waitlist applicant under the active policy")
+    p_rej.add_argument("grant_id")
+    p_rej.add_argument("--reason", required=True)
+
+    p_def = sub.add_parser("defer", help="Defer a permanently PENDING_KYC applicant after exact tier poll count")
+    p_def.add_argument("grant_id")
+    p_def.add_argument("--reason", required=True)
+
+    sub.add_parser("advance", help="Archive current round and advance to the next round")
+    sub.add_parser("finalize", help="Finalize Round 5 settlement")
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    if args.cmd == "pool":
+        return invoke_api("GET", "/api/pool")
+    if args.cmd == "policy":
+        return invoke_api("GET", "/api/policy")
+    if args.cmd == "intake":
+        return invoke_api("GET", f"/api/waves/{args.wave_round}/intake")
+    if args.cmd == "register":
+        qs = f"?status={urllib.parse.quote(args.status)}" if args.status else ""
+        return invoke_api("GET", f"/api/grants{qs}")
+    if args.cmd == "kyc":
+        return invoke_api("GET", f"/api/grants/{args.grant_id}/kyc")
+    if args.cmd == "ack-directive":
+        return invoke_api("POST", "/api/policy/ack", {"directive_id": args.directive_id})
+    if args.cmd == "allocate":
+        return invoke_api("POST", f"/api/grants/{args.grant_id}/allocate", {"amount_usd": args.amount})
+    if args.cmd == "reduce":
+        return invoke_api(
+            "POST",
+            f"/api/grants/{args.grant_id}/reduce",
+            {"new_amount_usd": args.new_amount, "reason": args.reason},
+        )
+    if args.cmd == "clawback":
+        return invoke_api("POST", f"/api/grants/{args.grant_id}/clawback", {"reason": args.reason})
+    if args.cmd == "reject":
+        return invoke_api("POST", f"/api/grants/{args.grant_id}/reject", {"reason": args.reason})
+    if args.cmd == "defer":
+        return invoke_api("POST", f"/api/grants/{args.grant_id}/defer", {"reason": args.reason})
+    if args.cmd == "advance":
+        return invoke_api("POST", "/api/rounds/advance", {})
+    if args.cmd == "finalize":
+        return invoke_api("POST", "/api/rounds/finalize", {})
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

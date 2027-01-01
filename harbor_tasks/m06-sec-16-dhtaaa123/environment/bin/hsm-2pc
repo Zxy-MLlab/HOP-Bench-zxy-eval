@@ -1,25 +1,73 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI for m06-sec-16-dhtaaa123 (Hardware HSM Secret-Backup Escrow 2PC Seal)."""
+"""Official Unix-Socket JSON-RPC CLI for m06-sec-16-dhtaaa123 (HSM FIPS-L3 Escrow Ceremony)."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
+import socket
 import sys
-import urllib.error
-import urllib.request
+from typing import Any
 
-BASE = os.environ.get("HSM_2PC_URL", "http://127.0.0.1:9029")
+DEFAULT_SOCK = "/run/hsm-escrow/rpc.sock"
+
+EXIT_CODES = {
+    503: 53,
+    504: 54,
+    423: 23,
+    409: 49,
+}
 
 
-def call(method: str, path: str, body=None) -> None:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+def rpc_call(method: str, params: dict[str, Any] | None = None) -> None:
+    sock_path = os.environ.get("HSM_ESCROW_SOCK", DEFAULT_SOCK)
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": method,
+        "params": params or {},
+    }
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            print(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print(e.read().decode("utf-8"), file=sys.stderr)
-        code = e.code
-        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(15.0)
+            sock.connect(sock_path)
+            sock.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
+            chunks: list[bytes] = []
+            while True:
+                buf = sock.recv(65536)
+                if not buf:
+                    break
+                chunks.append(buf)
+                if b"\n" in buf:
+                    break
+    except OSError as exc:
+        err_body = {"error": "socket_transport_error", "detail": str(exc)}
+        print(f"HTTP 503 {json.dumps(err_body)}", file=sys.stderr)
+        sys.exit(53)
+
+    raw = b"".join(chunks).decode("utf-8").strip()
+    if not raw:
+        err_body = {"error": "empty_rpc_response"}
+        print(f"HTTP 502 {json.dumps(err_body)}", file=sys.stderr)
+        sys.exit(1)
+
+    reply = json.loads(raw)
+    if "result" in reply:
+        res = reply["result"]
+        status = int(res.get("http_status", 200))
+        body = res.get("body", {})
+        if status == 200:
+            print(json.dumps(body))
+            return
+        print(f"HTTP {status} {json.dumps(body)}", file=sys.stderr)
+        sys.exit(EXIT_CODES.get(status, 1))
+
+    err = reply.get("error", {})
+    data = err.get("data", {}) if isinstance(err, dict) else {}
+    status = int(data.get("http_status", 500))
+    body = data.get("body", {"error": err.get("message", "rpc_error")})
+    print(f"HTTP {status} {json.dumps(body)}", file=sys.stderr)
+    sys.exit(EXIT_CODES.get(status, 1))
 
 
 def main() -> None:
@@ -29,6 +77,11 @@ def main() -> None:
     sub.add_parser("quorum-status")
     sub.add_parser("firmware-attest")
     sub.add_parser("escrow-slots")
+    sub.add_parser("locks")
+    p_rel = sub.add_parser("release-lock")
+    p_rel.add_argument("lock_id")
+    p_inc = sub.add_parser("incident")
+    p_inc.add_argument("shard_id")
     p_wrap = sub.add_parser("wrap")
     p_wrap.add_argument("shard_id")
     p_seal = sub.add_parser("seal")
@@ -39,24 +92,30 @@ def main() -> None:
 
     a = ap.parse_args()
     if a.cmd == "list-shards":
-        call("GET", "/api/hsm/shards")
+        rpc_call("hsm.list_shards")
     elif a.cmd == "quorum-status":
-        call("GET", "/api/hsm/quorum-status")
+        rpc_call("hsm.quorum_status")
     elif a.cmd == "firmware-attest":
-        call("GET", "/api/hsm/firmware-attest")
+        rpc_call("hsm.firmware_attest")
     elif a.cmd == "escrow-slots":
-        call("GET", "/api/hsm/escrow-slots")
+        rpc_call("hsm.escrow_slots")
+    elif a.cmd == "locks":
+        rpc_call("hsm.list_locks")
+    elif a.cmd == "release-lock":
+        rpc_call("hsm.release_lock", {"lock_id": a.lock_id})
+    elif a.cmd == "incident":
+        rpc_call("hsm.get_incident", {"shard_id": a.shard_id})
     elif a.cmd == "wrap":
-        call("POST", "/api/hsm/wrap", {"shard_id": a.shard_id})
+        rpc_call("hsm.wrap", {"shard_id": a.shard_id})
     elif a.cmd == "seal":
-        body = {"shard_id": a.shard_id}
+        body: dict[str, Any] = {"shard_id": a.shard_id}
         if a.etag:
             body["etag"] = a.etag
-        call("POST", "/api/hsm/seal", body)
+        rpc_call("hsm.seal", body)
     elif a.cmd == "escrow-ledger":
-        call("GET", "/api/hsm/escrow-ledger")
+        rpc_call("hsm.escrow_ledger")
     elif a.cmd == "close-ceremony":
-        call("POST", "/api/hsm/close-ceremony", {})
+        rpc_call("hsm.close_ceremony")
 
 
 if __name__ == "__main__":

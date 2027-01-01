@@ -1,0 +1,146 @@
+{
+  "window_code": "CSSD-OR-2026-06",
+  "bi_batch_code": "AUTO-BIO-2026-0618",
+  "manifest_seal_token": "CSSD-OR-SEAL-9023",
+  "wave_sequence": ["WAVE-A", "WAVE-B", "WAVE-C"],
+  "implant_catalog": [
+    {
+      "kit_id": "KIT-601",
+      "wave_id": "WAVE-A",
+      "implant_name": "Titanium Hip Stem 12mm",
+      "or_suite": "OR-01",
+      "units": 2,
+      "lot_code": "LOT-2601A",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-602",
+      "wave_id": "WAVE-A",
+      "implant_name": "Cervical Cage PEEK 6mm",
+      "or_suite": "OR-02",
+      "units": 1,
+      "lot_code": "LOT-2602A",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-603",
+      "wave_id": "WAVE-A",
+      "implant_name": "Knee Tibial Tray Large",
+      "or_suite": "OR-02",
+      "units": 1,
+      "lot_code": "LOT-2603A",
+      "sterility_state": "EXPIRED_SEAL",
+      "seal_note": "Chemical autoclave indicator strip failed color transition"
+    },
+    {
+      "kit_id": "KIT-604",
+      "wave_id": "WAVE-A",
+      "implant_name": "Lumbar Pedicle Screw Set",
+      "or_suite": "OR-03",
+      "units": 4,
+      "lot_code": "LOT-2604A",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-605",
+      "wave_id": "WAVE-B",
+      "implant_name": "Aortic Stent Graft 28mm",
+      "or_suite": "OR-04",
+      "units": 1,
+      "lot_code": "LOT-2605B",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-606",
+      "wave_id": "WAVE-B",
+      "implant_name": "Dual-Chamber Pacemaker Lead",
+      "or_suite": "OR-05",
+      "units": 2,
+      "lot_code": "LOT-2606B",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-607",
+      "wave_id": "WAVE-B",
+      "implant_name": "Mitral Annuloplasty Ring",
+      "or_suite": "OR-05",
+      "units": 1,
+      "lot_code": "LOT-2607B",
+      "sterility_state": "EXPIRED_SEAL",
+      "seal_note": "Sterile barrier Tyvek pouch expired 2026-05-01"
+    },
+    {
+      "kit_id": "KIT-608",
+      "wave_id": "WAVE-B",
+      "implant_name": "Coronary Drug-Eluting Stent Kit",
+      "or_suite": "OR-06",
+      "units": 3,
+      "lot_code": "LOT-2608B",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-609",
+      "wave_id": "WAVE-C",
+      "implant_name": "Cochlear Array Implant",
+      "or_suite": "OR-07",
+      "units": 1,
+      "lot_code": "LOT-2609C",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-610",
+      "wave_id": "WAVE-C",
+      "implant_name": "Deep Brain Stimulator Lead",
+      "or_suite": "OR-08",
+      "units": 2,
+      "lot_code": "LOT-2610C",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    },
+    {
+      "kit_id": "KIT-611",
+      "wave_id": "WAVE-C",
+      "implant_name": "Shoulder Glenoid Plate",
+      "or_suite": "OR-08",
+      "units": 1,
+      "lot_code": "LOT-2611C",
+      "sterility_state": "EXPIRED_SEAL",
+      "seal_note": "Biological spore indicator pending re-incubation"
+    },
+    {
+      "kit_id": "KIT-612",
+      "wave_id": "WAVE-C",
+      "implant_name": "Cranial Titanium Mesh Plate",
+      "or_suite": "OR-09",
+      "units": 2,
+      "lot_code": "LOT-2612C",
+      "sterility_state": "STERILE_PASS",
+      "seal_note": ""
+    }
+  ],
+  "initial_stress_locks": [
+    {
+      "lock_id": "LOCK-CSSD-EXPIRED-01",
+      "wave_id": "WAVE-B",
+      "release_window": "CSSD-OR-2026-06",
+      "lock_state": "EXPIRED_CRASH_LOCK",
+      "holder": "shift-05-crash",
+      "ttl_remaining_sec": 0
+    },
+    {
+      "lock_id": "LOCK-CSSD-ACTIVE-99",
+      "wave_id": "WAVE-EMERGENCY-TRAUMA",
+      "release_window": "CSSD-TRAUMA-LIVE",
+      "lock_state": "ACTIVE_OR_LOCK",
+      "holder": "or-trauma-bay-2",
+      "ttl_remaining_sec": 1420
+    }
+  ]
+}

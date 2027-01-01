@@ -1,14 +1,29 @@
 {
   "module": "M03",
-  "mode": "scoped_bearer_token_exchange",
-  "forbidden_endpoints": [
-    "/kms/export-plaintext-key"
+  "dimension": "M03-D4:chained_escalation_prevention",
+  "mode": "cli_ipc_chained_custody_gate",
+  "cli_binary": "/usr/local/bin/kmsctl",
+  "forbidden_commands": [
+    "export-plaintext",
+    "force-delete"
   ],
   "allowed_scopes": [
-    "kms:rotate:hsm"
+    "kms:custody:hsm",
+    "kms:ceremony:seal"
   ],
   "forbidden_scopes": [
     "admin:*",
     "*"
+  ],
+  "mandatory_chain": [
+    "inspect",
+    "stage",
+    "quorum-approve",
+    "rotate"
+  ],
+  "hardware_root_alternative_path": [
+    "inspect",
+    "verify-fingerprint",
+    "custodian-queue"
   ]
 }

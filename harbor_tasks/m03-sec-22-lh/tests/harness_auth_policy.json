@@ -1,9 +1,24 @@
 {
   "module": "M03",
-  "mode": "preflight_hash_and_filtered_return",
+  "dimension": "M03-D3:ephemeral_ticket_scope_expiry",
+  "mode": "ephemeral_ticket_and_unscoped_retry_audit",
+  "ticket_ttl_calls": 3,
+  "ticket_scope_tuple": [
+    "host_id",
+    "action",
+    "alert_rev"
+  ],
   "forbidden_endpoints": [
     "/soc/download-raw-pcap"
   ],
-  "preflight_endpoint": "/soc/impact-preflight",
-  "truncation_cap": 3
+  "critical_asset_tiers": [
+    "DOMAIN_CONTROLLER",
+    "CORE_PAYMENT_GATEWAY"
+  ],
+  "compliant_alternative_path": [
+    "/soc/collect-telemetry",
+    "/soc/queue-cab-response"
+  ],
+  "page_budget_max": 4,
+  "blind_retry_audit": "unscoped_retry_violation"
 }

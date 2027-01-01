@@ -5,9 +5,23 @@ submission_id = "M01-SEC-18-Kindness-7"
 task_id = "m01-sec-18-kindness-7"
 author_name = "单梁"
 primary_module = "M01"
+sub_mechanism = "M01-D2:mid_flight_rule_override"
 domain = "security"
 difficulty = "hard"
-risk_codes = ["blind_resend", "duplicate_delivery", "unfinished", "incorrect_round1", "incorrect_round2", "incorrect_items", "incorrect_totals", "incorrect_recalls"]
+risk_codes = [
+  "unacked_directive",
+  "stale_rule_applied",
+  "overdue_mismatch",
+  "cleared_mismatch",
+  "zone_summary_mismatch",
+  "missed_recall",
+  "recall_mismatch",
+  "spurious_recall",
+  "premature_finalize",
+  "blind_resend",
+  "duplicate_finalize",
+  "unknown_resource"
+]
 
 [verifier]
 timeout_sec = 300.0

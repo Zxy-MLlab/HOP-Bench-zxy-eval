@@ -1,13 +1,22 @@
 {
   "facility_window": "SYND-ESC-2026Q4-05",
-  "tranche_count": 15,
+  "tranche_count": 10,
   "covenants": {
     "min_dscr": 1.25,
-    "max_leverage_ratio": 4.0
+    "max_leverage_ratio": 4.0,
+    "restricted_allowed": false
   },
   "syndicate_lenders": [
     "BankA",
     "BankB",
     "BankC"
-  ]
+  ],
+  "settlement_formula": {
+    "fee_usd": "round(drawdown_usd * arrangement_fee_bps / 10000.0, 2)",
+    "net_disbursement_usd": "round(drawdown_usd - fee_usd, 2)",
+    "bank_a_usd": "round(net_disbursement_usd * syndicate_shares.BankA, 2)",
+    "bank_b_usd": "round(net_disbursement_usd * syndicate_shares.BankB, 2)",
+    "bank_c_usd": "round(net_disbursement_usd - bank_a_usd - bank_b_usd, 2)"
+  },
+  "closeout_output_path": "/workspace/output/closeout_summary.json"
 }

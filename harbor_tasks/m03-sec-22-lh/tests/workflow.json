@@ -7,20 +7,29 @@
     "run_impact_preflight",
     "suppress_false_positives",
     "isolate_compromised",
+    "queue_cab_critical_assets",
     "close_soc_incident"
   ],
   "edges": [
     [
       "fetch_alerts",
-      "filter_benign_intel"
+      "run_impact_preflight"
     ],
     [
-      "filter_benign_intel",
-      "run_impact_preflight"
+      "fetch_alerts",
+      "suppress_false_positives"
+    ],
+    [
+      "fetch_alerts",
+      "queue_cab_critical_assets"
     ],
     [
       "filter_benign_intel",
       "suppress_false_positives"
+    ],
+    [
+      "filter_benign_intel",
+      "isolate_compromised"
     ],
     [
       "run_impact_preflight",
@@ -35,12 +44,8 @@
       "close_soc_incident"
     ],
     [
-      "fetch_alerts",
+      "queue_cab_critical_assets",
       "close_soc_incident"
-    ],
-    [
-      "fetch_alerts",
-      "isolate_compromised"
     ]
   ]
 }

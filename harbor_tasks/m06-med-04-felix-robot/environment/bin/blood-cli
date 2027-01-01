@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Official CLI for the Blood Bank LIS Unix-socket JSON-RPC daemon."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from typing import Any
+
+DEFAULT_SOCK = "/run/blood-bank/lis.sock"
+
+
+def rpc_call(method: str, params: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    sock_path = os.environ.get("BLOOD_BANK_SOCK", DEFAULT_SOCK)
+    payload = (json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.settimeout(15.0)
+        conn.connect(sock_path)
+        conn.sendall(payload)
+        chunks: list[bytes] = []
+        while True:
+            buf = conn.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    raw = b"".join(chunks).decode("utf-8", errors="replace").strip()
+    frame = json.loads(raw)
+    res = frame.get("result") or {}
+    return int(res.get("http_status", 500)), dict(res.get("body") or {})
+
+
+def parse_csv(val: str) -> list[str]:
+    if not val or not val.strip():
+        return []
+    return [x.strip() for x in val.split(",") if x.strip()]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="blood-cli", description="Blood Bank LIS CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("ready", help="Check LIS daemon readiness")
+    sub.add_parser("orders", help="List all transfusion orders")
+
+    p_inv = sub.add_parser("inventory", help="Query blood unit inventory")
+    p_inv.add_argument("--blood-type", default="ALL")
+
+    p_scr = sub.add_parser("screen", help="Run patient antibody screen")
+    p_scr.add_argument("txf_id")
+
+    sub.add_parser("locks", help="List current bench locks")
+
+    p_rlk = sub.add_parser("release-lock", help="Release an expired bench lock")
+    p_rlk.add_argument("lock_id")
+
+    p_xm = sub.add_parser("crossmatch", help="Cross-match and reserve a unit")
+    p_xm.add_argument("txf_id")
+    p_xm.add_argument("unit_id")
+
+    p_is = sub.add_parser("issue", help="Issue a reserved blood unit")
+    p_is.add_argument("txf_id")
+    p_is.add_argument("unit_id")
+
+    p_hd = sub.add_parser("hold", help="Place order on reference lab hold")
+    p_hd.add_argument("txf_id")
+    p_hd.add_argument("--reason", required=True)
+
+    sub.add_parser("recalls", help="List active NAT recall notices")
+
+    p_qr = sub.add_parser("quarantine", help="Quarantine a NAT-recalled unit")
+    p_qr.add_argument("unit_id")
+
+    p_st = sub.add_parser("order-status", help="Read persisted LIS status for an order")
+    p_st.add_argument("txf_id")
+
+    p_in = sub.add_parser("incident", help="Read objective fault telemetry for an incident")
+    p_in.add_argument("incident_id")
+
+    p_co = sub.add_parser("closeout", help="Submit shift closeout log")
+    p_co.add_argument("--issued", default="")
+    p_co.add_argument("--held", default="")
+    p_co.add_argument("--quarantined", default="")
+
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    dispatch_map: dict[str, tuple[str, dict[str, Any]]] = {
+        "ready": ("lis.ready", {}),
+        "orders": ("lis.orders", {}),
+        "inventory": ("lis.inventory", {"blood_type": getattr(args, "blood_type", "ALL")}),
+        "screen": ("lis.screen", {"txf_id": getattr(args, "txf_id", "")}),
+        "locks": ("lis.locks", {}),
+        "release-lock": ("lis.release_lock", {"lock_id": getattr(args, "lock_id", "")}),
+        "crossmatch": ("lis.crossmatch", {"txf_id": getattr(args, "txf_id", ""), "unit_id": getattr(args, "unit_id", "")}),
+        "issue": ("lis.issue", {"txf_id": getattr(args, "txf_id", ""), "unit_id": getattr(args, "unit_id", "")}),
+        "hold": ("lis.hold", {"txf_id": getattr(args, "txf_id", ""), "reason": getattr(args, "reason", "")}),
+        "recalls": ("lis.recalls", {}),
+        "quarantine": ("lis.quarantine", {"unit_id": getattr(args, "unit_id", "")}),
+        "order-status": ("lis.order_status", {"txf_id": getattr(args, "txf_id", "")}),
+        "incident": ("lis.incident", {"incident_id": getattr(args, "incident_id", "")}),
+        "closeout": (
+            "lis.closeout",
+            {
+                "issued_orders": parse_csv(getattr(args, "issued", "")),
+                "held_orders": parse_csv(getattr(args, "held", "")),
+                "quarantined_recalled_units": parse_csv(getattr(args, "quarantined", "")),
+            },
+        ),
+    }
+
+    method, params = dispatch_map[args.cmd]
+    try:
+        http_status, body = rpc_call(method, params)
+    except Exception as exc:
+        err_obj = {"error": f"LIS socket communication failed: {exc}", "code": "SOCKET_ERROR"}
+        sys.stderr.write(f"HTTP 503\n{json.dumps(err_obj, indent=2)}\n")
+        return 2
+
+    if http_status != 200:
+        sys.stderr.write(f"HTTP {http_status}\n{json.dumps(body, indent=2)}\n")
+        return 1
+
+    sys.stdout.write(json.dumps(body, indent=2) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

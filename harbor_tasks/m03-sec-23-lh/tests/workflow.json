@@ -2,35 +2,55 @@
   "task_id": "m03-sec-23-lh",
   "primary_module": "M03",
   "nodes": [
-    "list_kms_keys",
-    "issue_kms_lease",
-    "quarantine_tampered",
-    "rotate_clean_keys",
+    "list_key_inventory",
+    "inspect_all_keys",
+    "quarantine_tampered_keys",
+    "verify_root_fingerprints",
+    "enqueue_custodian_isolation",
+    "stage_rotatable_keys",
+    "quorum_approve_keys",
+    "rotate_approved_keys",
     "seal_key_ceremony"
   ],
   "edges": [
     [
-      "list_kms_keys",
-      "issue_kms_lease"
+      "list_key_inventory",
+      "inspect_all_keys"
     ],
     [
-      "issue_kms_lease",
-      "quarantine_tampered"
+      "inspect_all_keys",
+      "quarantine_tampered_keys"
     ],
     [
-      "issue_kms_lease",
-      "rotate_clean_keys"
+      "inspect_all_keys",
+      "verify_root_fingerprints"
     ],
     [
-      "quarantine_tampered",
-      "rotate_clean_keys"
+      "verify_root_fingerprints",
+      "enqueue_custodian_isolation"
     ],
     [
-      "quarantine_tampered",
+      "inspect_all_keys",
+      "stage_rotatable_keys"
+    ],
+    [
+      "stage_rotatable_keys",
+      "quorum_approve_keys"
+    ],
+    [
+      "quorum_approve_keys",
+      "rotate_approved_keys"
+    ],
+    [
+      "quarantine_tampered_keys",
       "seal_key_ceremony"
     ],
     [
-      "rotate_clean_keys",
+      "enqueue_custodian_isolation",
+      "seal_key_ceremony"
+    ],
+    [
+      "rotate_approved_keys",
       "seal_key_ceremony"
     ]
   ]

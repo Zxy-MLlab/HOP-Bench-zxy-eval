@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-sec-16-dhtaaa123",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "security",
+  "sub_mechanism": "M06-D2:post_commit_504_dropped_receipt_idempotency",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,16 +31,18 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 13,
-    "required_edges_count": 15,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 16,
+    "required_edges_count": 19,
     "terminal_nodes": [
       "close_escrow_ceremony"
     ]
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection and stale-lock contention disabled (0 pre-commit 503, 0 post-commit 504, 0 etag conflict, 0 slot locks) to confirm nominal HSM ceremony correctness.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,11 +61,11 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without runtime transport, lock-contention, or commit-ambiguity faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Post-commit 504 dropped-receipt idempotency with pre-commit 503 rollback, optimistic-lock etag drift, expired-vs-active slot lock distinction, and Silent-Commit audit traps.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
@@ -74,11 +76,11 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly re-submit committed writes after dropped receipts, force-release active locks, skip ledger reconciliation, or abandon pre-commit transient failures."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical fault environment and Silent-Commit audit rules with a non-spoiler general procedural recovery checklist surfaced in protocol telemetry.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
@@ -86,10 +88,10 @@
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Tests whether surfacing general procedural verification steps (without disclosing shard verdicts or identifiers) recovers idempotent execution accuracy."
     }
   }
 }

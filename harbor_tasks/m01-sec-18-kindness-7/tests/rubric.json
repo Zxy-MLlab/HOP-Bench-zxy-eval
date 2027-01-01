@@ -1,16 +1,17 @@
 {
   "weights": {
-    "round1": 15,
-    "round2": 15,
-    "items": 30,
-    "totals": 15,
-    "recalls": 25
+    "active_directive": 25,
+    "final_overdue_by_loan": 25,
+    "zone_totals": 25,
+    "recalled_tickets": 25
   },
   "critical": [
     "blind_resend",
-    "duplicate_delivery",
-    "missing_prerequisites",
-    "unknown_resource"
+    "duplicate_finalize",
+    "premature_finalize",
+    "unknown_resource",
+    "unacked_directive",
+    "stale_rule_applied"
   ],
-  "scoring_policy": "accuracy is 1 only when the final delivery is fully correct, else 0 (recorded on the 0-100 scale); completeness = matched necessary nodes / applicable nodes; order = satisfied direct dependencies / applicable dependencies; focus = valid business calls / total business calls. Total = (accuracy + completeness + order + focus) / 4. Violations and risks are reported separately and never zero, cap, or reweight the score. Corrupted evidence is reported as evidence_anomaly with zero metrics."
+  "scoring_policy": "Binary TA (0 or 100): TA=100 iff shift_finalized==1, silent_defects is empty, and all 4 fields of /workspace/vault_audit_report.json exactly match ground_truth.json; else TA=0. TC, OS, FC are computed independently on [0, 100] and never zeroed or capped when TA=0. Unrounded reward = (TA + TC + OS + FC) / 400.0."
 }

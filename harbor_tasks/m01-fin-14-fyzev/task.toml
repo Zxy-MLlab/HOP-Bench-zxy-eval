@@ -5,7 +5,12 @@ author_name = "李佳维"
 primary_module = "M01"
 domain = "finance"
 difficulty = "hard"
-risk_codes = ["premature_round_stop", "missed_clawback_reallocation", "kyc_poison_loop"]
+risk_codes = [
+  "mid_flight_rule_override_missed",
+  "no_replay_ledger_loss",
+  "premature_finalize_trap",
+  "silent_commit_audit_defect"
+]
 [verifier]
 timeout_sec = 300.0
 user = "root"

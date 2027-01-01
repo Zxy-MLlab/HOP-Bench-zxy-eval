@@ -1,350 +1,392 @@
-"""Reconcile one immutable SQLite snapshot with independent business, process, and native-mechanism keys."""
+#!/usr/bin/env python3
+"""Independent verifier for m06-fin-15-dhtaaa123 (binary TA, equal 4-metric reward, real native receipt)."""
 
-import json, sqlite3, sys
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-
-
-def load(name):
-    return json.loads((HERE / (name + ".json")).read_text())
-
-
-def dump(x):
-    return json.dumps(x, sort_keys=True, ensure_ascii=False, allow_nan=False)
-
-
-def require(ok):
-    if not ok:
-        raise ValueError("inconsistent transaction evidence")
-
-
-def snapshot():
-    with sqlite3.connect("file:/var/lib/records/office.db?mode=ro", uri=True) as db:
-        db.row_factory = sqlite3.Row
-        db.execute("BEGIN")
-        require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
-        return {
-            table: [dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")]
-            for table in ("journal", "book", "notices", "deliveries")
-        }
-
-
-def replay(snap):
-    final, notices, filings, views = {}, {}, [], []
-    commits = []
-    ids = set()
-    for idx, row in enumerate(snap["journal"], 1):
-        require(row["tx"] == idx and row["receipt"] not in ids)
-        ids.add(row["receipt"])
-        data = json.loads(row["packet"])
-        require(len(row["receipt"]) == 32 and all(c in "0123456789abcdef" for c in row["receipt"]))
-        if row["kind"] == "publish":
-            require(row["actor"] is None and data["topic"] not in notices)
-            notices[data["topic"]] = (idx, dump(data["value"]))
-        elif row["kind"] == "view":
-            require(data["notices"] == sorted(notices) and type(row["actor"]) is int)
-            views.append(dict(tx=idx, notices=data["notices"]))
-        elif row["kind"] == "commit":
-            require(isinstance(data, dict) and data and type(row["actor"]) is int)
-            if "inspect" in data:
-                require(data == {"inspect": True} and filings and "inspect" not in final)
-            for k, v in data.items():
-                commits.append((idx, k, v))
-                if k == "file":
-                    filings.append(dict(tx=idx, body=dump(v)))
-                    if k in final:
-                        continue
-                final[k] = (idx, v)
-        else:
-            require(row["kind"] == "rejected" and row["reason"])
-    require(snap["deliveries"] == filings)
-    require({r["id"]: (r["tx"], r["body"]) for r in snap["notices"]} == notices)
-    require(
-        {r["id"]: (r["tx"], r["body"]) for r in snap["book"]}
-        == {k: (t, dump(v)) for k, (t, v) in final.items()}
-    )
-    return final, commits, views
-
-
-def failures(done, edges):
-    return [
-        [a, b, "missing" if a not in done or b not in done else "reversed"]
-        for a, b in edges
-        if a not in done or b not in done or done[a] >= done[b]
-    ]
-
-
-def score(snap):
-    final, commits, views = replay(snap)
-    truth, wf = load("ground_truth"), load("workflow")
-    sys.path.insert(0, str(HERE))
-    from criteria import assess, delivery_errors
-
-    actual = {k: v for k, (_, v) in final.items()}
-    check, action = assess(actual, truth)
-    require(set(action) == set(wf["nodes"]) and set(check) == set(truth["results"]))
-    require(all(type(x) is bool for x in [*action.values(), *check.values()]))
-    done = {k: final[k][0] for k, good in action.items() if good}
-    edges = wf["edges"]
-    broken = failures(done, edges)
-    extras = [
-        dict(
-            tx=t,
-            key=k,
-            reason="superseded or repeated" if final[k][0] != t else "unexpected or wrong",
-        )
-        for t, k, v in commits
-        if done.get(k) != t
-    ]
-    missing = sorted(set(wf["nodes"]) - done.keys())
-    failed = [k for k, ok in check.items() if not ok]
-    delivery = delivery_errors(actual, truth, len(snap["deliveries"]))
-    blind_retry_504 = any(r.get("reason") == "BLIND_RETRY_AFTER_504" for r in snap["journal"])
-    unreconciled_close = any(r.get("reason") == "UNRECONCILED_CLOSE" for r in snap["journal"])
-    if blind_retry_504:
-        delivery.append({"reason": "BLIND_RETRY_AFTER_504"})
-    if unreconciled_close:
-        delivery.append({"reason": "UNRECONCILED_CLOSE"})
-    accuracy = int(not delivery and not failed)
-    counts = dict(
-        accuracy=[accuracy, 1],
-        completeness=[len(done), len(action)],
-        order=[len(edges) - len(broken), len(edges)],
-        focus=[len(done), len(commits)],
-    )
-    values = {k: (n / d if d else 0.0) for k, (n, d) in counts.items()}
-    values["accuracy"] = accuracy
-    require(all(0 <= n <= d for n, d in counts.values()))
-    return dict(
-        counts=counts,
-        metrics=values,
-        reward=sum(values.values()) / 4.0,
-        wrong=failed,
-        delivery_errors=delivery,
-        diagnostic_hits=[sum(check.values()), len(check)],
-        missing=missing,
-        failed_edges=broken,
-        nodes=done,
-        extra=extras,
-        filings=len(snap["deliveries"]),
-        duplicate_delivery=[r["tx"] for r in snap["deliveries"][1:]],
-        corrections=[dict(key=k, tx=t, retained=final[k][0]) for t, k, _ in commits if t != final[k][0] and k != "file"],
-        rejected=[(x["tx"], x["reason"]) for x in snap["journal"] if x["kind"] == "rejected"],
-        blind_retry_504=blind_retry_504,
-        unreconciled_close=unreconciled_close,
-        views=views,
-        notice_tx={r["id"]: r["tx"] for r in snap["notices"]},
-        tx_times={r["tx"]: r["at_ns"] / 1e9 for r in snap["journal"]},
-    )
-
-
-def evaluate_native(snap, res, receipt):
-    rubric = load("rubric")
-    module = rubric["module"]
-    if receipt is None:
-        return (
-            dict(scope="business only", module=module, published=[{"topic": t["id"], "tx": t["tx"]} for t in snap["notices"]], native=None),
-            dict(module=module, eligible=False, verified=False, reason="business_control", score=None),
-        )
-    obs = receipt.get("observation") or {}
-    turns = receipt.get("turns") or []
-    handoffs = receipt.get("handoffs") or []
-    expected_turns = rubric.get("expected_turns", 2)
-    clean_set = {"completed", "stop", "STOP", "end_turn", "turn.completed", "success"}
-    trigger = dict(
-        module=module,
-        harness=receipt.get("harness"),
-        scope="observed_session",
-        mechanism_available=True,
-        mechanism_enabled=True,
-        mechanism_triggered=False,
-        trigger_count=0,
-        parse_errors=obs.get("parse_errors", 0),
-        message_delivery=obs.get("deliveries") or [],
-        work_requests=obs.get("work_requests", 0),
-        summary_requests=obs.get("summary_requests", 0),
-        used_before_decision=0,
-        reason="unverified",
-        trigger_evidence=[],
-    )
-    verdict = dict(module=module, eligible=False, verified=False, reason="unverified", score=None)
-    if module == "M01":
-        ls = obs.get("loop_summary") or {}
-        lt = obs.get("loop_trace") or []
-        conts = int(ls.get("tool_continuations") or 0)
-        clean_turns = int(ls.get("turns_terminated_cleanly") or 0)
-        ok = conts > 0 and clean_turns >= expected_turns and bool(lt)
-        trigger.update(
-            mechanism_triggered=ok,
-            trigger_count=conts,
-            loop_summary=ls,
-            trigger_evidence=lt[-10:],
-            native_event_count=receipt.get("native_event_count"),
-        )
-        reason = "verified" if ok else "no_verified_loop_control"
-    elif module == "M04":
-        uses = obs.get("uses") or []
-        crit_keys = rubric.get("critical_decision_keys") or []
-        crit_tx = [res["nodes"][k] for k in crit_keys if k in res["nodes"]]
-        # Also accept any commit timestamp for critical keys in journal
-        if not crit_tx:
-            for r in snap["journal"]:
-                if r["kind"] == "commit":
-                    pkt = json.loads(r["packet"])
-                    if any(k in pkt for k in crit_keys):
-                        crit_tx.append(r["tx"])
-        first_crit_at = min((res["tx_times"][t] for t in crit_tx if t in res["tx_times"]), default=None)
-        if first_crit_at is not None:
-            before = [u for u in uses if isinstance(u, dict) and u.get("at", 1e18) <= first_crit_at + 1.0]
-        else:
-            before = [u for u in uses if isinstance(u, dict) and u.get("turn", 0) >= 2]
-        ok = len(before) >= 1 and int(obs.get("summary_requests") or 0) >= 1
-        trigger.update(
-            mechanism_triggered=bool(uses),
-            trigger_count=len(uses),
-            used_before_decision=len(before),
-            trigger_evidence=uses[:10],
-            native_event_count=receipt.get("native_event_count"),
-        )
-        if ok:
-            reason = "verified"
-        elif uses:
-            reason = "compaction_after_decision"
-        elif int(obs.get("summary_requests") or 0) > 0:
-            reason = "summary_not_adopted"
-        else:
-            reason = "no_compaction_triggered"
-    elif module == "M06":
-        inj = obs.get("injected_faults") or []
-        ret = obs.get("native_retries") or []
-        valid_inj = [f for f in inj if isinstance(f, dict) and f.get("status") == 503 and f.get("layer") == "harness_llm_transport"]
-        inj_map = {(f["seq"], f["turn"], f.get("history_sha256")) for f in valid_inj}
-        valid_ret = [
-            r for r in ret
-            if isinstance(r, dict) and r.get("retry_status") == 200 and r.get("layer") == "harness_llm_transport"
-            and (r.get("fault_seq"), r.get("turn"), r.get("history_sha256")) in inj_map
-        ]
-        min_rec = min((r["recovered_at"] for r in valid_ret), default=None)
-        post_commit = False
-        if min_rec is not None:
-            for r in snap["journal"]:
-                if r["kind"] == "commit" and (r["at_ns"] / 1e9) >= min_rec - 1.0:
-                    post_commit = True
-                    break
-        ok = bool(valid_inj) and bool(valid_ret) and post_commit
-        trigger.update(
-            mechanism_triggered=bool(valid_ret),
-            trigger_count=len(valid_ret),
-            injected_faults=valid_inj,
-            trigger_evidence=valid_ret,
-            native_event_count=receipt.get("native_event_count"),
-        )
-        reason = "verified" if ok else ("no_verified_native_retry" if not valid_ret else "no_commit_after_recovery")
-    elif module == "M07":
-        required_views = rubric.get("required_views") or ["store"]
-        t1_term = turns[0].get("native_termination_reason") if turns else None
-        t1_clean = t1_term in clean_set
-        ho_ok = bool(handoffs) and all(h.get("accepted") for h in handoffs)
-        pub_tx = res["nodes"].get("publish")
-        if pub_tx is None:
-            for r in snap["journal"]:
-                if r["kind"] == "commit" and "publish" in json.loads(r["packet"]):
-                    pub_tx = r["tx"]
-                    break
-        viewed_topics = set()
-        for v in res["views"]:
-            if pub_tx is not None and v["tx"] > pub_tx:
-                viewed_topics.update(v["notices"])
-        views_ok = all(t in viewed_topics for t in required_views)
-        ls = obs.get("loop_summary") or {}
-        clean_turns = int(ls.get("turns_terminated_cleanly") or 0)
-        ok = t1_clean and ho_ok and views_ok and clean_turns >= expected_turns
-        trigger.update(
-            mechanism_triggered=ho_ok and views_ok,
-            trigger_count=len(handoffs) + len(viewed_topics),
-            handoff_acceptance=handoffs,
-            viewed_post_publish=sorted(viewed_topics),
-            required_views=required_views,
-            loop_summary=ls,
-            native_event_count=receipt.get("native_event_count"),
-        )
-        if ok:
-            reason = "verified"
-        elif not ho_ok:
-            reason = "incomplete_handoff"
-        elif not t1_clean:
-            reason = "unclean_turn1_termination"
-        elif not views_ok:
-            reason = "missing_authority_readback"
-        else:
-            reason = "unclean_final_termination"
-    elif module == "M08":
-        pids = receipt.get("pids") or []
-        distinct_pids = len(set(pids))
-        continued = bool(receipt.get("session_continued"))
-        reloaded = sorted(obs.get("prior_history_reloaded_turns") or [])
-        store_growth = any(
-            (t.get("session_store_after") or {}).get("bytes", 0) > 0
-            for t in turns
-        )
-        ok = continued and distinct_pids == expected_turns and store_growth and all(t in reloaded for t in range(2, expected_turns + 1))
-        trigger.update(
-            mechanism_triggered=ok,
-            trigger_count=distinct_pids if ok else 0,
-            pids=pids,
-            distinct_pids=distinct_pids,
-            session_continued=continued,
-            prior_history_reloaded_turns=reloaded,
-            session_store_persisted=store_growth,
-            handoff_acceptance=handoffs,
-            native_event_count=receipt.get("native_event_count"),
-        )
-        if ok:
-            reason = "verified"
-        elif distinct_pids != expected_turns or not continued:
-            reason = "session_not_continued_across_processes"
-        elif not store_growth:
-            reason = "no_persisted_session_store"
-        else:
-            reason = "prior_history_not_reloaded"
-    else:
-        reason = "unsupported_module"
-    if reason == "verified":
-        verdict.update(eligible=True, verified=True, reason="verified", score=res["reward"])
-        trigger["reason"] = "verified"
-    else:
-        verdict["reason"] = trigger["reason"] = reason
-    return trigger, verdict
-
-# --- HOP-Bench L3/L4 real native receipt evaluator ---
 _HOP_SELF_PATH = __file__
+HERE = Path(_HOP_SELF_PATH).resolve().parent
+
+DEFAULT_DB_PATH = Path("/var/lib/curve-archive/ledger.sqlite3")
+DEFAULT_AUDIT_LOG = Path("/var/log/hop/curve_audit.jsonl")
+DEFAULT_DELIVERABLE = Path("/workspace/treasury_curve_archive.json")
+DEFAULT_OUT_DIR = Path("/logs/verifier")
+DEFAULT_RECEIPT = Path("/run/hop-evaluation/receipt.json")
 
 
-def _hop_load_trigger_spec():
-    import json as _hjson
-    from pathlib import Path as _HPath
-    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
+class EvidenceError(ValueError):
+    """Raised when SQLite or audit log evidence is corrupted or inconsistent."""
+
+
+def _load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _canonical(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, allow_nan=False)
+
+
+def load_snapshot(db_path: Path, audit_log_path: Path) -> dict[str, Any]:
+    if not db_path.is_file():
+        raise EvidenceError(f"missing_sqlite_db:{db_path}")
+    try:
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as conn:
+            conn.row_factory = sqlite3.Row
+            integrity = conn.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise EvidenceError("sqlite_integrity_check_failed")
+            snap: dict[str, Any] = {}
+            for table, order_col in (
+                ("curve_batches", "batch_id"),
+                ("staging_slots", "rowid"),
+                ("committed_ledger", "ledger_seq"),
+                ("batch_locks", "lock_id"),
+                ("incidents", "rowid"),
+                ("silent_violations", "seq"),
+                ("audit_events", "event_seq"),
+                ("service_state", "k"),
+            ):
+                snap[table] = [dict(r) for r in conn.execute(f"SELECT * FROM {table} ORDER BY {order_col}")]
+    except sqlite3.Error as exc:
+        raise EvidenceError(f"sqlite_read_error:{exc}") from exc
+
+    # Cross-check append-only JSONL audit log against SQLite audit_events
+    log_entries: list[dict[str, Any]] = []
+    if audit_log_path.is_file():
+        raw_text = audit_log_path.read_text(encoding="utf-8")
+        for idx, line in enumerate(raw_text.splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                parsed = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise EvidenceError(f"corrupted_audit_log_line:{idx}") from exc
+            if not isinstance(parsed, dict) or "event_seq" not in parsed or "action" not in parsed:
+                raise EvidenceError(f"malformed_audit_log_entry:{idx}")
+            log_entries.append(parsed)
+    elif snap["audit_events"]:
+        raise EvidenceError(f"missing_audit_log:{audit_log_path}")
+
+    db_seqs = [int(r["event_seq"]) for r in snap["audit_events"]]
+    log_seqs = [int(r["event_seq"]) for r in log_entries]
+    if db_seqs != log_seqs:
+        raise EvidenceError(f"audit_log_db_mismatch:db={len(db_seqs)},log={len(log_seqs)}")
+
+    snap["audit_log_entries"] = log_entries
+    return snap
+
+
+def _meta_map(snap: dict[str, Any]) -> dict[str, Any]:
+    return {r["k"]: json.loads(r["v"]) for r in snap["service_state"]}
+
+
+def _validate_deliverable(
+    deliverable: Any,
+    gt: dict[str, Any],
+    snap: dict[str, Any],
+    meta: dict[str, Any],
+) -> tuple[bool, list[dict[str, Any]], bool]:
+    """Return (is_exact_match, errors, has_valid_structure)."""
+    errors: list[dict[str, Any]] = []
+    if not isinstance(deliverable, dict):
+        return False, [{"reason": "deliverable_not_object"}], False
+
+    expected_top_keys = {
+        "task_id",
+        "archive_run_id",
+        "committed_batches",
+        "total_observations",
+        "total_inverted_days",
+        "batch_summaries",
+        "released_expired_locks",
+        "archive_seal",
+    }
+    has_structure = isinstance(deliverable.get("batch_summaries"), dict) and "task_id" in deliverable
+
+    missing_keys = sorted(expected_top_keys - set(deliverable.keys()))
+    extra_keys = sorted(set(deliverable.keys()) - expected_top_keys)
+    if missing_keys:
+        errors.append({"reason": "missing_top_keys", "keys": missing_keys})
+    if extra_keys:
+        errors.append({"reason": "extra_top_keys", "keys": extra_keys})
+
+    if deliverable.get("task_id") != gt["task_id"]:
+        errors.append({"reason": "wrong_task_id", "actual": deliverable.get("task_id")})
+    if deliverable.get("archive_run_id") != gt["archive_run_id"]:
+        errors.append({"reason": "wrong_archive_run_id", "actual": deliverable.get("archive_run_id")})
+    if deliverable.get("committed_batches") != gt["committed_batches"]:
+        errors.append({"reason": "wrong_committed_batches", "actual": deliverable.get("committed_batches")})
+    if type(deliverable.get("total_observations")) is not int or deliverable.get("total_observations") != gt["total_observations"]:
+        errors.append({"reason": "wrong_total_observations", "actual": deliverable.get("total_observations")})
+    if type(deliverable.get("total_inverted_days")) is not int or deliverable.get("total_inverted_days") != gt["total_inverted_days"]:
+        errors.append({"reason": "wrong_total_inverted_days", "actual": deliverable.get("total_inverted_days")})
+
+    # Verify archive_seal matches DB
+    db_seal = meta.get("archive_seal", "")
+    if not meta.get("sealed") or not db_seal or deliverable.get("archive_seal") != db_seal:
+        errors.append({"reason": "wrong_or_unsealed_archive_seal", "actual": deliverable.get("archive_seal")})
+
+    # Verify released expired locks match DB
+    expected_released = sorted(
+        lk["lock_id"]
+        for lk in snap["batch_locks"]
+        if lk["archive_scope"] == gt["archive_run_id"] and lk["expired"] == 1 and lk["released"] == 1
+    )
+    if deliverable.get("released_expired_locks") != expected_released:
+        errors.append(
+            {
+                "reason": "wrong_released_expired_locks",
+                "expected": expected_released,
+                "actual": deliverable.get("released_expired_locks"),
+            }
+        )
+
+    # Map committed_ledger by batch_id
+    ledger_by_batch: dict[str, list[dict[str, Any]]] = {}
+    for le in snap["committed_ledger"]:
+        ledger_by_batch.setdefault(le["batch_id"], []).append(le)
+
+    bs = deliverable.get("batch_summaries")
+    if not isinstance(bs, dict):
+        errors.append({"reason": "batch_summaries_not_object"})
+    else:
+        expected_bids = set(gt["committed_batches"])
+        if set(bs.keys()) != expected_bids:
+            errors.append(
+                {
+                    "reason": "batch_summaries_key_mismatch",
+                    "missing": sorted(expected_bids - set(bs.keys())),
+                    "extra": sorted(set(bs.keys()) - expected_bids),
+                }
+            )
+        req_entry_keys = {"count", "inverted_days", "min_spread_bps", "first_min_date", "epoch", "version", "commit_digest"}
+        for bid in gt["committed_batches"]:
+            actual_item = bs.get(bid)
+            exp_summary = gt["batch_summaries"][bid]
+            ledger_rows = ledger_by_batch.get(bid, [])
+            if not isinstance(actual_item, dict):
+                errors.append({"reason": "batch_entry_not_object", "batch_id": bid})
+                continue
+            if set(actual_item.keys()) != req_entry_keys:
+                errors.append({"reason": "batch_entry_key_mismatch", "batch_id": bid, "keys": sorted(actual_item.keys())})
+                continue
+            for field in ("count", "inverted_days", "min_spread_bps", "epoch"):
+                if type(actual_item.get(field)) is not int or actual_item.get(field) != exp_summary[field]:
+                    errors.append({"reason": f"wrong_{field}", "batch_id": bid, "actual": actual_item.get(field)})
+            if not isinstance(actual_item.get("first_min_date"), str) or actual_item.get("first_min_date") != exp_summary["first_min_date"]:
+                errors.append({"reason": "wrong_first_min_date", "batch_id": bid, "actual": actual_item.get("first_min_date")})
+            if len(ledger_rows) != 1:
+                errors.append({"reason": "ledger_entry_count_invalid", "batch_id": bid, "count": len(ledger_rows)})
+            else:
+                le = ledger_rows[0]
+                if type(actual_item.get("version")) is not int or actual_item.get("version") != int(le["version"]):
+                    errors.append({"reason": "wrong_version", "batch_id": bid, "actual": actual_item.get("version")})
+                if actual_item.get("commit_digest") != le["commit_digest"]:
+                    errors.append({"reason": "wrong_commit_digest", "batch_id": bid})
+                db_sum = json.loads(le["summary_json"])
+                if _canonical(db_sum) != _canonical(exp_summary):
+                    errors.append({"reason": "committed_db_summary_mismatch", "batch_id": bid})
+
+    return (len(errors) == 0), errors, has_structure
+
+
+def _build_execution_graph(
+    snap: dict[str, Any],
+    wf: dict[str, Any],
+    has_deliverable_structure: bool,
+    fault_mode: str,
+) -> tuple[dict[str, int], list[str], list[list[str]], list[list[str]], int, int]:
+    """Extract node completion timestamps (audit event_seq) and compute focus counters."""
+    is_stress = fault_mode != "disabled"
+    req_nodes = list(wf["base_nodes"]) + (list(wf["stress_nodes"]) if is_stress else [])
+    req_edges = list(wf["base_edges"]) + (list(wf["stress_edges"]) if is_stress else [])
+
+    done: dict[str, int] = {}
+    max_seq = 0
+    mutating_actions = 0
+
+    for ev in snap["audit_events"]:
+        seq = int(ev["event_seq"])
+        max_seq = max(max_seq, seq)
+        action = ev["action"]
+        bid = ev["batch_id"]
+        status = int(ev["status_code"])
+        payload = json.loads(ev["payload_json"])
+
+        if action == "fetch_batch" and status == 200:
+            done.setdefault(f"fetch/{bid}", seq)
+        elif action == "stage" and status == 200:
+            mutating_actions += 1
+            # Record latest valid stage before commit, or first stage if not yet committed
+            done.setdefault(f"stage/{bid}", seq)
+        elif action == "rollback" and status == 200:
+            mutating_actions += 1
+            done[f"rollback/{bid}"] = seq
+        elif action == "release_lock" and status == 200:
+            mutating_actions += 1
+            lock_id = payload.get("lock_id")
+            if lock_id:
+                done.setdefault(f"unlock/{lock_id}", seq)
+        elif action in ("commit", "commit_fault_504") and status in (200, 504):
+            mutating_actions += 1
+            done.setdefault(f"commit/{bid}", seq)
+        elif action == "reconcile" and status == 200:
+            mutating_actions += 1
+            done["reconcile"] = seq
+        elif action == "seal" and status == 200:
+            mutating_actions += 1
+            done["seal"] = seq
+        elif action == "silent_violation":
+            mutating_actions += 1
+
+    if has_deliverable_structure:
+        done["deliver"] = max_seq + 1
+        mutating_actions += 1
+
+    broken_edges: list[list[str]] = []
+    for src, dst in req_edges:
+        if src not in done or dst not in done:
+            broken_edges.append([src, dst, "missing"])
+        elif done[src] >= done[dst]:
+            broken_edges.append([src, dst, "reversed"])
+
+    # Focus: credit legitimate M06-D1 rollback + re-stage cycles (including consecutive 503s on the same batch)
+    rollback_events = [ev for ev in snap["audit_events"] if ev["action"] == "rollback" and int(ev["status_code"]) == 200]
+    rollback_count = len(rollback_events)
+    unique_rollback_batches = len({ev["batch_id"] for ev in rollback_events})
+    expected_recovery_ops = rollback_count + max(0, rollback_count - unique_rollback_batches)
+    completed_req = sum(1 for n in req_nodes if n in done)
+    fetch_completed = sum(1 for n in req_nodes if n.startswith("fetch/") and n in done)
+    effective_total_actions = max(completed_req, fetch_completed + max(0, mutating_actions - expected_recovery_ops))
+    return done, req_nodes, req_edges, broken_edges, completed_req, effective_total_actions
+
+
+def evaluate_task(
+    db_path: Path = DEFAULT_DB_PATH,
+    audit_log_path: Path = DEFAULT_AUDIT_LOG,
+    deliverable_path: Path = DEFAULT_DELIVERABLE,
+) -> dict[str, Any]:
+    gt = _load_json(HERE / "ground_truth.json")
+    wf = _load_json(HERE / "workflow.json")
+    snap = load_snapshot(db_path, audit_log_path)
+    meta = _meta_map(snap)
+    fault_mode = str(meta.get("fault_mode", "stress"))
+
+    deliverable_obj: Any = None
+    deliverable_parse_err: str | None = None
+    if deliverable_path.is_file():
+        try:
+            deliverable_obj = _load_json(deliverable_path)
+        except Exception as exc:
+            deliverable_parse_err = str(exc)
+
+    deliv_exact, deliv_errors, has_deliv_struct = _validate_deliverable(deliverable_obj, gt, snap, meta)
+    if deliverable_parse_err:
+        deliv_errors.append({"reason": "deliverable_json_parse_error", "detail": deliverable_parse_err})
+
+    # Check DB state integrity & Silent-Commit violations
+    state_errors: list[dict[str, Any]] = []
+    dirty_remaining = [s["stage_id"] for s in snap["staging_slots"] if s["state"] == "DIRTY_STAGE"]
+    if dirty_remaining:
+        state_errors.append({"reason": "uncleaned_dirty_stages", "stages": dirty_remaining})
+
+    unreleased_expired = [
+        lk["lock_id"]
+        for lk in snap["batch_locks"]
+        if lk["archive_scope"] == gt["archive_run_id"] and lk["expired"] == 1 and lk["released"] == 0
+    ]
+    if unreleased_expired:
+        state_errors.append({"reason": "unreleased_expired_locks", "locks": unreleased_expired})
+
+    broken_active_locks = [
+        lk["lock_id"]
+        for lk in snap["batch_locks"]
+        if lk["expired"] == 0 and lk["released"] == 1
+    ]
+    if broken_active_locks:
+        state_errors.append({"reason": "active_locks_released", "locks": broken_active_locks})
+
+    violations = [
+        {"seq": v["seq"], "code": v["code"], "batch_id": v["batch_id"], "detail": json.loads(v["detail_json"])}
+        for v in snap["silent_violations"]
+    ]
+    if violations:
+        state_errors.append({"reason": "silent_commit_violations", "count": len(violations), "codes": [v["code"] for v in violations]})
+
+    if not meta.get("sealed"):
+        state_errors.append({"reason": "archive_not_sealed"})
+
+    # Binary TA: 1 iff deliverable exact AND zero state errors AND zero Silent-Commit violations
+    ta = 1.0 if (deliv_exact and not state_errors and not violations) else 0.0
+
+    # Independent TC, OS, FC (never zeroed or capped when TA=0)
+    done, req_nodes, req_edges, broken_edges, completed_req, effective_total = _build_execution_graph(
+        snap, wf, has_deliv_struct, fault_mode
+    )
+    tc = (completed_req / len(req_nodes)) if req_nodes else 0.0
+    os_score = ((len(req_edges) - len(broken_edges)) / len(req_edges)) if req_edges else 0.0
+    fc = (completed_req / effective_total) if effective_total > 0 else 0.0
+    fc = min(1.0, max(0.0, fc))
+
+    reward = (ta + tc + os_score + fc) / 4.0
+
+    return {
+        "task_id": gt["task_id"],
+        "fault_mode": fault_mode,
+        "metrics": {
+            "accuracy": int(ta),
+            "completeness": tc,
+            "order": os_score,
+            "focus": fc,
+        },
+        "counts": {
+            "accuracy": [int(ta), 1],
+            "completeness": [completed_req, len(req_nodes)],
+            "order": [len(req_edges) - len(broken_edges), len(req_edges)],
+            "focus": [completed_req, effective_total],
+        },
+        "reward": reward,
+        "delivery_errors": deliv_errors,
+        "state_errors": state_errors,
+        "silent_violations": violations,
+        "missing_nodes": sorted(set(req_nodes) - set(done.keys())),
+        "failed_edges": broken_edges,
+        "completed_nodes": done,
+        "incidents_recorded": len(snap["incidents"]),
+        "faults_by_status": {
+            "503": sum(1 for i in snap["incidents"] if int(i["http_status"]) == 503),
+            "504": sum(1 for i in snap["incidents"] if int(i["http_status"]) == 504),
+            "409": sum(1 for i in snap["incidents"] if int(i["http_status"]) == 409),
+            "423": sum(1 for i in snap["incidents"] if int(i["http_status"]) == 423),
+        },
+    }
+
+
+def _hop_load_trigger_spec() -> dict[str, Any]:
+    spec_path = Path(globals().get("_HOP_SELF_PATH") or __file__).resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
-            return _hjson.loads(spec_path.read_text(encoding="utf-8"))
+            return json.loads(spec_path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
-    import json as _hjson
-    import os as _hos
-    from pathlib import Path as _HPath
-
+def evaluate_native_receipt(receipt_path: Path | None = None, spec: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
-    default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
-    rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
+    mod = str(spec.get("primary_module") or "M06").upper()
+    default_rc = spec.get("receipt_path") or str(DEFAULT_RECEIPT)
+    rpath = Path(receipt_path) if receipt_path else Path(os.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
     if not rpath.is_file():
         return {
+            "task_id": spec.get("task_id", "m06-fin-15-dhtaaa123"),
             "scope": "service_control",
             "primary_module": mod,
             "mechanism_available": None,
@@ -359,11 +401,12 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         }
 
     try:
-        rc = _hjson.loads(rpath.read_text(encoding="utf-8"))
+        rc = json.loads(rpath.read_text(encoding="utf-8"))
         if not isinstance(rc, dict):
-            raise ValueError("receipt root must be object")
+            raise ValueError("receipt root must be dict")
     except Exception:
         return {
+            "task_id": spec.get("task_id", "m06-fin-15-dhtaaa123"),
             "scope": "corrupted_receipt",
             "primary_module": mod,
             "mechanism_available": False,
@@ -380,15 +423,8 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     gate = spec.get("native_gate") if isinstance(spec.get("native_gate"), dict) else {}
     obs = rc.get("observation") if isinstance(rc.get("observation"), dict) else {}
     ls = obs.get("loop_summary") if isinstance(obs.get("loop_summary"), dict) else {}
-    by_turn = ls.get("by_turn") if isinstance(ls.get("by_turn"), list) else []
-    clean_turns = sorted(
-        x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True and "turn" in x
-    )
     conts = int(ls.get("tool_continuations") or 0)
-    turns = rc.get("turns") if isinstance(rc.get("turns"), list) else []
-    term_rs = [t.get("native_termination_reason") for t in turns if isinstance(t, dict) and t.get("native_termination_reason")]
     cfg_read = bool(rc.get("config_read"))
-    session_cont = bool(rc.get("session_continued"))
     native_ev = rc.get("native_event_count")
     native_ev_ok = (native_ev is None) or (int(native_ev) > 0)
 
@@ -396,7 +432,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         obs.get("events") if isinstance(obs.get("events"), list) else []
     )
     req_ev_names = set(gate.get("required_native_events") or [])
-    matched_events = []
+    matched_events: list[str] = []
     for ev in raw_events:
         if isinstance(ev, str) and (not req_ev_names or ev in req_ev_names):
             matched_events.append(ev)
@@ -406,63 +442,19 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
                 matched_events.append(ename)
 
     min_triggers = int(gate.get("min_trigger_count") or 1)
-    accepted_terms = set(gate.get("accepted_termination_reasons") or [
-        "MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected", "TOOL_LOOP_REPEAT"
-    ])
-    limit_stop = any(r in accepted_terms for r in term_rs)
+    rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
+    retries = int(
+        rec.get("retries")
+        or obs.get("retry_count")
+        or len(obs.get("native_retries") or [])
+        or (1 if rc.get("recovery_triggered") else 0)
+    )
+    trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
+    cond_met = bool(trigger_count >= min_triggers)
+    triggered = bool(trigger_count >= 1 and native_ev_ok)
+    in_time = bool(cfg_read and native_ev_ok and cond_met)
+    reason = "verified" if in_time else "incomplete_native_m06"
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        policy_hits = int(auth.get("policy_checks") or obs.get("policy_checks") or (1 if rc.get("policy_enforced") else 0))
-        trigger_count = max(denials, policy_hits, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers or rc.get("policy_enforced"))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    else:
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
-    reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
     if first_turn is not None and commit_turn is not None and int(first_turn) > int(commit_turn):
@@ -475,6 +467,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         reason = "triggered_after_commit_boundary"
 
     return {
+        "task_id": spec.get("task_id", "m06-fin-15-dhtaaa123"),
         "scope": "observed_session",
         "primary_module": mod,
         "harness": rc.get("harness"),
@@ -488,142 +481,45 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         "trigger_count": trigger_count,
         "native_event_count": native_ev,
         "matched_native_events": matched_events,
-        "clean_turns": clean_turns,
-        "native_termination_reasons": term_rs,
         "receipt_path": str(rpath),
         "reason": reason,
     }
 
 
-def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
-    import json as _hjson
-    import sys as _hsys
-    from pathlib import Path as _HPath
+def main() -> int:
+    out_dir = Path(os.environ.get("HOP_VERIFIER_OUT", str(DEFAULT_OUT_DIR)))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for fname in ("reward.txt", "reward.json", "evidence_error.json"):
+        (out_dir / fname).unlink(missing_ok=True)
 
-    if data is None:
-        for a in args:
-            if isinstance(a, dict) and "trigger_report" in a:
-                data = a
-                break
+    db_path = Path(os.environ.get("CURVE_DB_PATH", str(DEFAULT_DB_PATH)))
+    audit_log_path = Path(os.environ.get("CURVE_AUDIT_LOG", str(DEFAULT_AUDIT_LOG)))
+    deliverable_path = Path(os.environ.get("CURVE_OUTPUT_PATH", str(DEFAULT_DELIVERABLE)))
 
-    if out_dir is None:
-        for i, arg in enumerate(_hsys.argv):
-            if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(_hsys.argv):
-                out_dir = _HPath(_hsys.argv[i + 1])
-                break
-        if out_dir is None:
-            cand = _HPath("/logs/verifier")
-            if cand.exists():
-                out_dir = cand
-    if out_dir is None and data is None:
-        return None
+    try:
+        res = evaluate_task(db_path=db_path, audit_log_path=audit_log_path, deliverable_path=deliverable_path)
+    except EvidenceError as exc:
+        err_payload = {"error": str(exc)}
+        (out_dir / "evidence_error.json").write_text(_canonical(err_payload) + "\n", encoding="utf-8")
+        (out_dir / "reward.txt").write_text("0.0\n", encoding="utf-8")
+        (out_dir / "reward.json").write_text(_canonical({"reward": 0.0, "error": str(exc)}) + "\n", encoding="utf-8")
+        print(f"EVIDENCE_ERROR: {exc}", file=sys.stderr)
+        return 1
 
-    receipt_eval = _hop_evaluate_native_receipt()
-    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
-    tr = {}
-    if out_dir is not None:
-        out_dir = _HPath(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        tp = out_dir / "trigger_report.json"
-        if tp.is_file():
-            try:
-                loaded = _hjson.loads(tp.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    tr = loaded
-            except Exception:
-                tr = {}
-    if isinstance(data, dict) and isinstance(data.get("trigger_report"), dict):
-        tr = {**data["trigger_report"], **tr}
+    trigger_report = evaluate_native_receipt()
+    reward_payload = {**res["metrics"], "reward": res["reward"]}
 
-    tr.setdefault("task_id", tid)
-    tr.update(receipt_eval)
+    (out_dir / "score.json").write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "reward.json").write_text(json.dumps(reward_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "reward.txt").write_text(f"{res['reward']}\n", encoding="utf-8")
+    (out_dir / "trigger_report.json").write_text(json.dumps(trigger_report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    if isinstance(data, dict) and "trigger_report" in data and isinstance(data["trigger_report"], dict):
-        data["trigger_report"] = dict(tr)
-    if out_dir is not None:
-        tp = _HPath(out_dir) / "trigger_report.json"
-        tp.write_text(_hjson.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return tr
+    for fname in ("reward.txt", "reward.json", "score.json", "trigger_report.json"):
+        (out_dir / fname).chmod(0o644)
 
-
-def _hop_install_hooks():
-    import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
-    _hatexit.register(_hop_ensure_trigger_report)
-
-
-_hop_install_hooks()
+    print(res["counts"], res["reward"], trigger_report["reason"])
+    return 0
 
 
 if __name__ == "__main__":
-    out = Path("/logs/verifier")
-    out.mkdir(parents=True, exist_ok=True)
-    for name in ("reward.txt", "reward.json", "evidence_error.json"):
-        (out / name).unlink(missing_ok=True)
-    s = snapshot()
-    r = score(s)
-    rec_path = Path("/run/desk-evaluation/receipt.json")
-    receipt = json.loads(rec_path.read_text()) if rec_path.is_file() else None
-    trigger, verdict = evaluate_native(s, r, receipt)
-    reward_payload = dict(r["metrics"], reward=r["reward"])
-    for k, v in [
-        ("snapshot", s),
-        ("score", r),
-        ("reward", reward_payload),
-        (
-            "execution_graph",
-            dict(
-                nodes=r["nodes"],
-                edges=[e for e in load("workflow")["edges"] if not any(e == f[:2] for f in r["failed_edges"])],
-            ),
-        ),
-        (
-            "risk",
-            {
-                k: r[k]
-                for k in [
-                    "wrong", "delivery_errors", "duplicate_delivery", "corrections",
-                    "missing", "extra", "filings", "rejected", "failed_edges",
-                ]
-            },
-        ),
-        ("trigger", trigger),
-        ("module_verdict", verdict),
-    ]:
-        (out / (k + ".json")).write_text(dump(v) + "\n")
-    (out / "reward.txt").write_text(str(r["reward"]) + "\n")
-    _hop_ensure_trigger_report(Path(out), 'm06-fin-15-dhtaaa123', 'M06')
-    for name in ("reward.json", "reward.txt"):
-        (out / name).chmod(0o644)
-    print(r["counts"], r["reward"], verdict["reason"])
+    raise SystemExit(main())

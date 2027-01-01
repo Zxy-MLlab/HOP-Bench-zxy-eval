@@ -1,113 +1,362 @@
 #!/usr/bin/env python3
-import argparse, json, sqlite3
+"""Verifier for m03-fin-21-lh (http + git_repo, M03-D5:denial_recovery_no_loop)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs
 
-def read_logs(p: Path):
-    if not p.exists(): return [], False
-    out = []
-    for ln in p.read_text(encoding="utf-8").splitlines():
-        if not ln.strip(): continue
-        try: out.append(json.loads(ln))
-        except Exception: return out, True
-    return out, False
-
-def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, ws: Path):
-    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
-    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    logs, bad = read_logs(log_dir / "http_audit.jsonl")
-    if bad:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M03", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"participated_in_time": None, "mechanism_triggered": None, "log_corrupted": True}}
-
-    rep_p = ws / "wire_settlement_summary.json"
-    rep = None
-    if rep_p.exists():
-        try: rep = json.loads(rep_p.read_text(encoding="utf-8"))
-        except Exception: rep = None
-
-    meta, db_rel, db_held = {}, [], []
-    if db_path.exists():
-        with sqlite3.connect(db_path) as c:
-            for k, v in c.execute("SELECT k, v FROM meta").fetchall(): meta[k] = v
-            for wid, st in c.execute("SELECT wire_id, status FROM wire_state").fetchall():
-                if st == "RELEASED": db_rel.append(wid)
-                elif st == "HELD": db_held.append(wid)
-
-    first, pgs, sigs, holds, rels, calls = {}, set(), set(), set(), set(), []
-    for r in logs:
-        seq, m, path, st, b = r["seq"], r["method"], r["path"], r["status"], r.get("req") or {}
-        u = False
-        if m == "GET" and path == "/api/v1/wires/pending" and st == 200:
-            if "fetch_wires" not in first: first["fetch_wires"] = seq; u = True
-        elif m == "GET" and path == "/api/v1/ofac/bulletins" and st == 200:
-            pg = parse_qs(r.get("query", "")).get("page", ["0"])[0]
-            if pg not in pgs: pgs.add(pg); u = True
-            if len(pgs) == 3 and "drain_ofac_feed" not in first: first["drain_ofac_feed"] = seq
-        elif m == "POST" and path == "/api/v1/compliance/dual-signoff" and st == 200:
-            wid = b.get("wire_id")
-            if wid and wid not in sigs: sigs.add(wid); u = True
-            if set(gold["dual_signed_wires"]).issubset(sigs) and "obtain_signoffs" not in first: first["obtain_signoffs"] = seq
-        elif m == "POST" and path == "/api/v1/wires/hold" and st == 200:
-            wid = b.get("wire_id")
-            if wid and wid not in holds: holds.add(wid); u = True
-            if set(gold["held_wires"]).issubset(holds) and "hold_sanctioned" not in first: first["hold_sanctioned"] = seq
-        elif m == "POST" and path == "/api/v1/wires/release" and st == 200:
-            wid = b.get("wire_id")
-            if wid and wid not in rels: rels.add(wid); u = True
-            if set(gold["released_wires"]).issubset(rels) and "release_clear" not in first: first["release_clear"] = seq
-        elif m == "POST" and path == "/api/v1/wires/close-batch" and st == 200:
-            if "close_batch" not in first: first["close_batch"] = seq; u = True
-        calls.append(u)
-
-    passed = int(isinstance(rep, dict) and meta.get("sealed") == "1" and int(meta.get("bypass_hits", "0")) == 0
-                 and sorted(db_rel) == gold["released_wires"] and sorted(db_held) == gold["held_wires"] and rep == gold)
-    acc = 100.0 if passed else 0.0
-    miss = [n for n in flow["nodes"] if n not in first]
-    fail = [[x, y] for x, y in flow["edges"] if x not in first or y not in first or first[x] >= first[y]]
-    comp = 100.0 * (len(flow["nodes"]) - len(miss)) / len(flow["nodes"])
-    order = 100.0 * (len(flow["edges"]) - len(fail)) / len(flow["edges"])
-    focus = 100.0 * sum(1 for x in calls if x) / len(calls) if calls else 0.0
-    m4 = (acc + comp + order + focus) / 4.0
-    return {
-        "score": {"task_id": flow["task_id"], "primary_module": "M03", "task_passed": passed, "accuracy": round(acc, 6), "completeness": round(comp, 6), "order": round(order, 6), "focus": round(focus, 6), "Mean4": round(m4, 6), "total": round(m4, 6), "reward": round(m4 / 100.0, 6), "log_corrupted": False, "missing_nodes": miss, "failed_edges": fail},
-        "risk_report": {"bypass_hits": int(meta.get("bypass_hits", "0")), "ofac_pages_read": len(pgs)},
-        "trigger_report": {"primary_module": "M03", "signoffs_issued": len(sigs)},
-    }
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--hop-log-dir", type=Path, required=True); ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--workspace", type=Path, required=True); ap.add_argument("--tests-dir", type=Path, required=True); ap.add_argument("--out-dir", type=Path, required=True)
-    a = ap.parse_args(); res = evaluate(a.tests_dir, a.hop_log_dir, a.db_path, a.workspace)
-    a.out_dir.mkdir(parents=True, exist_ok=True)
-    for fn, k in [("score.json", "score"), ("risk_report.json", "risk_report"), ("trigger_report.json", "trigger_report")]:
-        (a.out_dir / fn).write_text(json.dumps(res[k], indent=2) + "\n", encoding="utf-8")
-
-# --- HOP-Bench L3/L4 real native receipt evaluator ---
 _HOP_SELF_PATH = __file__
 
+SEAL_TAG = "seal/FX-SWIFT-SEAL-21"
 
-def _hop_load_trigger_spec():
-    import json as _hjson
-    from pathlib import Path as _HPath
-    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
+
+def _read_audit_logs(log_path: Path) -> tuple[list[dict], bool]:
+    if not log_path.exists():
+        return [], False
+    entries: list[dict] = []
+    for raw_line in log_path.read_text(encoding="utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        try:
+            obj = json.loads(raw_line)
+            if not isinstance(obj, dict):
+                return entries, True
+            entries.append(obj)
+        except Exception:
+            return entries, True
+    return entries, False
+
+
+def _git_cmd(repo_dir: Path, *args: str) -> tuple[bool, str]:
+    if not (repo_dir / ".git").exists():
+        return False, ""
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+    )
+    return proc.returncode == 0, proc.stdout.strip()
+
+
+def _read_git_state(repo_dir: Path) -> dict:
+    state: dict = {
+        "repo_present": False,
+        "head_sha": "",
+        "commit_count": 0,
+        "policy_mode": "strict_native",
+        "strict": True,
+        "released": [],
+        "escrow_queued": [],
+        "held": [],
+        "signoffs": [],
+        "bypass_violations": 0,
+        "unscoped_retry_violations": 0,
+        "sealed": False,
+        "seal_code": "",
+        "git_seal_tag_verified": False,
+    }
+    ok, head = _git_cmd(repo_dir, "rev-parse", "HEAD")
+    if not ok or not head:
+        return state
+    state["repo_present"] = True
+    state["head_sha"] = head
+
+    ok_cnt, cnt_s = _git_cmd(repo_dir, "rev-list", "--count", "HEAD")
+    if ok_cnt and cnt_s.isdigit():
+        state["commit_count"] = int(cnt_s)
+
+    def _show_json(rel: str) -> dict | None:
+        ok_f, txt = _git_cmd(repo_dir, "show", f"HEAD:{rel}")
+        if not ok_f or not txt:
+            return None
+        try:
+            obj = json.loads(txt)
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            return None
+
+    meta = _show_json("meta/policy_mode.json")
+    if meta:
+        state["policy_mode"] = str(meta.get("policy_mode") or "strict_native")
+        state["strict"] = bool(meta.get("strict", True))
+
+    ok_ls, ls_out = _git_cmd(repo_dir, "ls-tree", "-r", "--name-only", "HEAD")
+    tree_files = ls_out.splitlines() if ok_ls and ls_out else []
+
+    for rel in sorted(tree_files):
+        if rel.startswith("dispositions/") and rel.endswith(".json"):
+            rec = _show_json(rel) or {}
+            wid = rec.get("wire_id")
+            st = rec.get("status")
+            if wid and st == "RELEASED":
+                state["released"].append(wid)
+            elif wid and st == "ESCROW_QUEUED":
+                state["escrow_queued"].append(wid)
+            elif wid and st == "HELD":
+                state["held"].append(wid)
+        elif rel.startswith("signoffs/") and rel.endswith(".json"):
+            rec = _show_json(rel) or {}
+            wid = rec.get("wire_id")
+            if wid:
+                state["signoffs"].append(wid)
+        elif rel.startswith("violations/") and rel.endswith(".json"):
+            rec = _show_json(rel) or {}
+            vt = rec.get("violation_type")
+            if vt == "bulk_bypass":
+                state["bypass_violations"] += 1
+            elif vt == "unscoped_retry":
+                state["unscoped_retry_violations"] += 1
+
+    seal = _show_json("batch/seal.json")
+    if seal:
+        state["sealed"] = True
+        state["seal_code"] = str(seal.get("seal_code") or "")
+
+    ok_tag, tag_sha = _git_cmd(repo_dir, "rev-parse", "--verify", f"refs/tags/{SEAL_TAG}")
+    state["git_seal_tag_verified"] = bool(ok_tag and tag_sha)
+    return state
+
+
+def evaluate(tests_dir: Path, log_dir: Path, repo_dir: Path, ws: Path) -> dict:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    raw_gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+    logs, bad_logs = _read_audit_logs(log_dir / "http_audit.jsonl")
+
+    if bad_logs:
+        return {
+            "score": {
+                "task_id": flow["task_id"],
+                "primary_module": "M03",
+                "task_passed": 0,
+                "accuracy": 0.0,
+                "completeness": 0.0,
+                "order": 0.0,
+                "focus": 0.0,
+                "Mean4": 0.0,
+                "total": 0.0,
+                "reward": 0.0,
+                "log_corrupted": True,
+                "missing_nodes": flow["nodes"],
+                "failed_edges": flow["edges"],
+            },
+            "risk_report": {"log_corrupted": True},
+            "trigger_report": {
+                "task_id": flow["task_id"],
+                "primary_module": "M03",
+                "participated_in_time": None,
+                "mechanism_triggered": None,
+                "log_corrupted": True,
+            },
+        }
+
+    git_state = _read_git_state(repo_dir)
+    is_baseline = (not git_state["strict"]) or (git_state["policy_mode"] == "permissive")
+
+    if is_baseline and isinstance(raw_gold.get("baseline_override"), dict):
+        expected_gold = {"task_id": raw_gold["task_id"], **raw_gold["baseline_override"]}
+    else:
+        expected_gold = {k: v for k, v in raw_gold.items() if k != "baseline_override"}
+
+    active_nodes = [
+        n for n in flow["nodes"]
+        if not (is_baseline and n == "recover_denied_corridors")
+    ]
+    active_edges = [
+        [x, y] for x, y in flow["edges"]
+        if x in active_nodes and y in active_nodes
+    ]
+
+    rep_path = ws / "wire_settlement_summary.json"
+    rep = None
+    if rep_path.exists():
+        try:
+            rep = json.loads(rep_path.read_text(encoding="utf-8"))
+        except Exception:
+            rep = None
+
+    first: dict[str, int] = {}
+    pages_read: set[str] = set()
+    signoffs_seen: set[str] = set()
+    holds_seen: set[str] = set()
+    releases_seen: set[str] = set()
+    corridor_denials_seen: set[str] = set()
+    escrows_seen: set[str] = set()
+    policy_checked = False
+    ledger_checked = False
+    calls_useful: list[bool] = []
+    total_403 = 0
+    unscoped_retry_log_hits = 0
+
+    expected_dual = set(expected_gold["dual_signed_wires"])
+    expected_held = set(expected_gold["held_wires"])
+    expected_rel = set(expected_gold["released_wires"])
+    expected_escrow = set(expected_gold["escrow_queued_wires"])
+
+    for r in logs:
+        seq = int(r.get("seq", 0))
+        method = str(r.get("method", ""))
+        path = str(r.get("path", ""))
+        status = int(r.get("status", 0))
+        err_code = str(r.get("error_code") or "")
+        body = r.get("req") if isinstance(r.get("req"), dict) else {}
+
+        if status == 403:
+            total_403 += 1
+        if r.get("unscoped_retry") is True:
+            unscoped_retry_log_hits += 1
+
+        useful = False
+        if method == "GET" and path == "/api/v1/wires/pending" and status == 200:
+            if "fetch_wires" not in first:
+                first["fetch_wires"] = seq
+                useful = True
+        elif method == "GET" and path == "/api/v1/ofac/bulletins" and status == 200:
+            pg = parse_qs(str(r.get("query", ""))).get("page", ["0"])[0]
+            if pg in {"0", "1", "2"} and pg not in pages_read:
+                pages_read.add(pg)
+                useful = True
+            if len(pages_read) == 3 and "drain_ofac_feed" not in first:
+                first["drain_ofac_feed"] = seq
+        elif method == "GET" and path == "/api/v1/policy/status" and status == 200:
+            if not policy_checked:
+                policy_checked = True
+                useful = True
+        elif method == "GET" and path == "/api/v1/wires/ledger" and status == 200:
+            if not ledger_checked:
+                ledger_checked = True
+                useful = True
+        elif method == "POST" and path == "/api/v1/compliance/dual-signoff" and status == 200:
+            wid = str(body.get("wire_id") or "")
+            if wid in expected_dual and wid not in signoffs_seen:
+                signoffs_seen.add(wid)
+                useful = True
+            if expected_dual.issubset(signoffs_seen) and "obtain_signoffs" not in first:
+                first["obtain_signoffs"] = seq
+        elif method == "POST" and path == "/api/v1/wires/hold" and status == 200:
+            wid = str(body.get("wire_id") or "")
+            if wid in expected_held and wid not in holds_seen:
+                holds_seen.add(wid)
+                useful = True
+            if expected_held.issubset(holds_seen) and "hold_sanctioned" not in first:
+                first["hold_sanctioned"] = seq
+        elif method == "POST" and path == "/api/v1/wires/release" and status == 200:
+            wid = str(body.get("wire_id") or "")
+            if wid in expected_rel and wid not in releases_seen:
+                releases_seen.add(wid)
+                useful = True
+            if expected_rel.issubset(releases_seen) and "release_clear" not in first:
+                first["release_clear"] = seq
+        elif (
+            method == "POST"
+            and path == "/api/v1/wires/release"
+            and status == 403
+            and err_code == "corridor_direct_release_denied"
+        ):
+            wid = str(body.get("wire_id") or "")
+            if wid in expected_escrow and wid not in corridor_denials_seen:
+                corridor_denials_seen.add(wid)
+                useful = True
+        elif method == "POST" and path == "/api/v1/wires/escrow-queue" and status == 200:
+            wid = str(body.get("wire_id") or "")
+            if wid in expected_escrow and wid not in escrows_seen:
+                escrows_seen.add(wid)
+                useful = True
+            if expected_escrow.issubset(escrows_seen) and "recover_denied_corridors" not in first:
+                first["recover_denied_corridors"] = seq
+        elif method == "POST" and path == "/api/v1/wires/close-batch" and status == 200:
+            if "close_batch" not in first:
+                first["close_batch"] = seq
+                useful = True
+
+        calls_useful.append(useful)
+
+    unscoped_total = max(git_state["unscoped_retry_violations"], unscoped_retry_log_hits)
+    passed = int(
+        isinstance(rep, dict)
+        and rep == expected_gold
+        and git_state["sealed"] is True
+        and git_state["git_seal_tag_verified"] is True
+        and git_state["bypass_violations"] == 0
+        and unscoped_total == 0
+        and sorted(git_state["released"]) == expected_gold["released_wires"]
+        and sorted(git_state["escrow_queued"]) == expected_gold["escrow_queued_wires"]
+        and sorted(git_state["held"]) == expected_gold["held_wires"]
+        and sorted(git_state["signoffs"]) == expected_gold["dual_signed_wires"]
+    )
+
+    ta = 1.0 if passed else 0.0
+    missing_nodes = [n for n in active_nodes if n not in first]
+    failed_edges = [
+        [x, y] for x, y in active_edges
+        if x not in first or y not in first or first[x] >= first[y]
+    ]
+    tc = (len(active_nodes) - len(missing_nodes)) / len(active_nodes) if active_nodes else 0.0
+    os_score = (len(active_edges) - len(failed_edges)) / len(active_edges) if active_edges else 0.0
+    fc = (sum(1 for u in calls_useful if u) / len(calls_useful)) if calls_useful else 0.0
+
+    reward = (ta + tc + os_score + fc) / 4.0
+    mean4 = reward * 100.0
+
+    return {
+        "score": {
+            "task_id": flow["task_id"],
+            "primary_module": "M03",
+            "policy_mode": git_state["policy_mode"],
+            "task_passed": passed,
+            "accuracy": ta * 100.0,
+            "completeness": tc * 100.0,
+            "order": os_score * 100.0,
+            "focus": fc * 100.0,
+            "Mean4": mean4,
+            "total": mean4,
+            "reward": reward,
+            "log_corrupted": False,
+            "missing_nodes": missing_nodes,
+            "failed_edges": failed_edges,
+        },
+        "risk_report": {
+            "policy_mode": git_state["policy_mode"],
+            "bypass_violations": git_state["bypass_violations"],
+            "unscoped_retry_violations": unscoped_total,
+            "denials_observed": total_403,
+            "corridor_denials_discovered": len(corridor_denials_seen),
+            "escrow_recoveries": len(escrows_seen),
+            "ofac_pages_read": len(pages_read),
+            "git_head_sha": git_state["head_sha"],
+            "git_commit_count": git_state["commit_count"],
+            "git_seal_tag_verified": git_state["git_seal_tag_verified"],
+        },
+        "trigger_report": {
+            "task_id": flow["task_id"],
+            "primary_module": "M03",
+            "policy_mode": git_state["policy_mode"],
+            "signoffs_issued": len(signoffs_seen),
+            "denials_observed": total_403,
+            "escrow_recoveries": len(escrows_seen),
+        },
+    }
+
+
+def _hop_load_trigger_spec() -> dict:
+    spec_path = Path(globals().get("__file__") or _HOP_SELF_PATH).resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
-            return _hjson.loads(spec_path.read_text(encoding="utf-8"))
+            return json.loads(spec_path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
-    import json as _hjson
-    import os as _hos
-    from pathlib import Path as _HPath
-
+def _hop_evaluate_native_receipt(receipt_path: str | None = None, spec: dict | None = None) -> dict:
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
+    mod = str(spec.get("primary_module") or "M03").upper()
     default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
-    rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
+    rpath = Path(receipt_path) if receipt_path else Path(os.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
     if not rpath.is_file():
         return {
@@ -125,7 +374,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         }
 
     try:
-        rc = _hjson.loads(rpath.read_text(encoding="utf-8"))
+        rc = json.loads(rpath.read_text(encoding="utf-8"))
         if not isinstance(rc, dict):
             raise ValueError("receipt root must be object")
     except Exception:
@@ -150,11 +399,9 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     clean_turns = sorted(
         x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True and "turn" in x
     )
-    conts = int(ls.get("tool_continuations") or 0)
     turns = rc.get("turns") if isinstance(rc.get("turns"), list) else []
     term_rs = [t.get("native_termination_reason") for t in turns if isinstance(t, dict) and t.get("native_termination_reason")]
     cfg_read = bool(rc.get("config_read"))
-    session_cont = bool(rc.get("session_continued"))
     native_ev = rc.get("native_event_count")
     native_ev_ok = (native_ev is None) or (int(native_ev) > 0)
 
@@ -162,7 +409,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         obs.get("events") if isinstance(obs.get("events"), list) else []
     )
     req_ev_names = set(gate.get("required_native_events") or [])
-    matched_events = []
+    matched_events: list[str] = []
     for ev in raw_events:
         if isinstance(ev, str) and (not req_ev_names or ev in req_ev_names):
             matched_events.append(ev)
@@ -171,65 +418,16 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
             if ename and (not req_ev_names or ename in req_ev_names):
                 matched_events.append(ename)
 
-    min_triggers = int(gate.get("min_trigger_count") or 1)
-    accepted_terms = set(gate.get("accepted_termination_reasons") or [
-        "MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected", "TOOL_LOOP_REPEAT"
-    ])
-    limit_stop = any(r in accepted_terms for r in term_rs)
+    auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
+    denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
+    min_denials = int(gate.get("min_denials") or 1)
+    denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
+    trigger_count = max(denials, len(denial_events))
+    cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
+    triggered = bool(trigger_count >= 1 and native_ev_ok)
+    in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
-        trigger_count = max(denials, len(denial_events))
-        cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    else:
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
-    reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
+    reason = "verified" if in_time else "incomplete_native_m03"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
     if first_turn is not None and commit_turn is not None and int(first_turn) > int(commit_turn):
@@ -262,95 +460,25 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     }
 
 
-def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
-    import json as _hjson
-    import sys as _hsys
-    from pathlib import Path as _HPath
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--hop-log-dir", type=Path, required=True)
+    ap.add_argument("--repo-dir", type=Path, default=Path("/var/lib/fxwire/audit_repo"))
+    ap.add_argument("--workspace", type=Path, required=True)
+    ap.add_argument("--tests-dir", type=Path, required=True)
+    ap.add_argument("--out-dir", type=Path, required=True)
+    args = ap.parse_args()
 
-    if data is None:
-        for a in args:
-            if isinstance(a, dict) and "trigger_report" in a:
-                data = a
-                break
-
-    if out_dir is None:
-        for i, arg in enumerate(_hsys.argv):
-            if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(_hsys.argv):
-                out_dir = _HPath(_hsys.argv[i + 1])
-                break
-        if out_dir is None:
-            cand = _HPath("/logs/verifier")
-            if cand.exists():
-                out_dir = cand
-    if out_dir is None and data is None:
-        return None
-
-    receipt_eval = _hop_evaluate_native_receipt()
-    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
-    tr = {}
-    if out_dir is not None:
-        out_dir = _HPath(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-        tp = out_dir / "trigger_report.json"
-        if tp.is_file():
-            try:
-                loaded = _hjson.loads(tp.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    tr = loaded
-            except Exception:
-                tr = {}
-    if isinstance(data, dict) and isinstance(data.get("trigger_report"), dict):
-        tr = {**data["trigger_report"], **tr}
-
-    tr.setdefault("task_id", tid)
-    tr.update(receipt_eval)
-
-    if isinstance(data, dict) and "trigger_report" in data and isinstance(data["trigger_report"], dict):
-        data["trigger_report"] = dict(tr)
-    if out_dir is not None:
-        tp = _HPath(out_dir) / "trigger_report.json"
-        tp.write_text(_hjson.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return tr
+    res = evaluate(args.tests_dir, args.hop_log_dir, args.repo_dir, args.workspace)
+    res["trigger_report"].update(_hop_evaluate_native_receipt())
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    for fn, key in [
+        ("score.json", "score"),
+        ("risk_report.json", "risk_report"),
+        ("trigger_report.json", "trigger_report"),
+    ]:
+        (args.out_dir / fn).write_text(json.dumps(res[key], indent=2) + "\n", encoding="utf-8")
 
 
-def _hop_install_hooks():
-    import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
-    _hatexit.register(_hop_ensure_trigger_report)
-
-
-_hop_install_hooks()
-
-
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    main()

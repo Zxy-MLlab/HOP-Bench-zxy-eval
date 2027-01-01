@@ -1,34 +1,35 @@
 FROM python:3.12-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONDONTWRITEBYTECODE=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git jq nodejs npm procps sqlite3 tmux \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash agent \
-    && mkdir -p /opt/kmsrot/service /var/lib/kmsrot /var/log/hop /workspace/public /workspace/work \
-    && chown -R root:root /opt/kmsrot /var/lib/kmsrot /var/log/hop \
-    && chmod -R 700 /opt/kmsrot /var/lib/kmsrot /var/log/hop
+    && mkdir -p /opt/kmsrot/service /var/lib/kmsrot /var/log/hop /run/kms-custody /run/hop-gates /workspace/public /workspace/work \
+    && chown -R root:root /opt/kmsrot /var/lib/kmsrot /var/log/hop /run/kms-custody /run/hop-gates \
+    && chmod 700 /opt/kmsrot /opt/kmsrot/service /var/lib/kmsrot /var/log/hop \
+    && chmod 755 /run/kms-custody /run/hop-gates
 
-RUN chown -R agent:agent /workspace
-
-COPY service/kms_custodian.py /opt/kmsrot/service/kms_custodian.py
-COPY service/kms_ops.py /opt/kmsrot/service/kms_ops.py
-COPY service/hsm_keys.py /opt/kmsrot/service/hsm_keys.py
+COPY service/vault_catalog.py /opt/kmsrot/service/vault_catalog.py
+COPY service/custody_store.py /opt/kmsrot/service/custody_store.py
+COPY service/kmsd.py /opt/kmsrot/service/kmsd.py
+COPY service/kmsctl.py /usr/local/bin/kmsctl
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chown root:root /opt/kmsrot/service/kms_custodian.py /opt/kmsrot/service/kms_ops.py /opt/kmsrot/service/hsm_keys.py \
-    && chmod 700 /opt/kmsrot/service/kms_custodian.py /opt/kmsrot/service/kms_ops.py /opt/kmsrot/service/hsm_keys.py
-
-RUN chown -R agent:agent /workspace
+RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/kmsctl \
+        /opt/kmsrot/service/vault_catalog.py /opt/kmsrot/service/custody_store.py /opt/kmsrot/service/kmsd.py \
+    && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/kmsctl \
+    && chmod 700 /opt/kmsrot/service/vault_catalog.py /opt/kmsrot/service/custody_store.py /opt/kmsrot/service/kmsd.py \
+    && chown -R agent:agent /workspace
 
 WORKDIR /workspace
-HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8911/health >/dev/null || exit 1
+HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD /usr/local/bin/kmsctl health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

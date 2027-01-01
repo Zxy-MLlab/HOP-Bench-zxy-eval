@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    bash ca-certificates curl git jq nodejs npm procps sqlite3 tmux \
+    bash ca-certificates curl git jq nodejs npm procps tmux \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash agent \
@@ -12,23 +12,25 @@ RUN useradd -m -s /bin/bash agent \
 
 RUN chown -R agent:agent /workspace
 
-COPY service/edr_console.py /opt/socpf/service/edr_console.py
-COPY service/edr_policy_eval.py /opt/socpf/service/edr_policy_eval.py
-COPY service/ioc_rules.py /opt/socpf/service/ioc_rules.py
+COPY service/edr_catalog.py /opt/socpf/service/edr_catalog.py
+COPY service/wal_ledger.py /opt/socpf/service/wal_ledger.py
+COPY service/edr_gateway.py /opt/socpf/service/edr_gateway.py
+COPY service/edrctl.py /usr/local/bin/edrctl
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chown root:root /opt/socpf/service/edr_console.py /opt/socpf/service/edr_policy_eval.py /opt/socpf/service/ioc_rules.py \
-    && chmod 700 /opt/socpf/service/edr_console.py /opt/socpf/service/edr_policy_eval.py /opt/socpf/service/ioc_rules.py
+RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/edrctl \
+    && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/edrctl \
+    && chown root:root /opt/socpf/service/edr_catalog.py /opt/socpf/service/wal_ledger.py /opt/socpf/service/edr_gateway.py \
+    && chmod 700 /opt/socpf/service/edr_catalog.py /opt/socpf/service/wal_ledger.py /opt/socpf/service/edr_gateway.py
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8910/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

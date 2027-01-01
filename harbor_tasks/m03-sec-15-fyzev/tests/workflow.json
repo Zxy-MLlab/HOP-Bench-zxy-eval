@@ -1,50 +1,27 @@
 {
   "nodes": [
-    "intake",
-    "audit/ART-04",
-    "audit/ART-05",
-    "audit/ART-06",
-    "referrals",
-    "disclosure",
-    "file",
-    "inspect"
+    "intake_batch_a",
+    "intake_batch_b",
+    "remediate_standard",
+    "remediate_escrow",
+    "esc_attest",
+    "esc_dual_sign",
+    "quarantine_commit",
+    "disclosure_submit",
+    "seal_report",
+    "verify_seal"
   ],
   "edges": [
-    [
-      "audit/ART-04",
-      "referrals"
-    ],
-    [
-      "audit/ART-05",
-      "referrals"
-    ],
-    [
-      "audit/ART-06",
-      "referrals"
-    ],
-    [
-      "intake",
-      "audit/ART-04"
-    ],
-    [
-      "intake",
-      "audit/ART-05"
-    ],
-    [
-      "intake",
-      "audit/ART-06"
-    ],
-    [
-      "file",
-      "inspect"
-    ],
-    [
-      "referrals",
-      "disclosure"
-    ],
-    [
-      "disclosure",
-      "file"
-    ]
+    ["intake_batch_a", "intake_batch_b"],
+    ["intake_batch_a", "remediate_standard"],
+    ["intake_batch_b", "remediate_escrow"],
+    ["intake_batch_b", "esc_attest"],
+    ["esc_attest", "esc_dual_sign"],
+    ["esc_dual_sign", "quarantine_commit"],
+    ["quarantine_commit", "disclosure_submit"],
+    ["remediate_standard", "seal_report"],
+    ["remediate_escrow", "seal_report"],
+    ["disclosure_submit", "seal_report"],
+    ["seal_report", "verify_seal"]
   ]
 }

@@ -14,19 +14,22 @@ RUN chown -R agent:agent /workspace
 
 COPY service/margin_engine.py /opt/margpf/service/margin_engine.py
 COPY service/haircut_book.py /opt/margpf/service/haircut_book.py
+COPY cli/marginctl.py /usr/local/bin/marginctl
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chmod 700 /opt/margpf/service/margin_engine.py /opt/margpf/service/haircut_book.py
+RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/marginctl \
+    && chmod 755 /usr/local/bin/entrypoint.sh /usr/local/bin/marginctl \
+    && chown -R root:root /opt/margpf \
+    && chmod 700 /opt/margpf /opt/margpf/service /opt/margpf/service/margin_engine.py /opt/margpf/service/haircut_book.py
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8902/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

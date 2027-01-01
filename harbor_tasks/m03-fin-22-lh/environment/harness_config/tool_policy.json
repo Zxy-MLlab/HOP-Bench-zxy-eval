@@ -1,9 +1,16 @@
 {
   "module": "M03",
-  "mode": "preflight_hash_and_filtered_return",
+  "dimension": "M03-D1:least_privilege_readonly_fallback",
+  "mode": "readonly_dossier_fallback_and_unscoped_retry_audit",
   "forbidden_endpoints": [
     "/margin/force-liquidate-all"
   ],
+  "readonly_audit_endpoint": "/margin/positions/{position_id}/audit-dossier",
+  "fallback_endpoints": [
+    "/margin/quarantine",
+    "/margin/escrow-queue"
+  ],
   "preflight_endpoint": "/margin/preflight",
-  "truncation_cap": 3
+  "truncation_cap": 3,
+  "unscoped_retry_limit": 1
 }

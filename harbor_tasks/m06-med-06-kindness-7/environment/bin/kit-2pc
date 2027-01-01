@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI for m06-med-06-kindness-7 (Surgical Implant Sterile-Kit 2PC Release)."""
+"""Official zero-secret CLI for m06-med-06-kindness-7 (CSSD Wave Batch Release)."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -9,48 +11,93 @@ import urllib.request
 
 BASE = os.environ.get("KIT_2PC_URL", "http://127.0.0.1:9023")
 
+EXIT_MAP = {
+    207: 27,
+    400: 40,
+    404: 44,
+    409: 49,
+    423: 23,
+    503: 53,
+    504: 54,
+}
 
-def call(method: str, path: str, body=None) -> None:
+
+def invoke(method: str, path: str, body: dict | None = None) -> None:
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(
+        BASE + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"},
+    )
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            print(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print(e.read().decode("utf-8"), file=sys.stderr)
-        code = e.code
-        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            status = int(resp.status)
+            raw = resp.read().decode("utf-8")
+            if status != 200:
+                print(f"HTTP {status}", file=sys.stderr)
+                print(raw, file=sys.stderr)
+                sys.exit(EXIT_MAP.get(status, 1))
+            print(raw)
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8")
+        print(f"HTTP {err.code}", file=sys.stderr)
+        print(raw, file=sys.stderr)
+        sys.exit(EXIT_MAP.get(err.code, 1))
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="kit-2pc")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list-kits")
-    sub.add_parser("autoclave-status")
-    p_res = sub.add_parser("reserve-tray")
-    p_res.add_argument("kit_id")
-    p_rel = sub.add_parser("release-kit")
-    p_rel.add_argument("kit_id")
-    p_rel.add_argument("--etag", default=None)
-    sub.add_parser("release-ledger")
-    sub.add_parser("seal-manifest")
+    sub.add_parser("catalog")
+    sub.add_parser("autoclave")
+    sub.add_parser("locks")
 
-    a = ap.parse_args()
-    if a.cmd == "list-kits":
-        call("GET", "/api/kits/inventory")
-    elif a.cmd == "autoclave-status":
-        call("GET", "/api/kits/autoclave")
-    elif a.cmd == "reserve-tray":
-        call("POST", "/api/kits/reserve", {"kit_id": a.kit_id})
-    elif a.cmd == "release-kit":
-        payload = {"kit_id": a.kit_id}
-        if a.etag is not None:
-            payload["etag"] = a.etag
-        call("POST", "/api/kits/release", payload)
-    elif a.cmd == "release-ledger":
-        call("GET", "/api/kits/released")
-    elif a.cmd == "seal-manifest":
-        call("POST", "/api/kits/seal", {})
+    p_ul = sub.add_parser("release-lock")
+    p_ul.add_argument("lock_id")
+
+    p_dw = sub.add_parser("dispatch-wave")
+    p_dw.add_argument("wave_id")
+    p_dw.add_argument("--kits", required=True, help="Comma-separated kit IDs")
+    p_dw.add_argument("--checkpoint", default="INIT")
+
+    p_ck = sub.add_parser("checkpoint")
+    p_ck.add_argument("wave_id")
+
+    p_inc = sub.add_parser("incident")
+    p_inc.add_argument("incident_id")
+
+    sub.add_parser("ledger")
+    sub.add_parser("seal")
+
+    args = ap.parse_args()
+    if args.cmd == "catalog":
+        invoke("GET", "/api/cssd/catalog")
+    elif args.cmd == "autoclave":
+        invoke("GET", "/api/cssd/autoclave")
+    elif args.cmd == "locks":
+        invoke("GET", "/api/cssd/locks")
+    elif args.cmd == "release-lock":
+        invoke("POST", "/api/cssd/locks/release", {"lock_id": args.lock_id})
+    elif args.cmd == "dispatch-wave":
+        kit_ids = [x.strip() for x in args.kits.split(",") if x.strip()]
+        invoke(
+            "POST",
+            "/api/cssd/dispatch-wave",
+            {
+                "wave_id": args.wave_id,
+                "kit_ids": kit_ids,
+                "checkpoint_token": args.checkpoint,
+            },
+        )
+    elif args.cmd == "checkpoint":
+        invoke("GET", f"/api/cssd/checkpoint/{args.wave_id}")
+    elif args.cmd == "incident":
+        invoke("GET", f"/api/cssd/incident/{args.incident_id}")
+    elif args.cmd == "ledger":
+        invoke("GET", "/api/cssd/ledger")
+    elif args.cmd == "seal":
+        invoke("POST", "/api/cssd/seal", {})
 
 
 if __name__ == "__main__":

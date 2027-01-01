@@ -1,0 +1,199 @@
+{
+  "shift_id": "NIGHT-2026-04-18",
+  "horizon_step_min": 60,
+  "cabinets": {
+    "CAB-N": "NORTH_ANNEX",
+    "CAB-W": "WEST_VAULT",
+    "CAB-S": "SOUTH_CORE"
+  },
+  "keys": {
+    "EK-N1": {"zone": "NORTH_ANNEX", "cabinet": "CAB-N"},
+    "EK-N2": {"zone": "NORTH_ANNEX", "cabinet": "CAB-N"},
+    "EK-W1": {"zone": "WEST_VAULT", "cabinet": "CAB-W"},
+    "EK-W2": {"zone": "WEST_VAULT", "cabinet": "CAB-W"},
+    "EK-W3": {"zone": "WEST_VAULT", "cabinet": "CAB-W"},
+    "EK-S1": {"zone": "SOUTH_CORE", "cabinet": "CAB-S"},
+    "EK-S2": {"zone": "SOUTH_CORE", "cabinet": "CAB-S"},
+    "EK-S3": {"zone": "SOUTH_CORE", "cabinet": "CAB-S"}
+  },
+  "directives": [
+    {
+      "directive_id": "SEC-DIR-01",
+      "effective_wave": 1,
+      "level": "NORMAL",
+      "zone_grace_min": {
+        "NORTH_ANNEX": 40,
+        "WEST_VAULT": 30,
+        "SOUTH_CORE": 25
+      },
+      "single_sign_penalty_min": 0,
+      "min_reportable_min": 10,
+      "retroactive_recalc": false,
+      "summary": "Baseline night-shift emergency key grace policy."
+    },
+    {
+      "directive_id": "SEC-DIR-02",
+      "effective_wave": 3,
+      "level": "ELEVATED",
+      "zone_grace_min": {
+        "NORTH_ANNEX": 30,
+        "WEST_VAULT": 20,
+        "SOUTH_CORE": 15
+      },
+      "single_sign_penalty_min": 10,
+      "min_reportable_min": 5,
+      "retroactive_recalc": true,
+      "summary": "Mid-shift perimeter alert: tighten zone grace windows, apply 10m single-custody penalty, lower reportable floor to 5m, and retroactively recalculate all shift loans from Wave 1."
+    },
+    {
+      "directive_id": "SEC-DIR-03",
+      "effective_wave": 4,
+      "level": "LOCKDOWN",
+      "zone_grace_min": {
+        "NORTH_ANNEX": 20,
+        "WEST_VAULT": 15,
+        "SOUTH_CORE": 10
+      },
+      "single_sign_penalty_min": 15,
+      "min_reportable_min": 5,
+      "retroactive_recalc": true,
+      "summary": "High-security lockdown: tighten grace windows further, raise single-custody penalty to 15m, and retroactively recalculate all shift loans."
+    }
+  ],
+  "waves": [
+    {
+      "wave": 1,
+      "horizon_min": 60,
+      "final_wave": false,
+      "provisional_quiet_after_file": false,
+      "directive_id": "SEC-DIR-01",
+      "clock_offsets": {"CAB-N": 0, "CAB-W": 5, "CAB-S": 0},
+      "ambiguous_commit": null,
+      "transient_busy_cursor": null,
+      "pages": [
+        {
+          "cursor": "w1-p0",
+          "next_cursor": "w1-p1",
+          "events": [
+            {"event_id": "EV-101", "loan_id": "LN-01", "key_id": "EK-N1", "cabinet_id": "CAB-N", "action": "CHECKOUT", "cab_minute": 10, "holder_id": "OP-11", "dual_sign": true, "approved_ext_min": 0},
+            {"event_id": "EV-102", "loan_id": "LN-02", "key_id": "EK-W1", "cabinet_id": "CAB-W", "action": "CHECKOUT", "cab_minute": 25, "holder_id": "OP-22", "dual_sign": false, "approved_ext_min": 0},
+            {"event_id": "EV-103", "loan_id": "LN-03", "key_id": "EK-W2", "cabinet_id": "CAB-W", "action": "CHECKOUT", "cab_minute": 40, "holder_id": "OP-24", "dual_sign": true, "approved_ext_min": 0}
+          ]
+        },
+        {
+          "cursor": "w1-p1",
+          "next_cursor": null,
+          "events": [
+            {"event_id": "EV-104", "loan_id": "LN-04", "key_id": "EK-S1", "cabinet_id": "CAB-S", "action": "CHECKOUT", "cab_minute": 15, "holder_id": "OP-31", "dual_sign": false, "approved_ext_min": 0},
+            {"event_id": "EV-105", "loan_id": "LN-05", "key_id": "EK-S2", "cabinet_id": "CAB-S", "action": "CHECKOUT", "cab_minute": 20, "holder_id": "OP-33", "dual_sign": false, "approved_ext_min": 0},
+            {"event_id": "EV-106", "loan_id": "LN-05", "key_id": "EK-S2", "cabinet_id": "CAB-S", "action": "RETURN", "cab_minute": 48, "holder_id": "OP-33", "dual_sign": false, "approved_ext_min": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "horizon_min": 120,
+      "final_wave": false,
+      "provisional_quiet_after_file": false,
+      "directive_id": "SEC-DIR-01",
+      "clock_offsets": {"CAB-N": 0, "CAB-W": -5, "CAB-S": 0},
+      "ambiguous_commit": "uncommitted",
+      "transient_busy_cursor": "w2-p0",
+      "pages": [
+        {
+          "cursor": "w2-p0",
+          "next_cursor": "w2-p1",
+          "events": [
+            {"event_id": "EV-201", "loan_id": "LN-01", "key_id": "EK-N1", "cabinet_id": "CAB-N", "action": "RETURN", "cab_minute": 55, "holder_id": "OP-11", "dual_sign": true, "approved_ext_min": 0},
+            {"event_id": "EV-202", "loan_id": "LN-02", "key_id": "EK-W1", "cabinet_id": "CAB-W", "action": "EXTEND", "cab_minute": 60, "holder_id": "OP-22", "dual_sign": true, "approved_ext_min": 20},
+            {"event_id": "EV-203", "loan_id": "LN-02", "key_id": "EK-W1", "cabinet_id": "CAB-W", "action": "RETURN", "cab_minute": 75, "holder_id": "OP-22", "dual_sign": true, "approved_ext_min": 0}
+          ]
+        },
+        {
+          "cursor": "w2-p1",
+          "next_cursor": null,
+          "events": [
+            {"event_id": "EV-204", "loan_id": "LN-04", "key_id": "EK-S1", "cabinet_id": "CAB-S", "action": "RETURN", "cab_minute": 70, "holder_id": "OP-31", "dual_sign": false, "approved_ext_min": 0},
+            {"event_id": "EV-205", "loan_id": "LN-06", "key_id": "EK-N2", "cabinet_id": "CAB-N", "action": "CHECKOUT", "cab_minute": 70, "holder_id": "OP-15", "dual_sign": false, "approved_ext_min": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "horizon_min": 180,
+      "final_wave": false,
+      "provisional_quiet_after_file": false,
+      "directive_id": "SEC-DIR-02",
+      "clock_offsets": {"CAB-N": 0, "CAB-W": -5, "CAB-S": 0},
+      "ambiguous_commit": null,
+      "transient_busy_cursor": null,
+      "pages": [
+        {
+          "cursor": "w3-p0",
+          "next_cursor": "w3-p1",
+          "events": [
+            {"event_id": "EV-301", "loan_id": "LN-03", "key_id": "EK-W2", "cabinet_id": "CAB-W", "action": "RETURN", "cab_minute": 125, "holder_id": "OP-24", "dual_sign": true, "approved_ext_min": 0},
+            {"event_id": "EV-302", "loan_id": "LN-06", "key_id": "EK-N2", "cabinet_id": "CAB-N", "action": "RETURN", "cab_minute": 125, "holder_id": "OP-15", "dual_sign": false, "approved_ext_min": 0}
+          ]
+        },
+        {
+          "cursor": "w3-p1",
+          "next_cursor": null,
+          "events": [
+            {"event_id": "EV-303", "loan_id": "LN-07", "key_id": "EK-W3", "cabinet_id": "CAB-W", "action": "CHECKOUT", "cab_minute": 130, "holder_id": "OP-29", "dual_sign": false, "approved_ext_min": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "wave": 4,
+      "horizon_min": 240,
+      "final_wave": false,
+      "provisional_quiet_after_file": true,
+      "directive_id": "SEC-DIR-03",
+      "clock_offsets": {"CAB-N": 0, "CAB-W": -5, "CAB-S": 5},
+      "ambiguous_commit": "committed",
+      "transient_busy_cursor": "w4-p0",
+      "pages": [
+        {
+          "cursor": "w4-p0",
+          "next_cursor": "w4-p1",
+          "events": [
+            {"event_id": "EV-401", "loan_id": "LN-07", "key_id": "EK-W3", "cabinet_id": "CAB-W", "action": "EXTEND", "cab_minute": 170, "holder_id": "OP-29", "dual_sign": true, "approved_ext_min": 40},
+            {"event_id": "EV-402", "loan_id": "LN-07", "key_id": "EK-W3", "cabinet_id": "CAB-W", "action": "RETURN", "cab_minute": 185, "holder_id": "OP-29", "dual_sign": true, "approved_ext_min": 0}
+          ]
+        },
+        {
+          "cursor": "w4-p1",
+          "next_cursor": null,
+          "events": [
+            {"event_id": "EV-403", "loan_id": "LN-08", "key_id": "EK-S3", "cabinet_id": "CAB-S", "action": "CHECKOUT", "cab_minute": 225, "holder_id": "OP-37", "dual_sign": true, "approved_ext_min": 0}
+          ]
+        }
+      ]
+    },
+    {
+      "wave": 5,
+      "horizon_min": 300,
+      "final_wave": true,
+      "provisional_quiet_after_file": false,
+      "directive_id": "SEC-DIR-03",
+      "clock_offsets": {"CAB-N": 0, "CAB-W": -5, "CAB-S": 5},
+      "ambiguous_commit": null,
+      "transient_busy_cursor": null,
+      "pages": [
+        {
+          "cursor": "w5-p0",
+          "next_cursor": null,
+          "events": [
+            {"event_id": "EV-501", "loan_id": "LN-08", "key_id": "EK-S3", "cabinet_id": "CAB-S", "action": "RETURN", "cab_minute": 235, "holder_id": "OP-37", "dual_sign": true, "approved_ext_min": 0},
+            {"event_id": "EV-502", "loan_id": "LN-09", "key_id": "EK-N1", "cabinet_id": "CAB-N", "action": "CHECKOUT", "cab_minute": 250, "holder_id": "OP-18", "dual_sign": false, "approved_ext_min": 0},
+            {"event_id": "EV-503", "loan_id": "LN-09", "key_id": "EK-N1", "cabinet_id": "CAB-N", "action": "RETURN", "cab_minute": 285, "holder_id": "OP-18", "dual_sign": false, "approved_ext_min": 0}
+          ]
+        }
+      ]
+    }
+  ]
+}

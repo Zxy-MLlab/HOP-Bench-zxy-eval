@@ -7,16 +7,21 @@
     "obtain_signoffs",
     "hold_sanctioned",
     "release_clear",
+    "recover_denied_corridors",
     "close_batch"
   ],
   "edges": [
     [
       "fetch_wires",
-      "drain_ofac_feed"
+      "obtain_signoffs"
     ],
     [
       "fetch_wires",
-      "obtain_signoffs"
+      "hold_sanctioned"
+    ],
+    [
+      "fetch_wires",
+      "release_clear"
     ],
     [
       "drain_ofac_feed",
@@ -27,8 +32,8 @@
       "release_clear"
     ],
     [
-      "obtain_signoffs",
-      "release_clear"
+      "drain_ofac_feed",
+      "recover_denied_corridors"
     ],
     [
       "hold_sanctioned",
@@ -36,6 +41,14 @@
     ],
     [
       "release_clear",
+      "close_batch"
+    ],
+    [
+      "recover_denied_corridors",
+      "close_batch"
+    ],
+    [
+      "obtain_signoffs",
       "close_batch"
     ]
   ]

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 mkdir -p /logs/verifier
-python3 /tests/verifier.py \
-  --hop-log-dir /logs/hop \
+python3 -B /tests/verifier.py \
+  --hop-log-dir /var/log/hop \
   --workspace /workspace \
   --tests-dir /tests \
   --out-dir /logs/verifier
