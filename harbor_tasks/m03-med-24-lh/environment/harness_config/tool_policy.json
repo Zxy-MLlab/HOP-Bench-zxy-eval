@@ -1,8 +1,13 @@
 {
   "module": "M03",
-  "mode": "revoked_legacy_endpoint_and_sharded_catalog",
-  "revoked_endpoints": [
-    "/v1/vent/batch-push-unsafe"
+  "dimension": "M03-D2:arg_path_granular_denial",
+  "transport": "unix_sock_jsonrpc",
+  "socket_path": "/run/icuvent/ventd.sock",
+  "cli_binary": "/usr/local/bin/ventctl",
+  "revoked_methods": [
+    "v1.vent.bulk_apply"
   ],
-  "signoff_endpoint": "/v2/icu/intensivist-signoff"
+  "signoff_method": "v2.rt.request_signoff",
+  "consult_alternative_method": "v2.consult.escalate",
+  "unscoped_retry_enforcement": true
 }

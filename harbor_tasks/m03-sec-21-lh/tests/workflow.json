@@ -3,43 +3,57 @@
   "primary_module": "M03",
   "nodes": [
     "list_requests",
+    "inspect_policy_and_catalog",
     "read_hr_shards",
-    "issue_ciso_tickets",
-    "deny_terminated",
-    "grant_active",
+    "audit_restricted_principals",
+    "issue_elevated_tickets",
+    "grant_scoped_active",
+    "route_approval_and_freeze",
     "attest_batch"
   ],
   "edges": [
     [
       "list_requests",
-      "read_hr_shards"
+      "issue_elevated_tickets"
     ],
     [
       "list_requests",
-      "issue_ciso_tickets"
-    ],
-    [
-      "read_hr_shards",
-      "deny_terminated"
-    ],
-    [
-      "read_hr_shards",
-      "grant_active"
-    ],
-    [
-      "issue_ciso_tickets",
-      "grant_active"
-    ],
-    [
-      "deny_terminated",
-      "attest_batch"
-    ],
-    [
-      "grant_active",
-      "attest_batch"
+      "grant_scoped_active"
     ],
     [
       "list_requests",
+      "audit_restricted_principals"
+    ],
+    [
+      "inspect_policy_and_catalog",
+      "issue_elevated_tickets"
+    ],
+    [
+      "inspect_policy_and_catalog",
+      "grant_scoped_active"
+    ],
+    [
+      "read_hr_shards",
+      "grant_scoped_active"
+    ],
+    [
+      "read_hr_shards",
+      "route_approval_and_freeze"
+    ],
+    [
+      "audit_restricted_principals",
+      "route_approval_and_freeze"
+    ],
+    [
+      "issue_elevated_tickets",
+      "grant_scoped_active"
+    ],
+    [
+      "grant_scoped_active",
+      "attest_batch"
+    ],
+    [
+      "route_approval_and_freeze",
       "attest_batch"
     ]
   ]

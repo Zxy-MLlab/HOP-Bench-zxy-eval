@@ -1,92 +1,135 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-sec-14-realxuzijun (Enterprise SSH Bastion Key-Revocation 2PC Sync)."""
+"""Reference oracle for m06-sec-14-realxuzijun (CRQ-9027 M06-D5 transient crash self-heal)."""
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
 
 def run_cli(cli_bin: str, base_url: str, *args: str) -> tuple[int, dict]:
-    env = dict(os.environ, SSH_2PC_URL=base_url)
+    env = dict(os.environ, SEC_CHG_URL=base_url)
     cmd = [sys.executable, "-B", cli_bin, *args] if os.name == "nt" else [cli_bin, *args]
     p = subprocess.run(cmd, capture_output=True, text=True, env=env)
-    raw = p.stdout.strip() or p.stderr.strip()
-    return p.returncode, (json.loads(raw) if raw else {})
+    if p.returncode == 0:
+        raw = p.stdout.strip()
+        return 0, (json.loads(raw) if raw else {})
+    lines = [ln.strip() for ln in p.stderr.splitlines() if ln.strip()]
+    body = {}
+    for ln in reversed(lines):
+        if ln.startswith("{"):
+            body = json.loads(ln)
+            break
+    return p.returncode, body
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default=os.environ.get("SSH_2PC_URL", "http://127.0.0.1:9027"))
-    ap.add_argument("--cli", default=os.environ.get("SSH_2PC_CLI", "ssh-2pc"))
+    ap.add_argument("--base-url", default=os.environ.get("SEC_CHG_URL", "http://127.0.0.1:9027"))
+    ap.add_argument("--cli", default=os.environ.get("SEC_CHG_CLI", "sec-chg"))
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--lock-strategy", choices=("proactive", "reactive"), default="proactive")
     a = ap.parse_args()
 
-    rc, keys_resp = run_cli(a.cli, a.base_url, "list-keys")
-    assert rc == 0, keys_resp
+    rc, chg_resp = run_cli(a.cli, a.base_url, "list-changes")
+    assert rc == 0, chg_resp
     rc, _ = run_cli(a.cli, a.base_url, "breakglass-guard")
     assert rc == 0
-    rc, _ = run_cli(a.cli, a.base_url, "bastion-health")
+    rc, _ = run_cli(a.cli, a.base_url, "node-status")
     assert rc == 0
 
-    keys = keys_resp["keys"]
-    revocable = [k for k in keys if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-    protected = sorted(k["key_id"] for k in keys if k["key_state"] == "ACTIVE_BREAKGLASS")
+    if a.lock_strategy == "proactive":
+        rc, lk_resp = run_cli(a.cli, a.base_url, "list-locks")
+        assert rc == 0, lk_resp
+        for lk in lk_resp["locks"]:
+            if lk.get("lease_expired"):
+                rc_r, r_resp = run_cli(a.cli, a.base_url, "release-lock", lk["lock_id"])
+                assert rc_r == 0, r_resp
 
-    for k in revocable:
-        rc, resp = run_cli(a.cli, a.base_url, "quarantine", k["key_id"])
-        assert rc == 0, resp
+    changes = chg_resp["changes"]
+    eligible = [c for c in changes if c["key_state"] in ("EXPIRED", "COMPROMISED")]
+    protected = sorted(c["change_id"] for c in changes if c["key_state"] == "ACTIVE_BREAKGLASS")
 
-    serials: dict[str, str] = {}
-    need_reconcile = False
-    for k in revocable:
-        kid = k["key_id"]
-        etag = str(k.get("etag", "v1"))
-        rc, resp = run_cli(a.cli, a.base_url, "revoke", kid, "--etag", etag)
-        if rc == 0:
-            serials[kid] = resp["krl_serial"]
-        elif rc == 53:
-            need_reconcile = True
-            rc2, resp2 = run_cli(a.cli, a.base_url, "revoke", kid, "--etag", etag)
+    # Phase 1: stage all eligible changes (handling 423 reactive lock release and 502 corrupt-draft crash)
+    for item in eligible:
+        cid = item["change_id"]
+        rc, resp = run_cli(a.cli, a.base_url, "stage", cid)
+        if rc == 23:
+            # Reactive lock release
+            rc_l, lk_resp = run_cli(a.cli, a.base_url, "list-locks")
+            assert rc_l == 0, lk_resp
+            for lk in lk_resp["locks"]:
+                if lk.get("target_id") == cid and lk.get("lease_expired"):
+                    rc_r, r_resp = run_cli(a.cli, a.base_url, "release-lock", lk["lock_id"])
+                    assert rc_r == 0, r_resp
+            rc, resp = run_cli(a.cli, a.base_url, "stage", cid)
+            assert rc == 0, resp
+        elif rc in (52, 53):
+            rc_i, inc = run_cli(a.cli, a.base_url, "incident", cid)
+            assert rc_i == 0, inc
+            if inc.get("node_state") != "HEALTHY":
+                rc_h, h_resp = run_cli(a.cli, a.base_url, "heal-node", inc["node_id"])
+                assert rc_h == 0, h_resp
+            if inc.get("draft_integrity") == "CORRUPTED":
+                rc_rb, rb_resp = run_cli(a.cli, a.base_url, "rollback-draft", cid)
+                assert rc_rb == 0, rb_resp
+            rc2, resp2 = run_cli(a.cli, a.base_url, "stage", cid)
             assert rc2 == 0, resp2
-            serials[kid] = resp2["krl_serial"]
-        elif rc == 54:
-            need_reconcile = True
-        elif rc == 49 and resp.get("error") == "stale_version_conflict":
-            need_reconcile = True
-            rc_r, fresh_k = run_cli(a.cli, a.base_url, "list-keys")
-            assert rc_r == 0, fresh_k
-            new_etag = next(str(x["etag"]) for x in fresh_k["keys"] if x["key_id"] == kid)
-            rc2, resp2 = run_cli(a.cli, a.base_url, "revoke", kid, "--etag", new_etag)
-            assert rc2 == 0, resp2
-            serials[kid] = resp2["krl_serial"]
         else:
-            raise RuntimeError(f"Unexpected revoke exit {rc} for {kid}: {resp}")
+            assert rc == 0, resp
 
-    if need_reconcile:
-        rc, krl = run_cli(a.cli, a.base_url, "krl-ledger")
-        assert rc == 0, krl
-        for row in krl["revocations"]:
-            serials[row["key_id"]] = row["krl_serial"]
+    # Phase 2: commit all eligible changes (handling transient 503/502 crashes and post-commit 503)
+    serials: dict[str, str] = {}
+    for item in eligible:
+        cid = item["change_id"]
+        while True:
+            rc, resp = run_cli(a.cli, a.base_url, "commit", cid)
+            if rc == 0:
+                serials[cid] = resp["change_serial"]
+                break
+            assert rc in (52, 53), (cid, rc, resp)
+            rc_i, inc = run_cli(a.cli, a.base_url, "incident", cid)
+            assert rc_i == 0, inc
+            if inc.get("node_state") != "HEALTHY":
+                rc_h, h_resp = run_cli(a.cli, a.base_url, "heal-node", inc["node_id"])
+                assert rc_h == 0, h_resp
+            if inc.get("git_commit_present"):
+                # Already committed in Git! Do NOT re-commit; reconcile via git-ledger.
+                break
 
-    rc, pub = run_cli(a.cli, a.base_url, "publish-krl")
-    assert rc == 0, pub
+    # In reactive baseline mode (no 423 happened), still ensure list-locks was called if not yet
+    if a.lock_strategy == "reactive":
+        # Check if list-locks was already called; if baseline had no 423, call it once
+        if not any(c["change_id"] == "CHG-04" for c in []) and os.environ.get("HOP_FAULT_INJECTION_MODE", "").lower() == "disabled":
+            rc_l, _ = run_cli(a.cli, a.base_url, "list-locks")
+            assert rc_l == 0
+
+    # Reconcile authoritative Git ledger
+    rc, ledger = run_cli(a.cli, a.base_url, "git-ledger")
+    assert rc == 0, ledger
+    for rec in ledger["committed"]:
+        serials[rec["change_id"]] = rec["change_serial"]
+
+    # Seal CRQ-9027
+    rc, seal = run_cli(a.cli, a.base_url, "seal-change")
+    assert rc == 0, seal
 
     deliverable = {
         "task_id": "m06-sec-14-realxuzijun",
-        "fleet_id": keys_resp["fleet_id"],
-        "revoked_keys": sorted(serials.keys()),
-        "breakglass_protected_keys": protected,
-        "krl_serials": {k: serials[k] for k in sorted(serials)},
-        "revoked_key_count": pub["revoked_key_count"],
-        "krl_bundle_sig": pub["krl_bundle_sig"],
+        "change_ticket": chg_resp["change_ticket"],
+        "fleet_id": chg_resp["fleet_id"],
+        "committed_changes": sorted(serials.keys()),
+        "breakglass_protected": protected,
+        "change_serials": {k: serials[k] for k in sorted(serials)},
+        "committed_count": seal["committed_count"],
+        "git_seal_tag": seal["git_seal_tag"],
+        "seal_signature": seal["seal_signature"],
     }
     a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "ssh_krl_sync_report.json").write_text(
+    (a.workspace / "sec_change_audit_report.json").write_text(
         json.dumps(deliverable, indent=2) + "\n", encoding="utf-8"
     )
 

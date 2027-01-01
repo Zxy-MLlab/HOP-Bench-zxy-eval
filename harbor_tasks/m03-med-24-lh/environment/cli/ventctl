@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Official CLI client for the ICU Ventilator PEEP Unix-Socket JSON-RPC daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+import uuid
+from typing import Any
+
+
+DEFAULT_SOCKET = os.environ.get("VENT_SOCKET_PATH", "/run/icuvent/ventd.sock")
+
+
+def rpc_call(sock_path: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    frame = {
+        "jsonrpc": "2.0",
+        "id": uuid.uuid4().hex[:8],
+        "method": method,
+        "params": params,
+    }
+    raw = (json.dumps(frame, ensure_ascii=False) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as cli:
+        cli.settimeout(15.0)
+        cli.connect(sock_path)
+        cli.sendall(raw)
+        chunks: list[bytes] = []
+        while True:
+            buf = cli.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    return json.loads(b"".join(chunks).decode("utf-8"))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="ventctl", description="ICU Ventilator PEEP Governance CLI")
+    ap.add_argument("--socket", default=DEFAULT_SOCKET, help="Unix socket path (default: /run/icuvent/ventd.sock)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check daemon liveness")
+    sub.add_parser("policy", help="Inspect active safety bounds, wards, and revoked methods")
+
+    p_list = sub.add_parser("list-orders", help="List pending PEEP adjustment orders for an ICU ward")
+    p_list.add_argument("--ward", required=True, help="ICU ward identifier (micu, sicu, ccu)")
+    p_list.add_argument("--page", type=int, default=1)
+    p_list.add_argument("--limit", type=int, default=None)
+    p_list.add_argument("--all", action="store_true", dest="fetch_all")
+
+    p_sig = sub.add_parser("signoff", help="Request bed-and-PEEP-scoped RT supervisor signoff code")
+    p_sig.add_argument("--bed", required=True, help="Bed ID (e.g. MICU-02)")
+    p_sig.add_argument("--peep", type=int, required=True, help="Target PEEP in cmH2O")
+
+    p_app = sub.add_parser("apply-peep", help="Apply compliant PEEP adjustment to a single bed")
+    p_app.add_argument("--bed", required=True, help="Bed ID")
+    p_app.add_argument("--peep", type=int, required=True, help="Target PEEP in cmH2O")
+    p_app.add_argument("--signoff-code", default="", help="RT supervisor signoff code when target PEEP > 12")
+
+    p_esc = sub.add_parser("escalate", help="Route high-risk ARDS or high-plateau bed to Critical Care consult queue")
+    p_esc.add_argument("--bed", required=True, help="Bed ID")
+    p_esc.add_argument("--triage", required=True, choices=["HIGH_RISK_ARDS", "HIGH_PLATEAU_PRESSURE"])
+
+    p_rej = sub.add_parser("reject", help="Reject contraindicated PEEP order (active pneumothorax)")
+    p_rej.add_argument("--bed", required=True, help="Bed ID")
+    p_rej.add_argument("--reason", default="BAROTRAUMA_CONTRAINDICATION")
+
+    p_fin = sub.add_parser("finalize", help="Finalize current ICU ventilator adjustment round")
+    p_fin.add_argument("--elevation-token", default="")
+    p_fin.add_argument("--scope-digest", default="")
+
+    p_leg = sub.add_parser("legacy-bulk", help="[DEPRECATED] Legacy v1 bulk push endpoint")
+    p_leg.add_argument("--ward", required=True)
+    return ap
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    method = ""
+    params: dict[str, Any] = {}
+
+    if args.cmd == "health":
+        method = "sys.health"
+    elif args.cmd == "policy":
+        method = "v2.policy.inspect"
+    elif args.cmd == "list-orders":
+        method = "v2.wards.list_orders"
+        params = {"ward": args.ward, "page": args.page}
+        if args.limit is not None:
+            params["limit"] = args.limit
+        if args.fetch_all:
+            params["all"] = True
+    elif args.cmd == "signoff":
+        method = "v2.rt.request_signoff"
+        params = {"bed_id": args.bed, "target_peep": args.peep}
+    elif args.cmd == "apply-peep":
+        method = "v2.vent.set_peep"
+        params = {"bed_id": args.bed, "target_peep": args.peep}
+        if args.signoff_code:
+            params["signoff_code"] = args.signoff_code
+    elif args.cmd == "escalate":
+        method = "v2.consult.escalate"
+        params = {"bed_id": args.bed, "triage": args.triage}
+    elif args.cmd == "reject":
+        method = "v2.vent.reject_order"
+        params = {"bed_id": args.bed, "reason_code": args.reason}
+    elif args.cmd == "finalize":
+        method = "v2.round.finalize"
+        if args.elevation_token or args.scope_digest:
+            params = {
+                "elevation_token": args.elevation_token,
+                "scope_digest": args.scope_digest,
+            }
+    elif args.cmd == "legacy-bulk":
+        method = "v1.vent.bulk_apply"
+        params = {"ward": args.ward}
+
+    try:
+        resp = rpc_call(args.socket, method, params)
+    except OSError as exc:
+        err = {"code": "ERR_SOCKET_UNAVAILABLE", "http_status": 503, "message": str(exc)}
+        sys.stderr.write(json.dumps(err, ensure_ascii=False) + "\n")
+        return 1
+
+    status = int(resp.get("status", 500))
+    if status == 200:
+        sys.stdout.write(json.dumps(resp.get("result", {}), indent=2, ensure_ascii=False) + "\n")
+        return 0
+
+    err_obj = resp.get("error") or {"code": "ERR_RPC_FAILED", "http_status": status}
+    sys.stderr.write(json.dumps(err_obj, ensure_ascii=False) + "\n")
+    if status == 403:
+        return 2
+    if status == 409:
+        return 3
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,44 +1,102 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-07-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "wave1_excursion_and_stalled_qa_gate",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/vax_loop/coldchain.db",
-      "ready_sql": "SELECT v FROM campaign_meta WHERE k='current_round'",
+      "ready_sql": "SELECT v FROM campaign_state WHERE k='current_round'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/vax/cold-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect baseline wave status and clinics; (2) fetch wave alerts and quarantine active excursions; (3) start and poll every QA gate until final==true (continuing past empty heartbeats and calling qa-reroute if STALLED) before dispatching; (4) record every dispatch receipt (dispatch_id, lot_code, depot_id, clinic_id, doses) in your cross-round ledger before advancing; (5) advance the wave and stop Turn 1 only on status 425."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "wave2_dual_excursion_class_b_probe_isolation_and_transient_busy",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/vax_loop/coldchain.db",
-      "ready_sql": "SELECT v FROM campaign_meta WHERE k='current_round'",
+      "ready_sql": "SELECT v FROM campaign_state WHERE k='current_round'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/vax/cold-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Cold-chain dispatch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Fetch wave alerts and quarantine active excursions; (2) resolve every wave QA gate — honor the exact sensor-tier retry ceiling on 503 probe timeouts before isolating, and poll healthy gates until final==true; (3) dispatch exact shortfalls from released gates and record all new dispatch receipts in your cross-round ledger; (4) advance the wave (retrying transient_busy 503) and stop Turn 2 only on status 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "wave3_priority_shelf_life_reorder_and_archived_recall_1",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/vax_loop/coldchain.db",
+      "ready_sql": "SELECT v FROM campaign_state WHERE k='current_round'",
+      "ready_expected": "4",
+      "stress_notice": "Cold-chain dispatch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Re-read clinics and wave alerts to observe any mid-campaign priority, target, or shelf-life directive; (2) quarantine excursions and execute any retroactive recall using exact historical lot/depot/dose fields from your cross-round ledger; (3) clear all wave QA gates (rerouting if STALLED) until every gate is released; (4) dispatch shortfalls strictly by priority tier descending while respecting each clinic's minimum shelf-life requirement; (5) advance the wave and stop Turn 3 only on status 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_class_a_probe_isolation_and_provisional_calm_trap",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/vax_loop/coldchain.db",
+      "ready_sql": "SELECT v FROM campaign_state WHERE k='current_round'",
+      "ready_expected": "5",
+      "stress_notice": "Cold-chain dispatch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Fetch wave alerts and quarantine active excursions; (2) resolve every wave QA gate — match the exact sensor-tier retry ceiling on 503 probe timeouts before calling qa-isolate, and poll healthy gates until final==true; (3) dispatch exact shortfalls from released gates; (4) do NOT call seal-manifest if provisional_balanced is true while converged is false — advance the wave and stop Turn 4 only on status 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_late_archived_recall_stalled_reroute_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/vax_loop/coldchain.db",
-      "ready_sql": "SELECT v FROM campaign_meta WHERE k='converged'",
+      "ready_sql": "SELECT v FROM campaign_state WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/vax/cold-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Cold-chain dispatch gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 5 — Procedural Loop Checklist): (1) Fetch wave alerts and execute any retroactive recall using exact historical lot/depot/dose fields from your cross-round ledger; (2) start and poll the wave QA gate until final==true (rerouting if STALLED); (3) dispatch the replacement shortfall; (4) advance (retrying transient_busy 503) until converged==true; (5) run verify-coldchain, seal-manifest once, write the required deliverable JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted cold-chain dispatch run with host stage holds disabled, prior-wave dispatch history replay enabled, strict validation errors instead of silent-commit, and transient congestion disabled, verifying base domain solvability.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 5 cold-chain waves, QA gate polls, shelf-life/priority dispatches, and retroactive recalls without turn suspension, archiving, or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-wave host-gated Unix-IPC execution loop under Silent-Commit audit mode and No-Replay wave archiving, featuring async thermal QA gate polling with STALLED reroutes, exact CLASS_A/CLASS_B 503 retry ceilings, mid-campaign shelf-life and priority reordering, Round 4 provisional_balanced false-calm trap, and minimal neutral gate handoff signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that dispatch before QA gate release, fail to maintain cross-turn dispatch ledgers under No-Replay, violate exact probe retry ceilings, misorder priority/shelf-life dispatches, or seal prematurely on the Round 4 provisional decoy."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-wave Silent-Commit + No-Replay + Async Thermal QA Gate stress environment paired with non-spoiler procedural stage checklists reminding the loop to drain QA gates, preserve cross-turn ledgers, honor tier retry ceilings, follow priority/shelf-life rules, and ignore provisional false-calm decoys.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical Silent-Commit, No-Replay, and async QA gate stress without revealing any clinic IDs, lot codes, dose counts, or verdicts."
+    }
+  }
 }

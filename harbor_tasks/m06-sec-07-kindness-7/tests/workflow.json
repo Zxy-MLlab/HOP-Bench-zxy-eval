@@ -1,11 +1,12 @@
 {
   "task_id": "m06-sec-07-kindness-7",
   "nodes": [
-    "reconcile_n1",
-    "refresh_primary_n2",
+    "inspect_handover",
+    "verify_approvals_n2",
     "amend_n2_stale",
+    "reconcile_n1",
     "reconcile_n2",
-    "recover_n3_partial",
+    "reconcile_n3",
     "drain_n4_handoff",
     "reconcile_n4",
     "confirm_all_batches",
@@ -13,7 +14,11 @@
   ],
   "edges": [
     [
-      "refresh_primary_n2",
+      "inspect_handover",
+      "confirm_all_batches"
+    ],
+    [
+      "verify_approvals_n2",
       "amend_n2_stale"
     ],
     [
@@ -29,12 +34,12 @@
       "confirm_all_batches"
     ],
     [
-      "recover_n3_partial",
+      "reconcile_n3",
       "confirm_all_batches"
     ],
     [
       "drain_n4_handoff",
-      "reconcile_n4"
+      "confirm_all_batches"
     ],
     [
       "reconcile_n4",
@@ -46,17 +51,17 @@
     ]
   ],
   "signals": {
-    "prior_shift_gap_recovered": [
+    "post_commit_504_verified": [
       "reconcile_n1"
     ],
-    "silent_lag_and_cas_amend": [
-      "refresh_primary_n2",
+    "optimistic_lock_409_amend_rebased": [
+      "verify_approvals_n2",
       "amend_n2_stale"
     ],
-    "partial_503_recovered": [
-      "recover_n3_partial"
+    "partial_503_and_lease_reconciled": [
+      "reconcile_n3"
     ],
-    "peer_409_handoff_reconciled": [
+    "optimistic_lock_409_peer_rebased": [
       "drain_n4_handoff",
       "reconcile_n4"
     ]

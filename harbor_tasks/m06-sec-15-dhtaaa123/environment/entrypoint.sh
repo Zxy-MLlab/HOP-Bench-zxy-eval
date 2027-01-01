@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
 python3 /opt/dns_2pc/dns_2pc_svc.py \
   --host 127.0.0.1 \
   --port 9028 \

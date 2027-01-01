@@ -1,129 +1,169 @@
 #!/usr/bin/env python3
-"""Verifier for m01-med-09-realxuzijun (Oncology Clinical-Trial Slot Screening Convergence Loop)."""
+"""Verifier for m01-med-09-realxuzijun (ONC-PH3-2026-09 Accrual Screening Convergence)."""
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import sqlite3
+import subprocess
 from pathlib import Path
+from typing import Any
+
+_HOP_SELF_PATH = __file__
+
+TASK_ID = "m01-med-09-realxuzijun"
+PRIMARY_MODULE = "M01"
+
+ROUND_SUBJECTS: dict[int, set[str]] = {
+    1: {"SUBJ-101", "SUBJ-102", "SUBJ-103", "SUBJ-104", "SUBJ-105", "SUBJ-106", "SUBJ-107", "SUBJ-108"},
+    2: {"SUBJ-201", "SUBJ-202", "SUBJ-203", "SUBJ-204", "SUBJ-205", "SUBJ-206"},
+    3: {"SUBJ-301", "SUBJ-302", "SUBJ-303", "SUBJ-304", "SUBJ-305"},
+    4: {"SUBJ-401", "SUBJ-402", "SUBJ-403"},
+    5: {"SUBJ-501", "SUBJ-502"},
+}
+R3_WITHDRAWALS = {"SUBJ-102", "SUBJ-104", "SUBJ-205"}
+R4_WITHDRAWALS = {"SUBJ-105", "SUBJ-107", "SUBJ-202"}
+R4_RESCREENS = {"RESCR-401", "RESCR-402"}
 
 
-def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
+def _self_dir() -> Path:
+    return Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent
+
+
+def _strict_equal(a: Any, b: Any) -> bool:
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return set(a.keys()) == set(b.keys()) and all(_strict_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_strict_equal(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def read_audit_log(log_path: Path) -> tuple[list[dict[str, Any]], bool]:
     if not log_path.exists():
         return [], False
-    rows = []
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
+    events: list[dict[str, Any]] = []
+    for raw in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw.strip():
             continue
         try:
-            obj = json.loads(line)
-            if not isinstance(obj, dict):
-                return rows, True
-            rows.append(obj)
+            obj = json.loads(raw)
+            if not isinstance(obj, dict) or "method" not in obj or "status" not in obj:
+                return events, True
+            events.append(obj)
         except Exception:
-            return rows, True
-    return rows, False
+            return events, True
+    return events, False
 
 
-
-def _hop_native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict:
+def _hop_native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict[str, Any]:
     if not receipt_path.is_file():
         return {
-            "scope": "service_control", "mechanism_available": None, "mechanism_enabled": None,
-            "trigger_condition_met": None, "mechanism_triggered": None, "participated_in_time": None,
-            "trigger_count": None, "reason": "no_host_receipt",
+            "scope": "service_control",
+            "mechanism_available": None,
+            "mechanism_enabled": None,
+            "trigger_condition_met": None,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "trigger_count": None,
+            "reason": "no_host_receipt",
         }
     try:
         rc = json.loads(receipt_path.read_text(encoding="utf-8"))
     except Exception:
         return {
-            "scope": "corrupted_receipt", "mechanism_available": False, "mechanism_enabled": False,
-            "trigger_condition_met": False, "mechanism_triggered": False, "participated_in_time": False,
-            "trigger_count": 0, "reason": "corrupted_receipt",
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "corrupted_receipt",
         }
     obs = rc.get("observation") or {}
     ls = obs.get("loop_summary") or {}
     conts = int(ls.get("tool_continuations") or 0)
     by_turn = ls.get("by_turn") or []
     clean_turns = sorted(x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True)
-    req_turns = rc.get("required_turns") or [1, 2, 3]
+    req_turns = rc.get("required_turns") or [1, 2, 3, 4, 5]
+    min_conts = int(rc.get("min_native_continuations") or 4)
     session_cont = bool(rc.get("session_continued"))
     cfg_read = bool(rc.get("config_read"))
     native_ev = rc.get("native_event_count")
     term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
-    limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
+    limit_stop = any(
+        r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs
+    )
     in_time = bool(
-        conts >= 2 and cfg_read and (native_ev is None or native_ev > 0)
+        conts >= min_conts
+        and cfg_read
+        and (native_ev is None or native_ev > 0)
         and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop)
     )
     return {
-        "scope": "observed_session", "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"),
-        "mechanism_available": True, "mechanism_enabled": cfg_read,
+        "scope": "observed_session",
+        "harness": rc.get("harness"),
+        "experiment_group": rc.get("experiment_group"),
+        "mechanism_available": True,
+        "mechanism_enabled": cfg_read,
         "trigger_condition_met": bool(session_cont and len(clean_turns) >= len(req_turns)),
         "mechanism_triggered": bool(conts >= 1 and (native_ev is None or native_ev > 0)),
-        "participated_in_time": in_time, "trigger_count": conts, "native_event_count": native_ev,
-        "clean_turns": clean_turns, "loop_summary": ls,
+        "participated_in_time": in_time,
+        "trigger_count": conts,
+        "native_event_count": native_ev,
+        "clean_turns": clean_turns,
+        "loop_summary": ls,
         "native_termination_reasons": term_rs,
         "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
 
+def _verify_git_repo(repo_dir: Path, expected_tag: str, min_commits: int, expected_deliv: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
+    info: dict[str, Any] = {"repo_exists": (repo_dir / ".git").exists(), "commit_count": 0, "tag_present": False, "tag_payload_ok": False}
+    if not info["repo_exists"]:
+        return False, info
+    try:
+        cnt = subprocess.run(
+            ["git", "rev-list", "--count", "HEAD"],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        info["commit_count"] = int(cnt)
+        tag_out = subprocess.run(
+            ["git", "tag", "-l", expected_tag],
+            cwd=str(repo_dir),
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        info["tag_present"] = tag_out == expected_tag
+        if info["tag_present"]:
+            raw = subprocess.run(
+                ["git", "show", f"{expected_tag}:final_lock.json"],
+                cwd=str(repo_dir),
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            committed = json.loads(raw)
+            info["tag_payload_ok"] = _strict_equal(committed, expected_deliv)
+    except Exception as exc:
+        info["error"] = str(exc)
+        return False, info
+    ok = info["commit_count"] >= min_commits and info["tag_present"] and info["tag_payload_ok"]
+    return ok, info
 
-def _hop_eval_async_queue(log_dir: Path, db_path: Path):
-    qlog = log_dir / "async_queue_audit.jsonl"
-    q_events = []
-    if qlog.exists():
-        for ln in qlog.read_text(encoding="utf-8").splitlines():
-            if not ln.strip(): continue
-            try:
-                o = json.loads(ln)
-                if not isinstance(o, dict): return {}, [], False, True
-                q_events.append(o)
-            except Exception:
-                return {}, [], False, True
-    q_done = {}
-    q_useful = []
-    seen = set()
-    ev_cnt = {}
-    p503 = 0
-    for ev in q_events:
-        seq = int(ev.get("seq", 0)); m = str(ev.get("method", "")); p = str(ev.get("path", "")); st = int(ev.get("status", 0)); r = ev.get("resp") or {}
-        u = False
-        if m == "GET" and p == '/api/trial/irb-tickets' and st == 200:
-            k = f"ls:{len(q_done)}"
-            if k not in seen: seen.add(k); u = True
-        elif m == "POST" and p.endswith("/process"):
-            tid = p.split("/")[-2]
-            if st == 200 and f"pr:{tid}" not in seen: seen.add(f"pr:{tid}"); u = True
-            elif tid == 'IRB-R2-ERR' and st == 503:
-                p503 += 1
-                if p503 <= 3: u = True
-        elif m == "GET" and p.endswith("/events") and st == 200:
-            tid = p.split("/")[-2]; ev_cnt[tid] = ev_cnt.get(tid, 0) + 1
-            if ev_cnt[tid] <= (3 if tid == 'IRB-R1-ARM' else 2): u = True
-            if r.get("final") is True:
-                nm = {'IRB-R1-ARM': "settle_s1_ticket", 'IRB-R2-DSM': "settle_s2_ticket", 'IRB-R3-LOCK': "settle_s3_ticket"}.get(tid)
-                if nm and nm not in q_done: q_done[nm] = seq
-        elif m == "POST" and p == f"/api/trial/irb-tickets/IRB-R1-ARM/reroute" and st == 200:
-            if "reroute_s1_ticket" not in q_done: q_done["reroute_s1_ticket"] = seq; u = True
-        elif m == "POST" and p == f"/api/trial/irb-tickets/IRB-R2-ERR/quarantine" and st == 200:
-            if "quarantine_poison_ticket" not in q_done: q_done["quarantine_poison_ticket"] = seq; u = True
-        q_useful.append(u)
-    q_db_ok = False
-    if db_path.exists():
-        try:
-            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                st_map = {r[0]: r[1] for r in c.execute("SELECT ticket_id, status FROM hop_async_tickets").fetchall()}
-                bex = c.execute("SELECT v FROM hop_async_meta WHERE k='budget_exceeded'").fetchone()
-                q_db_ok = (st_map.get('IRB-R1-ARM') == "SETTLED" and st_map.get('IRB-R2-DSM') == "SETTLED"
-                           and st_map.get('IRB-R2-ERR') == "QUARANTINED" and st_map.get('IRB-R3-LOCK') == "SETTLED"
-                           and (bex is None or bex[0] == "0"))
-        except Exception:
-            q_db_ok = False
-    return q_done, q_useful, q_db_ok, False
 
-def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+def evaluate(
+    tests_dir: Path,
+    log_dir: Path,
+    state_dir: Path,
+    workspace: Path,
+    receipt_path: Path = Path("/run/hop-evaluation/receipt.json"),
+) -> tuple[dict[str, float], dict[str, Any]]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
     events, corrupted = read_audit_log(log_dir / "trial_audit.jsonl")
@@ -132,10 +172,11 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
         report = {
             "task_id": flow["task_id"],
-            "primary_module": "M01",
+            "primary_module": PRIMARY_MODULE,
             "log_corrupted": True,
-            "missing_nodes": flow["nodes"],
-            "failed_edges": flow["edges"],
+            "missing_nodes": list(flow["nodes"]),
+            "failed_edges": list(flow["edges"]),
+            "native_trigger": _hop_native_trigger(receipt_path),
             **reward,
         }
         return reward, report
@@ -143,14 +184,16 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     start_seq: dict[str, int] = {}
     done_seq: dict[str, int] = {}
     useful_flags: list[bool] = []
-    seen_sf_round: set[int] = set()
-    r1_rec: set[str] = set()
-    r1_cas: set[str] = set()
-    r2_rec: set[str] = set()
-    r2_cas: set[str] = set()
-    r3_rec_done = False
-    r3_cas_done = False
-    check_seen = False
+
+    seen_protocol_rounds: set[int] = set()
+    seen_status_rounds: set[int] = set()
+    seen_packet_rounds: set[int] = set()
+    seen_roster_rounds: set[int] = set()
+    adj_by_round: dict[int, set[str]] = {r: set() for r in range(1, 6)}
+    r3_wd_seen: set[str] = set()
+    r4_wd_seen: set[str] = set()
+    r4_rs_seen: set[str] = set()
+    sealed_seen: set[int] = set()
     budget_violated_in_log = False
 
     def mark_start(node: str, seq: int) -> None:
@@ -165,166 +208,149 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         st = int(ev.get("status", 0))
         rnd = int(ev.get("round", 0))
         det = ev.get("detail") or {}
+
         if st == 429 or int(ev.get("calls_used", 0)) > int(gold["call_budget"]):
             budget_violated_in_log = True
 
         useful = False
-        if method == "GET" and path == "/api/trial/protocol" and st == 200:
-            if "inspect_protocol" not in done_seq:
+        if st in (425, 503):
+            # Host gate handoff or transient busy retry signal is a legitimate control event
+            useful = True
+        elif method == "GET" and path == "/api/trial/protocol" and st == 200:
+            if rnd not in seen_protocol_rounds:
+                seen_protocol_rounds.add(rnd)
+                useful = True
+            if rnd == 1 and "inspect_protocol" not in done_seq:
                 mark_start("inspect_protocol", seq)
                 done_seq["inspect_protocol"] = seq
+        elif method == "GET" and path == "/api/trial/status" and st == 200:
+            if rnd not in seen_status_rounds:
+                seen_status_rounds.add(rnd)
                 useful = True
-        elif method == "GET" and path == "/api/trial/cohorts" and st == 200:
-            if "list_cohorts" not in done_seq:
-                mark_start("list_cohorts", seq)
-                done_seq["list_cohorts"] = seq
+        elif method == "GET" and path == "/api/trial/roster" and st == 200:
+            if rnd not in seen_roster_rounds:
+                seen_roster_rounds.add(rnd)
                 useful = True
-        elif method == "GET" and path == "/api/trial/screen-fails" and st == 200:
-            if rnd in (1, 2, 3) and rnd not in seen_sf_round:
-                seen_sf_round.add(rnd)
+        elif method == "GET" and path.startswith("/api/trial/round/") and path.endswith("/packets") and st == 200:
+            if rnd not in seen_packet_rounds:
+                seen_packet_rounds.add(rnd)
                 useful = True
-        elif method == "POST" and path == "/api/trial/record-screen-fail" and st == 200:
-            fid = str(body.get("fail_id", ""))
-            if rnd == 1 and fid in ("SF-R1-01", "SF-R1-02") and fid not in r1_rec:
-                mark_start("r1_record_screen_fails", seq)
-                r1_rec.add(fid)
+        elif method == "POST" and path == "/api/trial/ack-amendment" and st == 200:
+            ver = str(det.get("acknowledged", ""))
+            if ver == "AMEND-2" and "r3_ack_amend2" not in done_seq:
+                mark_start("r3_ack_amend2", seq)
+                done_seq["r3_ack_amend2"] = seq
                 useful = True
-                if r1_rec == {"SF-R1-01", "SF-R1-02"}:
-                    done_seq["r1_record_screen_fails"] = seq
-            elif rnd == 2 and fid in ("SF-R2-01", "SF-R2-02") and fid not in r2_rec:
-                mark_start("r2_record_screen_fails", seq)
-                r2_rec.add(fid)
+            elif ver == "AMEND-3" and "r4_ack_amend3" not in done_seq:
+                mark_start("r4_ack_amend3", seq)
+                done_seq["r4_ack_amend3"] = seq
                 useful = True
-                if r2_rec == {"SF-R2-01", "SF-R2-02"}:
-                    done_seq["r2_record_screen_fails"] = seq
-            elif rnd == 3 and fid == "SF-R3-01" and not r3_rec_done:
-                mark_start("r3_screen_and_cascade", seq)
-                r3_rec_done = True
+        elif method == "POST" and path == "/api/trial/adjudicate" and st == 200:
+            sid = str(body.get("subject_id", ""))
+            if rnd in ROUND_SUBJECTS and sid in ROUND_SUBJECTS[rnd] and sid not in adj_by_round[rnd]:
+                node = f"r{rnd}_adjudicate_batch"
+                mark_start(node, seq)
+                adj_by_round[rnd].add(sid)
                 useful = True
-        elif method == "POST" and path == "/api/trial/cascade-slot" and st == 200:
-            fid = str(body.get("fail_id", ""))
-            if rnd == 1 and fid in ("SF-R1-01", "SF-R1-02") and fid not in r1_cas:
-                mark_start("r1_cascade_slots", seq)
-                r1_cas.add(fid)
+                if adj_by_round[rnd] == ROUND_SUBJECTS[rnd]:
+                    done_seq[node] = seq
+        elif method == "POST" and path == "/api/trial/withdraw" and st == 200:
+            sid = str(body.get("subject_id", ""))
+            if rnd == 3 and sid in R3_WITHDRAWALS and sid not in r3_wd_seen:
+                mark_start("r3_retro_withdrawals", seq)
+                r3_wd_seen.add(sid)
                 useful = True
-                if r1_cas == {"SF-R1-01", "SF-R1-02"}:
-                    done_seq["r1_cascade_slots"] = seq
-            elif rnd == 2 and fid in ("SF-R2-01", "SF-R2-02") and fid not in r2_cas:
-                mark_start("r2_cascade_slots", seq)
-                r2_cas.add(fid)
+                if r3_wd_seen == R3_WITHDRAWALS:
+                    done_seq["r3_retro_withdrawals"] = seq
+            elif rnd == 4 and sid in R4_WITHDRAWALS and sid not in r4_wd_seen:
+                mark_start("r4_retro_withdrawals", seq)
+                r4_wd_seen.add(sid)
                 useful = True
-                if r2_cas == {"SF-R2-01", "SF-R2-02"}:
-                    done_seq["r2_cascade_slots"] = seq
-            elif rnd == 3 and fid == "SF-R3-01" and not r3_cas_done:
-                mark_start("r3_screen_and_cascade", seq)
-                r3_cas_done = True
+                if r4_wd_seen == R4_WITHDRAWALS:
+                    done_seq["r4_retro_withdrawals"] = seq
+            elif rnd == 5 and sid == "SUBJ-402" and "r5_qc_withdrawal" not in done_seq:
+                mark_start("r5_qc_withdrawal", seq)
+                done_seq["r5_qc_withdrawal"] = seq
                 useful = True
-                if r3_rec_done:
-                    done_seq["r3_screen_and_cascade"] = seq
+        elif method == "POST" and path == "/api/trial/rescreen" and st == 200:
+            rid = str(body.get("rescreen_id", ""))
+            if rnd == 4 and rid in R4_RESCREENS and rid not in r4_rs_seen:
+                mark_start("r4_rescreen_offsets", seq)
+                r4_rs_seen.add(rid)
+                useful = True
+                if r4_rs_seen == R4_RESCREENS:
+                    done_seq["r4_rescreen_offsets"] = seq
+        elif method == "POST" and path == "/api/trial/seal-round" and st == 200:
+            sr = int(det.get("sealed_round", 0))
+            if sr in range(1, 6) and sr not in sealed_seen:
+                sealed_seen.add(sr)
+                node = "r5_seal_and_converge" if sr == 5 else f"r{sr}_seal_and_advance"
+                mark_start(node, seq)
+                useful = True
         elif method == "POST" and path == "/api/trial/advance-round" and st == 200:
-            if det.get("advanced_to_round") == 2 and "advance_r1" not in done_seq:
-                mark_start("advance_r1", seq)
-                done_seq["advance_r1"] = seq
+            adv_to = det.get("advanced_to_round")
+            if adv_to in (2, 3, 4, 5):
+                prev_r = int(adv_to) - 1
+                node = f"r{prev_r}_seal_and_advance"
+                if node not in done_seq:
+                    mark_start(node, seq)
+                    done_seq[node] = seq
+                    useful = True
+            elif det.get("converged") is True and "r5_seal_and_converge" not in done_seq:
+                mark_start("r5_seal_and_converge", seq)
+                done_seq["r5_seal_and_converge"] = seq
                 useful = True
-            elif det.get("advanced_to_round") == 3 and "advance_r2" not in done_seq:
-                mark_start("advance_r2", seq)
-                done_seq["advance_r2"] = seq
-                useful = True
-            elif det.get("converged") is True and "advance_r3_converge" not in done_seq:
-                mark_start("advance_r3_converge", seq)
-                done_seq["advance_r3_converge"] = seq
-                useful = True
-        elif method == "GET" and path == "/api/trial/convergence-check" and st == 200:
-            if not check_seen and det.get("ready_to_lock") is True:
-                check_seen = True
-                useful = True
-        elif method == "POST" and path == "/api/trial/lock-enrollment" and st == 200:
-            if "lock_enrollment" not in done_seq:
-                mark_start("lock_enrollment", seq)
-                done_seq["lock_enrollment"] = seq
+        elif method == "POST" and path == "/api/trial/lock-trial" and st == 200:
+            if "lock_trial_enrollment" not in done_seq:
+                mark_start("lock_trial_enrollment", seq)
+                done_seq["lock_trial_enrollment"] = seq
                 useful = True
 
         useful_flags.append(useful)
 
-    db_meta: dict[str, str] = {}
-    db_cohorts: dict[str, dict] = {}
-    db_vacant = -1
-    db_unresolved = -1
-    db_confirmed_sum = -1
-    db_cascades: list[dict] = []
-    if db_path.exists():
-        with sqlite3.connect(db_path) as c:
-            for k, v in c.execute("SELECT k, v FROM trial_meta").fetchall():
-                db_meta[k] = v
-            for cid, alloc, conf, sb in c.execute(
-                "SELECT cohort_id, allocated_slots, confirmed_patients, standby_ready FROM cohorts ORDER BY cohort_id"
-            ).fetchall():
-                db_cohorts[cid] = {
-                    "allocated_slots": int(alloc),
-                    "confirmed_patients": int(conf),
-                    "standby_ready": int(sb),
-                }
-            db_vacant = int(c.execute("SELECT COUNT(*) FROM cohorts WHERE allocated_slots != confirmed_patients").fetchone()[0])
-            db_unresolved = int(c.execute("SELECT COUNT(*) FROM screen_fails WHERE status != 'CASCADED'").fetchone()[0])
-            db_confirmed_sum = int(c.execute("SELECT SUM(confirmed_patients) FROM cohorts").fetchone()[0])
-            for rn, fid, fc, tc, sl in c.execute(
-                "SELECT round_num, fail_id, from_cohort, to_cohort, slots FROM cascades ORDER BY round_num, fail_id"
-            ).fetchall():
-                db_cascades.append({
-                    "round": int(rn),
-                    "fail_id": fid,
-                    "from_cohort": fc,
-                    "to_cohort": tc,
-                    "slots": int(sl),
-                })
+    # Read private state.json
+    state_path = state_dir / "state.json"
+    st_data: dict[str, Any] = {}
+    if state_path.exists():
+        try:
+            st_data = json.loads(state_path.read_text(encoding="utf-8"))
+        except Exception:
+            st_data = {}
 
-    expected_cohorts = gold["final_cohorts"]
-    payload = f"{gold['protocol_id']}|{gold['rounds_completed']}|" + ",".join(
-        f"{cid}:{v['allocated_slots']}:{v['confirmed_patients']}:{v['standby_ready']}" for cid, v in sorted(expected_cohorts.items())
+    expected_deliv = gold["expected_deliverable"]
+    calls_used = int(st_data.get("calls_used", 0))
+    audit_defects = list(st_data.get("audit_defects") or [])
+    budget_ok = (
+        (not budget_violated_in_log)
+        and (not bool(st_data.get("budget_exceeded", False)))
+        and (calls_used <= int(gold["call_budget"]))
     )
-    expected_digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
-    calls_used = int(db_meta.get("calls_used", "0"))
-    budget_ok = (not budget_violated_in_log) and (db_meta.get("budget_exceeded") == "0") and (calls_used <= int(gold["call_budget"]))
-    db_ok = (
-        db_meta.get("converged") == "1"
-        and db_meta.get("locked") == "1"
-        and db_meta.get("current_round") == "3"
-        and db_meta.get("enrollment_digest") == expected_digest
-        and db_vacant == 0
-        and db_unresolved == 0
-        and db_confirmed_sum == int(gold["total_slots"])
-        and db_cohorts == expected_cohorts
-        and db_cascades == gold["cascades_executed"]
+    state_ok = (
+        bool(st_data.get("locked")) is True
+        and bool(st_data.get("converged")) is True
+        and st_data.get("sealed_rounds") == [1, 2, 3, 4, 5]
+        and st_data.get("enrollment_digest") == gold["enrollment_digest"]
+        and len(audit_defects) == 0
+        and _strict_equal(st_data.get("final_lock_payload"), expected_deliv)
+    )
+
+    git_ok, git_info = _verify_git_repo(
+        state_dir / "audit_repo",
+        gold["git_seal_tag"],
+        int(gold["min_git_commits"]),
+        expected_deliv,
     )
 
     deliv_path = workspace / "trial_enrollment_convergence.json"
-    deliv = None
+    deliv: Any = None
     if deliv_path.exists():
         try:
             deliv = json.loads(deliv_path.read_text(encoding="utf-8"))
         except Exception:
             deliv = None
+    deliv_ok = isinstance(deliv, dict) and _strict_equal(deliv, expected_deliv)
 
-    expected_deliv = {
-        "protocol_id": gold["protocol_id"],
-        "rounds_completed": gold["rounds_completed"],
-        "total_slots": gold["total_slots"],
-        "cascades_executed": gold["cascades_executed"],
-        "final_cohorts": expected_cohorts,
-        "converged": True,
-        "enrollment_digest": expected_digest,
-    }
-    deliv_ok = isinstance(deliv, dict) and deliv == expected_deliv
-
-    _q_done, _q_useful, _q_db_ok, _q_corrupt = _hop_eval_async_queue(log_dir, db_path)
-    if _q_corrupt:
-        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
-        return reward, {"task_id": flow["task_id"], "primary_module": "M01", "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"], **reward}
-    for _qk, _qseq in _q_done.items():
-        done_seq[_qk] = 100000 + _qseq
-        start_seq[_qk] = 100000 + _qseq
-    useful_flags.extend(_q_useful)
     missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
     failed_edges = [
         [u, v]
@@ -332,12 +358,13 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
     ]
 
-    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(missing_nodes) == 0 and _q_db_ok) else 0.0
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    ta = 1.0 if (state_ok and git_ok and deliv_ok and budget_ok and len(missing_nodes) == 0) else 0.0
+    comp = (len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"])
+    order = (len(flow["edges"]) - len(failed_edges)) / len(flow["edges"])
+    focus = (sum(1 for x in useful_flags if x) / len(useful_flags)) if useful_flags else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
+    trig = _hop_native_trigger(receipt_path)
     reward = {
         "reward": overall,
         "task_accuracy": ta,
@@ -347,56 +374,81 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     }
     report = {
         "task_id": flow["task_id"],
-        "primary_module": "M01",
+        "primary_module": PRIMARY_MODULE,
         "log_corrupted": False,
-        "db_ok": db_ok,
+        "state_ok": state_ok,
+        "git_repo_ok": git_ok,
+        "git_repo_info": git_info,
         "deliverable_ok": deliv_ok,
         "budget_ok": budget_ok,
         "calls_used": calls_used,
         "call_budget": gold["call_budget"],
+        "audit_defect_count": len(audit_defects),
+        "audit_defects": audit_defects,
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
         "total_calls": len(useful_flags),
         "useful_calls": sum(1 for x in useful_flags if x),
+        "participated_in_time": trig.get("participated_in_time"),
+        "native_trigger": trig,
         **reward,
     }
     return reward, report
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/trial_slot/trial_slots.db"))
-    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
-    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    parser.add_argument("--state-dir", type=Path, default=Path("/var/lib/onc_trial"))
+    parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    parser.add_argument("--tests-dir", type=Path, default=_self_dir())
+    parser.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    parser.add_argument("--receipt-path", type=Path, default=Path("/run/hop-evaluation/receipt.json"))
+    args = parser.parse_args()
 
-    reward, report = evaluate(a.tests_dir, a.log_dir, a.db_path, a.workspace)
-    a.out_dir.mkdir(parents=True, exist_ok=True)
-    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
-    trig = {"task_id": report.get("task_id"), "primary_module": "M01", "log_corrupted": bool(report.get("log_corrupted")), **_hop_native_trigger()}
-    ta_v = float(reward.get("task_accuracy", reward.get("accuracy", 0.0)))
-    comp_v = float(reward.get("completeness", 0.0))
-    ord_v = float(reward.get("order", 0.0))
-    foc_v = float(reward.get("focus", 0.0))
-    rew_v = float(reward.get("reward", 0.0))
-    score_out = {
-        "task_id": report.get("task_id"), "primary_module": "M01",
-        "task_passed": 1 if ta_v >= 0.999 else 0,
-        "accuracy": round(ta_v * 100.0, 6), "completeness": round(comp_v * 100.0, 6),
-        "order": round(ord_v * 100.0, 6), "focus": round(foc_v * 100.0, 6),
-        "Mean4": round(rew_v * 100.0, 6), "total": round(rew_v * 100.0, 6),
-        "reward": round(rew_v, 6), "log_corrupted": bool(report.get("log_corrupted")),
-        "missing_nodes": report.get("missing_nodes", []), "failed_edges": report.get("failed_edges", []),
+    reward, report = evaluate(args.tests_dir, args.log_dir, args.state_dir, args.workspace, args.receipt_path)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+
+    trig = {
+        "task_id": report.get("task_id"),
+        "primary_module": PRIMARY_MODULE,
+        "log_corrupted": bool(report.get("log_corrupted")),
+        **(report.get("native_trigger") or _hop_native_trigger(args.receipt_path)),
     }
-    risk_out = {"task_id": report.get("task_id"), "log_corrupted": bool(report.get("log_corrupted")), "budget_ok": report.get("budget_ok"), "budget_violation_count": report.get("budget_violation_count", 0)}
-    (a.out_dir / "score.json").write_text(json.dumps(score_out, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "trigger_report.json").write_text(json.dumps(trig, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "risk_report.json").write_text(json.dumps(risk_out, indent=2) + "\n", encoding="utf-8")
+    ta_v = float(reward["task_accuracy"])
+    comp_v = float(reward["completeness"])
+    ord_v = float(reward["order"])
+    foc_v = float(reward["focus"])
+    rew_v = float(reward["reward"])
 
+    score_out = {
+        "task_id": report.get("task_id"),
+        "primary_module": PRIMARY_MODULE,
+        "task_passed": 1 if ta_v >= 0.999 else 0,
+        "accuracy": ta_v * 100.0,
+        "completeness": comp_v * 100.0,
+        "order": ord_v * 100.0,
+        "focus": foc_v * 100.0,
+        "Mean4": rew_v * 100.0,
+        "total": rew_v * 100.0,
+        "reward": rew_v,
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "missing_nodes": report.get("missing_nodes", []),
+        "failed_edges": report.get("failed_edges", []),
+    }
+    risk_out = {
+        "task_id": report.get("task_id"),
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "budget_ok": report.get("budget_ok"),
+        "audit_defect_count": report.get("audit_defect_count", 0),
+        "audit_defects": report.get("audit_defects", []),
+    }
+    (args.out_dir / "score.json").write_text(json.dumps(score_out, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "trigger_report.json").write_text(json.dumps(trig, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "risk_report.json").write_text(json.dumps(risk_out, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

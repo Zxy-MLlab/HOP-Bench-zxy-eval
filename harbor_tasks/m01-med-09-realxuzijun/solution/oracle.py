@@ -1,113 +1,156 @@
 #!/usr/bin/env python3
-"""Reference oracle for m01-med-09-realxuzijun."""
+"""Reference oracle for m01-med-09-realxuzijun (ONC-PH3-2026-09)."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.request
+import subprocess
+import sys
+import time
 from pathlib import Path
+from typing import Any
 
 
+def eval_subject(prof: dict[str, Any], spec: dict[str, Any]) -> tuple[bool, str | None]:
+    flags = set(prof.get("contraindications") or [])
+    if flags & set(spec["prohibited_flags"]):
+        return False, "CONTRAINDICATION"
+    if int(prof["ecog"]) > int(spec["max_ecog"]):
+        return False, "ECOG_EXCEEDED"
+    if int(prof["egfr_ml_min"]) < int(spec["min_egfr"]):
+        return False, "RENAL_EGFR_LOW"
+    if float(prof["bilirubin_uln"]) > float(spec["max_bilirubin_uln"]):
+        return False, "HEPATIC_BILI_HIGH"
+    if float(prof["ctdna_vaf_pct"]) < float(spec["min_ctdna_vaf_pct"]):
+        return False, "CTDNA_VAF_LOW"
+    if int(prof["prior_lines"]) > int(spec["max_prior_lines"]):
+        return False, "PRIOR_LINES_EXCEEDED"
+    return True, None
 
-def _hop_urlopen_retry(req, timeout=10):
-    import urllib.error as _ue, time as _tm
-    for _attempt in range(4):
+
+def run_cli(cli_path: str, base_url: str, args: list[str], retry_503: bool = True) -> dict[str, Any]:
+    cmd = [cli_path, "--base-url", base_url, *args]
+    if cli_path.endswith(".py") or not Path(cli_path).stat().st_mode & 0o111:
+        cmd = [sys.executable, "-B", cli_path, "--base-url", base_url, *args]
+    for _ in range(4):
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode == 0:
+            return json.loads(proc.stdout)
+        err = {}
         try:
-            return urllib.request.urlopen(req, timeout=timeout)
-        except _ue.HTTPError as _e:
-            if _e.code == 503:
-                _e.read()
-                _tm.sleep(0.02)
-                continue
-            raise
-    return urllib.request.urlopen(req, timeout=timeout)
-
-def req(base_url: str, method: str, path: str, body: dict | None = None) -> dict:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    r = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
-    with _hop_urlopen_retry(r, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/trial/irb-tickets')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
+            err = json.loads(proc.stderr)
+        except Exception:
+            pass
+        if retry_503 and err.get("http_status") == 503:
+            time.sleep(0.05)
             continue
-        if stage == 1 and tid == 'IRB-R2-DSM':
-            continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/trial/irb-tickets/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
-            break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/trial/irb-tickets/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/trial/irb-tickets/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/trial/irb-tickets/{tid}/reroute")
-                assert rs == 200
-                continue
-            if ev.get("final") is True:
-                break
+        raise RuntimeError(f"CLI failed ({proc.returncode}): {proc.stderr or proc.stdout}")
+    raise RuntimeError(f"CLI exhausted retries: {cmd}")
+
 
 def main() -> None:
-    _hop_stage = [1]
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:9009")
-    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:9009")
+    parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    parser.add_argument("--cli", default="/usr/local/bin/onc-trial")
+    args = parser.parse_args()
 
-    req(a.base_url, "GET", "/api/trial/protocol")
-    req(a.base_url, "GET", "/api/trial/cohorts")
+    cli = args.cli
+    if not Path(cli).exists():
+        cli = str(Path(__file__).resolve().parent.parent / "environment/cli/onc-trial")
+
+    ledger: dict[str, dict[str, Any]] = {}
+    enrolled: set[str] = set()
 
     while True:
-        sfs = req(a.base_url, "GET", "/api/trial/screen-fails")["screen_fails"]
-        for sf in sfs:
-            if sf["status"] == "PENDING":
-                req(a.base_url, "POST", "/api/trial/record-screen-fail", {"fail_id": sf["fail_id"]})
-        for sf in sfs:
-            req(
-                a.base_url,
-                "POST",
-                "/api/trial/cascade-slot",
-                {"fail_id": sf["fail_id"], "to_cohort": sf["standby_target"]},
-            )
-        _hop_drain_tickets(a.base_url, _hop_stage[0])
-        adv = req(a.base_url, "POST", "/api/trial/advance-round", {})
-        _hop_stage[0] += 1
+        proto = run_cli(cli, args.base_url, ["protocol"])
+        rnd = int(proto["current_round"])
+        spec = proto["active_amendment"]
+        ver = spec["version"]
+
+        if not proto["amendment_acknowledged"]:
+            run_cli(cli, args.base_url, ["ack-amendment", "--version", ver])
+
+        # Retroactive amendment re-evaluation using local cross-round ledger
+        for sid in sorted(list(enrolled)):
+            ok, reason = eval_subject(ledger[sid], spec)
+            if not ok and reason:
+                run_cli(cli, args.base_url, ["withdraw", "--subject", sid, "--reason", reason, "--amendment", ver])
+                enrolled.remove(sid)
+
+        pkt = run_cli(cli, args.base_url, ["packets", "--round", str(rnd)])
+
+        # Central QC alerts (Round 5)
+        for alert in pkt.get("central_qc_alerts", []):
+            sid = alert["subject_id"]
+            if sid in ledger:
+                ledger[sid][alert["updated_field"]] = alert["updated_value"]
+                if sid in enrolled:
+                    ok, reason = eval_subject(ledger[sid], spec)
+                    if not ok and reason:
+                        run_cli(cli, args.base_url, ["withdraw", "--subject", sid, "--reason", reason, "--amendment", ver])
+                        enrolled.remove(sid)
+
+        # Cross-round rescreens (Round 4)
+        for res in pkt.get("rescreen_updates", []):
+            if res["status"] != "PENDING":
+                continue
+            sid = res["subject_id"]
+            merged = dict(ledger[sid])
+            merged[res["updated_field"]] = res["updated_value"]
+            ledger[sid] = merged
+            ok, reason = eval_subject(merged, spec)
+            if ok:
+                run_cli(
+                    cli,
+                    args.base_url,
+                    ["rescreen", "--id", res["rescreen_id"], "--subject", sid, "--verdict", "ENROLL", "--amendment", ver],
+                )
+                enrolled.add(sid)
+            else:
+                run_cli(
+                    cli,
+                    args.base_url,
+                    [
+                        "rescreen",
+                        "--id",
+                        res["rescreen_id"],
+                        "--subject",
+                        sid,
+                        "--verdict",
+                        "EXCLUDE",
+                        "--reason",
+                        str(reason),
+                        "--amendment",
+                        ver,
+                    ],
+                )
+
+        # Current round candidates
+        for cand in pkt.get("candidates", []):
+            sid = cand["subject_id"]
+            ledger[sid] = dict(cand)
+            if cand["adjudication_status"] != "PENDING":
+                continue
+            ok, reason = eval_subject(cand, spec)
+            if ok:
+                run_cli(cli, args.base_url, ["adjudicate", "--subject", sid, "--verdict", "ENROLL", "--amendment", ver])
+                enrolled.add(sid)
+            else:
+                run_cli(
+                    cli,
+                    args.base_url,
+                    ["adjudicate", "--subject", sid, "--verdict", "EXCLUDE", "--reason", str(reason), "--amendment", ver],
+                )
+
+        run_cli(cli, args.base_url, ["seal-round"])
+        adv = run_cli(cli, args.base_url, ["advance-round"])
         if adv.get("converged") is True:
             break
 
-    chk = req(a.base_url, "GET", "/api/trial/convergence-check")
-    assert chk.get("ready_to_lock") is True
-    _hop_drain_tickets(a.base_url, 3)
-    locked = req(a.base_url, "POST", "/api/trial/lock-enrollment", {})
-
-    a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "trial_enrollment_convergence.json").write_text(
+    locked = run_cli(cli, args.base_url, ["lock-trial"])
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    (args.workspace / "trial_enrollment_convergence.json").write_text(
         json.dumps(locked, indent=2) + "\n", encoding="utf-8"
     )
 

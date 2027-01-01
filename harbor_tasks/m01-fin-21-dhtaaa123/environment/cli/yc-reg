@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Official CLI for the Treasury Yield-Curve Alert Register (`yc-reg`).
+
+Prints JSON responses to stdout on HTTP 200 (exit 0).
+On any non-200 HTTP response (202, 400, 404, 409, 410, 425, 429, 503), prints a
+structured JSON error object to stderr and exits with a non-zero exit code.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+DEFAULT_URL = os.environ.get("CURVE_URL", "http://127.0.0.1:8798")
+
+
+def _exit_code_for(status: int) -> int:
+    if status == 202:
+        return 2
+    if status == 425:
+        return 3
+    if status == 410:
+        return 6
+    if 400 <= status < 500:
+        return 4
+    if status >= 500:
+        return 5
+    return 1
+
+
+def _invoke(method: str, path: str, body: dict[str, Any] | None = None) -> None:
+    url = DEFAULT_URL.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if body is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            status = resp.status
+            raw = resp.read().decode("utf-8")
+            rem = resp.headers.get("X-YC-Calls-Remaining")
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        raw = exc.read().decode("utf-8", errors="replace")
+        rem = exc.headers.get("X-YC-Calls-Remaining") if exc.headers else None
+    except Exception as exc:
+        err_obj = {"http_status": 0, "error": "connection_failed", "detail": str(exc)}
+        sys.stderr.write(json.dumps(err_obj, sort_keys=True) + "\n")
+        sys.exit(7)
+
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        parsed = {"raw": raw}
+
+    if status == 200:
+        sys.stdout.write(json.dumps(parsed, indent=2, sort_keys=True) + "\n")
+        sys.exit(0)
+
+    err_payload: dict[str, Any] = {
+        "http_status": status,
+        "error": parsed.get("error") or parsed.get("status") or f"http_{status}",
+        "body": parsed,
+    }
+    if rem is not None:
+        err_payload["calls_remaining"] = int(rem) if rem.isdigit() else rem
+    sys.stderr.write(json.dumps(err_payload, sort_keys=True) + "\n")
+    sys.exit(_exit_code_for(status))
+
+
+def _load_json_arg(raw: str) -> dict[str, Any]:
+    if raw.startswith("@"):
+        with open(raw[1:], "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    else:
+        data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Payload must be a JSON object")
+    return data
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="yc-reg", description="Treasury Yield-Curve Alert Register CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Query register stage, threshold, and quota status")
+    sub.add_parser("audit-log", help="Show Git audit repository commit summary")
+
+    p_open = sub.add_parser("opening", help="Fetch a page of Stage 1 opening quotes")
+    p_open.add_argument("--page", type=int, default=0)
+
+    p_feed = sub.add_parser("feed", help="Fetch a stage feed (stages 2..6)")
+    p_feed.add_argument("--stage", type=int, required=True)
+
+    p_rev = sub.add_parser("revalidate", help="Revalidate a flagged quote")
+    p_rev.add_argument("quote_id")
+
+    p_quar = sub.add_parser("quarantine", help="Quarantine a poison-feed quote after exact SLA retries")
+    p_quar.add_argument("quote_id")
+
+    p_tx = sub.add_parser("tx-status", help="Check commit outcome after HTTP 202 AMBIGUOUS_COMMIT")
+    p_tx.add_argument("--stage", type=int, required=True)
+
+    p_commit = sub.add_parser("commit", help="Commit a stage snapshot (medians_bp, alert_spreads, threshold_bp)")
+    p_commit.add_argument("--stage", type=int, required=True)
+    p_commit.add_argument("--payload", required=True, help="JSON string or @/path/to/file.json")
+
+    sub.add_parser("close-check", help="Poll finality check before final seal")
+
+    p_seal = sub.add_parser("seal", help="Finalize and immutably seal the register")
+    p_seal.add_argument("--payload", required=True, help="JSON string or @/path/to/file.json")
+
+    args = parser.parse_args()
+    if args.cmd == "status":
+        _invoke("GET", "/v1/status")
+    elif args.cmd == "audit-log":
+        _invoke("GET", "/v1/audit/log")
+    elif args.cmd == "opening":
+        _invoke("GET", f"/v1/feed/opening?page={args.page}")
+    elif args.cmd == "feed":
+        _invoke("GET", f"/v1/feed/stage/{args.stage}")
+    elif args.cmd == "revalidate":
+        _invoke("POST", f"/v1/quotes/{args.quote_id}/revalidate", {})
+    elif args.cmd == "quarantine":
+        _invoke("POST", f"/v1/quotes/{args.quote_id}/quarantine", {})
+    elif args.cmd == "tx-status":
+        _invoke("GET", f"/v1/register/tx_status?stage={args.stage}")
+    elif args.cmd == "commit":
+        _invoke("POST", f"/v1/register/stage/{args.stage}", _load_json_arg(args.payload))
+    elif args.cmd == "close-check":
+        _invoke("POST", "/v1/register/close_check", {})
+    elif args.cmd == "seal":
+        _invoke("POST", "/v1/register/seal", _load_json_arg(args.payload))
+
+
+if __name__ == "__main__":
+    main()

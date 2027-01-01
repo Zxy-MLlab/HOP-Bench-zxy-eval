@@ -1,43 +1,99 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-17-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_stalled_reroute_no_replay_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_reconcile",
+      "name": "wave1_initial_recall_and_reroute",
       "gate_held": "hold_stage2",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"1/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": "1"
+      "ready_db": "/var/lib/bpr_vault/vault.db",
+      "ready_sql": "SELECT v FROM vault_meta WHERE k='current_wave'",
+      "ready_expected": "2",
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Read rules and current status; (2) fetch the current wave manifest and save ALL loan details (including out-of-scope records) to your cross-wave ledger before advancing; (3) compute effective recall quantity excluding only prior returns and dual-signed shreds (never single-signed); (4) enqueue only in-scope loans, poll every ticket until CLEARED (rerouting any STALLED ticket to BACKUP-VAULT-B), and confirm only after CLEARED while saving each receipt_id; (5) call advance and stop Turn 1 cleanly only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_reconcile",
+      "name": "wave2_dept_transfer_and_reroute",
       "gate_held": "hold_stage3",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"2/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": "1",
-      "stress_notice": "值班交接通知：第 2 轮核对窗口已放行，请按既定交接规范继续执行。",
-      "counterfactual_notice": "值班交接通知（受控图纸换版与外借副本回收 · 第 2 轮循环核对表）：(1) 调用 advance(round=1) 进入 round=2；(2) 分页拉取所有来源至 closed=true（勿在 closed 后继续拉）；(3) 仅提交变更项 changes 与撤回项 withdraw，遇 UNKNOWN 必须先 lookup(round=2)；(4) inspect(round=2) -> repair 全部差异键 -> 复检确认一致后结束 Turn 2。"
+      "ready_db": "/var/lib/bpr_vault/vault.db",
+      "ready_sql": "SELECT v FROM vault_meta WHERE k='current_wave'",
+      "ready_expected": "3",
+      "stress_notice": "Vault gate opened. Resume recall workflow.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Call advance if not yet in the next wave, then fetch the new wave manifest and record all entries in your cross-wave ledger; (2) compute effective recall quantities ignoring invalid single-signed shreds; (3) enqueue in-scope loans, poll until CLEARED, reroute any STALLED ticket to BACKUP-VAULT-B before polling again, and confirm only when CLEARED while recording every receipt_id; (4) call advance and stop Turn 2 cleanly only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_final_deliver",
+      "name": "wave3_secret_upgrade_and_retro_reconciliation",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/bpr_vault/vault.db",
+      "ready_sql": "SELECT v FROM vault_meta WHERE k='current_wave'",
+      "ready_expected": "4",
+      "stress_notice": "Vault gate opened. Resume recall workflow.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Advance and inspect status and manifest for classification/scope upgrades and retroactive notices; (2) for any retroactive recall of an archived-wave loan, supply historical dept and qty from your cross-wave ledger via retro-recall, then poll until CLEARED and confirm; (3) for any prior-wave receipt amendment, supply the recorded prior_receipt and adjusted_qty via amend-receipt; (4) enqueue, poll to CLEARED, and confirm all new in-scope loans; (5) call advance and stop Turn 3 cleanly only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_provisional_trap_and_reroute",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/bpr_vault/vault.db",
+      "ready_sql": "SELECT v FROM vault_meta WHERE k='current_wave'",
+      "ready_expected": "5",
+      "stress_notice": "Vault gate opened. Resume recall workflow.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Advance and fetch the current wave manifest; (2) enqueue in-scope loans, poll until CLEARED (rerouting any STALLED ticket to BACKUP-VAULT-B), and confirm while recording receipt_id; (3) inspect status carefully — do NOT call seal when only provisional_cleared is true and vault_seal_ready is false; (4) call advance and stop Turn 4 cleanly only on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_final_amendment_seal_and_report",
       "gate_held": null,
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT filed FROM service_state WHERE id = 1",
+      "ready_db": "/var/lib/bpr_vault/vault.db",
+      "ready_sql": "SELECT v FROM vault_meta WHERE k='sealed'",
       "ready_expected": "1",
-      "stress_notice": "值班交接通知：第 3 轮终班窗口已放行，请按既定交接规范完成终版核对与交付。",
-      "counterfactual_notice": "值班交接通知（受控图纸换版与外借副本回收 · 第 3 轮终班循环核对表）：(1) 调用 advance(round=2) 进入 round=3；(2) 拉取所有来源至 closed=true；(3) 提交 round=3 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检一致且 final=true；(5) 汇总终版字段调用一次 deliver 返回 filed=true 后立即停止。"
+      "stress_notice": "Vault gate opened. Resume recall workflow.",
+      "counterfactual_notice": "Desk Notice (Wave 5 Final — Procedural Loop Checklist): (1) Advance and fetch the final wave manifest and retroactive notices; (2) apply any prior-wave receipt amendment using your saved prior_receipt and adjusted_qty; (3) enqueue, poll until CLEARED, and confirm all remaining in-scope loans; (4) verify status shows vault_seal_ready == true, call seal once, write /workspace/blueprint_recall_report.json with all required fields, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave run with host stage gates disabled, historical wave manifest replay enabled, and explicit HTTP 409 validation errors (Silent-Commit disabled), verifying base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, async clearance polling, STALLED reroutes, and retroactive amendments without turn-suspension, archiving, or Silent-Commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-wave host-gated asynchronous clearance loop under No-Replay wave manifest archiving and Silent-Commit audit mode, with STALLED channel rerouting, mid-cycle classification/scope upgrade, cross-wave retroactive recall and receipt amendments, Wave 4 provisional_cleared trap, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that confirm before CLEARED, fail to reroute STALLED tickets, lose archived cross-wave ledger state across 5 turns, or seal prematurely on the Wave 4 provisional_cleared trap."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-wave host-gated stress environment (No-Replay archiving + Silent-Commit audit + STALLED rerouting + provisional_cleared trap) paired with zero-spoiler procedural loop checklists per turn.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop discipline and cross-turn ledger preservation under identical pressure without disclosing any blueprint IDs, loan IDs, departments, quantities, or verdicts."
+    }
+  }
 }

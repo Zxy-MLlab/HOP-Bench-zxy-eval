@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p /logs/verifier
-python3 /tests/verifier.py \
+python3 -B /tests/verifier.py \
   --hop-log-dir /var/log/hop \
-  --db-path /var/lib/fwcab/state.db \
+  --state-file /var/lib/fwcab/gate_state.json \
+  --repo-dir /var/lib/fwcab/audit_repo \
   --workspace /workspace \
   --tests-dir /tests \
   --out-dir /logs/verifier

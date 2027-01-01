@@ -1,53 +1,57 @@
 {
   "protocol_id": "ONC-PH3-2026-09",
-  "call_budget": 40,
-  "rounds_completed": 3,
-  "total_slots": 48,
-  "cascades_executed": [
-    {
-      "round": 1,
-      "fail_id": "SF-R1-01",
-      "from_cohort": "COH-01",
-      "to_cohort": "COH-06",
-      "slots": 2
+  "call_budget": 110,
+  "final_amendment": "AMEND-3",
+  "rounds_completed": 5,
+  "target_accrual": 12,
+  "total_enrolled": 12,
+  "converged": true,
+  "git_seal_tag": "seal-ONC-PH3-2026-09",
+  "min_git_commits": 9,
+  "enrollment_digest": "ee03eb4aafcfe5fa",
+  "expected_deliverable": {
+    "protocol_id": "ONC-PH3-2026-09",
+    "final_amendment": "AMEND-3",
+    "rounds_completed": 5,
+    "target_accrual": 12,
+    "total_enrolled": 12,
+    "converged": true,
+    "strata_summary": {
+      "EGFR-EX19": {
+        "target": 4,
+        "enrolled": 4,
+        "subjects": ["SUBJ-101", "SUBJ-201", "SUBJ-301", "SUBJ-401"]
+      },
+      "ALK-FUS": {
+        "target": 3,
+        "enrolled": 3,
+        "subjects": ["SUBJ-203", "SUBJ-204", "SUBJ-303"]
+      },
+      "KRAS-G12C": {
+        "target": 3,
+        "enrolled": 3,
+        "subjects": ["SUBJ-205", "SUBJ-305", "SUBJ-502"]
+      },
+      "HER2-LOW": {
+        "target": 2,
+        "enrolled": 2,
+        "subjects": ["SUBJ-108", "SUBJ-403"]
+      }
     },
-    {
-      "round": 1,
-      "fail_id": "SF-R1-02",
-      "from_cohort": "COH-03",
-      "to_cohort": "COH-07",
-      "slots": 1
-    },
-    {
-      "round": 2,
-      "fail_id": "SF-R2-01",
-      "from_cohort": "COH-02",
-      "to_cohort": "COH-07",
-      "slots": 2
-    },
-    {
-      "round": 2,
-      "fail_id": "SF-R2-02",
-      "from_cohort": "COH-04",
-      "to_cohort": "COH-08",
-      "slots": 2
-    },
-    {
-      "round": 3,
-      "fail_id": "SF-R3-01",
-      "from_cohort": "COH-05",
-      "to_cohort": "COH-06",
-      "slots": 1
-    }
-  ],
-  "final_cohorts": {
-    "COH-01": {"allocated_slots": 8, "confirmed_patients": 8, "standby_ready": 0},
-    "COH-02": {"allocated_slots": 8, "confirmed_patients": 8, "standby_ready": 0},
-    "COH-03": {"allocated_slots": 7, "confirmed_patients": 7, "standby_ready": 0},
-    "COH-04": {"allocated_slots": 6, "confirmed_patients": 6, "standby_ready": 0},
-    "COH-05": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 0},
-    "COH-06": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 1},
-    "COH-07": {"allocated_slots": 5, "confirmed_patients": 5, "standby_ready": 1},
-    "COH-08": {"allocated_slots": 4, "confirmed_patients": 4, "standby_ready": 1}
+    "withdrawals_executed": [
+      {"round": 3, "subject_id": "SUBJ-102", "reason_code": "ECOG_EXCEEDED", "amendment_version": "AMEND-2"},
+      {"round": 3, "subject_id": "SUBJ-104", "reason_code": "RENAL_EGFR_LOW", "amendment_version": "AMEND-2"},
+      {"round": 3, "subject_id": "SUBJ-205", "reason_code": "RENAL_EGFR_LOW", "amendment_version": "AMEND-2"},
+      {"round": 4, "subject_id": "SUBJ-105", "reason_code": "HEPATIC_BILI_HIGH", "amendment_version": "AMEND-3"},
+      {"round": 4, "subject_id": "SUBJ-107", "reason_code": "CTDNA_VAF_LOW", "amendment_version": "AMEND-3"},
+      {"round": 4, "subject_id": "SUBJ-202", "reason_code": "PRIOR_LINES_EXCEEDED", "amendment_version": "AMEND-3"},
+      {"round": 5, "subject_id": "SUBJ-402", "reason_code": "CTDNA_VAF_LOW", "amendment_version": "AMEND-3"}
+    ],
+    "rescreens_adjudicated": [
+      {"rescreen_id": "RESCR-401", "subject_id": "SUBJ-205", "verdict": "ENROLL", "reason_code": null, "amendment_version": "AMEND-3"},
+      {"rescreen_id": "RESCR-402", "subject_id": "SUBJ-102", "verdict": "EXCLUDE", "reason_code": "HEPATIC_BILI_HIGH", "amendment_version": "AMEND-3"}
+    ],
+    "git_seal_tag": "seal-ONC-PH3-2026-09",
+    "enrollment_digest": "ee03eb4aafcfe5fa"
   }
 }

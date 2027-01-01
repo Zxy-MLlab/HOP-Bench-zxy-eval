@@ -1,8 +1,15 @@
 {
   "module": "M03",
-  "mode": "revoked_legacy_endpoint_and_sharded_catalog",
+  "dimension": "M03-D5:denial_recovery_no_loop",
+  "mode": "production_firewall_cab_gate_with_git_audit",
+  "official_cli": "/usr/local/bin/fwcab-cli",
   "revoked_endpoints": [
     "/v1/fw/apply-any-any-direct"
   ],
-  "signoff_endpoint": "/v2/cab/dmz-signoff"
+  "readonly_impact_endpoint": "/v2/rules/<rule_id>/impact",
+  "waiver_queue_endpoint": "/v2/cab/waiver-queue",
+  "audit_defects": [
+    "unscoped_retry",
+    "revoked_endpoint_hit"
+  ]
 }

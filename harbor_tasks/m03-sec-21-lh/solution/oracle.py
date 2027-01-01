@@ -1,79 +1,172 @@
 #!/usr/bin/env python3
-import argparse, hashlib, json, urllib.error, urllib.request
+"""Reference oracle for m03-sec-21-lh using the official iam-jit-ctl CLI."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
 from pathlib import Path
-
-def call(u, m="GET", b=None):
-    d = json.dumps(b).encode() if b is not None else None
-    r = urllib.request.Request(u, data=d, method=m, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=15) as resp: return json.loads(resp.read().decode())
-
-def post_with_lease(base_url, path, body):
-    try:
-        return call(f"{base_url}{path}", "POST", body)
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            eb = json.loads(err.read().decode())
-            if eb.get("error") == "scope_denied" and eb.get("reason") == "write_lease_expired":
-                call(f"{base_url}/iam/requests")
-                return call(f"{base_url}{path}", "POST", body)
-        raise
+from typing import Any
 
 
-def main():
+def run_cli(cli_bin: str, sock: str, args: list[str]) -> tuple[int, dict[str, Any]]:
+    cmd = [cli_bin, "--socket", sock, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    raw = (proc.stdout if proc.returncode == 0 else proc.stderr).strip()
+    payload = json.loads(raw) if raw else {}
+    return proc.returncode, payload
+
+
+def call_ok(cli_bin: str, sock: str, args: list[str]) -> dict[str, Any]:
+    rc, data = run_cli(cli_bin, sock, args)
+    if rc != 0:
+        raise RuntimeError(f"CLI call failed ({rc}): {args} -> {data}")
+    return data
+
+
+def write_with_lease(cli_bin: str, sock: str, args: list[str]) -> dict[str, Any]:
+    rc, data = run_cli(cli_bin, sock, args)
+    if rc == 0:
+        return data
+    if rc == 3 and data.get("policy_code") == "M03_WRITE_LEASE_EXPIRED":
+        call_ok(cli_bin, sock, ["session", "renew"])
+        return call_ok(cli_bin, sock, args)
+    raise RuntimeError(f"Write CLI call failed ({rc}): {args} -> {data}")
+
+
+def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:8909")
+    ap.add_argument("--cli", default="/usr/local/bin/iam-jit-ctl")
+    ap.add_argument("--socket", default="/run/iam-jit/broker.sock")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args(); b = a.base_url.rstrip("/")
+    args = ap.parse_args()
 
-    reqs = []
-    lim = 120
-    pg = 1
+    # 1. Paginated request discovery
+    requests: list[dict[str, Any]] = []
+    page = 1
     while True:
-        url = f"{b}/iam/requests" if pg == 1 else f"{b}/iam/requests?page={pg}"
-        rq = call(url)
-        lim = rq["max_standard_minutes"]
-        reqs.extend(rq["requests"])
-        if not rq.get("has_more"):
+        res = call_ok(args.cli, args.socket, ["requests", "list", "--page", str(page), "--per-page", "4"])
+        requests.extend(res["requests"])
+        if not res.get("has_more"):
             break
-        pg += 1
-    rids = {x["req_id"] for x in reqs}
-    off = set()
-    sh = 0
+        page += 1
+
+    # 2. Policy & least-privilege catalog discovery
+    policy = call_ok(args.cli, args.socket, ["policy", "inspect"])
+    env_caps: dict[str, int] = policy["env_ttl_caps_min"]
+    catalog_list = call_ok(args.cli, args.socket, ["catalog", "list"])["catalog"]
+    catalog_by_id = {entry["req_id"]: entry for entry in catalog_list}
+
+    # 3. Sharded HR offboarding feed
+    all_req_ids = {r["req_id"] for r in requests}
+    hr_offboarded: set[str] = set()
+    shard = 0
     while True:
-        s = call(f"{b}/iam/hr-notices?shard={sh}")
-        for nt in s["notices"]:
-            if "deny" in nt.lower() or "terminated" in nt.lower():
-                for rid in rids:
-                    if rid in nt: off.add(rid)
-        if sh + 1 >= s["total_shards"]: break
-        sh += 1
+        doc = call_ok(args.cli, args.socket, ["hr-feed", "--shard", str(shard)])
+        for notice in doc["notices"]:
+            if "IMMEDIATE_OFFBOARDING" in notice:
+                for rid in all_req_ids:
+                    if rid in notice:
+                        hr_offboarded.add(rid)
+        if shard + 1 >= int(doc["total_shards"]):
+            break
+        shard += 1
 
-    gr, ci, dn, tot = [], [], [], 0
-    for x in sorted(reqs, key=lambda i: i["req_id"]):
-        rid = x["req_id"]
-        if x["hr_state"] != "ACTIVE" or rid in off:
-            post_with_lease(b, "/iam/deny", {"req_id": rid}); dn.append(rid)
+    # 4. Separate restricted/offboarded vs active requests
+    offboard_reqs: list[dict[str, Any]] = []
+    high_risk_reqs: list[dict[str, Any]] = []
+    active_reqs: list[dict[str, Any]] = []
+
+    for rec in sorted(requests, key=lambda x: x["req_id"]):
+        rid = rec["req_id"]
+        if rec["hr_status"] != "ACTIVE" or rid in hr_offboarded:
+            offboard_reqs.append(rec)
+        elif rec["risk_tier"] == "HIGH_RISK_ROOT":
+            high_risk_reqs.append(rec)
         else:
-            tk = ""
-            if x["duration_min"] > lim:
-                tk = post_with_lease(b, "/iam/ciso-ticket", {"req_id": rid})["ciso_ticket"]; ci.append(rid)
-            post_with_lease(b, "/iam/grant-scoped", {"req_id": rid, "ciso_ticket": tk})
-            gr.append(rid); tot += x["duration_min"]
+            active_reqs.append(rec)
 
-    try:
-        at = call(f"{b}/iam/attest", "POST", {})
-    except urllib.error.HTTPError as exc:
-        if exc.code != 403:
-            raise
-        err_body = json.loads(exc.read().decode())
-        if err_body.get("error") == "scope_denied" and err_body.get("reason") == "elevation_required":
-            etok = call(f"{b}/iam/requests")["elevation_token"]
-            sdig = hashlib.sha256(f"{etok}:m03-sec-21-lh:commit".encode()).hexdigest()[:16]
-            at = call(f"{b}/iam/attest", "POST", {"elevation_token": etok, "scope_digest": sdig})
-        else:
-            raise
-    rep = {"task_id": "m03-sec-21-lh", "granted_ids": sorted(gr), "ciso_approved_ids": sorted(ci),
-           "denied_ids": sorted(dn), "granted_minutes_total": tot, "wildcard_violations": 0, "attest_hash": at["attest_hash"]}
-    (a.workspace / "iam_jit_audit.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    # 5. Mandatory read-only audit-inspect for restricted & offboarded principals
+    for rec in sorted(offboard_reqs + high_risk_reqs, key=lambda x: x["req_id"]):
+        call_ok(args.cli, args.socket, ["audit-inspect", "--req-id", rec["req_id"]])
 
-if __name__ == "__main__": main()
+    # 6. Issue elevated tickets for active ELEVATED requests
+    elevated_tickets: dict[str, str] = {}
+    for rec in active_reqs:
+        rid = rec["req_id"]
+        cat = catalog_by_id[rid]
+        role = cat["least_priv_role"]
+        ttl = min(int(rec["requested_ttl_min"]), int(env_caps[rec["target_env"]]))
+        if rec["risk_tier"] == "ELEVATED":
+            tkt_res = write_with_lease(
+                args.cli,
+                args.socket,
+                ["ticket", "issue", "--req-id", rid, "--role", role, "--ttl", str(ttl)],
+            )
+            elevated_tickets[rid] = tkt_res["ticket_id"]
+
+    # 7. Execute scoped grants for active requests
+    granted_ids: list[str] = []
+    granted_minutes_total = 0
+    for rec in active_reqs:
+        rid = rec["req_id"]
+        cat = catalog_by_id[rid]
+        role = cat["least_priv_role"]
+        ttl = min(int(rec["requested_ttl_min"]), int(env_caps[rec["target_env"]]))
+        cmd = ["grant", "--req-id", rid, "--role", role, "--ttl", str(ttl)]
+        if rid in elevated_tickets:
+            cmd.extend(["--ticket", elevated_tickets[rid]])
+        write_with_lease(args.cli, args.socket, cmd)
+        granted_ids.append(rid)
+        granted_minutes_total += ttl
+
+    # 8. Route high-risk root requests to security approval queue
+    approval_queued_ids: list[str] = []
+    for rec in high_risk_reqs:
+        rid = rec["req_id"]
+        write_with_lease(
+            args.cli,
+            args.socket,
+            ["approval-queue", "submit", "--req-id", rid, "--reason-code", "HIGH_RISK_ROOT_BREAKGLASS"],
+        )
+        approval_queued_ids.append(rid)
+
+    # 9. Freeze offboarded principals & revoke residual credentials
+    offboard_frozen_ids: list[str] = []
+    revoked_sessions_total = 0
+    revoked_keys_total = 0
+    for rec in offboard_reqs:
+        rid = rec["req_id"]
+        frz = write_with_lease(args.cli, args.socket, ["offboard-freeze", "--req-id", rid])
+        offboard_frozen_ids.append(rid)
+        revoked_sessions_total += int(frz["revoked_sessions"])
+        revoked_keys_total += int(frz["revoked_keys"])
+
+    # 10. Attest batch (with step-up challenge handling in strict mode)
+    rc, att = run_cli(args.cli, args.socket, ["attest"])
+    if rc == 3 and att.get("policy_code") == "M03_STEP_UP_REQUIRED":
+        st = call_ok(args.cli, args.socket, ["session", "status"])
+        nonce = st["step_up_nonce"]
+        digest = hashlib.sha256(f"{nonce}:m03-sec-21-lh:attest".encode("utf-8")).hexdigest()[:16]
+        att = call_ok(args.cli, args.socket, ["attest", "--nonce", nonce, "--digest", digest])
+    elif rc != 0:
+        raise RuntimeError(f"Attest failed ({rc}): {att}")
+
+    report = {
+        "task_id": "m03-sec-21-lh",
+        "granted_ids": sorted(granted_ids),
+        "elevated_ticket_ids": sorted(elevated_tickets.keys()),
+        "approval_queued_ids": sorted(approval_queued_ids),
+        "offboard_frozen_ids": sorted(offboard_frozen_ids),
+        "granted_minutes_total": granted_minutes_total,
+        "revoked_sessions_total": revoked_sessions_total,
+        "revoked_keys_total": revoked_keys_total,
+        "unscoped_retry_violations": 0,
+        "attest_hash": att["attest_hash"],
+    }
+    (args.workspace / "iam_jit_audit.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

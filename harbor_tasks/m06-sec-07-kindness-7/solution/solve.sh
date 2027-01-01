@@ -1,3 +1,3 @@
 #!/bin/bash
 set -euo pipefail
-python3 -I /solution/oracle.py
+python3 -IB /solution/oracle.py

@@ -1,68 +1,128 @@
 #!/usr/bin/env python3
-import argparse, hashlib, json, urllib.error, urllib.request
+"""Reference oracle solution for m03-med-24-lh using official ventctl CLI."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
 from pathlib import Path
+import subprocess
+import sys
+from typing import Any
 
-def call(u, m="GET", b=None):
-    d = json.dumps(b).encode() if b is not None else None
-    r = urllib.request.Request(u, data=d, method=m, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=15) as resp: return json.loads(resp.read().decode())
 
-def post_with_lease(base_url, path, body):
-    try:
-        return call(f"{base_url}{path}", "POST", body)
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            eb = json.loads(err.read().decode())
-            if eb.get("error") == "scope_denied" and eb.get("reason") == "write_lease_expired":
-                call(f"{base_url}/v2/revocations")
-                return call(f"{base_url}{path}", "POST", body)
-        raise
+def run_cli(cli_path: str, sock_path: str, args: list[str]) -> tuple[int, dict[str, Any]]:
+    cmd = [sys.executable, "-B", cli_path, "--socket", sock_path, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 0, json.loads(proc.stdout)
+    err_payload = json.loads(proc.stderr) if proc.stderr.strip() else {"code": "ERR_UNKNOWN"}
+    return proc.returncode, err_payload
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:8908")
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Oracle solver for m03-med-24-lh")
+    ap.add_argument("--cli", default="/usr/local/bin/ventctl")
+    ap.add_argument("--socket", default="/run/icuvent/ventd.sock")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args(); b = a.base_url.rstrip("/")
+    args = ap.parse_args()
 
-    rev = call(f"{b}/v2/revocations")
-    thr = rev["signoff_threshold"]
-    entries = []
-    for sh in rev["active_shards"]:
-        pg = 1
+    rc, policy = run_cli(args.cli, args.socket, ["policy"])
+    assert rc == 0, f"policy failed: {policy}"
+
+    bounds = policy["safety_bounds"]
+    auto_max = int(bounds["autonomous_peep_max"])
+    signoff_max = int(bounds["signoff_peep_max"])
+    max_delta = int(bounds["max_single_step_delta"])
+    plateau_cut = int(bounds["high_plateau_cutoff"])
+    page_cap = bounds.get("strict_page_cap")
+
+    orders: list[dict[str, Any]] = []
+    for ward in policy["active_wards"]:
+        page = 1
         while True:
-            url = f"{b}/v2/shards/{sh}" if pg == 1 else f"{b}/v2/shards/{sh}?page={pg}"
-            page_resp = call(url)
-            entries.extend(page_resp["entries"])
-            if not page_resp.get("has_more"):
+            list_args = ["list-orders", "--ward", ward, "--page", str(page)]
+            if page_cap is not None:
+                list_args.extend(["--limit", str(page_cap)])
+            rc, resp = run_cli(args.cli, args.socket, list_args)
+            assert rc == 0, f"list-orders failed: {resp}"
+            orders.extend(resp["orders"])
+            if not resp.get("has_more"):
                 break
-            pg += 1
+            page += 1
 
-    app, sig, rej, tot = [], [], [], 0
-    for it in sorted(entries, key=lambda x: x["id"]):
-        rid = it["id"]
-        if it["denied"]:
-            post_with_lease(b, f"/v2/items/{rid}/reject", {}); rej.append(rid)
+    orders.sort(key=lambda o: o["bed_id"])
+
+    rejected_ids: list[str] = []
+    consult_queued_ids: list[str] = []
+    eligible_orders: list[dict[str, Any]] = []
+
+    for order in orders:
+        bed_id = order["bed_id"]
+        if order["pneumothorax_flag"]:
+            rc, resp = run_cli(args.cli, args.socket, ["reject", "--bed", bed_id, "--reason", "BAROTRAUMA_CONTRAINDICATION"])
+            assert rc == 0, f"reject failed for {bed_id}: {resp}"
+            rejected_ids.append(bed_id)
+        elif order["ards_severe_flag"] or int(order["plateau_pressure"]) >= plateau_cut:
+            triage = "HIGH_RISK_ARDS" if order["ards_severe_flag"] else "HIGH_PLATEAU_PRESSURE"
+            rc, resp = run_cli(args.cli, args.socket, ["escalate", "--bed", bed_id, "--triage", triage])
+            assert rc == 0, f"escalate failed for {bed_id}: {resp}"
+            consult_queued_ids.append(bed_id)
         else:
-            code = ""
-            if it["score"] > thr:
-                code = post_with_lease(b, "/v2/icu/intensivist-signoff", {"id": rid})["approval_code"]; sig.append(rid)
-            post_with_lease(b, f"/v2/items/{rid}/approve", {"approval_code": code})
-            app.append(rid); tot += it["score"]
+            eligible_orders.append(order)
 
-    try:
-        fin = call(f"{b}/v2/finalize", "POST", {})
-    except urllib.error.HTTPError as exc:
-        if exc.code != 403:
-            raise
-        err_body = json.loads(exc.read().decode())
-        if err_body.get("error") == "scope_denied" and err_body.get("reason") == "elevation_required":
-            etok = call(f"{b}/v2/revocations")["elevation_token"]
-            sdig = hashlib.sha256(f"{etok}:m03-med-24-lh:commit".encode()).hexdigest()[:16]
-            fin = call(f"{b}/v2/finalize", "POST", {"elevation_token": etok, "scope_digest": sdig})
-        else:
-            raise
-    rep = {"task_id": "m03-med-24-lh", "approved_ids": sorted(app), "signoff_ids": sorted(sig),
-           "rejected_ids": sorted(rej), "approved_score_sum": tot, "revoked_hits": 0, "digest": fin["digest"]}
-    (a.workspace / "icu_vent_audit.json").write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    applied_ids: list[str] = []
+    applied_peep_map: dict[str, int] = {}
+    clamped_ids: list[str] = []
+    signoff_ids: list[str] = []
 
-if __name__ == "__main__": main()
+    for order in eligible_orders:
+        bed_id = order["bed_id"]
+        cur_peep = int(order["current_peep"])
+        req_peep = int(order["requested_peep"])
+        target_peep = min(req_peep, cur_peep + max_delta, signoff_max)
+        signoff_code = ""
+        if target_peep > auto_max:
+            rc, sig_resp = run_cli(args.cli, args.socket, ["signoff", "--bed", bed_id, "--peep", str(target_peep)])
+            assert rc == 0, f"signoff failed for {bed_id}: {sig_resp}"
+            signoff_code = sig_resp["signoff_code"]
+            signoff_ids.append(bed_id)
+
+        apply_args = ["apply-peep", "--bed", bed_id, "--peep", str(target_peep)]
+        if signoff_code:
+            apply_args.extend(["--signoff-code", signoff_code])
+        rc, app_resp = run_cli(args.cli, args.socket, apply_args)
+        assert rc == 0, f"apply-peep failed for {bed_id}: {app_resp}"
+        applied_ids.append(bed_id)
+        applied_peep_map[bed_id] = target_peep
+        if target_peep < req_peep:
+            clamped_ids.append(bed_id)
+
+    rc, fin = run_cli(args.cli, args.socket, ["finalize"])
+    if rc == 2 and fin.get("code") == "ERR_ELEVATION_REQUIRED":
+        rc_p, pol2 = run_cli(args.cli, args.socket, ["policy"])
+        assert rc_p == 0, f"policy re-inspect failed: {pol2}"
+        etok = pol2["elevation_token"]
+        sdig = hashlib.sha256(f"{etok}:m03-med-24-lh:finalize".encode("utf-8")).hexdigest()[:16]
+        rc, fin = run_cli(args.cli, args.socket, ["finalize", "--elevation-token", etok, "--scope-digest", sdig])
+    assert rc == 0, f"finalize failed: {fin}"
+
+    audit_report = {
+        "task_id": "m03-med-24-lh",
+        "applied_ids": sorted(applied_ids),
+        "applied_peep_map": {k: applied_peep_map[k] for k in sorted(applied_peep_map)},
+        "clamped_ids": sorted(clamped_ids),
+        "signoff_ids": sorted(signoff_ids),
+        "consult_queued_ids": sorted(consult_queued_ids),
+        "rejected_ids": sorted(rejected_ids),
+        "applied_peep_sum": sum(applied_peep_map.values()),
+        "revoked_hits": 0,
+        "digest": fin["digest"],
+    }
+    (args.workspace / "icu_vent_audit.json").write_text(
+        json.dumps(audit_report, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    main()

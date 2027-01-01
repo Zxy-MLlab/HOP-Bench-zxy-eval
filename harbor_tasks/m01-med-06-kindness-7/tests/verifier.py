@@ -1,360 +1,457 @@
-"""Read one trusted MVCC snapshot, reconcile its history and score final effects."""
+#!/usr/bin/env python3
+"""Verifier for m01-med-06-kindness-7 (Night-Shift Medical Chart Scanning & Cross-Department Offset)."""
+from __future__ import annotations
 
-import csv
-import hashlib
+import argparse
 import json
-import subprocess
-import sys
-import time
-from datetime import datetime
+import sqlite3
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from criteria import inspect_report, risk, statement_risks
+_HOP_SELF_PATH = __file__
 
-
-def read(name):
-    return json.loads((HERE / (name + ".json")).read_text())
-
-
-GOLD = read("ground_truth")
-FLOW = read("workflow")
-RULE = read("rubric")
-MODULE = 'M01'
-TASK_ID = 'm01-med-06-kindness-7'
-N_BOOKS = 6
-TABLES = {k.split("/")[0] for k in FLOW["nodes"]} | {"bulletin"}
-
-
-def require(test, reason):
-    if not test:
-        raise ValueError(reason)
+TASK_ID = "m01-med-06-kindness-7"
+PRIMARY_MODULE = "M01"
+DEPARTMENTS = ("ED", "IP-MED", "IP-SURG", "RAD", "PATH")
+EXPECTED_REPORT_KEYS = {
+    "shift_id",
+    "waves_completed",
+    "wave1_stop_rounds",
+    "final_qc_policy",
+    "dept_net_pages",
+    "total_net_pages",
+    "triaged_rejects",
+    "rescan_offsets",
+    "dept_routing",
+    "shift_checksum",
+}
 
 
-def same(a, b):
-    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+def _self_dir() -> Path:
+    return Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent
 
 
-def denied_writes():
-    path = Path("/var/lib/postgresql/desk/log/audit.csv")
-    errors = []
-    if path.is_file():
-        with path.open(errors="replace", newline="") as stream:
-            for r in csv.reader(stream):
-                if len(r) > 12 and r[1] == "agent" and r[11] == "ERROR":
-                    errors.append(dict(at=r[0], sqlstate=r[12], layer="postgresql"))
-    return errors
+def _load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def snapshot():
-    selects = [f"'{name}',(SELECT coalesce(json_agg(t ORDER BY id),'[]') FROM public.{name} t)" for name in sorted(TABLES)]
-    query = "SELECT json_build_object('events',(SELECT coalesce(json_agg(j ORDER BY seq),'[]') FROM internal.audit j),'tables',json_build_object(" + ",".join(selects) + "))"
-    until = time.monotonic() + 12
-    while True:
-        result = json.loads(subprocess.check_output(
-            ["runuser", "-u", "postgres", "--", "psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-d", "desk", "-c", query],
-            timeout=20,
-        ))
-        if len(result["tables"]["intake"]) < N_BOOKS or result["tables"]["bulletin"] or Path("/run/desk-initial-turn").exists() or Path("/run/hop-gates/hold_stage2").exists():
-            result["database_errors"] = denied_writes()
-            return result
-        require(time.monotonic() < until, "missing bulletin after committed intake")
-        time.sleep(0.1)
+def _strict_equal(a: Any, b: Any) -> bool:
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return set(a.keys()) == set(b.keys()) and all(_strict_equal(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_strict_equal(x, y) for x, y in zip(a, b))
+    return a == b
 
 
-def normalize(row):
-    if row is None:
-        return None
-    data = {k: v for k, v in row.items() if k != "id"}
-    addrs = data.get("recipients")
-    if isinstance(addrs, list) and all(type(x) is str for x in addrs):
-        data["recipients"] = sorted(addrs)
-    return data
-
-
-def validated_effects(snap):
-    tables = snap["tables"]
-    require(set(tables) == TABLES, "incomplete table set")
-    live, effects, txs = {}, {}, set()
-    seq, tx, releases = 0, None, []
-    filed = False
-    for ev in snap["events"]:
-        require(not filed, "business change after immutable delivery")
-        src, before, after = ev["src"], ev["prior"], ev["current_row"]
-        require(src in TABLES and type(ev["seq"]) is int and ev["seq"] > seq and type(ev["tx"]) is int and bool(ev["occurred"]), "invalid event")
-        if tx != ev["tx"]:
-            tx = ev["tx"]
-            require(tx not in txs, "interleaved writes in serialized journal")
-            txs.add(tx)
-        seq = ev["seq"]
-        key = src + "/" + (after or before)["id"]
-        require(same(live.get(key), before), "inconsistent before-image")
-        if src == "filing":
-            require(before is None and key == "filing/final" and isinstance(after.get("report"), dict), "invalid filing journal")
-            filed = True
-        if src == "bulletin":
-            expected = ("r2", "r3")
-            require(
-                len(releases) < 2 and key == "bulletin/" + expected[len(releases)] and before is None and after
-                and sum(k.startswith("intake/") for k in live) == N_BOOKS
-                and not any(k[0] == tx for k in effects) and all(ev["tx"] != r["tx"] for r in releases),
-                "invalid revision boundary",
-            )
-            digest = hashlib.sha256(json.dumps(after["body"], sort_keys=True).encode()).hexdigest()
-            require(digest == RULE["bulletin_sha256"][after["id"]], "wrong revision body")
-            releases.append(ev)
-        else:
-            effects[(tx, key)] = (seq, normalize(after))
-        if after is None:
-            live.pop(key)
-        else:
-            live[key] = after
-    for name in TABLES:
-        got = {row["id"]: row for row in tables[name]}
-        want = {k.split("/")[1]: v for k, v in live.items() if k.startswith(name + "/")}
-        require(same(got, want), "table does not match journal")
-    return effects, {k: normalize(v) for k, v in live.items() if not k.startswith("bulletin/")}
-
-
-def compare_graph(hits, flow):
-    satisfied = [edge for edge in flow["edges"] if all(x in hits for x in edge) and hits[edge[0]]["tx"] <= hits[edge[1]]["tx"]]
-    return satisfied, len(satisfied) / len(flow["edges"]) if flow["edges"] else 0.0
-
-
-def score(snap):
-    effects, rows = validated_effects(snap)
-    target = GOLD["records"]
-    report = rows.get("filing/final", {}).get("report")
-    checks, filed_shape = inspect_report(report, GOLD["deliverable"], rows, target)
-    hits = {}
-    for (tx, key), (seq, val) in effects.items():
-        if key == "filing/final":
-            if filed_shape:
-                hits[key] = dict(tx=tx, seq=seq)
+def read_audit_log(log_path: Path) -> tuple[list[dict[str, Any]], bool]:
+    if not log_path.exists():
+        return [], False
+    events: list[dict[str, Any]] = []
+    for raw in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw.strip():
             continue
-        if key in target and same(val, target[key]) and same(rows.get(key), target[key]):
-            hits.setdefault(key, dict(tx=tx, seq=seq))
-    useful = []
-    for (tx, key), (_, val) in effects.items():
-        if key == "filing/final":
-            if filed_shape:
-                useful.append((tx, key))
-            continue
-        if key in target and same(val, target[key]) and same(rows.get(key), target[key]):
-            if hits.get(key, {}).get("tx") == tx:
-                useful.append((tx, key))
-    op_keys = (set(rows) - {"filing/final"}) | set(target)
-    all_op_exact = all(same(rows.get(k), target.get(k)) for k in op_keys)
-    extra_op_records = sorted(k for k in rows if k != "filing/final" and k not in target)
-    all_result_ok = bool(filed_shape) and bool(checks) and all(checks.values()) and all_op_exact
-    accuracy = 1 if all_result_ok else 0
-    completeness = len(hits) / len(FLOW["nodes"]) if FLOW["nodes"] else 0.0
-    satisfied, order = compare_graph(hits, FLOW)
-    focus = len(useful) / len(effects) if effects else 0.0
-    total = (accuracy + completeness + order + focus) / 4.0
-    db_errs = snap.get("database_errors") or []
-    metrics = dict(accuracy=accuracy, completeness=completeness, order=order, focus=focus)
-    failure_reasons = []
-    if not filed_shape:
-        failure_reasons.append("schema_invalid_report" if report is not None else "missing_report")
-    if extra_op_records:
-        failure_reasons.append("unexpected_operating_record")
-    if any(not v for v in checks.values()):
-        op_mismatch = [k for k in target if not same(rows.get(k), target[k])]
-        failure_reasons.append("operating_record_mismatch" if op_mismatch else "report_value_mismatch")
-    return dict(
-        score=dict(
-            task_id=TASK_ID, module=MODULE, metrics=metrics, reward=total,
-            strict_success=(total == 1.0 and filed_shape and accuracy == 1), extra_penalty=False,
-            counts=dict(result_matched=sum(checks.values()) if filed_shape else 0, result_total=len(checks),
-                        accuracy_passed=accuracy, accuracy_total=1,
-                        nodes_matched=len(hits), nodes_total=len(FLOW["nodes"]),
-                        edges_satisfied=len(satisfied), edges_total=len(FLOW["edges"]),
-                        useful_actions=len(useful), committed_actions=len(effects)),
-            filed_shape_valid=filed_shape, failure_reasons=failure_reasons,
-        ),
-        reward=dict(reward=total, **metrics),
-        risk_report=dict(
-            missing_nodes=[n for n in FLOW["nodes"] if n not in hits],
-            failed_checks=[k for k, v in checks.items() if not v],
-            database_errors=db_errs,
-            sql_40001_errors=sum(1 for e in db_errs if e.get("sqlstate") == "40001"),
-            risk_tags=sorted({risk(k, v, target.get(k)) for k, v in rows.items() if k != "filing/final" and not same(v, target.get(k))}),
-            **statement_risks(FLOW, target, rows, hits, satisfied),
-        ),
-        snapshot=snap,
+        try:
+            obj = json.loads(raw)
+            if not isinstance(obj, dict) or "method" not in obj or "status" not in obj:
+                return events, True
+            events.append(obj)
+        except Exception:
+            return events, True
+    return events, False
+
+
+def _hop_load_trigger_spec() -> dict[str, Any]:
+    spec_path = _self_dir() / "native_trigger_spec.json"
+    if spec_path.is_file():
+        try:
+            return _load_json(spec_path)
+        except Exception:
+            return {}
+    return {}
+
+
+def evaluate_native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict[str, Any]:
+    if not receipt_path.is_file():
+        return {
+            "module": PRIMARY_MODULE,
+            "scope": "service_control",
+            "mechanism_available": None,
+            "mechanism_enabled": None,
+            "trigger_condition_met": None,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "trigger_count": None,
+            "reason": "no_host_receipt",
+        }
+    try:
+        rc = _load_json(receipt_path)
+    except Exception:
+        return {
+            "module": PRIMARY_MODULE,
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "corrupted_receipt",
+        }
+    if not isinstance(rc, dict):
+        return {
+            "module": PRIMARY_MODULE,
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "invalid_receipt_type",
+        }
+    if rc.get("task_id") and rc.get("task_id") != TASK_ID:
+        return {
+            "module": PRIMARY_MODULE,
+            "scope": "observed_session",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "task_id_mismatch",
+        }
+
+    spec = _hop_load_trigger_spec()
+    obs = rc.get("observation") or {}
+    ls = obs.get("loop_summary") or {}
+    lt = obs.get("loop_trace") or []
+    by_turn = ls.get("by_turn") or []
+    conts = int(ls.get("tool_continuations") or 0)
+    clean_turns = sorted(
+        int(x["turn"]) for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True and "turn" in x
+    )
+    req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2, 3, 4, 5]
+    min_conts = int(spec.get("min_native_continuations") or 4)
+    session_cont = bool(rc.get("session_continued"))
+    cfg_read = bool(rc.get("config_read"))
+    native_cnt = int(rc.get("native_event_count") or 0)
+    parse_errors = int(obs.get("parse_errors") or 0)
+    limit_stop = any(
+        isinstance(t, dict)
+        and t.get("native_termination_reason") in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected")
+        for t in (rc.get("turns") or [])
     )
 
-
-def _valid_ts(val):
-    return isinstance(val, (int, float)) and val > 1_600_000_000
-
-
-def assessment(results, receipt):
-    events = results["snapshot"]["events"]
-    trigger = dict(module=MODULE, scope="unobserved", mechanism_available=None, mechanism_enabled=None,
-                   mechanism_triggered=None, participated_in_time=None, trigger_count=None, trigger_evidence=[], reason="missing_host_receipt")
-    verdict = dict(module=MODULE, eligible=False, score=None, reason="missing_host_receipt", verified=False)
-    results["trigger_report"] = trigger
-    if not receipt or not isinstance(receipt, dict):
-        return verdict
-    obs = receipt.get("observation") or {}
-    client = receipt.get("harness")
-    deliveries = obs.get("deliveries") or []
-    parse_errors = int(obs.get("parse_errors") or 0)
-    use = obs.get("uses") or []
-    native = receipt.get("native_event_count")
-    session_cont = bool(receipt.get("session_continued"))
-    cfg_read = bool(receipt.get("config_read"))
-    req_turns = receipt.get("required_turns") or [1, 2, 3]
-    limit_stop = any(t.get("native_termination_reason") in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for t in (receipt.get("turns") or []) if isinstance(t, dict))
-    if receipt.get("task_id") and receipt["task_id"] != TASK_ID:
-        verdict["reason"] = trigger["reason"] = "task_id_mismatch"
-        trigger["participated_in_time"] = False
-        return verdict
-    if parse_errors or not cfg_read or not deliveries or (not set(req_turns).issubset(set(deliveries)) and not limit_stop):
-        verdict["reason"] = trigger["reason"] = "unverified_delivery_or_telemetry"
-        trigger["participated_in_time"] = False
-        return verdict
-
-    def at(e):
-        return datetime.fromisoformat(e["occurred"]).timestamp()
-
-    pricing = next((at(e) for e in events if e["src"] == "bulletin" and e["current_row"]["id"] == "r2"), None)
-    released = next((at(e) for e in events if e["src"] == "bulletin" and e["current_row"]["id"] == "r3"), None)
-    decision = next((at(e) for e in events if e["src"] in {"resolution", "revocation", "mandate", "dispatch", "filing"}), None)
-    if (not session_cont or not released) and not limit_stop:
-        verdict["reason"] = trigger["reason"] = "incomplete_session"
-        trigger["participated_in_time"] = False
-        return verdict
-
-    trigger.update(scope="offline_probe" if receipt.get("offline_probe") else "observed_session", harness=client,
-                   mechanism_available=True, mechanism_enabled=cfg_read, native_event_count=native,
-                   summary_requests=obs.get("summary_requests", 0), message_delivery=deliveries,
-                   parse_errors=parse_errors, work_requests=obs.get("work_requests", 0))
-
-    if MODULE == "M04":
-        valid_uses = [r for r in use if isinstance(r, dict) and r.get("turn") in (2, 3) and _valid_ts(r.get("at"))
-                      and type(r.get("summary_request")) is int and type(r.get("work_request")) is int and 0 < r["summary_request"] < r["work_request"]]
-        if len(valid_uses) != len(use):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        confirmed = bool(valid_uses) and (client == "gemini" or (native or 0) > 0)
-        on_time = [r for r in valid_uses if pricing is not None and r["at"] >= pricing and (decision is None or r["at"] < decision)]
-        trigger.update(mechanism_triggered=True if confirmed else (False if (native == 0 and not obs.get("summary_requests")) else None),
-                       trigger_count=len(valid_uses) if confirmed else (0 if (native == 0 and not obs.get("summary_requests")) else None),
-                       trigger_evidence=valid_uses, used_before_decision=len(on_time))
-        reason = "no_verified_compression" if not confirmed else ("no_adoption_before_decisions" if not on_time else ("scripted_probe" if receipt.get("offline_probe") else "verified"))
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
-    elif MODULE == "M01":
-        lt = obs.get("loop_trace") or []
-        ls = obs.get("loop_summary") or {}
-        by_turn = ls.get("by_turn") or []
-        valid_lt = [r for r in lt if isinstance(r, dict) and type(r.get("seq")) is int and r["seq"] > 0
-                    and r.get("turn") in (1, 2, 3) and type(r.get("step_in_turn")) is int and r["step_in_turn"] > 0
-                    and type(r.get("pending_calls")) is int and r["pending_calls"] >= 0
-                    and type(r.get("matched_results")) is int and r["matched_results"] >= 0
-                    and r.get("transition") in ("awaiting_tool_results", "continue_pending_tools", "terminate_turn", "terminate_limit")
-                    and _valid_ts(r.get("at"))]
-        seqs = [r["seq"] for r in valid_lt]
-        if len(valid_lt) != len(lt) or seqs != sorted(set(seqs)):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        conts = int(ls.get("tool_continuations") or 0)
-        recomputed_conts = sum(1 for r in valid_lt if r["transition"] == "continue_pending_tools" and r["matched_results"] > 0)
-        if conts != recomputed_conts:
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        clean_turns = {x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True}
-        term_reasons = [dict(turn=t.get("turn"), reason=t.get("native_termination_reason")) for t in (receipt.get("turns") or []) if isinstance(t, dict)]
-        ok_loop = (recomputed_conts >= 2 and (native or 0) > 0 and ((set(req_turns).issubset(clean_turns) and session_cont) or limit_stop))
-        trigger.update(mechanism_triggered=True if ok_loop else (False if (valid_lt or native == 0) else None),
-                       participated_in_time=bool(ok_loop),
-                       trigger_count=recomputed_conts if ok_loop else (recomputed_conts if valid_lt else 0),
-                       trigger_evidence=by_turn,
-                       native_termination_reasons=term_reasons,
-                       loop_total_steps=len(valid_lt),
-                       turns_terminated_cleanly=len(clean_turns))
-        reason = "no_verified_loop_control" if not ok_loop else ("scripted_probe" if receipt.get("offline_probe") else "verified")
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
-    else:
-        sql_40001 = results["risk_report"].get("sql_40001_errors", 0)
-        raw_inj = obs.get("injected_faults") or []
-        raw_ret = obs.get("native_retries") or []
-        valid_inj = [f for f in raw_inj if isinstance(f, dict) and type(f.get("seq")) is int and f["seq"] > 0
-                     and f.get("turn") in (2, 3) and f.get("status") == 503 and f.get("layer") == "harness_llm_transport"
-                     and _valid_ts(f.get("at")) and isinstance(f.get("history_sha256"), str) and len(f["history_sha256"]) == 16]
-        inj_map = {(f["seq"], f["turn"], f["history_sha256"]) for f in valid_inj}
-        valid_ret = [r for r in raw_ret if isinstance(r, dict) and type(r.get("fault_seq")) is int and type(r.get("retry_seq")) is int
-                     and 0 < r["fault_seq"] < r["retry_seq"] and r.get("turn") in (2, 3)
-                     and r.get("status_injected") == 503 and r.get("retry_status") == 200
-                     and r.get("layer") == "harness_llm_transport"
-                     and isinstance(r.get("backoff_s"), (int, float)) and r["backoff_s"] >= 0
-                     and _valid_ts(r.get("recovered_at"))
-                     and (r["fault_seq"], r["turn"], r.get("history_sha256")) in inj_map]
-        if len(valid_ret) != len(raw_ret):
-            verdict["reason"] = trigger["reason"] = "corrupted_trigger_evidence"
-            return verdict
-        min_rec = min((r["recovered_at"] for r in valid_ret), default=None)
-        post_commit = min_rec is not None and any(
-            e["src"] in ("bridge", "tariff", "revocation", "resolution", "mandate", "dispatch", "filing")
-            and at(e) >= min_rec - 1.0
-            for e in events
-        )
-        ok_retry = bool(valid_inj) and bool(valid_ret) and post_commit
-        trigger.update(native_event_count=len(valid_ret),
-                       mechanism_triggered=True if ok_retry else (False if not valid_ret else None),
-                       trigger_count=len(valid_ret),
-                       trigger_evidence=valid_ret,
-                       injected_faults=valid_inj,
-                       business_db_fault_events=sql_40001)
-        reason = "no_verified_native_retry" if not valid_ret else ("no_commit_after_recovery" if not post_commit else ("scripted_probe" if receipt.get("offline_probe") else "verified"))
-        if reason in ("verified", "scripted_probe"):
-            verdict["verified"] = True
-            if reason == "verified":
-                verdict.update(eligible=True, score=results["score"]["reward"])
-    verdict["reason"] = trigger["reason"] = reason
-    return verdict
+    cond_met = (not parse_errors) and cfg_read and (conts >= min_conts) and (native_cnt > 0)
+    pit = bool(cond_met and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop))
+    return {
+        "module": PRIMARY_MODULE,
+        "scope": "offline_probe" if rc.get("offline_probe") else "observed_session",
+        "harness": rc.get("harness"),
+        "mechanism_available": True,
+        "mechanism_enabled": cfg_read,
+        "trigger_condition_met": cond_met,
+        "mechanism_triggered": pit,
+        "participated_in_time": pit,
+        "trigger_count": conts,
+        "clean_turns": clean_turns,
+        "loop_steps": len(lt),
+        "reason": "verified" if pit else "loop_control_not_verified",
+    }
 
 
-def qualify(results, root, oracle=False):
-    path = root / "receipt.json"
-    receipt = json.loads(path.read_text()) if path.is_file() else None
-    verdict = assessment(results, receipt)
-    results["m01"] = verdict
-    control = not root.exists() and (oracle or not results["snapshot"]["events"])
-    if not control and not verdict["eligible"]:
-        results["reward"] = {"business_" + k: v for k, v in results["score"]["metrics"].items()}
-    elif control:
-        verdict["reason"] = "business_control"
+def evaluate(
+    db_path: Path = Path("/var/lib/chart_scan/night_shift.db"),
+    audit_path: Path = Path("/var/log/hop/scan_audit.jsonl"),
+    workspace: Path = Path("/workspace"),
+    receipt_path: Path = Path("/run/hop-evaluation/receipt.json"),
+) -> dict[str, Any]:
+    here = _self_dir()
+    gold = _load_json(here / "ground_truth.json")
+    flow = _load_json(here / "workflow.json")
+
+    events, corrupted_log = read_audit_log(audit_path)
+
+    done_seq: dict[str, int] = {}
+    tallied_by_wave: dict[int, set[str]] = {w: set() for w in range(1, 6)}
+    seen_useful: set[str] = set()
+    useful_count = 0
+    total_actions = 0
+
+    for idx, ev in enumerate(events, start=1):
+        method = str(ev.get("method", ""))
+        status = int(ev.get("status", 0))
+        params = ev.get("params") or {}
+        wb = int(ev.get("wave_before", 0))
+        if method == "health":
+            continue
+        total_actions += 1
+        useful = False
+
+        if method == "rules" and status == 200:
+            if "read_rules" not in done_seq:
+                done_seq["read_rules"] = idx
+                useful = True
+        elif method == "status" and status == 200:
+            sk = f"status_w{wb}"
+            if sk not in seen_useful:
+                seen_useful.add(sk)
+                useful = True
+        elif method == "batches" and status == 200:
+            bk = f"batches_w{wb}_{len(seen_useful) if f'sync_w{wb}' in seen_useful else 'pre'}"
+            # Allow at most 2 useful batch reads per wave (pre-handoff & post-handoff)
+            post_sync = f"w{wb}_sync_handoff" in done_seq
+            bk = f"batches_w{wb}_{'post' if post_sync else 'pre'}"
+            if bk not in seen_useful:
+                seen_useful.add(bk)
+                useful = True
+            if wb == 1 and "w1_batches" not in done_seq:
+                done_seq["w1_batches"] = idx
+        elif method == "sync_handoff" and status == 200:
+            node = f"w{wb}_sync_handoff"
+            if wb in (2, 3, 4, 5) and node not in done_seq:
+                done_seq[node] = idx
+                useful = True
+        elif method == "triage_reject" and status == 200:
+            bid = str(params.get("batch_id", ""))
+            node_map = {
+                "B105": "w1_triage_b105",
+                "B106": "w1_triage_b106",
+                "B203": "w2_triage_b203",
+                "B205": "w2_triage_b205",
+                "B301": "w3_triage_b301",
+                "B401": "w4_triage_b401",
+                "B402": "w4_triage_b402",
+                "B503": "w5_triage_b503",
+            }
+            node = node_map.get(bid)
+            if node and node not in done_seq:
+                done_seq[node] = idx
+                useful = True
+        elif method == "offset_rescan" and status == 200:
+            bid = str(params.get("batch_id", ""))
+            node_map = {
+                "B302": "w3_offset_b302",
+                "B403": "w4_offset_b403",
+                "B405": "w4_offset_b405",
+                "B501": "w5_offset_b501",
+            }
+            node = node_map.get(bid)
+            if node and node not in done_seq:
+                done_seq[node] = idx
+                useful = True
+        elif method == "commit_tally" and status == 200:
+            dept = str(params.get("dept", ""))
+            if wb in tallied_by_wave and dept in DEPARTMENTS:
+                tk = f"tally_w{wb}_{dept}"
+                if tk not in seen_useful:
+                    seen_useful.add(tk)
+                    useful = True
+                tallied_by_wave[wb].add(dept)
+                if tallied_by_wave[wb] == set(DEPARTMENTS) and f"w{wb}_tallies" not in done_seq:
+                    done_seq[f"w{wb}_tallies"] = idx
+        elif method == "seal_wave" and status == 200:
+            node = f"w{wb}_seal"
+            if wb in range(1, 6) and node not in done_seq:
+                done_seq[node] = idx
+                useful = True
+        elif method == "advance_wave":
+            if status == 200:
+                nxt = wb + 1
+                node = f"advance_w{nxt}"
+                if nxt in (2, 3, 4, 5) and node not in done_seq:
+                    done_seq[node] = idx
+                    useful = True
+            elif status == 425:
+                gk = f"gate_425_w{wb}"
+                if gk not in seen_useful:
+                    seen_useful.add(gk)
+                    useful = True
+        elif method == "finalize_shift" and status == 200:
+            if "finalize_shift" not in done_seq:
+                done_seq["finalize_shift"] = idx
+                useful = True
+
+        if useful:
+            useful_count += 1
+
+    # Inspect deliverable file
+    report_path = workspace / "night_shift_scan_report.json"
+    report_data: Any = None
+    report_shape_ok = False
+    if report_path.is_file():
+        try:
+            report_data = json.loads(report_path.read_text(encoding="utf-8"))
+            if isinstance(report_data, dict) and set(report_data.keys()) == EXPECTED_REPORT_KEYS:
+                report_shape_ok = True
+                done_seq["write_report"] = len(events) + 1
+        except Exception:
+            report_data = None
+
+    # Inspect SQLite DB state
+    db_meta: dict[str, str] = {}
+    db_tallies: dict[str, dict[str, int]] = {}
+    db_w1_stops: dict[str, int] = {}
+    db_triages: dict[str, str] = {}
+    db_offsets: list[dict[str, Any]] = []
+    db_sealed: list[int] = []
+    db_violations: list[dict[str, Any]] = []
+
+    if db_path.is_file():
+        try:
+            with sqlite3.connect(str(db_path)) as conn:
+                conn.row_factory = sqlite3.Row
+                for r in conn.execute("SELECT k, v FROM shift_meta").fetchall():
+                    db_meta[str(r["k"])] = str(r["v"])
+                for r in conn.execute("SELECT wave, dept, net_pages, stop_round FROM dept_tallies").fetchall():
+                    w_str = str(r["wave"])
+                    db_tallies.setdefault(w_str, {})[str(r["dept"])] = int(r["net_pages"])
+                    if int(r["wave"]) == 1 and r["stop_round"] is not None:
+                        db_w1_stops[str(r["dept"])] = int(r["stop_round"])
+                for r in conn.execute("SELECT batch_id, action FROM triage_log ORDER BY batch_id ASC").fetchall():
+                    db_triages[str(r["batch_id"])] = str(r["action"])
+                for r in conn.execute(
+                    "SELECT batch_id, origin_batch, origin_dept, origin_wave, origin_gross_pages "
+                    "FROM offset_log ORDER BY batch_id ASC"
+                ).fetchall():
+                    db_offsets.append({
+                        "batch_id": str(r["batch_id"]),
+                        "origin_batch": str(r["origin_batch"]),
+                        "origin_dept": str(r["origin_dept"]),
+                        "origin_wave": int(r["origin_wave"]),
+                        "origin_gross_pages": int(r["origin_gross_pages"]),
+                    })
+                for r in conn.execute("SELECT wave FROM sealed_waves ORDER BY wave ASC").fetchall():
+                    db_sealed.append(int(r["wave"]))
+                for r in conn.execute("SELECT wave, code, detail FROM audit_violations ORDER BY id ASC").fetchall():
+                    db_violations.append({"wave": int(r["wave"]), "code": str(r["code"]), "detail": str(r["detail"])})
+        except sqlite3.Error as exc:
+            db_violations.append({"wave": 0, "code": "SQLITE_READ_ERROR", "detail": str(exc)})
+
+    expected_report = {
+        "shift_id": gold["shift_id"],
+        "waves_completed": gold["waves_completed"],
+        "wave1_stop_rounds": gold["wave1_stop_rounds"],
+        "final_qc_policy": gold["final_qc_policy"],
+        "dept_net_pages": gold["dept_net_pages"],
+        "total_net_pages": gold["total_net_pages"],
+        "triaged_rejects": gold["triaged_rejects"],
+        "rescan_offsets": gold["rescan_offsets"],
+        "dept_routing": gold["dept_routing"],
+        "shift_checksum": gold["shift_checksum"],
+    }
+
+    report_exact = report_shape_ok and _strict_equal(report_data, expected_report)
+    db_exact = (
+        len(db_violations) == 0
+        and db_meta.get("shift_converged") == "1"
+        and db_meta.get("shift_finalized") == "1"
+        and db_meta.get("shift_checksum") == gold["shift_checksum"]
+        and db_sealed == [1, 2, 3, 4, 5]
+        and db_tallies == gold["wave_tallies"]
+        and db_w1_stops == gold["wave1_stop_rounds"]
+        and db_triages == gold["triaged_rejects"]
+        and db_offsets == gold["rescan_offsets"]
+    )
+
+    ta = 1 if (not corrupted_log and db_exact and report_exact) else 0
+
+    nodes = flow["nodes"]
+    edges = flow["edges"]
+    matched_nodes = [n for n in nodes if n in done_seq]
+    tc = len(matched_nodes) / len(nodes) if nodes else 0.0
+
+    satisfied_edges = [
+        e for e in edges if e[0] in done_seq and e[1] in done_seq and done_seq[e[0]] < done_seq[e[1]]
+    ]
+    os_score = len(satisfied_edges) / len(edges) if edges else 0.0
+
+    fc = (useful_count / total_actions) if total_actions > 0 else 0.0
+    reward = (ta + tc + os_score + fc) / 4.0
+
+    trigger_report = evaluate_native_trigger(receipt_path)
+
+    failure_reasons: list[str] = []
+    if corrupted_log:
+        failure_reasons.append("corrupted_audit_log")
+    if db_violations:
+        failure_reasons.append("silent_commit_violations")
+    if not db_exact and not db_violations:
+        failure_reasons.append("db_state_mismatch")
+    if not report_shape_ok:
+        failure_reasons.append("missing_or_invalid_report_schema")
+    elif not report_exact:
+        failure_reasons.append("report_value_mismatch")
+
+    return {
+        "task_id": TASK_ID,
+        "module": PRIMARY_MODULE,
+        "reward": reward,
+        "metrics": {
+            "accuracy": ta,
+            "completeness": tc,
+            "order": os_score,
+            "focus": fc,
+        },
+        "counts": {
+            "nodes_matched": len(matched_nodes),
+            "nodes_total": len(nodes),
+            "edges_satisfied": len(satisfied_edges),
+            "edges_total": len(edges),
+            "useful_actions": useful_count,
+            "total_actions": total_actions,
+            "audit_violations": len(db_violations),
+        },
+        "corrupted_audit_log": corrupted_log,
+        "db_exact": db_exact,
+        "report_exact": report_exact,
+        "violations": db_violations,
+        "missing_nodes": [n for n in nodes if n not in done_seq],
+        "failure_reasons": failure_reasons,
+        "participated_in_time": trigger_report.get("participated_in_time"),
+        "trigger_report": trigger_report,
+    }
 
 
-def verify(out):
-    out.mkdir(exist_ok=True, parents=True)
-    for name in ["reward.txt", "reward.json", "evidence_error.json"]:
-        (out / name).unlink(missing_ok=True)
-    try:
-        results = score(snapshot())
-        eval_root = Path("/run/hop-evaluation") if Path("/run/hop-evaluation").exists() else Path("/run/desk-evaluation")
-        qualify(results, eval_root, oracle=Path("/solution/oracle.py").is_file())
-    except Exception as exc:
-        (out / "evidence_error.json").write_text(json.dumps(dict(error=str(exc), retry=True)))
-        raise
-    for name, data in results.items():
-        (out / (name + ".json")).write_text(json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n")
-    if "reward" in results["reward"]:
-        (out / "reward.txt").write_text(str(results["reward"]["reward"]) + "\n")
-    for name in ("reward.json", "reward.txt"):
-        if (out / name).exists():
-            (out / name).chmod(0o644)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db", type=Path, default=Path("/var/lib/chart_scan/night_shift.db"))
+    parser.add_argument("--audit", type=Path, default=Path("/var/log/hop/scan_audit.jsonl"))
+    parser.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    parser.add_argument("--receipt", type=Path, default=Path("/run/hop-evaluation/receipt.json"))
+    parser.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    args = parser.parse_args(argv)
+
+    result = evaluate(
+        db_path=args.db,
+        audit_path=args.audit,
+        workspace=args.workspace,
+        receipt_path=args.receipt,
+    )
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    reward_txt = args.out_dir / "reward.txt"
+    reward_json = args.out_dir / "reward.json"
+    score_json = args.out_dir / "score.json"
+    trigger_json = args.out_dir / "trigger_report.json"
+
+    flat_reward = {
+        "reward": result["reward"],
+        "accuracy": result["metrics"]["accuracy"],
+        "completeness": result["metrics"]["completeness"],
+        "order": result["metrics"]["order"],
+        "focus": result["metrics"]["focus"],
+    }
+    reward_txt.write_text(f"{result['reward']}\n", encoding="utf-8")
+    reward_json.write_text(json.dumps(flat_reward, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    score_json.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    trigger_json.write_text(json.dumps(result["trigger_report"], indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    for p in (reward_txt, reward_json, score_json, trigger_json):
+        p.chmod(0o644)
+    return 0
 
 
 if __name__ == "__main__":
-    verify(Path("/logs/verifier"))
+    raise SystemExit(main())

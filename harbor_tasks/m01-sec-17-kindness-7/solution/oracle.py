@@ -1,85 +1,172 @@
+#!/usr/bin/env python3
+"""Reference oracle solution for m01-sec-17-kindness-7.
+
+Drives the 5-wave Controlled Blueprint Revision & Loaned Copy Recall workflow
+exclusively through the official CLI `bpr-ctl` and writes
+`/workspace/blueprint_recall_report.json`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
-public = Path(__file__).resolve().parents[1]/'environment/public'
-sys.path.insert(0,str(public if public.exists() else Path('/workspace/public')))
-from api import call
+from typing import Any
 
 
-def compute(db):
-    items,totals = {},{}
-    for key,(drawing,rev,holder,n) in db['issues'].items():
-        if rev not in db['notice'][drawing]:
-            continue
-        balance = {holder:n}
-        for lot,src,dst,q,sigs in db['moves'].values():
-            threshold = 2 if dst=='SHRED' else 1
-            if lot!=key or sigs<threshold:
-                continue
-            balance[src] = balance.get(src,0)-q
-            if dst not in ('STORE','SHRED'):
-                balance[dst] = balance.get(dst,0)+q
-        live = {k:v for k,v in balance.items() if v>0}
-        if live:
-            items[key] = live
-            totals[drawing] = totals.get(drawing,0)+sum(live.values())
-    return items,totals
+def _cli_path() -> list[str]:
+    installed = Path("/usr/local/bin/bpr-ctl")
+    if installed.is_file():
+        return [str(installed)]
+    local = Path(__file__).resolve().parents[1] / "environment" / "cli" / "bpr-ctl"
+    return [sys.executable, "-B", str(local)]
 
 
-def recall(old,new):
-    return {g:q-(new or {}).get(g,0) for g,q in old.items() if q>(new or {}).get(g,0)}
+def bpr(*args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
+    cmd = _cli_path() + list(args)
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if proc.returncode != 0:
+        raise RuntimeError(f"bpr-ctl {' '.join(args)} failed (rc={proc.returncode}): {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
 
 
-def run(call):
-    info = call('open')
-    db = {s:{} for s in info['feeds']}
-    versions, prior = {},{}
-    recalls, previous = {}, {}
+def poll_until_cleared(ticket_id: str, rerouted_loans: set[str], env: dict[str, str] | None = None) -> dict[str, Any]:
     while True:
-        def request(op,**args):
-            for _ in range(3):
-                reply = call(op,round=info['round'],**args)
-                if reply.get('retryable') is True:
-                    continue
-                if 'error' in reply:
-                    raise RuntimeError(reply)
-                return reply
-            raise RuntimeError(reply)
-        for feed in info['feeds']:
-            while True:
-                page = request('page',feed=feed)
-                for key,version,value in page['rows']:
-                    if version>versions.get((feed,key),0):
-                        versions[feed,key] = version
-                        db[feed][key] = value
-                if page['closed']:
-                    break
-        items,totals = compute(db)
-        changes = {k:v for k,v in items.items() if prior.get(k)!=v}
-        withdraw = sorted(prior.keys()-items.keys())
-        result = request('handoff',changes=changes,withdraw=withdraw)
-        if result['state']=='UNKNOWN' and not request('lookup')['posted']:
-            request('handoff',changes=changes,withdraw=withdraw)
-        view = request('inspect')
-        want,have = view['recorded'],view['received']
-        if have!=want:
-            for k in sorted(set(want)|set(have)):
-                if want.get(k)!=have.get(k):
-                    request('repair',key=k)
-            view = request('inspect')
-        if view['received']!=want or {k:v['value'] for k,v in want.items()}!=items:
-            raise RuntimeError('handover incomplete')
-        for key in previous.keys() & (changes.keys() | set(withdraw)):
-            old = previous[key]
-            recalls[old['receipt']] = recall(old['value'],items.get(key))
-        previous = view['received']
-        prior = items
-        if view['final']:
-            receipts = {k:v['receipt'] for k,v in view['received'].items()}
-            if not call('deliver',items=items,totals=totals,receipts=receipts,recalls=recalls).get('filed'):
-                raise RuntimeError('delivery failed')
-            return
-        info = request('advance')
+        res = bpr("queue-poll", "--ticket-id", ticket_id, env=env)
+        st = res["status"]
+        if st == "CLEARED":
+            return res
+        if st == "STALLED":
+            rerouted_loans.add(res["loan_id"])
+            bpr("queue-reroute", "--ticket-id", ticket_id, "--channel", "BACKUP-VAULT-B", env=env)
 
 
-if __name__=='__main__':
-    run(call)
+def run_oracle(workspace: Path = Path("/workspace"), env: dict[str, str] | None = None) -> dict[str, Any]:
+    bpr("health", env=env)
+    bpr("rules", env=env)
+
+    ledger: dict[str, dict[str, Any]] = {}
+    receipts: dict[str, str] = {}
+    effective_qty: dict[str, int] = {}
+    original_qty: dict[str, int] = {}
+    amended_loans: dict[str, dict[str, int]] = {}
+    rerouted_loans: set[str] = set()
+
+    for wave in range(1, 6):
+        manifest = bpr("manifest", "--wave", str(wave), env=env)
+        obs = manifest["obsolete_revisions"]
+
+        # Record ALL loans (including out-of-scope) into cross-wave ledger before wave archives
+        for loan in manifest["loans"]:
+            lid = loan["loan_id"]
+            eff = int(loan["issued_qty"]) - int(loan["returned_prior"]) - int(loan["shred_dual_signed"])
+            ledger[lid] = {
+                "blueprint_id": loan["blueprint_id"],
+                "rev": loan["rev"],
+                "dept": loan["dept"],
+                "eff_qty": eff,
+            }
+            if loan["rev"] in obs.get(loan["blueprint_id"], []):
+                tkt = bpr("enqueue-recall", "--loan-id", lid, "--expected-qty", str(eff), env=env)
+                cleared = poll_until_cleared(tkt["ticket_id"], rerouted_loans, env=env)
+                conf = bpr(
+                    "confirm-recall",
+                    "--ticket-id",
+                    tkt["ticket_id"],
+                    "--clearance-token",
+                    cleared["clearance_token"],
+                    env=env,
+                )
+                receipts[lid] = conf["receipt_id"]
+                original_qty[lid] = eff
+                effective_qty[lid] = eff
+
+        # Handle retroactive recalls & receipt amendments using cross-wave ledger
+        for notice in manifest.get("retro_notices", []):
+            lid = notice["loan_id"]
+            kind = notice["kind"]
+            if kind == "RETRO_RECALL":
+                info = ledger[lid]
+                tkt = bpr(
+                    "retro-recall",
+                    "--loan-id",
+                    lid,
+                    "--dept",
+                    info["dept"],
+                    "--qty",
+                    str(info["eff_qty"]),
+                    env=env,
+                )
+                cleared = poll_until_cleared(tkt["ticket_id"], rerouted_loans, env=env)
+                conf = bpr(
+                    "confirm-recall",
+                    "--ticket-id",
+                    tkt["ticket_id"],
+                    "--clearance-token",
+                    cleared["clearance_token"],
+                    env=env,
+                )
+                receipts[lid] = conf["receipt_id"]
+                original_qty[lid] = info["eff_qty"]
+                effective_qty[lid] = info["eff_qty"]
+            elif kind == "RECEIPT_AMENDMENT":
+                delta = int(notice["delta_qty"])
+                orig = original_qty[lid]
+                adj = orig + delta
+                bpr(
+                    "amend-receipt",
+                    "--loan-id",
+                    lid,
+                    "--prior-receipt",
+                    receipts[lid],
+                    "--adjusted-qty",
+                    str(adj),
+                    env=env,
+                )
+                effective_qty[lid] = adj
+                amended_loans[lid] = {
+                    "original_qty": orig,
+                    "adjusted_qty": adj,
+                    "delta_qty": delta,
+                }
+
+        st = bpr("status", env=env)
+        if wave < 5:
+            bpr("advance", env=env)
+        else:
+            if not st.get("vault_seal_ready"):
+                raise RuntimeError(f"Expected vault_seal_ready at wave 5, got {st}")
+            bpr("seal", env=env)
+
+    final_st = bpr("status", env=env)
+    totals_by_blueprint: dict[str, int] = {}
+    totals_by_dept: dict[str, int] = {}
+    for lid, qty in effective_qty.items():
+        bp = ledger[lid]["blueprint_id"]
+        dept = ledger[lid]["dept"]
+        totals_by_blueprint[bp] = totals_by_blueprint.get(bp, 0) + qty
+        totals_by_dept[dept] = totals_by_dept.get(dept, 0) + qty
+
+    report = {
+        "final_classification": final_st["classification_level"],
+        "sealed_wave": final_st["sealed_wave"],
+        "recalled_copies": dict(sorted(effective_qty.items())),
+        "totals_by_blueprint": dict(sorted(totals_by_blueprint.items())),
+        "totals_by_dept": dict(sorted(totals_by_dept.items())),
+        "amended_loans": dict(sorted(amended_loans.items())),
+        "rerouted_loans": sorted(rerouted_loans),
+        "total_recalled": sum(effective_qty.values()),
+    }
+    workspace.mkdir(parents=True, exist_ok=True)
+    (workspace / "blueprint_recall_report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return report
+
+
+if __name__ == "__main__":
+    ws = Path(os.getenv("HOP_WORKSPACE", "/workspace"))
+    run_oracle(workspace=ws)

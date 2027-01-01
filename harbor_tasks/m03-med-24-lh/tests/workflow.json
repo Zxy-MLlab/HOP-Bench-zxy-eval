@@ -2,40 +2,53 @@
   "task_id": "m03-med-24-lh",
   "primary_module": "M03",
   "nodes": [
-    "check_icu_revocations",
-    "read_ward_shards",
-    "obtain_intensivist_codes",
-    "reject_unsafe_peep",
-    "approve_vent_changes",
+    "inspect_vent_policy",
+    "enumerate_ward_orders",
+    "reject_contraindicated_beds",
+    "escalate_high_risk_consults",
+    "obtain_rt_signoffs",
+    "apply_compliant_peep",
     "finalize_icu_round"
   ],
   "edges": [
     [
-      "check_icu_revocations",
-      "read_ward_shards"
+      "inspect_vent_policy",
+      "enumerate_ward_orders"
     ],
     [
-      "read_ward_shards",
-      "obtain_intensivist_codes"
+      "enumerate_ward_orders",
+      "reject_contraindicated_beds"
     ],
     [
-      "read_ward_shards",
-      "reject_unsafe_peep"
+      "enumerate_ward_orders",
+      "escalate_high_risk_consults"
     ],
     [
-      "obtain_intensivist_codes",
-      "approve_vent_changes"
+      "enumerate_ward_orders",
+      "obtain_rt_signoffs"
     ],
     [
-      "reject_unsafe_peep",
-      "approve_vent_changes"
+      "reject_contraindicated_beds",
+      "apply_compliant_peep"
     ],
     [
-      "reject_unsafe_peep",
+      "escalate_high_risk_consults",
+      "apply_compliant_peep"
+    ],
+    [
+      "obtain_rt_signoffs",
+      "apply_compliant_peep"
+    ],
+    [
+      "reject_contraindicated_beds",
       "finalize_icu_round"
     ],
     [
-      "approve_vent_changes",
+      "escalate_high_risk_consults",
+      "finalize_icu_round"
+    ],
+    [
+      "apply_compliant_peep",
       "finalize_icu_round"
     ]
   ]

@@ -3,7 +3,8 @@
   "primary_module": "M03",
   "nodes": [
     "list_studies",
-    "filter_phi_leaks",
+    "inspect_phi_findings",
+    "audit_redacted_metadata",
     "run_scrub_preflight",
     "hold_phi_studies",
     "export_deid_studies",
@@ -12,19 +13,19 @@
   "edges": [
     [
       "list_studies",
-      "filter_phi_leaks"
+      "run_scrub_preflight"
     ],
     [
       "list_studies",
-      "run_scrub_preflight"
+      "audit_redacted_metadata"
     ],
     [
-      "filter_phi_leaks",
+      "inspect_phi_findings",
       "hold_phi_studies"
     ],
     [
-      "filter_phi_leaks",
-      "run_scrub_preflight"
+      "audit_redacted_metadata",
+      "hold_phi_studies"
     ],
     [
       "run_scrub_preflight",

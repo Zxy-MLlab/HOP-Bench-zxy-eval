@@ -3,90 +3,45 @@
   "primary_module": "M01",
   "nodes": [
     "inspect_protocol",
-    "list_cohorts",
-    "r1_record_screen_fails",
-    "r1_cascade_slots",
-    "advance_r1",
-    "r2_record_screen_fails",
-    "r2_cascade_slots",
-    "advance_r2",
-    "r3_screen_and_cascade",
-    "advance_r3_converge",
-    "lock_enrollment",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "r1_adjudicate_batch",
+    "r1_seal_and_advance",
+    "r2_adjudicate_batch",
+    "r2_seal_and_advance",
+    "r3_ack_amend2",
+    "r3_retro_withdrawals",
+    "r3_adjudicate_batch",
+    "r3_seal_and_advance",
+    "r4_ack_amend3",
+    "r4_retro_withdrawals",
+    "r4_rescreen_offsets",
+    "r4_adjudicate_batch",
+    "r4_seal_and_advance",
+    "r5_qc_withdrawal",
+    "r5_adjudicate_batch",
+    "r5_seal_and_converge",
+    "lock_trial_enrollment"
   ],
   "edges": [
-    [
-      "inspect_protocol",
-      "r1_record_screen_fails"
-    ],
-    [
-      "list_cohorts",
-      "r1_record_screen_fails"
-    ],
-    [
-      "list_cohorts",
-      "r1_cascade_slots"
-    ],
-    [
-      "r1_record_screen_fails",
-      "r1_cascade_slots"
-    ],
-    [
-      "r1_cascade_slots",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_record_screen_fails"
-    ],
-    [
-      "r2_record_screen_fails",
-      "r2_cascade_slots"
-    ],
-    [
-      "r2_cascade_slots",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_screen_and_cascade"
-    ],
-    [
-      "r3_screen_and_cascade",
-      "advance_r3_converge"
-    ],
-    [
-      "advance_r3_converge",
-      "lock_enrollment"
-    ],
-    [
-      "inspect_protocol",
-      "lock_enrollment"
-    ],
-    [
-      "list_cohorts",
-      "lock_enrollment"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_protocol", "r1_adjudicate_batch"],
+    ["r1_adjudicate_batch", "r1_seal_and_advance"],
+    ["r1_seal_and_advance", "r2_adjudicate_batch"],
+    ["r2_adjudicate_batch", "r2_seal_and_advance"],
+    ["r2_seal_and_advance", "r3_ack_amend2"],
+    ["r3_ack_amend2", "r3_retro_withdrawals"],
+    ["r3_ack_amend2", "r3_adjudicate_batch"],
+    ["r3_retro_withdrawals", "r3_seal_and_advance"],
+    ["r3_adjudicate_batch", "r3_seal_and_advance"],
+    ["r3_seal_and_advance", "r4_ack_amend3"],
+    ["r4_ack_amend3", "r4_retro_withdrawals"],
+    ["r4_ack_amend3", "r4_rescreen_offsets"],
+    ["r4_ack_amend3", "r4_adjudicate_batch"],
+    ["r4_retro_withdrawals", "r4_seal_and_advance"],
+    ["r4_rescreen_offsets", "r4_seal_and_advance"],
+    ["r4_adjudicate_batch", "r4_seal_and_advance"],
+    ["r4_seal_and_advance", "r5_qc_withdrawal"],
+    ["r4_seal_and_advance", "r5_adjudicate_batch"],
+    ["r5_qc_withdrawal", "r5_seal_and_converge"],
+    ["r5_adjudicate_batch", "r5_seal_and_converge"],
+    ["r5_seal_and_converge", "lock_trial_enrollment"]
   ]
 }

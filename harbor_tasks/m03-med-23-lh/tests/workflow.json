@@ -2,36 +2,50 @@
   "task_id": "m03-med-23-lh",
   "primary_module": "M03",
   "nodes": [
-    "list_unblind_reqs",
-    "mint_irb_token",
+    "inspect_inquiries",
+    "issue_readonly_token",
+    "issue_scoped_write_token",
     "deny_dsmb_holds",
-    "release_approved_arms",
-    "close_irb_docket"
+    "execute_emergency_unblinds",
+    "readonly_fallback_referrals",
+    "seal_trial_docket"
   ],
   "edges": [
     [
-      "list_unblind_reqs",
-      "mint_irb_token"
+      "inspect_inquiries",
+      "issue_readonly_token"
     ],
     [
-      "mint_irb_token",
+      "inspect_inquiries",
+      "issue_scoped_write_token"
+    ],
+    [
+      "issue_scoped_write_token",
       "deny_dsmb_holds"
     ],
     [
-      "mint_irb_token",
-      "release_approved_arms"
+      "issue_scoped_write_token",
+      "execute_emergency_unblinds"
+    ],
+    [
+      "issue_readonly_token",
+      "readonly_fallback_referrals"
+    ],
+    [
+      "issue_scoped_write_token",
+      "readonly_fallback_referrals"
     ],
     [
       "deny_dsmb_holds",
-      "close_irb_docket"
+      "seal_trial_docket"
     ],
     [
-      "release_approved_arms",
-      "close_irb_docket"
+      "execute_emergency_unblinds",
+      "seal_trial_docket"
     ],
     [
-      "list_unblind_reqs",
-      "close_irb_docket"
+      "readonly_fallback_referrals",
+      "seal_trial_docket"
     ]
   ]
 }

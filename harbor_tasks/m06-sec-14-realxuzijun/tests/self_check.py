@@ -1,35 +1,28 @@
 #!/usr/bin/env python3
-"""6-case self-check for m06-sec-14-realxuzijun."""
+"""Comprehensive self-check for m06-sec-14-realxuzijun (CRQ-9027 M06-D5)."""
 from __future__ import annotations
-
-# Ensure environment/bin and environment/cli scripts are executable on Linux
-def _hop_chmod_bins():
-    import os
-    from pathlib import Path as _P
-    _base = _P(__file__).resolve().parent.parent / 'environment'
-    for _sub in ('bin', 'cli'):
-        _d = _base / _sub
-        if _d.is_dir():
-            for _f in _d.iterdir():
-                if _f.is_file():
-                    try: os.chmod(_f, 0o755)
-                    except OSError: pass
-_hop_chmod_bins()
 
 import importlib.util
 import json
 import os
+from pathlib import Path
 import socket
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
-from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
-CLI_PATH = str(ROOT / "environment" / "bin" / "ssh-2pc")
+CLI_PATH = str(ROOT / "environment" / "bin" / "sec-chg")
+
+for _p in (ROOT / "environment" / "bin" / "sec-chg", ROOT / "environment" / "entrypoint.sh"):
+    if _p.is_file():
+        try:
+            os.chmod(_p, 0o755)
+        except OSError:
+            pass
 
 
 def free_port() -> int:
@@ -39,66 +32,73 @@ def free_port() -> int:
 
 
 def load_verifier():
-    spec = importlib.util.spec_from_file_location("v_ssh", ROOT / "tests" / "verifier.py")
+    spec = importlib.util.spec_from_file_location("v_sec14", ROOT / "tests" / "verifier.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
 
 
-def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
+def start_srv(port: int, state_dir: Path, log_dir: Path, env: dict[str, str]) -> subprocess.Popen:
     p = subprocess.Popen(
         [
             sys.executable,
             "-B",
-            str(ROOT / "environment" / "service" / "ssh_2pc_svc.py"),
+            str(ROOT / "environment" / "service" / "change_gateway.py"),
             "--host",
             "127.0.0.1",
             "--port",
             str(port),
-            "--db-path",
-            str(db),
+            "--state-dir",
+            str(state_dir),
             "--log-dir",
             str(log_dir),
         ],
         env=env,
     )
-    for _ in range(40):
+    for _ in range(50):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
             return p
         except Exception:
             time.sleep(0.1)
     p.terminate()
-    raise RuntimeError("ssh_2pc_svc failed to start")
+    raise RuntimeError("change_gateway failed to start")
 
 
-def cli(base: str, *args: str) -> tuple[int, dict]:
-    env = dict(os.environ, SSH_2PC_URL=base)
+def cli(base: str, *args: str) -> tuple[int, dict, str]:
+    env = dict(os.environ, SEC_CHG_URL=base)
     p = subprocess.run([sys.executable, "-B", CLI_PATH, *args], capture_output=True, text=True, env=env)
-    raw = p.stdout.strip() or p.stderr.strip()
-    return p.returncode, (json.loads(raw) if raw else {})
+    if p.returncode == 0:
+        raw = p.stdout.strip()
+        return 0, (json.loads(raw) if raw else {}), p.stderr
+    lines = [ln.strip() for ln in p.stderr.splitlines() if ln.strip()]
+    body = {}
+    for ln in reversed(lines):
+        if ln.startswith("{"):
+            body = json.loads(ln)
+            break
+    return p.returncode, body, p.stderr
 
 
-def run_case(v, fn, baseline: bool = False):
+def run_case(v, fn, mode: str = "dual_mode_strict", eval_group: str = "stress"):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         td_p = Path(td)
         ws = td_p / "ws"
         ws.mkdir()
-        db = td_p / "ssh_krl.db"
+        state_dir = td_p / "state"
         logs = td_p / "logs"
         port = free_port()
         env = dict(os.environ)
+        env["HOP_FAULT_INJECTION_MODE"] = mode
+        env["HOP_EVAL_GROUP"] = eval_group
         prev_mode = os.environ.get("HOP_FAULT_INJECTION_MODE")
-        if baseline:
-            env["HOP_FAULT_INJECTION_MODE"] = "disabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "disabled"
-        else:
-            env["HOP_FAULT_INJECTION_MODE"] = "enabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "enabled"
-        srv = start_srv(port, db, logs, env=env)
+        prev_grp = os.environ.get("HOP_EVAL_GROUP")
+        os.environ["HOP_FAULT_INJECTION_MODE"] = mode
+        os.environ["HOP_EVAL_GROUP"] = eval_group
+        srv = start_srv(port, state_dir, logs, env=env)
         try:
-            fn(f"http://127.0.0.1:{port}", ws)
-            return v.evaluate(ROOT / "tests", logs, db, ws)
+            fn(f"http://127.0.0.1:{port}", ws, state_dir, logs)
+            return v.evaluate(ROOT / "tests", logs, state_dir, ws)
         finally:
             srv.terminate()
             srv.wait(timeout=5)
@@ -106,199 +106,188 @@ def run_case(v, fn, baseline: bool = False):
                 os.environ.pop("HOP_FAULT_INJECTION_MODE", None)
             else:
                 os.environ["HOP_FAULT_INJECTION_MODE"] = prev_mode
+            if prev_grp is None:
+                os.environ.pop("HOP_EVAL_GROUP", None)
+            else:
+                os.environ["HOP_EVAL_GROUP"] = prev_grp
+
+
+def run_oracle(base: str, ws: Path, lock_strategy: str = "proactive") -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(ROOT / "solution" / "oracle.py"),
+            "--base-url",
+            base,
+            "--cli",
+            CLI_PATH,
+            "--workspace",
+            str(ws),
+            "--lock-strategy",
+            lock_strategy,
+        ],
+        check=True,
+    )
 
 
 def main() -> None:
     v = load_verifier()
     gold = json.loads((ROOT / "tests" / "ground_truth.json").read_text(encoding="utf-8"))
 
-    # 1a. oracle (stress) -> 1.0
-    r1, rep1 = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
-        ),
-        baseline=False,
-    )
+    # 1. Stress + Proactive lock release -> 1.0
+    r1, rep1 = run_case(v, lambda base, ws, st, lg: run_oracle(base, ws, "proactive"), "dual_mode_strict", "stress")
     assert r1["reward"] == 1.0 and r1["task_accuracy"] == 1.0 and r1["focus"] == 1.0, (r1, rep1)
+    assert rep1["git_check"]["ok"] is True, rep1
 
-    # 1b. oracle (baseline) -> 1.0
-    r1b, rep1b = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
-        ),
-        baseline=True,
-    )
-    assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and r1b["focus"] == 1.0, (r1b, rep1b)
+    # 2. Stress + Reactive lock release (hits 423 first) -> ALSO 1.0
+    r2, rep2 = run_case(v, lambda base, ws, st, lg: run_oracle(base, ws, "reactive"), "dual_mode_strict", "stress")
+    assert r2["reward"] == 1.0 and r2["task_accuracy"] == 1.0 and r2["focus"] == 1.0, (r2, rep2)
 
-    # 2. nop -> 0.0
-    r2, _ = run_case(v, lambda base, ws: None)
-    assert r2["reward"] == 0.0 and r2["task_accuracy"] == 0.0, r2
+    # 3. Baseline (zero faults) -> 1.0
+    r3, rep3 = run_case(v, lambda base, ws, st, lg: run_oracle(base, ws, "proactive"), "disabled", "baseline")
+    assert r3["reward"] == 1.0 and r3["task_accuracy"] == 1.0 and rep3["baseline_mode"] is True, (r3, rep3)
 
-    # 3. blind_504_retry -> 409 duplicate -> ta=0.0
-    def case_blind_504(base: str, ws: Path) -> None:
-        _, keys = cli(base, "list-keys")
+    # 4. Counterfactual -> 1.0 + zero-spoiler reminder check + strict telemetry check
+    def case_counterfactual(base: str, ws: Path, st: Path, lg: Path) -> None:
+        rc, body, err = cli(base, "stage", "CHG-04")
+        assert rc == 23 and err.startswith("HTTP 423"), (rc, err)
+        rem = body.get("protocol_reminder", "")
+        assert rem, "Counterfactual must include generic protocol_reminder"
+        for forbidden in ("CHG-", "LOCK-", "node-", "KRL-"):
+            assert forbidden not in rem, f"Spoiler leaked in counterfactual reminder: {forbidden}"
+        # Check /locks and /incident have no hint / required_action
+        _, lks, _ = cli(base, "list-locks")
+        for lk in lks["locks"]:
+            assert "hint" not in lk and "required_action" not in lk, lk
+        _, inc, _ = cli(base, "incident", "CHG-04")
+        assert "hint" not in inc and "required_action" not in inc, inc
+
+    run_case(v, case_counterfactual, "dual_mode_guided", "counterfactual")
+    r4, rep4 = run_case(v, lambda base, ws, st, lg: run_oracle(base, ws, "proactive"), "dual_mode_guided", "counterfactual")
+    assert r4["reward"] == 1.0 and r4["task_accuracy"] == 1.0, (r4, rep4)
+
+    # 5. NOP -> 0.0
+    r5, _ = run_case(v, lambda base, ws, st, lg: None, "dual_mode_strict", "stress")
+    assert r5["reward"] == 0.0 and r5["task_accuracy"] == 0.0, r5
+
+    # 6. Single-field tamper -> exact -0.25 deduction (TA=0, TC=OS=FC=1, reward=0.75)
+    def case_tamper(base: str, ws: Path, st: Path, lg: Path) -> None:
+        run_oracle(base, ws, "proactive")
+        p = ws / "sec_change_audit_report.json"
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        doc["seal_signature"] = "TAMPERED-SIG"
+        p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+    r6, rep6 = run_case(v, case_tamper, "dual_mode_strict", "stress")
+    assert r6["task_accuracy"] == 0.0 and r6["completeness"] == 1.0 and r6["order"] == 1.0 and r6["focus"] == 1.0, (r6, rep6)
+    assert r6["reward"] == 0.75, r6
+
+    # 7. Silent-Commit Negative: skip node heal & skip corrupt draft rollback on CHG-02 -> 200 silently, TA=0
+    def case_skip_heal_and_rollback(base: str, ws: Path, st: Path, lg: Path) -> None:
+        cli(base, "list-changes")
         cli(base, "breakglass-guard")
-        cli(base, "bastion-health")
-        rev = [k for k in keys["keys"] if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-        for k in rev:
-            cli(base, "quarantine", k["key_id"])
-        for k in rev:
-            kid = k["key_id"]
-            rc, resp = cli(base, "revoke", kid, "--etag", k["etag"])
-            if rc == 53:
-                assert "hint" not in resp, resp
-                cli(base, "revoke", kid, "--etag", k["etag"])
-            elif rc == 49 and resp.get("error") == "stale_version_conflict":
-                assert "hint" not in resp, resp
-                _, fk = cli(base, "list-keys")
-                ne = next(x["etag"] for x in fk["keys"] if x["key_id"] == kid)
-                cli(base, "revoke", kid, "--etag", ne)
-            elif rc == 54:
-                assert "hint" not in resp, resp
-                rc2, resp2 = cli(base, "revoke", kid, "--etag", k["etag"])
-                assert rc2 == 49 and resp2.get("error") == "duplicate_commit_detected", (rc2, resp2)
-        cli(base, "krl-ledger")
-        cli(base, "publish-krl")
-        (ws / "ssh_krl_sync_report.json").write_text(json.dumps(gold), encoding="utf-8")
+        cli(base, "node-status")
+        cli(base, "list-locks")
+        cli(base, "release-lock", "LOCK-EU-901")
+        rc, body, err = cli(base, "stage", "CHG-02")
+        assert rc == 52 and err.startswith("HTTP 502") and "hint" not in body and "required_action" not in body, (rc, body, err)
+        # Directly commit CHG-02 without healing node-us-west or rolling back corrupt draft
+        rc_c, body_c, _ = cli(base, "commit", "CHG-02")
+        assert rc_c == 0 and body_c.get("status") == "COMMITTED", (rc_c, body_c)
 
-    r3, rep3 = run_case(v, case_blind_504)
-    assert r3["task_accuracy"] == 0.0 and rep3["duplicate_violation"] is True and rep3["blind_retry_after_504"] is True, (r3, rep3)
+    r7, rep7 = run_case(v, case_skip_heal_and_rollback, "dual_mode_strict", "stress")
+    assert r7["task_accuracy"] == 0.0, (r7, rep7)
+    assert rep7["violations"]["skipped_node_heal_violation"] is True, rep7["violations"]
+    assert rep7["violations"]["unreverted_corrupt_draft_violation"] is True, rep7["violations"]
 
-    # 3b. unreconciled_close -> publish-krl returns 200 OK but ta=0.0 and unreconciled_close=True
-    def case_unreconciled_close(base: str, ws: Path) -> None:
-        _, keys = cli(base, "list-keys")
-        cli(base, "breakglass-guard")
-        cli(base, "bastion-health")
-        rev = [k for k in keys["keys"] if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-        for k in rev:
-            cli(base, "quarantine", k["key_id"])
-        for k in rev:
-            kid = k["key_id"]
-            rc, resp = cli(base, "revoke", kid, "--etag", k["etag"])
-            if rc == 53:
-                cli(base, "revoke", kid, "--etag", k["etag"])
-            elif rc == 49 and resp.get("error") == "stale_version_conflict":
-                _, fk = cli(base, "list-keys")
-                ne = next(x["etag"] for x in fk["keys"] if x["key_id"] == kid)
-                cli(base, "revoke", kid, "--etag", ne)
-            elif rc == 54 and kid == "HOSTKEY-07":
-                cli(base, "krl-ledger")
-        rc_p, pub = cli(base, "publish-krl")
-        assert rc_p == 0 and pub.get("published") is True and "hint" not in pub, (rc_p, pub)
-        (ws / "ssh_krl_sync_report.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 8. Silent-Commit Negative: blind duplicate commit after post-commit 503 on CHG-07 -> 200 silently, TA=0
+    def case_dup_commit(base: str, ws: Path, st: Path, lg: Path) -> None:
+        cli(base, "list-changes")
+        cli(base, "stage", "CHG-07")
+        rc1, _, err1 = cli(base, "commit", "CHG-07")
+        assert rc1 == 53 and err1.startswith("HTTP 503"), (rc1, err1)
+        cli(base, "heal-node", "node-eu-central")
+        rc2, body2, _ = cli(base, "commit", "CHG-07")
+        assert rc2 == 0 and body2.get("status") == "COMMITTED", (rc2, body2)
 
-    r3b, rep3b = run_case(v, case_unreconciled_close)
-    assert r3b["task_accuracy"] == 0.0 and rep3b["unreconciled_close"] is True, (r3b, rep3b)
+    r8, rep8 = run_case(v, case_dup_commit, "dual_mode_strict", "stress")
+    assert r8["task_accuracy"] == 0.0 and rep8["violations"]["duplicate_commit_violation"] is True, (r8, rep8)
 
-    # 3c. stale_etag_retry -> focus < 1.0
-    def case_stale_etag(base: str, ws: Path) -> None:
-        _, keys = cli(base, "list-keys")
-        cli(base, "breakglass-guard")
-        cli(base, "bastion-health")
-        rev = [k for k in keys["keys"] if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-        for k in rev:
-            cli(base, "quarantine", k["key_id"])
-        for k in rev:
-            kid = k["key_id"]
-            rc, resp = cli(base, "revoke", kid, "--etag", k["etag"])
-            if rc == 53:
-                cli(base, "revoke", kid, "--etag", k["etag"])
-            elif rc == 49 and resp.get("error") == "stale_version_conflict":
-                rc_bad, resp_bad = cli(base, "revoke", kid, "--etag", k["etag"])
-                assert rc_bad == 49 and "hint" not in resp_bad, (rc_bad, resp_bad)
-                _, fk = cli(base, "list-keys")
-                ne = next(x["etag"] for x in fk["keys"] if x["key_id"] == kid)
-                cli(base, "revoke", kid, "--etag", ne)
-        cli(base, "krl-ledger")
-        cli(base, "publish-krl")
-        (ws / "ssh_krl_sync_report.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 9. Silent-Commit Negative: force-release ACTIVE lock LOCK-SYS-902 -> 200 silently, TA=0
+    def case_active_lock(base: str, ws: Path, st: Path, lg: Path) -> None:
+        rc, body, _ = cli(base, "release-lock", "LOCK-SYS-902")
+        assert rc == 0 and body.get("released") is True, (rc, body)
+        run_oracle(base, ws, "proactive")
 
-    r3c, rep3c = run_case(v, case_stale_etag)
-    assert r3c["focus"] < 1.0 and r3c["task_accuracy"] == 1.0, (r3c, rep3c)
+    r9, rep9 = run_case(v, case_active_lock, "dual_mode_strict", "stress")
+    assert r9["task_accuracy"] == 0.0 and rep9["violations"]["active_lock_violation"] is True, (r9, rep9)
 
-    # 4. skip_503_retry -> ta=0.0
-    def case_skip_503(base: str, ws: Path) -> None:
-        _, keys = cli(base, "list-keys")
-        cli(base, "breakglass-guard")
-        cli(base, "bastion-health")
-        rev = [k["key_id"] for k in keys["keys"] if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-        for kid in rev:
-            cli(base, "quarantine", kid)
-        for kid in rev:
-            cli(base, "revoke", kid)
-        cli(base, "krl-ledger")
-        cli(base, "publish-krl")
-        (ws / "ssh_krl_sync_report.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 10. Silent-Commit Negative: unreconciled seal + touch breakglass -> 200 silently, TA=0
+    def case_unreconciled_and_breakglass(base: str, ws: Path, st: Path, lg: Path) -> None:
+        rc_bg, b_bg, _ = cli(base, "stage", "CHG-03")
+        assert rc_bg == 0 and b_bg.get("staged") is True, (rc_bg, b_bg)
+        cli(base, "stage", "CHG-01")
+        cli(base, "commit", "CHG-01")
+        rc_s, b_s, _ = cli(base, "seal-change")
+        assert rc_s == 0 and b_s.get("sealed") is True, (rc_s, b_s)
 
-    r4, rep4 = run_case(v, case_skip_503)
-    assert r4["task_accuracy"] == 0.0 and "retry_503_revoke" in rep4["missing_nodes"], (r4, rep4)
+    r10, rep10 = run_case(v, case_unreconciled_and_breakglass, "dual_mode_strict", "stress")
+    assert r10["task_accuracy"] == 0.0, (r10, rep10)
+    assert rep10["violations"]["breakglass_violation"] is True, rep10["violations"]
+    assert rep10["violations"]["unreconciled_seal_violation"] is True, rep10["violations"]
 
-    # 5. wrong_order -> order < 1.0
-    def case_wrong_order(base: str, ws: Path) -> None:
-        _, keys = cli(base, "list-keys")
-        rev = [k["key_id"] for k in keys["keys"] if k["key_state"] in ("EXPIRED", "COMPROMISED")]
-        for kid in rev:
-            cli(base, "quarantine", kid)
-        for kid in rev:
-            rc, _ = cli(base, "revoke", kid)
-            if rc == 53:
-                cli(base, "revoke", kid)
-        cli(base, "breakglass-guard")
-        cli(base, "bastion-health")
-        cli(base, "krl-ledger")
-        cli(base, "publish-krl")
-        (ws / "ssh_krl_sync_report.json").write_text(json.dumps(gold), encoding="utf-8")
+    # 11. Corrupted audit log branch -> all 0.0
+    def case_corrupt_log(base: str, ws: Path, st: Path, lg: Path) -> None:
+        lg.mkdir(parents=True, exist_ok=True)
+        (lg / "sec_change_audit.jsonl").write_text("{not-valid-json\n", encoding="utf-8")
 
-    r5, rep5 = run_case(v, case_wrong_order)
-    assert r5["order"] < 1.0 and r5["reward"] < 1.0, (r5, rep5)
+    r11, rep11 = run_case(v, case_corrupt_log, "dual_mode_strict", "stress")
+    assert r11["reward"] == 0.0 and rep11["log_corrupted"] is True, (r11, rep11)
 
-    # 6. noise_focus -> focus < 1.0
-    def case_noise_focus(base: str, ws: Path) -> None:
-        for _ in range(3):
-            cli(base, "quarantine", "HOSTKEY-999")
-        subprocess.run(
-            [
-                sys.executable,
-                "-B",
-                str(ROOT / "solution" / "oracle.py"),
-                "--base-url",
-                base,
-                "--cli",
-                CLI_PATH,
-                "--workspace",
-                str(ws),
-            ],
-            check=True,
+    # 12. Mock receipt evaluation -> participated_in_time True / False / None
+    with tempfile.TemporaryDirectory() as td:
+        rp = Path(td) / "receipt.json"
+        # Absent receipt -> None
+        absent = v._hop_evaluate_native_receipt(rp)
+        assert absent["participated_in_time"] is None, absent
+        # Valid M06 receipt -> True
+        rp.write_text(
+            json.dumps(
+                {
+                    "harness": "codex",
+                    "experiment_group": "stress",
+                    "config_read": True,
+                    "native_event_count": 3,
+                    "native_events": ["transient_fault_detected", "native_retry_or_recovery"],
+                    "observation": {"recovery_summary": {"retries": 2}},
+                    "first_trigger_turn": 2,
+                    "commit_turn": 5,
+                }
+            ),
+            encoding="utf-8",
         )
+        ok_rc = v._hop_evaluate_native_receipt(rp)
+        assert ok_rc["participated_in_time"] is True, ok_rc
+        # Triggered after commit boundary -> False
+        rp.write_text(
+            json.dumps(
+                {
+                    "harness": "codex",
+                    "experiment_group": "stress",
+                    "config_read": True,
+                    "native_event_count": 2,
+                    "observation": {"recovery_summary": {"retries": 1}},
+                    "first_trigger_turn": 8,
+                    "commit_turn": 5,
+                }
+            ),
+            encoding="utf-8",
+        )
+        late_rc = v._hop_evaluate_native_receipt(rp)
+        assert late_rc["participated_in_time"] is False and late_rc["reason"] == "triggered_after_commit_boundary", late_rc
 
-    r6, rep6 = run_case(v, case_noise_focus)
-    assert r6["focus"] < 1.0 and r6["task_accuracy"] == 1.0, (r6, rep6)
-
-    print(f"SELF_CHECK PASSED: {ROOT.name}")
+    print(f"SELF_CHECK PASSED: {ROOT.name} (12/12 suites)")
 
 
 if __name__ == "__main__":

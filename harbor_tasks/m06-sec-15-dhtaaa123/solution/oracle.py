@@ -1,98 +1,162 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-sec-15-dhtaaa123 (Cloud DNSSEC Zone-Key Rollover 2PC Publication)."""
+"""Reference oracle for m06-sec-15-dhtaaa123 (DNSSEC ZSK/DS 2PC Rollover INC-9028)."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 
-def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method, headers={"Content-Type": "application/json"})
+def run_cli(cli_cmd: list[str], base_url: str, *args: str) -> tuple[int, dict]:
+    cmd = [*cli_cmd, "--base-url", base_url, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout)
+    lines = proc.stderr.strip().splitlines()
+    status = 0
+    if lines and lines[0].startswith("HTTP "):
+        try:
+            status = int(lines[0].split()[1])
+        except ValueError:
+            status = 0
+    body_text = "\n".join(lines[1:]) if len(lines) > 1 else "{}"
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+        payload = json.loads(body_text)
+    except Exception:
+        payload = {"raw": proc.stderr}
+    return status, payload
+
+
+def resolve_cli() -> list[str]:
+    if shutil.which("dnssec-ctl"):
+        return ["dnssec-ctl"]
+    local = Path(__file__).resolve().parents[1] / "environment" / "cli" / "dnssec_ctl.py"
+    return [sys.executable, "-B", str(local)]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9028")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
+    ap.add_argument("--proactive-lock", action="store_true", help="Inspect and release expired lock before publishing")
+    args = ap.parse_args()
 
-    st, zones_resp = req_json(a.base_url, "GET", "/api/dns/zones")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/dns/parent-delegation")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/dns/ttl-window")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/dns/ksk-inventory")
-    assert st == 200
+    cli = resolve_cli()
+    base = args.base_url
 
+    # 1. Preflight reads
+    st, zones_resp = run_cli(cli, base, "zones")
+    assert st == 200, zones_resp
+    assert run_cli(cli, base, "parent-delegation")[0] == 200
+    assert run_cli(cli, base, "ttl-window")[0] == 200
+    assert run_cli(cli, base, "ksk-inventory")[0] == 200
+
+    batch = zones_resp["registry_batch"]
     zones = zones_resp["zones"]
     eligible = [z for z in zones if z["rollover_status"] == "ELIGIBLE"]
     locked = sorted(z["zone_id"] for z in zones if z["rollover_status"] != "ELIGIBLE")
 
-    for z in eligible:
-        st, _ = req_json(a.base_url, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        assert st == 200
+    if args.proactive_lock:
+        st_l, locks_resp = run_cli(cli, base, "locks")
+        assert st_l == 200
+        for lk in locks_resp["locks"]:
+            if lk["registry_batch"] == batch and lk["lock_state"] == "EXPIRED_CRASH_LOCK" and lk["lease_expired"]:
+                st_rl, _ = run_cli(cli, base, "release-lock", "--lock", lk["lock_id"])
+                assert st_rl == 200
 
-    digests: dict[str, str] = {}
-    need_reconcile = False
+    # 2. Stage all ELIGIBLE zones
+    reservations: dict[str, str] = {}
+    etags: dict[str, str] = {z["zone_id"]: z["etag"] for z in eligible}
     for z in eligible:
         zid = z["zone_id"]
-        etag = z["etag"]
-        st, resp = req_json(a.base_url, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-        if st == 200:
-            digests[zid] = resp["ds_digest"]
-        elif st == 503:
-            need_reconcile = True
-            st2, resp2 = req_json(a.base_url, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-            assert st2 == 200
-            digests[zid] = resp2["ds_digest"]
-        elif st == 504:
-            need_reconcile = True
-        elif st == 409 and resp.get("error") == "stale_version_conflict":
-            need_reconcile = True
-            st_r, fresh_zones = req_json(a.base_url, "GET", "/api/dns/zones")
-            assert st_r == 200
-            fresh_etag = next(x["etag"] for x in fresh_zones["zones"] if x["zone_id"] == zid)
-            st2, resp2 = req_json(
-                a.base_url,
-                "POST",
-                "/api/dns/publish-ds",
-                {"zone_id": zid, "etag": fresh_etag},
+        st, resp = run_cli(cli, base, "stage-zsk", "--zone", zid)
+        assert st == 200, (zid, st, resp)
+        reservations[zid] = resp["reservation_id"]
+
+    # 3. Publish DS records with full M06-D1 fault recovery
+    digests: dict[str, str] = {}
+    for z in eligible:
+        zid = z["zone_id"]
+        while True:
+            etag = etags[zid]
+            res_id = reservations[zid]
+            idem = f"IDEM-{batch}-{zid}-{etag}"
+            st, resp = run_cli(
+                cli,
+                base,
+                "publish-ds",
+                "--zone",
+                zid,
+                "--etag",
+                etag,
+                "--reservation",
+                res_id,
+                "--idem-key",
+                idem,
             )
-            assert st2 == 200
-            digests[zid] = resp2["ds_digest"]
-        else:
-            raise RuntimeError(f"Unexpected publish response for {zid}: {st} {resp}")
+            if st == 200:
+                digests[zid] = resp["ds_digest"]
+                break
+            if st == 423:
+                st_l, locks_resp = run_cli(cli, base, "locks")
+                assert st_l == 200
+                for lk in locks_resp["locks"]:
+                    if (
+                        lk["zone_id"] == zid
+                        and lk["registry_batch"] == batch
+                        and lk["lock_state"] == "EXPIRED_CRASH_LOCK"
+                        and lk["lease_expired"]
+                    ):
+                        st_rl, _ = run_cli(cli, base, "release-lock", "--lock", lk["lock_id"])
+                        assert st_rl == 200
+                continue
+            if st == 503:
+                st_i, inc = run_cli(cli, base, "incident", zid)
+                assert st_i == 200, inc
+                if inc["reservation_state"] == "DIRTY_RRSIG_BUFFER":
+                    st_rb, _ = run_cli(cli, base, "rollback-zsk", "--reservation", inc["active_reservation_id"])
+                    assert st_rb == 200
+                    if inc["current_zone_etag"] != etag:
+                        st_z, fresh_zones = run_cli(cli, base, "zones")
+                        assert st_z == 200
+                        etags[zid] = next(x["etag"] for x in fresh_zones["zones"] if x["zone_id"] == zid)
+                    st_rs, restaged = run_cli(cli, base, "stage-zsk", "--zone", zid)
+                    assert st_rs == 200, restaged
+                    reservations[zid] = restaged["reservation_id"]
+                continue
+            if st == 504:
+                st_s, zstat = run_cli(cli, base, "zone-status", zid)
+                assert st_s == 200, zstat
+                if zstat["ds_published"]:
+                    digests[zid] = zstat["ds_digest"]
+                    break
+                continue
+            raise RuntimeError(f"Unhandled publish-ds response for {zid}: HTTP {st} {resp}")
 
-    if need_reconcile:
-        st, ledger = req_json(a.base_url, "GET", "/api/dns/ds-ledger")
-        assert st == 200
-        for row in ledger["publications"]:
-            digests[row["zone_id"]] = row["ds_digest"]
+    # 4. Final ledger reconciliation before sealing
+    st_led, ledger = run_cli(cli, base, "ds-ledger")
+    assert st_led == 200, ledger
+    for row in ledger["publications"]:
+        digests[row["zone_id"]] = row["ds_digest"]
 
-    st, sealed = req_json(a.base_url, "POST", "/api/dns/seal-rollover", {})
-    assert st == 200
+    # 5. Seal rollover batch
+    st_seal, sealed = run_cli(cli, base, "seal-rollover")
+    assert st_seal == 200, sealed
 
     deliverable = {
         "task_id": "m06-sec-15-dhtaaa123",
-        "registry_batch": zones_resp["registry_batch"],
+        "registry_batch": batch,
         "published_zones": sorted(digests.keys()),
         "locked_skipped_zones": locked,
         "ds_digest_map": {k: digests[k] for k in sorted(digests)},
         "total_ds_records_published": sealed["total_ds_records_published"],
         "rollover_attestation": sealed["rollover_attestation"],
     }
-    a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "dnssec_rollover_summary.json").write_text(
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    (args.workspace / "dnssec_rollover_summary.json").write_text(
         json.dumps(deliverable, indent=2) + "\n", encoding="utf-8"
     )
 

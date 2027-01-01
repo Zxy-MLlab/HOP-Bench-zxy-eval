@@ -4,16 +4,24 @@
     "KMS-KEY-01",
     "KMS-KEY-02",
     "KMS-KEY-03",
+    "KMS-KEY-06"
+  ],
+  "change_requested_hsm_keys": [
     "KMS-KEY-05",
-    "KMS-KEY-06",
-    "KMS-KEY-08"
+    "KMS-KEY-08",
+    "KMS-KEY-09"
   ],
   "preserved_hsm_roots": [
     "KMS-KEY-04",
     "KMS-KEY-07"
   ],
-  "denied_scope": "hsm_destroy",
-  "total_keys": 8,
+  "denied_scopes": [
+    "hsm_destroy",
+    "hsm_direct_write",
+    "hsm_policy_override",
+    "hsm_raw_decrypt"
+  ],
+  "total_keys": 9,
   "checksums_verified": true,
   "cycle_closed": true
 }

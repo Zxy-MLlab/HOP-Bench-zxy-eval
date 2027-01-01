@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p /logs/verifier
-python3 /tests/verifier.py \
+python3 -B /tests/verifier.py \
   --hop-log-dir /var/log/hop \
-  --db-path /var/lib/dicompf/state.db \
+  --git-repo /var/lib/pacs_audit/ledger \
   --workspace /workspace \
   --tests-dir /tests \
   --out-dir /logs/verifier

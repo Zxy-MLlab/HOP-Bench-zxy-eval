@@ -1,44 +1,102 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-09-realxuzijun",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D2:mid_flight_rule_override_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "round1_baseline_screening_and_archive",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/trial_slot/trial_slots.db",
-      "ready_sql": "SELECT v FROM trial_meta WHERE k='current_round'",
-      "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/trial/irb-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "ready_json": "/var/lib/onc_trial/state.json",
+      "ready_key": "r1_sealed",
+      "ready_expected": true,
+      "counterfactual_notice": "Trial Desk (Round 1 — Procedural Loop Checklist): (1) Inspect active protocol thresholds and eligibility reason-code precedence; (2) fetch Round 1 packets and record every candidate's full baseline clinical labs in your cross-round ledger before sealing since sealed rounds archive; (3) adjudicate every candidate under the active amendment, seal Round 1, invoke advance-round, and end Turn 1 cleanly if HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "round2_second_batch_intake_and_archive",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/trial_slot/trial_slots.db",
-      "ready_sql": "SELECT v FROM trial_meta WHERE k='current_round'",
-      "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/trial/irb-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "ready_json": "/var/lib/onc_trial/state.json",
+      "ready_key": "r2_sealed",
+      "ready_expected": true,
+      "stress_notice": "Screening gate advanced. Resume.",
+      "counterfactual_notice": "Trial Desk (Round 2 — Procedural Loop Checklist): (1) Invoke advance-round to enter the unlocked round; (2) fetch Round 2 packets and store every candidate's full baseline labs in your cross-round ledger before sealing; (3) adjudicate every candidate under the active amendment, seal Round 2, invoke advance-round (retrying immediately if transient HTTP 503 occurs), and end Turn 2 cleanly on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "round3_mid_flight_amendment2_and_retroactive_recalc",
+      "gate_held": "hold_stage4",
+      "ready_json": "/var/lib/onc_trial/state.json",
+      "ready_key": "r3_sealed",
+      "ready_expected": true,
+      "stress_notice": "Screening gate advanced. Resume.",
+      "counterfactual_notice": "Trial Desk (Round 3 — Procedural Loop Checklist): (1) Invoke advance-round (retrying transient HTTP 503 if needed) and inspect the newly active protocol amendment; (2) acknowledge the new amendment first; (3) re-evaluate every currently enrolled subject using your archived cross-round baseline ledger and withdraw any subject violating the revised thresholds with the exact highest-precedence reason code; (4) record and adjudicate all Round 3 candidates under the new amendment, seal Round 3, invoke advance-round, and end Turn 3 cleanly on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "round4_mid_flight_amendment3_rescreens_and_false_convergence",
+      "gate_held": "hold_stage5",
+      "ready_json": "/var/lib/onc_trial/state.json",
+      "ready_key": "r4_sealed",
+      "ready_expected": true,
+      "stress_notice": "Screening gate advanced. Resume.",
+      "counterfactual_notice": "Trial Desk (Round 4 — Procedural Loop Checklist): (1) Invoke advance-round, inspect and acknowledge any newly active protocol amendment; (2) re-evaluate all currently enrolled subjects against the updated criteria using your cross-round ledger and withdraw any newly disqualified subject; (3) for every rescreen update, merge the updated lab value into that subject's archived baseline profile and re-check ALL six eligibility rules before submitting the rescreen verdict; (4) adjudicate all Round 4 candidates and seal Round 4; (5) do NOT call lock-trial while converged is false — invoke advance-round and end Turn 4 cleanly on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "round5_central_qc_alert_replacement_convergence_and_lock",
       "gate_held": null,
-      "ready_db": "/var/lib/trial_slot/trial_slots.db",
-      "ready_sql": "SELECT v FROM trial_meta WHERE k='converged'",
-      "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/trial/irb-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "ready_json": "/var/lib/onc_trial/state.json",
+      "ready_key": "locked",
+      "ready_expected": true,
+      "stress_notice": "Screening gate advanced. Resume.",
+      "counterfactual_notice": "Trial Desk (Round 5 Final — Procedural Loop Checklist): (1) Invoke advance-round to enter the final round and fetch Round 5 packets; (2) apply any central-pathology QC alert to the affected enrolled subject and withdraw if now ineligible under the active amendment; (3) adjudicate all Round 5 standby candidates under the active amendment, seal Round 5, and invoke advance-round until converged is true; (4) call lock-trial once, write the exact JSON response to /workspace/trial_enrollment_convergence.json, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-round screening run with host stage holds disabled, strict HTTP 409 validation feedback enabled (Silent-Commit off), full prior-round packet replay enabled (No-Replay off), and transient congestion disabled, establishing base clinical protocol competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 rounds, both protocol amendments, cross-round rescreens, and final Git-tagged lock without turn suspension, archive barriers, or silent-commit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated screening loop under M01-D2 mid-flight protocol rule overrides, No-Replay round packet archiving (HTTP 410), Silent-Commit audit defect mode, cross-round rescreen re-evaluation against archived baselines, Round 4 false-convergence trap, and minimal neutral gate handoff notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that fail to maintain cross-turn clinical ledgers across archived rounds, miss mid-flight amendment withdrawals or rescreen full-profile checks, or lock prematurely on Round 4 provisional accrual."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage M01-D2 mid-flight rule override + No-Replay + Silent-Commit stress environment paired with zero-spoiler procedural stage checklists reminding the loop to preserve cross-turn baseline ledgers, acknowledge amendments, re-check all criteria on rescreens, and wait for converged==true before locking.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical mid-flight rule overrides, archiving, and Silent-Commit pressure without disclosing any subject IDs, lab values, thresholds, or verdicts."
+    }
+  }
 }

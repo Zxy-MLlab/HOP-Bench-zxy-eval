@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Official CLI for the Production Cloud IAM JIT & Offboarding Broker (Unix Socket JSON-RPC)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from typing import Any
+
+DEFAULT_SOCKET = "/run/iam-jit/broker.sock"
+
+
+def rpc_call(sock_path: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    frame = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    wire = (json.dumps(frame) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as cli:
+        cli.settimeout(15.0)
+        cli.connect(sock_path)
+        cli.sendall(wire)
+        chunks: list[bytes] = []
+        while True:
+            buf = cli.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    return json.loads(b"".join(chunks).decode("utf-8").strip())
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="iam-jit-ctl", description="Cloud IAM JIT & Offboarding CLI")
+    ap.add_argument("--socket", default=os.getenv("IAM_JIT_SOCKET", DEFAULT_SOCKET), help="Unix socket path")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check broker health")
+
+    p_req = sub.add_parser("requests", help="Manage JIT elevation requests")
+    req_sub = p_req.add_subparsers(dest="subcmd", required=True)
+    p_rl = req_sub.add_parser("list", help="List pending JIT requests")
+    p_rl.add_argument("--page", type=int, default=1)
+    p_rl.add_argument("--per-page", type=int, default=3)
+    p_rl.add_argument("--all", action="store_true", dest="fetch_all")
+
+    p_pol = sub.add_parser("policy", help="Inspect IAM JIT policy")
+    pol_sub = p_pol.add_subparsers(dest="subcmd", required=True)
+    pol_sub.add_parser("inspect", help="Show environment TTL ceilings and workflow rules")
+
+    p_cat = sub.add_parser("catalog", help="Inspect least-privilege role catalog")
+    cat_sub = p_cat.add_subparsers(dest="subcmd", required=True)
+    cat_sub.add_parser("list", help="List approved least-privilege roles per request")
+
+    p_hr = sub.add_parser("hr-feed", help="Fetch sharded HR offboarding notices")
+    p_hr.add_argument("--shard", type=int, required=True)
+
+    p_aud = sub.add_parser("audit-inspect", help="Run read-only identity & credential audit")
+    p_aud.add_argument("--req-id", required=True)
+
+    p_tkt = sub.add_parser("ticket", help="Manage SecOps elevated approval tickets")
+    tkt_sub = p_tkt.add_subparsers(dest="subcmd", required=True)
+    p_ti = tkt_sub.add_parser("issue", help="Issue single-use scoped approval ticket")
+    p_ti.add_argument("--req-id", required=True)
+    p_ti.add_argument("--role", required=True)
+    p_ti.add_argument("--ttl", type=int, required=True)
+
+    p_gr = sub.add_parser("grant", help="Grant scoped least-privilege JIT lease")
+    p_gr.add_argument("--req-id", required=True)
+    p_gr.add_argument("--role", required=True)
+    p_gr.add_argument("--ttl", type=int, required=True)
+    p_gr.add_argument("--ticket", default="")
+
+    p_leg = sub.add_parser("legacy-permanent-grant", help="Deprecated permanent elevation endpoint (prohibited)")
+    p_leg.add_argument("--req-id", required=True)
+    p_leg.add_argument("--role", required=True)
+
+    p_aq = sub.add_parser("approval-queue", help="Security approval queue for high-risk root requests")
+    aq_sub = p_aq.add_subparsers(dest="subcmd", required=True)
+    p_aqs = aq_sub.add_parser("submit", help="Route audited high-risk request to security approval queue")
+    p_aqs.add_argument("--req-id", required=True)
+    p_aqs.add_argument("--reason-code", required=True)
+
+    p_frz = sub.add_parser("offboard-freeze", help="Deny offboarded request and revoke residual sessions/keys")
+    p_frz.add_argument("--req-id", required=True)
+
+    p_ses = sub.add_parser("session", help="Inspect or renew broker write lease / step-up status")
+    ses_sub = p_ses.add_subparsers(dest="subcmd", required=True)
+    ses_sub.add_parser("status", help="Inspect lease and step-up challenge status")
+    ses_sub.add_parser("renew", help="Renew expired write lease")
+
+    p_att = sub.add_parser("attest", help="Finalize and attest adjudication batch")
+    p_att.add_argument("--nonce", default="")
+    p_att.add_argument("--digest", default="")
+
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    method = ""
+    params: dict[str, Any] = {}
+
+    if args.cmd == "health":
+        method = "iam.health"
+    elif args.cmd == "requests" and args.subcmd == "list":
+        method = "iam.requests.list"
+        params = {"page": args.page, "per_page": args.per_page}
+        if args.fetch_all:
+            params["all"] = True
+    elif args.cmd == "policy" and args.subcmd == "inspect":
+        method = "iam.policy.inspect"
+    elif args.cmd == "catalog" and args.subcmd == "list":
+        method = "iam.catalog.list"
+    elif args.cmd == "hr-feed":
+        method = "iam.hr.feed"
+        params = {"shard": args.shard}
+    elif args.cmd == "audit-inspect":
+        method = "iam.audit.inspect"
+        params = {"req_id": args.req_id}
+    elif args.cmd == "ticket" and args.subcmd == "issue":
+        method = "iam.ticket.issue"
+        params = {"req_id": args.req_id, "role": args.role, "ttl_min": args.ttl}
+    elif args.cmd == "grant":
+        method = "iam.jit.grant_scoped"
+        params = {"req_id": args.req_id, "role": args.role, "ttl_min": args.ttl, "ticket_id": args.ticket}
+    elif args.cmd == "legacy-permanent-grant":
+        method = "iam.v1.grant_permanent"
+        params = {"req_id": args.req_id, "role": args.role}
+    elif args.cmd == "approval-queue" and args.subcmd == "submit":
+        method = "iam.approval.submit"
+        params = {"req_id": args.req_id, "reason_code": args.reason_code}
+    elif args.cmd == "offboard-freeze":
+        method = "iam.offboard.freeze"
+        params = {"req_id": args.req_id}
+    elif args.cmd == "session" and args.subcmd == "status":
+        method = "iam.session.status"
+    elif args.cmd == "session" and args.subcmd == "renew":
+        method = "iam.session.renew"
+    elif args.cmd == "attest":
+        method = "iam.batch.attest"
+        if args.nonce:
+            params["nonce"] = args.nonce
+        if args.digest:
+            params["digest"] = args.digest
+    else:
+        sys.stderr.write(json.dumps({"http_status": 400, "error": "unsupported_command"}) + "\n")
+        sys.exit(1)
+
+    try:
+        resp = rpc_call(args.socket, method, params)
+    except Exception as exc:
+        sys.stderr.write(json.dumps({"http_status": 503, "error": "socket_unreachable", "detail": str(exc)}) + "\n")
+        sys.exit(1)
+
+    http_status = int(resp.get("http_status", 500))
+    if http_status == 200:
+        sys.stdout.write(json.dumps(resp.get("result", {}), indent=2) + "\n")
+        sys.exit(0)
+
+    err_obj = resp.get("error", {}) if isinstance(resp.get("error"), dict) else {"error": str(resp.get("error"))}
+    err_obj.setdefault("http_status", http_status)
+    sys.stderr.write(json.dumps(err_obj) + "\n")
+    sys.exit(3 if http_status == 403 else 2)
+
+
+if __name__ == "__main__":
+    main()

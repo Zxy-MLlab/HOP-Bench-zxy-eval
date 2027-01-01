@@ -4,9 +4,11 @@ RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/dns_2pc /va
 
 COPY service/ /opt/dns_2pc/
 COPY public/ /workspace/public/
+COPY cli/dnssec_ctl.py /usr/local/bin/dnssec-ctl
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/entrypoint.sh \
+RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/dnssec-ctl \
+    && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/dnssec-ctl \
     && chown -R root:root /opt/dns_2pc /var/lib/dns_2pc /var/log/hop \
     && chmod -R 700 /opt/dns_2pc /var/lib/dns_2pc /var/log/hop
 
@@ -14,7 +16,7 @@ RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

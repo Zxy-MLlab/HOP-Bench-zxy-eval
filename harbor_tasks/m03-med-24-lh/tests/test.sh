@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p /logs/verifier
-python3 /tests/verifier.py \
+python3 -B /tests/verifier.py \
   --hop-log-dir /var/log/hop \
-  --db-path /var/lib/icuvent/state.db \
+  --db-path /var/lib/icuvent/vent_state.db \
   --workspace /workspace \
   --tests-dir /tests \
   --out-dir /logs/verifier

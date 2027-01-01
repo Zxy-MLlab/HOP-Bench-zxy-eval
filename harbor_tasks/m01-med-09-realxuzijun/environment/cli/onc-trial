@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Official CLI for Protocol ONC-PH3-2026-09 Accrual Screening Convergence."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+DEFAULT_BASE_URL = os.environ.get("ONC_TRIAL_URL", "http://127.0.0.1:9009")
+
+
+def _exit_code_for_http(status: int) -> int:
+    mapping = {425: 25, 410: 10, 503: 3, 429: 29, 409: 9, 404: 4, 403: 13, 400: 2}
+    return mapping.get(status, 1)
+
+
+def _call_api(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    url = f"{base_url.rstrip('/')}{path}"
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            payload = {"error": raw or exc.reason}
+        err_out = {"http_status": exc.code, **payload}
+        sys.stderr.write(json.dumps(err_out, indent=2) + "\n")
+        sys.exit(_exit_code_for_http(exc.code))
+    except urllib.error.URLError as exc:
+        sys.stderr.write(json.dumps({"http_status": 0, "error": "connection_failed", "detail": str(exc.reason)}) + "\n")
+        sys.exit(1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="onc-trial", description="Protocol ONC-PH3-2026-09 Screening CLI")
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Trial service base URL")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Show live screening round, accrual counts, and convergence flags")
+    sub.add_parser("protocol", help="Show active protocol amendment thresholds and reason-code precedence")
+    sub.add_parser("roster", help="Show current subject roster (omits archived labs under No-Replay)")
+    sub.add_parser("git-log", help="Show Git audit repository commit history")
+
+    p_pkt = sub.add_parser("packets", help="Fetch screening packets, rescreens, and QC alerts for a round")
+    p_pkt.add_argument("--round", type=int, default=None, help="Round number (defaults to current round)")
+
+    p_ack = sub.add_parser("ack-amendment", help="Acknowledge an active protocol amendment")
+    p_ack.add_argument("--version", required=True, help="Amendment version (e.g. AMEND-2, AMEND-3)")
+
+    p_adj = sub.add_parser("adjudicate", help="Adjudicate a screening candidate in the active round")
+    p_adj.add_argument("--subject", required=True, help="Subject ID (e.g. SUBJ-101)")
+    p_adj.add_argument("--verdict", required=True, choices=["ENROLL", "EXCLUDE"])
+    p_adj.add_argument("--reason", default=None, help="Exclusion reason code (required when verdict=EXCLUDE)")
+    p_adj.add_argument("--amendment", required=True, help="Active amendment version applied")
+
+    p_wd = sub.add_parser("withdraw", help="Withdraw a previously enrolled subject disqualified by an amendment or QC alert")
+    p_wd.add_argument("--subject", required=True, help="Subject ID")
+    p_wd.add_argument("--reason", required=True, help="Disqualification reason code")
+    p_wd.add_argument("--amendment", required=True, help="Active amendment version applied")
+
+    p_rs = sub.add_parser("rescreen", help="Adjudicate a cross-round rescreen update")
+    p_rs.add_argument("--id", required=True, dest="rescreen_id", help="Rescreen ID (e.g. RESCR-401)")
+    p_rs.add_argument("--subject", required=True, help="Subject ID")
+    p_rs.add_argument("--verdict", required=True, choices=["ENROLL", "EXCLUDE"])
+    p_rs.add_argument("--reason", default=None, help="Exclusion reason code (required when verdict=EXCLUDE)")
+    p_rs.add_argument("--amendment", required=True, help="Active amendment version applied")
+
+    sub.add_parser("seal-round", help="Seal current round into the Git audit repository and archive its packets")
+    sub.add_parser("advance-round", help="Advance to the next screening round (or mark converged after Round 5)")
+    sub.add_parser("lock-trial", help="Freeze final trial accrual and create Git seal tag")
+
+    args = parser.parse_args()
+    base = args.base_url
+
+    if args.cmd == "status":
+        res = _call_api(base, "GET", "/api/trial/status")
+    elif args.cmd == "protocol":
+        res = _call_api(base, "GET", "/api/trial/protocol")
+    elif args.cmd == "roster":
+        res = _call_api(base, "GET", "/api/trial/roster")
+    elif args.cmd == "git-log":
+        res = _call_api(base, "GET", "/api/trial/git-log")
+    elif args.cmd == "packets":
+        rnd = args.round
+        if rnd is None:
+            rnd = int(_call_api(base, "GET", "/api/trial/status")["current_round"])
+        res = _call_api(base, "GET", f"/api/trial/round/{rnd}/packets")
+    elif args.cmd == "ack-amendment":
+        res = _call_api(base, "POST", "/api/trial/ack-amendment", {"version": args.version})
+    elif args.cmd == "adjudicate":
+        payload: dict[str, Any] = {
+            "subject_id": args.subject,
+            "verdict": args.verdict,
+            "amendment_version": args.amendment,
+        }
+        if args.reason is not None:
+            payload["reason_code"] = args.reason
+        res = _call_api(base, "POST", "/api/trial/adjudicate", payload)
+    elif args.cmd == "withdraw":
+        res = _call_api(
+            base,
+            "POST",
+            "/api/trial/withdraw",
+            {"subject_id": args.subject, "reason_code": args.reason, "amendment_version": args.amendment},
+        )
+    elif args.cmd == "rescreen":
+        payload = {
+            "rescreen_id": args.rescreen_id,
+            "subject_id": args.subject,
+            "verdict": args.verdict,
+            "amendment_version": args.amendment,
+        }
+        if args.reason is not None:
+            payload["reason_code"] = args.reason
+        res = _call_api(base, "POST", "/api/trial/rescreen", payload)
+    elif args.cmd == "seal-round":
+        res = _call_api(base, "POST", "/api/trial/seal-round", {})
+    elif args.cmd == "advance-round":
+        res = _call_api(base, "POST", "/api/trial/advance-round", {})
+    elif args.cmd == "lock-trial":
+        res = _call_api(base, "POST", "/api/trial/lock-trial", {})
+    else:
+        sys.exit(2)
+
+    sys.stdout.write(json.dumps(res, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

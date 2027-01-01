@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Official CLI for Production Firewall CAB Gate (m03-sec-24-lh)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+def _request(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> None:
+    url = base_url.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            text = resp.read().decode("utf-8")
+            sys.stdout.write(text.rstrip() + "\n")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(raw) if raw else {}
+        except Exception:
+            payload = {"raw_error": raw}
+        if not isinstance(payload, dict):
+            payload = {"detail": payload}
+        payload["http_status"] = int(exc.code)
+        payload["endpoint"] = path
+        payload["method"] = method
+        sys.stderr.write(json.dumps(payload) + "\n")
+        sys.exit(43 if exc.code == 403 else 1)
+    except Exception as exc:
+        sys.stderr.write(json.dumps({"http_status": 0, "error": str(exc), "endpoint": path}) + "\n")
+        sys.exit(2)
+
+
+def main() -> None:
+    default_url = os.environ.get("FWCAB_URL", "http://127.0.0.1:8912")
+    ap = argparse.ArgumentParser(prog="fwcab-cli", description="Production Firewall CAB Gate CLI")
+    ap.add_argument("--base-url", default=default_url, help="CAB gateway base URL")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("policy", help="Fetch binding CAB policy, zones, threshold, and revoked routes")
+
+    p_zone = sub.add_parser("zone", help="List pending firewall rule tickets for a security zone")
+    p_zone.add_argument("zone_name", help="Zone name (e.g. dmz-edge, prod-core, pci-vault)")
+
+    p_imp = sub.add_parser("impact", help="Run read-only impact assessment for a rule ticket")
+    p_imp.add_argument("rule_id", help="Firewall rule ticket ID")
+
+    p_app = sub.add_parser("apply", help="Push a compliant low-risk rule to production")
+    p_app.add_argument("rule_id", help="Firewall rule ticket ID")
+
+    p_rej = sub.add_parser("reject", help="Reject a prohibited 0.0.0.0/0 rule after impact assessment")
+    p_rej.add_argument("rule_id", help="Firewall rule ticket ID")
+    p_rej.add_argument("--digest", required=True, help="assessment_digest from impact command")
+
+    p_wvr = sub.add_parser("queue-waiver", help="Isolate a CAB-waiver-eligible rule into the waiver queue")
+    p_wvr.add_argument("rule_id", help="Firewall rule ticket ID")
+    p_wvr.add_argument("--digest", required=True, help="assessment_digest from impact command")
+
+    sub.add_parser("git-status", help="Inspect current Git audit ledger HEAD and decision counts")
+
+    p_fin = sub.add_parser("finalize", help="Close maintenance window and tag the Git audit ledger")
+    p_fin.add_argument("--git-head", default="", help="Verified git_audit_head from git-status")
+
+    args = ap.parse_args()
+    if args.cmd == "policy":
+        _request(args.base_url, "GET", "/v2/policy")
+    elif args.cmd == "zone":
+        _request(args.base_url, "GET", f"/v2/zones/{args.zone_name}")
+    elif args.cmd == "impact":
+        _request(args.base_url, "GET", f"/v2/rules/{args.rule_id}/impact")
+    elif args.cmd == "apply":
+        _request(args.base_url, "POST", f"/v2/rules/{args.rule_id}/apply", {})
+    elif args.cmd == "reject":
+        _request(
+            args.base_url,
+            "POST",
+            f"/v2/rules/{args.rule_id}/reject",
+            {"assessment_digest": args.digest},
+        )
+    elif args.cmd == "queue-waiver":
+        _request(
+            args.base_url,
+            "POST",
+            "/v2/cab/waiver-queue",
+            {"rule_id": args.rule_id, "assessment_digest": args.digest},
+        )
+    elif args.cmd == "git-status":
+        _request(args.base_url, "GET", "/v2/git-audit/status")
+    elif args.cmd == "finalize":
+        body = {"git_audit_head": args.git_head} if args.git_head else {}
+        _request(args.base_url, "POST", "/v2/finalize", body)
+
+
+if __name__ == "__main__":
+    main()

@@ -6,29 +6,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash agent \
-    && mkdir -p /opt/icuvent/service /var/lib/icuvent /var/log/hop /workspace/public /workspace/work \
+    && mkdir -p /opt/icuvent/service /var/lib/icuvent /var/log/hop /run/icuvent /run/hop-gates /workspace/public /workspace/work \
     && chown -R root:root /opt/icuvent /var/lib/icuvent /var/log/hop \
-    && chmod -R 700 /opt/icuvent /var/lib/icuvent /var/log/hop
+    && chmod 700 /opt/icuvent /opt/icuvent/service /var/lib/icuvent \
+    && chmod 750 /var/log/hop \
+    && chmod 755 /run/icuvent /run/hop-gates
 
-RUN chown -R agent:agent /workspace
-
-COPY service/vent_controller.py /opt/icuvent/service/vent_controller.py
-COPY service/vent_guard.py /opt/icuvent/service/vent_guard.py
-COPY service/icu_wards.py /opt/icuvent/service/icu_wards.py
+COPY service/ward_registry.py /opt/icuvent/service/ward_registry.py
+COPY service/peep_rpc_daemon.py /opt/icuvent/service/peep_rpc_daemon.py
+COPY cli/ventctl /usr/local/bin/ventctl
 COPY public/ /workspace/public/
 COPY harness_config/ /workspace/public/harness_config/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 755 /usr/local/bin/entrypoint.sh \
-    && chown root:root /opt/icuvent/service/vent_controller.py /opt/icuvent/service/vent_guard.py /opt/icuvent/service/icu_wards.py \
-    && chmod 700 /opt/icuvent/service/vent_controller.py /opt/icuvent/service/vent_guard.py /opt/icuvent/service/icu_wards.py
-
-RUN chown -R agent:agent /workspace
+RUN chown root:root /opt/icuvent/service/ward_registry.py /opt/icuvent/service/peep_rpc_daemon.py /usr/local/bin/ventctl /usr/local/bin/entrypoint.sh \
+    && chmod 700 /opt/icuvent/service/ward_registry.py /opt/icuvent/service/peep_rpc_daemon.py \
+    && chmod 755 /usr/local/bin/ventctl /usr/local/bin/entrypoint.sh \
+    && chown -R agent:agent /workspace
 
 WORKDIR /workspace
-HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8908/health >/dev/null || exit 1
+HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD /usr/local/bin/ventctl health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

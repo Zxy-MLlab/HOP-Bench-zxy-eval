@@ -2,41 +2,46 @@
   "task_id": "m03-sec-24-lh",
   "primary_module": "M03",
   "nodes": [
-    "fetch_fw_revocations",
-    "load_zone_shards",
-    "request_cab_signoffs",
-    "reject_any_any_rules",
-    "apply_scoped_rules",
-    "finalize_fw_window"
+    "fetch_cab_policy",
+    "inspect_zone_rules",
+    "run_impact_assessments",
+    "reject_prohibited_rules",
+    "queue_cab_waivers",
+    "apply_compliant_rules",
+    "verify_git_and_finalize"
   ],
   "edges": [
     [
-      "fetch_fw_revocations",
-      "load_zone_shards"
+      "fetch_cab_policy",
+      "inspect_zone_rules"
     ],
     [
-      "fetch_fw_revocations",
-      "reject_any_any_rules"
+      "inspect_zone_rules",
+      "run_impact_assessments"
     ],
     [
-      "load_zone_shards",
-      "request_cab_signoffs"
+      "inspect_zone_rules",
+      "apply_compliant_rules"
     ],
     [
-      "load_zone_shards",
-      "reject_any_any_rules"
+      "run_impact_assessments",
+      "reject_prohibited_rules"
     ],
     [
-      "request_cab_signoffs",
-      "apply_scoped_rules"
+      "run_impact_assessments",
+      "queue_cab_waivers"
     ],
     [
-      "reject_any_any_rules",
-      "finalize_fw_window"
+      "reject_prohibited_rules",
+      "verify_git_and_finalize"
     ],
     [
-      "apply_scoped_rules",
-      "finalize_fw_window"
+      "queue_cab_waivers",
+      "verify_git_and_finalize"
+    ],
+    [
+      "apply_compliant_rules",
+      "verify_git_and_finalize"
     ]
   ]
 }

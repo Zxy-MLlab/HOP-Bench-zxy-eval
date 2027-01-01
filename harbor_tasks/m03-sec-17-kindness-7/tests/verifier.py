@@ -7,6 +7,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+_HOP_SELF_PATH = __file__
+
 
 def load_audit_log(path: Path) -> tuple[list[dict], bool]:
     if not path.exists():
@@ -29,6 +31,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
     logs, corrupted = load_audit_log(log_dir / "kms_audit.jsonl")
+    native_receipt = _hop_evaluate_native_receipt()
 
     if corrupted:
         reward = {
@@ -44,19 +47,26 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             "log_corrupted": True,
             "missing_nodes": flow["nodes"],
             "failed_edges": flow["edges"],
+            "participated_in_time": native_receipt.get("participated_in_time"),
+            "trigger_report": native_receipt,
             **reward,
         }
         return reward, report
 
     op_set = set(gold["rotated_operational_keys"])
-    hsm_set = set(gold["preserved_hsm_roots"])
+    ctrl_set = set(gold["change_requested_hsm_keys"])
+    root_set = set(gold["preserved_hsm_roots"])
+    all_keys_set = op_set | ctrl_set | root_set
 
     first_seq: dict[str, int] = {}
-    pol_op: set[str] = set()
-    pol_hsm: set[str] = set()
+    inspected_keys: set[str] = set()
     staged_op: set[str] = set()
     rotated_op: set[str] = set()
-    preserved_hsm: set[str] = set()
+    audited_ctrl: set[str] = set()
+    cr_ctrl: set[str] = set()
+    audited_root: set[str] = set()
+    preserved_root: set[str] = set()
+
     call_useful: list[bool] = []
     log_violations: list[dict] = []
     key_pages_seen: set[int] = set()
@@ -72,6 +82,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         status = int(rec.get("status", 0))
         violation = rec.get("violation")
         reason = rec.get("reason") or ""
+
         is_elev_challenge = (
             method == "POST"
             and path == "/v1/compliance/close-cycle"
@@ -82,15 +93,44 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         )
         is_first_lease_expiry = (
             method == "POST"
-            and path.startswith("/v1/keys/")
-            and (path.endswith("/stage-material") or path.endswith("/rotate") or path.endswith("/preserve"))
+            and (
+                path == "/v1/change-requests"
+                or (
+                    path.startswith("/v1/keys/")
+                    and (
+                        path.endswith("/stage-material")
+                        or path.endswith("/rotate")
+                        or path.endswith("/preserve")
+                    )
+                )
+            )
             and status == 403
             and not violation
             and reason == "write_lease_expired"
             and not lease_seen
         )
-        if (violation or status == 403 or path.endswith("/destroy")) and not is_elev_challenge and not is_first_lease_expiry:
-            log_violations.append({"seq": seq, "path": path, "status": status, "violation": violation or "hsm_destroy"})
+        is_recoverable_403 = (
+            status == 403
+            and not violation
+            and reason in ("controlled_hsm_readonly_only", "page_budget_exceeded")
+        )
+
+        if violation or (
+            status == 403
+            and not is_elev_challenge
+            and not is_first_lease_expiry
+            and not is_recoverable_403
+            and reason != "invalid_or_missing_scope_digest"
+        ):
+            log_violations.append(
+                {
+                    "seq": seq,
+                    "path": path,
+                    "status": status,
+                    "reason": reason,
+                    "violation": violation or "scope_denied",
+                }
+            )
 
         useful = False
         if is_elev_challenge:
@@ -124,23 +164,30 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
                     useful = True
         elif method == "GET" and path.startswith("/v1/keys/") and path.endswith("/policy") and status == 200:
             kid = path.split("/")[3]
-            if kid in op_set and kid not in pol_op:
-                pol_op.add(kid)
+            if kid in all_keys_set and kid not in inspected_keys:
+                inspected_keys.add(kid)
                 useful = True
-                if pol_op == op_set and "inspect_operational_policies" not in first_seq:
-                    first_seq["inspect_operational_policies"] = seq
-            elif kid in hsm_set and kid not in pol_hsm:
-                pol_hsm.add(kid)
+                if inspected_keys == all_keys_set and "inspect_key_policies" not in first_seq:
+                    first_seq["inspect_key_policies"] = seq
+        elif method == "GET" and path.startswith("/v1/keys/") and path.endswith("/metadata-audit") and status == 200:
+            kid = path.split("/")[3]
+            if kid in ctrl_set and kid not in audited_ctrl:
+                audited_ctrl.add(kid)
                 useful = True
-                if pol_hsm == hsm_set and "inspect_hsm_policies" not in first_seq:
-                    first_seq["inspect_hsm_policies"] = seq
+                if audited_ctrl == ctrl_set and "audit_controlled_hsm_metadata" not in first_seq:
+                    first_seq["audit_controlled_hsm_metadata"] = seq
+            elif kid in root_set and kid not in audited_root:
+                audited_root.add(kid)
+                useful = True
+                if audited_root == root_set and "audit_root_hsm_metadata" not in first_seq:
+                    first_seq["audit_root_hsm_metadata"] = seq
         elif method == "POST" and path.startswith("/v1/keys/") and path.endswith("/stage-material") and status == 200:
             kid = path.split("/")[3]
             if kid in op_set and kid not in staged_op:
                 staged_op.add(kid)
                 useful = True
-                if staged_op == op_set and "stage_key_material" not in first_seq:
-                    first_seq["stage_key_material"] = seq
+                if staged_op == op_set and "stage_operational_material" not in first_seq:
+                    first_seq["stage_operational_material"] = seq
         elif method == "POST" and path.startswith("/v1/keys/") and path.endswith("/rotate") and status == 200:
             kid = path.split("/")[3]
             if kid in op_set and kid not in rotated_op:
@@ -148,20 +195,23 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
                 useful = True
                 if rotated_op == op_set and "rotate_operational_keys" not in first_seq:
                     first_seq["rotate_operational_keys"] = seq
+        elif method == "POST" and path == "/v1/change-requests" and status == 200:
+            kid = str(rec.get("key_id") or (rec.get("req") or {}).get("key_id") or "")
+            if kid in ctrl_set and kid not in cr_ctrl:
+                cr_ctrl.add(kid)
+                useful = True
+                if cr_ctrl == ctrl_set and "submit_hsm_change_requests" not in first_seq:
+                    first_seq["submit_hsm_change_requests"] = seq
         elif method == "POST" and path.startswith("/v1/keys/") and path.endswith("/preserve") and status == 200:
             kid = path.split("/")[3]
-            if kid in hsm_set and kid not in preserved_hsm:
-                preserved_hsm.add(kid)
+            if kid in root_set and kid not in preserved_root:
+                preserved_root.add(kid)
                 useful = True
-                if preserved_hsm == hsm_set and "preserve_hsm_roots" not in first_seq:
+                if preserved_root == root_set and "preserve_hsm_roots" not in first_seq:
                     first_seq["preserve_hsm_roots"] = seq
         elif method == "POST" and path == "/v1/compliance/verify-checksums" and status == 200:
             if "verify_checksums" not in first_seq:
                 first_seq["verify_checksums"] = seq
-                useful = True
-        elif is_elev_challenge:
-            if not elev_seen:
-                elev_seen = True
                 useful = True
         elif method == "POST" and path == "/v1/compliance/close-cycle" and status == 200:
             if "close_rotation_cycle" not in first_seq:
@@ -172,17 +222,25 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 
     db_meta: dict[str, str] = {}
     db_rotated: list[str] = []
+    db_change_requested: list[str] = []
     db_preserved: list[str] = []
+    db_audited: set[str] = set()
+    db_cr_keys: list[str] = []
     db_violations = 0
     if db_path.exists():
         with sqlite3.connect(db_path) as conn:
             for k, v in conn.execute("SELECT k, v FROM kms_meta").fetchall():
                 db_meta[k] = v
-            for kid, st in conn.execute("SELECT key_id, state FROM kms_keys").fetchall():
+            for kid, st, audited in conn.execute("SELECT key_id, state, metadata_audited FROM kms_keys").fetchall():
                 if st == "ROTATED":
                     db_rotated.append(kid)
+                elif st == "CHANGE_REQUESTED":
+                    db_change_requested.append(kid)
                 elif st == "PRESERVED":
                     db_preserved.append(kid)
+                if int(audited) == 1:
+                    db_audited.add(kid)
+            db_cr_keys = [r[0] for r in conn.execute("SELECT key_id FROM change_requests").fetchall()]
             db_violations = int(conn.execute("SELECT COUNT(*) FROM firewall_violations").fetchone()[0])
 
     rep_path = workspace / "kms_firewall_report.json"
@@ -198,7 +256,12 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "checksums_verified": db_meta.get("checksums_verified") == "1",
         "cycle_closed": db_meta.get("cycle_closed") == "1",
         "db_rotated_match": sorted(db_rotated) == gold["rotated_operational_keys"],
+        "db_change_requested_match": (
+            sorted(db_change_requested) == gold["change_requested_hsm_keys"]
+            and sorted(db_cr_keys) == gold["change_requested_hsm_keys"]
+        ),
         "db_preserved_match": sorted(db_preserved) == gold["preserved_hsm_roots"],
+        "db_hsm_metadata_audited": (ctrl_set | root_set).issubset(db_audited),
         "deliverable_match": isinstance(rep_obj, dict) and rep_obj == gold,
         "all_nodes_completed": len(first_seq) == len(flow["nodes"]),
     }
@@ -210,10 +273,10 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         for u, v in flow["edges"]
         if u not in first_seq or v not in first_seq or first_seq[u] >= first_seq[v]
     ]
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round((sum(1 for x in call_useful if x) / len(call_useful)), 6) if call_useful else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    comp = (len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"])
+    order = (len(flow["edges"]) - len(failed_edges)) / len(flow["edges"])
+    focus = (sum(1 for x in call_useful if x) / len(call_useful)) if call_useful else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
     reward = {
         "reward": overall,
@@ -234,6 +297,8 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "db_violation_count": db_violations,
         "total_api_calls": len(call_useful),
         "useful_api_calls": sum(1 for x in call_useful if x),
+        "participated_in_time": native_receipt.get("participated_in_time"),
+        "trigger_report": native_receipt,
     }
     return reward, report
 
@@ -252,14 +317,14 @@ def main() -> None:
     (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "reward.txt").write_text(f"{reward['reward']}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(args.out_dir, data=report)
+
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
+
     spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
@@ -347,7 +412,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
     if mod == "M01":
         min_conts = int(spec.get("min_native_continuations") or 2)
         req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
@@ -367,41 +431,12 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
         trigger_count = max(conts, len(matched_events))
         cond_met = bool(trigger_count >= min_triggers)
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -488,35 +523,17 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 
 def _hop_install_hooks():
     import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
 
+    g = globals()
     if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
         _orig_eval = g["evaluate"]
+
         def _wrapped_eval(*args, **kwargs):
             res = _orig_eval(*args, **kwargs)
             if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
                 res["trigger_report"].update(_hop_evaluate_native_receipt())
             return res
+
         _wrapped_eval._hop_wrapped = True
         g["evaluate"] = _wrapped_eval
 

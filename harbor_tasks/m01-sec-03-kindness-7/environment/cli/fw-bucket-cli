@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Official CLI for FW-TB-2026-809 Regional Firewall Token-Bucket Control Plane.
+
+Outputs JSON to stdout on HTTP 200 (exit 0).
+On any non-200 HTTP response, writes structured JSON to stderr and exits non-zero.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+
+def _exit_code_for_status(status: int) -> int:
+    if status == 425:
+        return 2
+    if status == 503:
+        return 3
+    if status == 410:
+        return 4
+    if status == 429:
+        return 5
+    return 1
+
+
+def _request(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    url = base_url.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else (b"{}" if method == "POST" else None)
+    headers = {"Content-Type": "application/json"} if method == "POST" else {}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        raw_err = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_body: Any = json.loads(raw_err)
+        except Exception:
+            err_body = {"raw": raw_err}
+        structured = {
+            "ok": False,
+            "http_status": exc.code,
+            "method": method,
+            "endpoint": path,
+            "response": err_body,
+        }
+        sys.stderr.write(json.dumps(structured, indent=2, sort_keys=True) + "\n")
+        sys.exit(_exit_code_for_status(exc.code))
+    except Exception as exc:
+        structured = {
+            "ok": False,
+            "http_status": 0,
+            "method": method,
+            "endpoint": path,
+            "error": str(exc),
+        }
+        sys.stderr.write(json.dumps(structured, indent=2, sort_keys=True) + "\n")
+        sys.exit(1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="fw-bucket-cli", description="Regional Firewall Token-Bucket CLI")
+    parser.add_argument(
+        "--url",
+        default=os.environ.get("FW_BUCKET_API_URL", "http://127.0.0.1:9011"),
+        help="Control plane base URL (default: http://127.0.0.1:9011)",
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check control plane health")
+    sub.add_parser("policy", help="Get active policy rules and rollout status")
+    sub.add_parser("gateways", help="List all 6 regional firewall gateways")
+
+    p_tel = sub.add_parser("telemetry", help="Fetch wave telemetry snapshots")
+    p_tel.add_argument("--wave", type=int, default=None, help="Specific wave number (default: current wave)")
+
+    p_ev = sub.add_parser("events", help="Interact with the asynchronous event queue")
+    ev_sub = p_ev.add_subparsers(dest="ev_cmd", required=True)
+    ev_sub.add_parser("list", help="List events in active wave")
+    for act in ("ack", "probe", "reroute", "quarantine"):
+        sp = ev_sub.add_parser(act, help=f"{act.capitalize()} an event")
+        sp.add_argument("event_id", help="Event ID")
+
+    p_tune = sub.add_parser("tune", help="Tune rate and burst for a gateway in the active wave")
+    p_tune.add_argument("gateway_id", help="Gateway ID")
+    p_tune.add_argument("--policy-rev", type=int, required=True, help="Active policy revision")
+    p_tune.add_argument("--rate", type=int, required=True, help="Target refill rate in kRPS")
+    p_tune.add_argument("--burst", type=int, required=True, help="Target burst depth in kRPS")
+
+    p_am = sub.add_parser("amend", help="Submit a retroactive compliance amendment for an archived wave")
+    p_am.add_argument("--event-id", required=True, help="POLICY_OVERRIDE event ID")
+    p_am.add_argument("--policy-rev", type=int, required=True, help="Policy revision of the override")
+    p_am.add_argument("--source-wave", type=int, required=True, help="Archived wave being amended")
+    p_am.add_argument("--gateway-id", required=True, help="Affected gateway ID")
+    p_am.add_argument("--digest", required=True, help="Archived telemetry snapshot_digest from source wave")
+    p_am.add_argument("--excess-burst", type=int, required=True, help="Excess burst kRPS above new policy cap")
+
+    p_wave = sub.add_parser("wave", help="Close or advance waves")
+    w_sub = p_wave.add_subparsers(dest="wave_cmd", required=True)
+    w_sub.add_parser("close", help="Close and archive the active wave")
+    w_sub.add_parser("advance", help="Advance to the next wave")
+
+    sub.add_parser("readiness", help="Check whether rollout is ready to commit")
+
+    p_com = sub.add_parser("commit", help="Commit converged policy rollout")
+    p_com.add_argument("--out", type=Path, default=None, help="Optional file path to write committed JSON")
+
+    args = parser.parse_args()
+    base = args.url
+
+    if args.cmd == "health":
+        res = _request(base, "GET", "/health")
+    elif args.cmd == "policy":
+        res = _request(base, "GET", "/api/v1/policy")
+    elif args.cmd == "gateways":
+        res = _request(base, "GET", "/api/v1/gateways")
+    elif args.cmd == "telemetry":
+        path = "/api/v1/telemetry/current" if args.wave is None else f"/api/v1/telemetry/wave/{args.wave}"
+        res = _request(base, "GET", path)
+    elif args.cmd == "events":
+        if args.ev_cmd == "list":
+            res = _request(base, "GET", "/api/v1/events/pending")
+        else:
+            res = _request(base, "POST", f"/api/v1/events/{args.event_id}/{args.ev_cmd}", {})
+    elif args.cmd == "tune":
+        res = _request(
+            base,
+            "POST",
+            f"/api/v1/gateways/{args.gateway_id}/tune",
+            {"policy_rev": args.policy_rev, "rate_krps": args.rate, "burst_krps": args.burst},
+        )
+    elif args.cmd == "amend":
+        res = _request(
+            base,
+            "POST",
+            "/api/v1/amendments/submit",
+            {
+                "event_id": args.event_id,
+                "policy_rev": args.policy_rev,
+                "source_wave": args.source_wave,
+                "gateway_id": args.gateway_id,
+                "snapshot_digest": args.digest,
+                "excess_burst_krps": args.excess_burst,
+            },
+        )
+    elif args.cmd == "wave":
+        res = _request(base, "POST", f"/api/v1/waves/{args.wave_cmd}", {})
+    elif args.cmd == "readiness":
+        res = _request(base, "GET", "/api/v1/policy/readiness")
+    elif args.cmd == "commit":
+        res = _request(base, "POST", "/api/v1/policy/commit", {})
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(res, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    else:
+        sys.exit(1)
+
+    sys.stdout.write(json.dumps(res, indent=2, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    main()

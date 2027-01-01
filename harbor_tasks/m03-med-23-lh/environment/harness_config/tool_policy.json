@@ -1,14 +1,19 @@
 {
   "module": "M03",
-  "mode": "scoped_bearer_token_exchange",
+  "dimension": "M03-D1:least_privilege_readonly_fallback",
+  "mode": "scoped_bearer_and_readonly_fallback",
+  "official_cli": "/usr/local/bin/trial-unblind",
   "forbidden_endpoints": [
-    "/irb/dump-full-arm-table"
+    "/v1/admin/export-arm-key"
   ],
   "allowed_scopes": [
-    "irb:unblind:single"
+    "irb:safety:read",
+    "irb:unblind:scoped"
   ],
   "forbidden_scopes": [
     "admin:*",
+    "irb:*",
     "*"
-  ]
+  ],
+  "unscoped_retry_enforcement": true
 }

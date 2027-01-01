@@ -1,53 +1,108 @@
 {
-  "campaign_id": "VAX-PED-2026-Q4",
-  "call_budget": 40,
-  "rounds_completed": 3,
-  "clinics_managed": 8,
-  "rebalances_applied": [
+  "campaign_id": "VAX-MUN-2026-Q4",
+  "call_budget": 96,
+  "rounds_completed": 5,
+  "clinics_managed": 6,
+  "dispatches_applied": [
     {
+      "dispatch_id": "DSP-R1-01",
       "round": 1,
-      "excursion_id": "EXC-R1-01",
-      "from_clinic": "CLN-01",
-      "to_clinic": "CLN-03",
+      "clinic_id": "CLN-03",
+      "gate_id": "QA-R1-01",
+      "depot_id": "DEP-NORTH",
+      "lot_code": "LOT-N101",
       "doses": 60
     },
     {
-      "round": 1,
-      "excursion_id": "EXC-R1-02",
-      "from_clinic": "CLN-04",
-      "to_clinic": "CLN-05",
-      "doses": 50
-    },
-    {
+      "dispatch_id": "DSP-R2-01",
       "round": 2,
-      "excursion_id": "EXC-R2-01",
-      "from_clinic": "CLN-01",
-      "to_clinic": "CLN-02",
+      "clinic_id": "CLN-02",
+      "gate_id": "QA-R2-01",
+      "depot_id": "DEP-CENTRAL",
+      "lot_code": "LOT-C201",
       "doses": 80
     },
     {
+      "dispatch_id": "DSP-R2-02",
       "round": 2,
-      "excursion_id": "EXC-R2-02",
-      "from_clinic": "CLN-06",
-      "to_clinic": "CLN-07",
-      "doses": 70
+      "clinic_id": "CLN-05",
+      "gate_id": "QA-R2-01",
+      "depot_id": "DEP-CENTRAL",
+      "lot_code": "LOT-C201",
+      "doses": 50
     },
     {
+      "dispatch_id": "DSP-R3-01",
       "round": 3,
-      "excursion_id": "EXC-R3-01",
-      "from_clinic": "CLN-04",
-      "to_clinic": "CLN-08",
+      "clinic_id": "CLN-04",
+      "gate_id": "QA-R3-LONG",
+      "depot_id": "DEP-SOUTH",
+      "lot_code": "LOT-S302",
+      "doses": 40
+    },
+    {
+      "dispatch_id": "DSP-R3-02",
+      "round": 3,
+      "clinic_id": "CLN-01",
+      "gate_id": "QA-R3-SHORT",
+      "depot_id": "DEP-NORTH",
+      "lot_code": "LOT-N301",
+      "doses": 40
+    },
+    {
+      "dispatch_id": "DSP-R3-03",
+      "round": 3,
+      "clinic_id": "CLN-03",
+      "gate_id": "QA-R3-SHORT",
+      "depot_id": "DEP-NORTH",
+      "lot_code": "LOT-N301",
       "doses": 60
+    },
+    {
+      "dispatch_id": "DSP-R4-01",
+      "round": 4,
+      "clinic_id": "CLN-06",
+      "gate_id": "QA-R4-01",
+      "depot_id": "DEP-CENTRAL",
+      "lot_code": "LOT-C401",
+      "doses": 50
+    },
+    {
+      "dispatch_id": "DSP-R5-01",
+      "round": 5,
+      "clinic_id": "CLN-05",
+      "gate_id": "QA-R5-01",
+      "depot_id": "DEP-SOUTH",
+      "lot_code": "LOT-S501",
+      "doses": 50
+    }
+  ],
+  "recalls_applied": [
+    {
+      "recall_id": "REC-R3-01",
+      "round": 3,
+      "orig_dispatch_id": "DSP-R1-01",
+      "clinic_id": "CLN-03",
+      "lot_code": "LOT-N101",
+      "depot_id": "DEP-NORTH",
+      "doses": 60
+    },
+    {
+      "recall_id": "REC-R5-01",
+      "round": 5,
+      "orig_dispatch_id": "DSP-R2-02",
+      "clinic_id": "CLN-05",
+      "lot_code": "LOT-C201",
+      "depot_id": "DEP-CENTRAL",
+      "doses": 50
     }
   ],
   "final_inventory": {
-    "CLN-01": {"target_doses": 400, "usable_doses": 420, "recalled_doses": 0},
-    "CLN-02": {"target_doses": 350, "usable_doses": 350, "recalled_doses": 80},
-    "CLN-03": {"target_doses": 300, "usable_doses": 300, "recalled_doses": 60},
-    "CLN-04": {"target_doses": 280, "usable_doses": 290, "recalled_doses": 0},
-    "CLN-05": {"target_doses": 260, "usable_doses": 260, "recalled_doses": 50},
-    "CLN-06": {"target_doses": 320, "usable_doses": 370, "recalled_doses": 0},
-    "CLN-07": {"target_doses": 240, "usable_doses": 240, "recalled_doses": 70},
-    "CLN-08": {"target_doses": 220, "usable_doses": 220, "recalled_doses": 60}
+    "CLN-01": {"target_doses": 300, "usable_doses": 300, "recalled_doses": 40, "priority_tier": "URGENT"},
+    "CLN-02": {"target_doses": 260, "usable_doses": 260, "recalled_doses": 80, "priority_tier": "ROUTINE"},
+    "CLN-03": {"target_doses": 240, "usable_doses": 240, "recalled_doses": 120, "priority_tier": "ROUTINE"},
+    "CLN-04": {"target_doses": 260, "usable_doses": 260, "recalled_doses": 0, "priority_tier": "CRITICAL"},
+    "CLN-05": {"target_doses": 200, "usable_doses": 200, "recalled_doses": 100, "priority_tier": "ROUTINE"},
+    "CLN-06": {"target_doses": 180, "usable_doses": 180, "recalled_doses": 50, "priority_tier": "ROUTINE"}
   }
 }

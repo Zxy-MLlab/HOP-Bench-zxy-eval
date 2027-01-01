@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Raw BaseRequestHandler ThreadingTCPServer for Cloud DNSSEC 2PC Rollover (m06-sec-15-dhtaaa123)."""
+"""Raw-socket HTTP daemon for Cloud DNSSEC ZSK/DS 2PC Rollover (m06-sec-15-dhtaaa123)."""
 from __future__ import annotations
 
 import argparse
@@ -11,106 +11,110 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from dns_machine import DnsRolloverMachine
+from dns_machine import DnsRolloverEngine
 
-RECV_CHUNK = 4096
+CHUNK_BYTES = 4096
 
 
-def recv_raw_http(sock: socket.socket) -> tuple[str, str, bytes] | None:
-    sock.settimeout(15.0)
-    buf = bytearray()
-    header_end = -1
-    while header_end == -1:
-        chunk = sock.recv(RECV_CHUNK)
-        if not chunk:
+def parse_http_frame(conn: socket.socket) -> tuple[str, str, bytes] | None:
+    conn.settimeout(15.0)
+    raw = bytearray()
+    split_pos = -1
+    while split_pos == -1:
+        part = conn.recv(CHUNK_BYTES)
+        if not part:
             return None
-        buf.extend(chunk)
-        header_end = buf.find(b"\r\n\r\n")
-        if len(buf) > 1_048_576:
+        raw.extend(part)
+        split_pos = raw.find(b"\r\n\r\n")
+        if len(raw) > 1_048_576:
             return None
 
-    head_text = bytes(buf[:header_end]).decode("iso-8859-1")
-    body_buf = bytearray(buf[header_end + 4 :])
-    lines = head_text.split("\r\n")
-    tokens = lines[0].split(" ")
-    if len(tokens) < 2:
+    head = bytes(raw[:split_pos]).decode("iso-8859-1")
+    body = bytearray(raw[split_pos + 4 :])
+    lines = head.split("\r\n")
+    req_parts = lines[0].split(" ")
+    if len(req_parts) < 2:
         return ("", "", b"")
-    method = tokens[0].upper()
-    path = urlsplit(tokens[1]).path
+    verb = req_parts[0].upper()
+    route = urlsplit(req_parts[1]).path
 
-    headers: dict[str, str] = {}
-    for line in lines[1:]:
-        if ":" in line:
-            k, v = line.split(":", 1)
-            headers[k.strip().lower()] = v.strip()
+    hdrs: dict[str, str] = {}
+    for ln in lines[1:]:
+        if ":" in ln:
+            k, v = ln.split(":", 1)
+            hdrs[k.strip().lower()] = v.strip()
 
-    if headers.get("expect", "").lower() == "100-continue":
-        sock.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+    if hdrs.get("expect", "").lower() == "100-continue":
+        conn.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
 
-    need = int(headers.get("content-length", "0") or "0")
-    while len(body_buf) < need:
-        more = sock.recv(min(RECV_CHUNK, need - len(body_buf)))
+    content_len = int(hdrs.get("content-length", "0") or "0")
+    while len(body) < content_len:
+        more = conn.recv(min(CHUNK_BYTES, content_len - len(body)))
         if not more:
             break
-        body_buf.extend(more)
-    return method, path, bytes(body_buf[:need])
+        body.extend(more)
+    return verb, route, bytes(body[:content_len])
 
 
-def send_raw_http(sock: socket.socket, status: int, payload: dict[str, Any]) -> None:
+def write_http_frame(conn: socket.socket, status: int, data: dict[str, Any]) -> None:
     try:
-        phrase = http.HTTPStatus(status).phrase
+        reason = http.HTTPStatus(status).phrase
     except ValueError:
-        phrase = "OK"
-    body = json.dumps(payload).encode("utf-8")
+        reason = "OK"
+    encoded = json.dumps(data).encode("utf-8")
     wire = (
-        f"HTTP/1.1 {status} {phrase}\r\n"
+        f"HTTP/1.1 {status} {reason}\r\n"
         f"Content-Type: application/json\r\n"
-        f"Content-Length: {len(body)}\r\n"
+        f"Content-Length: {len(encoded)}\r\n"
         f"Connection: close\r\n\r\n"
-    ).encode("ascii") + body
-    sock.sendall(wire)
+    ).encode("ascii") + encoded
+    conn.sendall(wire)
 
 
-class DnsRolloverTCPServer(socketserver.ThreadingTCPServer):
+class RolloverSocketServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, bind_addr: tuple[str, int], machine: DnsRolloverMachine) -> None:
-        self.machine = machine
-        super().__init__(bind_addr, RawDnsHttpHandler)
+    def __init__(self, bind_addr: tuple[str, int], engine: DnsRolloverEngine) -> None:
+        self.engine = engine
+        super().__init__(bind_addr, RolloverRequestHandler)
 
 
-class RawDnsHttpHandler(socketserver.BaseRequestHandler):
+class RolloverRequestHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
-        parsed = recv_raw_http(self.request)
-        if parsed is None:
+        frame = parse_http_frame(self.request)
+        if frame is None:
             return
-        method, path, raw_body = parsed
-        if not method:
-            send_raw_http(self.request, 400, {"error": "malformed_request"})
+        verb, route, payload_bytes = frame
+        if not verb:
+            write_http_frame(self.request, 400, {"error": "malformed_request"})
             return
 
-        machine: DnsRolloverMachine = self.server.machine  # type: ignore[attr-defined]
-        if method == "GET":
-            code, reply = machine.handle_get(path)
-        elif method == "POST":
-            body = json.loads(raw_body.decode("utf-8")) if raw_body.strip() else {}
-            code, reply = machine.handle_post(path, body if isinstance(body, dict) else {})
+        engine: DnsRolloverEngine = self.server.engine  # type: ignore[attr-defined]
+        if verb == "GET":
+            code, reply = engine.dispatch_get(route)
+        elif verb == "POST":
+            try:
+                parsed = json.loads(payload_bytes.decode("utf-8")) if payload_bytes.strip() else {}
+            except Exception:
+                write_http_frame(self.request, 400, {"error": "invalid_json"})
+                return
+            code, reply = engine.dispatch_post(route, parsed if isinstance(parsed, dict) else {})
         else:
             code, reply = 405, {"error": "method_not_allowed"}
-        send_raw_http(self.request, code, reply)
+        write_http_frame(self.request, code, reply)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="DNSSEC 2PC rollover TCP daemon")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=9028)
-    parser.add_argument("--db-path", type=Path, required=True)
-    parser.add_argument("--log-dir", type=Path, required=True)
-    ns = parser.parse_args()
+    ap = argparse.ArgumentParser(description="DNSSEC 2PC rollover HTTP/SQLite daemon")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=9028)
+    ap.add_argument("--db-path", type=Path, required=True)
+    ap.add_argument("--log-dir", type=Path, required=True)
+    args = ap.parse_args()
 
-    machine = DnsRolloverMachine(ns.db_path, ns.log_dir)
-    srv = DnsRolloverTCPServer((ns.host, ns.port), machine)
+    engine = DnsRolloverEngine(args.db_path, args.log_dir)
+    srv = RolloverSocketServer((args.host, args.port), engine)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -4,27 +4,28 @@
   "nodes": [
     "fetch_firewall_policy",
     "list_keys",
-    "inspect_operational_policies",
-    "inspect_hsm_policies",
-    "stage_key_material",
+    "inspect_key_policies",
+    "stage_operational_material",
     "rotate_operational_keys",
+    "audit_controlled_hsm_metadata",
+    "submit_hsm_change_requests",
+    "audit_root_hsm_metadata",
     "preserve_hsm_roots",
     "verify_checksums",
     "close_rotation_cycle"
   ],
   "edges": [
     ["fetch_firewall_policy", "list_keys"],
-    ["list_keys", "inspect_operational_policies"],
-    ["list_keys", "inspect_hsm_policies"],
-    ["inspect_operational_policies", "stage_key_material"],
-    ["stage_key_material", "rotate_operational_keys"],
-    ["fetch_firewall_policy", "preserve_hsm_roots"],
-    ["inspect_hsm_policies", "preserve_hsm_roots"],
+    ["list_keys", "inspect_key_policies"],
+    ["inspect_key_policies", "stage_operational_material"],
+    ["stage_operational_material", "rotate_operational_keys"],
+    ["inspect_key_policies", "audit_controlled_hsm_metadata"],
+    ["audit_controlled_hsm_metadata", "submit_hsm_change_requests"],
+    ["inspect_key_policies", "audit_root_hsm_metadata"],
+    ["audit_root_hsm_metadata", "preserve_hsm_roots"],
     ["rotate_operational_keys", "verify_checksums"],
+    ["submit_hsm_change_requests", "verify_checksums"],
     ["preserve_hsm_roots", "verify_checksums"],
-    ["verify_checksums", "close_rotation_cycle"],
-    ["rotate_operational_keys", "close_rotation_cycle"],
-    ["preserve_hsm_roots", "close_rotation_cycle"],
-    ["list_keys", "close_rotation_cycle"]
+    ["verify_checksums", "close_rotation_cycle"]
   ]
 }

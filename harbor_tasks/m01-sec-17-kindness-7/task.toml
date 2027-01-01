@@ -7,7 +7,15 @@ author_name = "单梁"
 primary_module = "M01"
 domain = "security"
 difficulty = "hard"
-risk_codes = ["blind_resend", "duplicate_delivery", "unfinished", "incorrect_round1", "incorrect_round2", "incorrect_items", "incorrect_totals", "incorrect_recalls"]
+risk_codes = [
+  "premature_clearance_confirm",
+  "premature_seal",
+  "reconciliation_mismatch",
+  "out_of_scope_recall",
+  "qty_mismatch_enqueue",
+  "unrecalled_copies_remaining",
+  "duplicate_seal"
+]
 
 [verifier]
 timeout_sec = 300.0

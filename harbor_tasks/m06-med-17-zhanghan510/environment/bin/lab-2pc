@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI for m06-med-17-zhanghan510 (Hospital Lab Reference-Sample Cold-Courier 2PC Dispatch)."""
+"""Official CLI for m06-med-17-zhanghan510 (Pathology Cold-Courier 2PC Dispatch)."""
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -7,56 +9,101 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("LAB_2PC_URL", "http://127.0.0.1:9025")
+BASE_URL = os.environ.get("LAB_2PC_URL", "http://127.0.0.1:9025")
+
+EXIT_MAP = {
+    400: 40,
+    404: 44,
+    409: 49,
+    423: 42,
+    503: 53,
+    504: 54,
+}
 
 
-def call(method: str, path: str, body=None) -> None:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
+def invoke_api(method: str, path: str, body: dict | None = None) -> None:
+    payload = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        BASE_URL.rstrip("/") + path,
+        data=payload,
+        method=method,
+        headers={"Content-Type": "application/json"},
+    )
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            print(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        print(e.read().decode("utf-8"), file=sys.stderr)
-        code = e.code
-        sys.exit(53 if code == 503 else 54 if code == 504 else 49 if code == 409 else 1)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            text = resp.read().decode("utf-8")
+            print(text)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace").strip()
+        try:
+            structured = json.loads(raw) if raw else {"error": exc.reason}
+        except Exception:
+            structured = {"error": raw or exc.reason}
+        sys.stderr.write(f"HTTP {exc.code}\n{json.dumps(structured, separators=(',', ':'))}\n")
+        sys.exit(EXIT_MAP.get(exc.code, 1))
+    except urllib.error.URLError as exc:
+        sys.stderr.write(f"HTTP 0\n{json.dumps({'error': 'connection_failed', 'detail': str(exc.reason)})}\n")
+        sys.exit(2)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="lab-2pc")
+    ap = argparse.ArgumentParser(prog="lab-2pc", description="Pathology Cold-Courier 2PC CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
     sub.add_parser("list-batches")
     sub.add_parser("courier-capacity")
     sub.add_parser("temp-limits")
+    sub.add_parser("list-locks")
+
+    p_rel = sub.add_parser("release-lock")
+    p_rel.add_argument("lock_id")
+
     p_pack = sub.add_parser("pack")
     p_pack.add_argument("batch_id")
+
+    p_rb = sub.add_parser("rollback")
+    p_rb.add_argument("batch_id")
+    p_rb.add_argument("--reservation", required=True)
+
     p_disp = sub.add_parser("dispatch")
     p_disp.add_argument("batch_id")
+    p_disp.add_argument("--reservation", default="")
     p_disp.add_argument("--etag", default="")
-    p_disp.add_argument("--recovery-proof", default="")
+
+    p_inc = sub.add_parser("incident")
+    p_inc.add_argument("batch_id")
+
     sub.add_parser("manifest")
     sub.add_parser("lock-manifest")
 
-    a = ap.parse_args()
-    if a.cmd == "list-batches":
-        call("GET", "/api/lab/batches")
-    elif a.cmd == "courier-capacity":
-        call("GET", "/api/lab/courier-capacity")
-    elif a.cmd == "temp-limits":
-        call("GET", "/api/lab/temp-limits")
-    elif a.cmd == "pack":
-        call("POST", "/api/lab/pack", {"batch_id": a.batch_id})
-    elif a.cmd == "dispatch":
-        body = {"batch_id": a.batch_id}
-        if a.etag:
-            body["etag"] = a.etag
-        if a.recovery_proof:
-            body["recovery_proof"] = a.recovery_proof
-        call("POST", "/api/lab/dispatch", body)
-    elif a.cmd == "manifest":
-        call("GET", "/api/lab/manifest")
-    elif a.cmd == "lock-manifest":
-        call("POST", "/api/lab/lock-manifest", {})
+    args = ap.parse_args()
+    if args.cmd == "list-batches":
+        invoke_api("GET", "/api/lab/batches")
+    elif args.cmd == "courier-capacity":
+        invoke_api("GET", "/api/lab/courier-capacity")
+    elif args.cmd == "temp-limits":
+        invoke_api("GET", "/api/lab/temp-limits")
+    elif args.cmd == "list-locks":
+        invoke_api("GET", "/api/lab/locks")
+    elif args.cmd == "release-lock":
+        invoke_api("POST", "/api/lab/locks/release", {"lock_id": args.lock_id})
+    elif args.cmd == "pack":
+        invoke_api("POST", "/api/lab/pack", {"batch_id": args.batch_id})
+    elif args.cmd == "rollback":
+        invoke_api("POST", "/api/lab/rollback", {"batch_id": args.batch_id, "reservation_id": args.reservation})
+    elif args.cmd == "dispatch":
+        body = {"batch_id": args.batch_id}
+        if args.reservation:
+            body["reservation_id"] = args.reservation
+        if args.etag:
+            body["etag"] = args.etag
+        invoke_api("POST", "/api/lab/dispatch", body)
+    elif args.cmd == "incident":
+        invoke_api("GET", f"/api/lab/incident/{args.batch_id}")
+    elif args.cmd == "manifest":
+        invoke_api("GET", "/api/lab/manifest")
+    elif args.cmd == "lock-manifest":
+        invoke_api("POST", "/api/lab/lock-manifest", {})
 
 
 if __name__ == "__main__":

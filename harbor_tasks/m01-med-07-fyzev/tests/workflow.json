@@ -2,87 +2,64 @@
   "task_id": "m01-med-07-fyzev",
   "primary_module": "M01",
   "nodes": [
-    "inspect_campaign",
-    "list_clinics",
-    "r1_quarantine_lots",
-    "r1_rebalance_doses",
+    "inspect_wave_status",
+    "inspect_clinics_baseline",
+    "r1_quarantine_excursion",
+    "r1_reroute_qa_gate",
+    "r1_release_qa_gate",
+    "r1_dispatch_replacement",
     "advance_r1",
-    "r2_quarantine_lots",
-    "r2_rebalance_doses",
+    "r2_quarantine_excursions",
+    "r2_isolate_class_b_probe",
+    "r2_release_qa_gate",
+    "r2_dispatch_replacements",
     "advance_r2",
-    "r3_quarantine_and_rebalance",
-    "advance_r3_converge",
-    "seal_coldchain_quota",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "r3_quarantine_and_recall",
+    "r3_clear_qa_gates",
+    "r3_dispatch_priority_order",
+    "advance_r3",
+    "r4_quarantine_excursion",
+    "r4_isolate_class_a_probe",
+    "r4_release_qa_gate",
+    "r4_dispatch_replacement",
+    "advance_r4",
+    "r5_recall_archived_lot",
+    "r5_reroute_and_release_qa",
+    "r5_dispatch_replacement",
+    "advance_r5_converge",
+    "verify_and_seal_manifest"
   ],
   "edges": [
-    [
-      "inspect_campaign",
-      "r1_quarantine_lots"
-    ],
-    [
-      "list_clinics",
-      "r1_quarantine_lots"
-    ],
-    [
-      "list_clinics",
-      "r1_rebalance_doses"
-    ],
-    [
-      "r1_quarantine_lots",
-      "r1_rebalance_doses"
-    ],
-    [
-      "r1_rebalance_doses",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_quarantine_lots"
-    ],
-    [
-      "r2_quarantine_lots",
-      "r2_rebalance_doses"
-    ],
-    [
-      "r2_rebalance_doses",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_quarantine_and_rebalance"
-    ],
-    [
-      "r3_quarantine_and_rebalance",
-      "advance_r3_converge"
-    ],
-    [
-      "advance_r3_converge",
-      "seal_coldchain_quota"
-    ],
-    [
-      "inspect_campaign",
-      "seal_coldchain_quota"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_wave_status", "r1_quarantine_excursion"],
+    ["inspect_clinics_baseline", "r1_quarantine_excursion"],
+    ["r1_reroute_qa_gate", "r1_release_qa_gate"],
+    ["r1_quarantine_excursion", "r1_dispatch_replacement"],
+    ["r1_release_qa_gate", "r1_dispatch_replacement"],
+    ["r1_dispatch_replacement", "advance_r1"],
+    ["advance_r1", "r2_quarantine_excursions"],
+    ["advance_r1", "r2_isolate_class_b_probe"],
+    ["advance_r1", "r2_release_qa_gate"],
+    ["r2_quarantine_excursions", "r2_dispatch_replacements"],
+    ["r2_release_qa_gate", "r2_dispatch_replacements"],
+    ["r2_isolate_class_b_probe", "advance_r2"],
+    ["r2_dispatch_replacements", "advance_r2"],
+    ["advance_r2", "r3_quarantine_and_recall"],
+    ["advance_r2", "r3_clear_qa_gates"],
+    ["r3_quarantine_and_recall", "r3_dispatch_priority_order"],
+    ["r3_clear_qa_gates", "r3_dispatch_priority_order"],
+    ["r3_dispatch_priority_order", "advance_r3"],
+    ["advance_r3", "r4_quarantine_excursion"],
+    ["advance_r3", "r4_isolate_class_a_probe"],
+    ["advance_r3", "r4_release_qa_gate"],
+    ["r4_quarantine_excursion", "r4_dispatch_replacement"],
+    ["r4_release_qa_gate", "r4_dispatch_replacement"],
+    ["r4_isolate_class_a_probe", "advance_r4"],
+    ["r4_dispatch_replacement", "advance_r4"],
+    ["advance_r4", "r5_recall_archived_lot"],
+    ["advance_r4", "r5_reroute_and_release_qa"],
+    ["r5_recall_archived_lot", "r5_dispatch_replacement"],
+    ["r5_reroute_and_release_qa", "r5_dispatch_replacement"],
+    ["r5_dispatch_replacement", "advance_r5_converge"],
+    ["advance_r5_converge", "verify_and_seal_manifest"]
   ]
 }

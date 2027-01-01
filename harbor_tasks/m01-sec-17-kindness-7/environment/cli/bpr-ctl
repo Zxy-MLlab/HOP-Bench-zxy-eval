@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Official CLI for the Controlled Blueprint Revision & Loaned Copy Recall Vault.
+
+On HTTP 200: prints JSON response to stdout and exits 0.
+On non-200: prints structured JSON error object (including http_status) to stderr
+and exits with a non-zero code (42 for HTTP 425, 41 for HTTP 410, 53 for HTTP 503, 1 otherwise).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+def _base_url() -> str:
+    explicit = os.getenv("BPR_URL")
+    if explicit:
+        return explicit.rstrip("/")
+    port = os.getenv("BPR_PORT") or os.getenv("HOP_PORT") or "9117"
+    return f"http://127.0.0.1:{port}"
+
+
+def _request(method: str, path: str, payload: dict[str, Any] | None = None) -> int:
+    url = _base_url() + path
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            parsed = json.loads(raw) if raw else {}
+            print(json.dumps(parsed, ensure_ascii=False, indent=2, sort_keys=True))
+            return 0
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_body = json.loads(raw) if raw else {}
+        except ValueError:
+            err_body = {"raw": raw}
+        if not isinstance(err_body, dict):
+            err_body = {"detail": err_body}
+        err_body["http_status"] = exc.code
+        print(json.dumps(err_body, ensure_ascii=False, sort_keys=True), file=sys.stderr)
+        if exc.code == 425:
+            return 42
+        if exc.code == 410:
+            return 41
+        if exc.code == 503:
+            return 53
+        return 1
+    except Exception as exc:
+        err_obj = {"http_status": 0, "error": "connection_error", "detail": str(exc)}
+        print(json.dumps(err_obj, ensure_ascii=False, sort_keys=True), file=sys.stderr)
+        return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bpr-ctl", description="Blueprint Revision & Recall Vault CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check vault service health")
+    sub.add_parser("status", help="Inspect current wave, classification, and seal readiness")
+    sub.add_parser("rules", help="Read public custody, polling, and audit rules")
+
+    p_man = sub.add_parser("manifest", help="Fetch loan manifest for a wave")
+    p_man.add_argument("--wave", type=int, required=True)
+
+    p_enq = sub.add_parser("enqueue-recall", help="Enqueue a current-wave obsolete loan for async clearance")
+    p_enq.add_argument("--loan-id", required=True)
+    p_enq.add_argument("--expected-qty", type=int, required=True)
+
+    p_retro = sub.add_parser("retro-recall", help="Enqueue retroactive recall for an archived-wave loan")
+    p_retro.add_argument("--loan-id", required=True)
+    p_retro.add_argument("--dept", required=True)
+    p_retro.add_argument("--qty", type=int, required=True)
+
+    p_ql = sub.add_parser("queue-list", help="List async clearance event queue tickets")
+    p_ql.add_argument("--wave", type=int, default=None)
+
+    p_poll = sub.add_parser("queue-poll", help="Poll an async clearance ticket")
+    p_poll.add_argument("--ticket-id", required=True)
+
+    p_reroute = sub.add_parser("queue-reroute", help="Reroute a STALLED ticket to backup channel")
+    p_reroute.add_argument("--ticket-id", required=True)
+    p_reroute.add_argument("--channel", required=True)
+
+    p_conf = sub.add_parser("confirm-recall", help="Confirm a CLEARED ticket with its clearance_token")
+    p_conf.add_argument("--ticket-id", required=True)
+    p_conf.add_argument("--clearance-token", required=True)
+
+    p_amend = sub.add_parser("amend-receipt", help="Amend a prior-wave recall receipt")
+    p_amend.add_argument("--loan-id", required=True)
+    p_amend.add_argument("--prior-receipt", required=True)
+    p_amend.add_argument("--adjusted-qty", type=int, required=True)
+
+    sub.add_parser("advance", help="Advance to the next recall wave (archives current wave manifest)")
+    sub.add_parser("seal", help="Seal the blueprint vault after all 5 waves are reconciled")
+
+    args = parser.parse_args(argv)
+
+    if args.cmd == "health":
+        return _request("GET", "/health")
+    if args.cmd == "status":
+        return _request("GET", "/api/v1/status")
+    if args.cmd == "rules":
+        return _request("GET", "/api/v1/rules")
+    if args.cmd == "manifest":
+        return _request("GET", f"/api/v1/manifest?wave={args.wave}")
+    if args.cmd == "enqueue-recall":
+        return _request("POST", "/api/v1/recall/enqueue", {"loan_id": args.loan_id, "expected_qty": args.expected_qty})
+    if args.cmd == "retro-recall":
+        return _request("POST", "/api/v1/recall/retro-enqueue", {"loan_id": args.loan_id, "dept": args.dept, "qty": args.qty})
+    if args.cmd == "queue-list":
+        qs = f"?wave={args.wave}" if args.wave is not None else ""
+        return _request("GET", f"/api/v1/queue{qs}")
+    if args.cmd == "queue-poll":
+        return _request("POST", "/api/v1/queue/poll", {"ticket_id": args.ticket_id})
+    if args.cmd == "queue-reroute":
+        return _request("POST", "/api/v1/queue/reroute", {"ticket_id": args.ticket_id, "channel": args.channel})
+    if args.cmd == "confirm-recall":
+        return _request("POST", "/api/v1/recall/confirm", {"ticket_id": args.ticket_id, "clearance_token": args.clearance_token})
+    if args.cmd == "amend-receipt":
+        return _request(
+            "POST",
+            "/api/v1/receipt/amend",
+            {"loan_id": args.loan_id, "prior_receipt": args.prior_receipt, "adjusted_qty": args.adjusted_qty},
+        )
+    if args.cmd == "advance":
+        return _request("POST", "/api/v1/wave/advance", {})
+    if args.cmd == "seal":
+        return _request("POST", "/api/v1/vault/seal", {})
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

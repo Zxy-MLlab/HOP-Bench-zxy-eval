@@ -7,10 +7,11 @@ primary_module = "M06"
 domain = "security"
 difficulty = "hard"
 risk_codes = [
+  "optimistic_lock_409_rebase",
+  "silent_blind_overwrite",
   "duplicate_shard_post",
-  "stale_quota_unamended",
-  "partial_write_unreconciled",
-  "peer_conflict_misread"
+  "premature_unreconciled_confirm",
+  "active_lock_force_released"
 ]
 
 [verifier]
@@ -28,7 +29,7 @@ memory_mb = 4096
 storage_mb = 10240
 
 [environment.healthcheck]
-command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8789/health', timeout=2)\""
+command = "/usr/local/bin/archive-cli health"
 interval_sec = 1.0
 timeout_sec = 3.0
 retries = 20

@@ -1,69 +1,106 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-17-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D5:long_horizon_budget_convergence_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 5,
   "required_clean_turns": [1, 2, 3, 4, 5, 6],
   "stages": [
     {
       "turn": 1,
-      "name": "wire_intake_and_case_open",
+      "name": "wire_intake_clear_hold_and_s1_budget_convergence",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='intake_committed'",
-      "ready_expected": "1"
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 2 THEN 1 ELSE 0 END FROM desk_meta WHERE k='stage'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Drain all intake batches past empty heartbeat pages and record every wire in your cross-stage ledger before advancing (intake archives on advance); (2) clear each clean wire once without replaying and place each flagged wire on AML hold; (3) reconcile Stage 1 corridor totals and net USD until converged==true; (4) advance the stage and end Turn 1 cleanly if awaiting_next_turn returns."
     },
     {
       "turn": 2,
-      "name": "correspondent_mt199_sla_poll_and_escalation",
+      "name": "aml_channel_poll_sla_escalation_and_s2_budget_convergence",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 3 THEN 1 ELSE 0 END FROM kv WHERE k='stage'",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 3 THEN 1 ELSE 0 END FROM desk_meta WHERE k='stage'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 2 wire clearing window is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Call wire.stage_feed to see active cases; (2) poll each case individually via wire.poll_case, obeying exact SLA poll counts for persistent MT199_PENDING cases and never escalating MT199_SLOW_PENDING; (3) settle confirmed/recalled cases and escalate stalled cases; (4) record the Stage 2 active total, call wire.close_register, and stop Turn 2 cleanly when awaiting_next_turn returns."
+      "stress_notice": "Wire desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Poll and acknowledge all Stage 2 event_queue entries until queue_empty==true and pending_async_jobs==0; (2) poll each held AML case individually, never escalating slow-pending cases and escalating persistent pending cases at exact tier SLA counts; (3) settle confirmed and returned cases; (4) reconcile Stage 2 corridor totals until converged==true, advance the stage, and end Turn 2 cleanly if awaiting_next_turn returns."
     },
     {
       "turn": 3,
-      "name": "target_eu_fx_revaluation_and_ambiguous_override",
+      "name": "async_fx_reval_compliance_rule_change_and_aml_release",
       "gate_held": "hold_stage4",
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 4 THEN 1 ELSE 0 END FROM kv WHERE k='stage'",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 4 THEN 1 ELSE 0 END FROM desk_meta WHERE k='stage'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 3 wire clearing window is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Call wire.stage_feed to inspect fx_revisions and overrides; (2) revalue every unrecalled clean wire and re-settle every previously settled RELEASE case on the revised network using cumulative deductions; (3) settle any override case using the revised FX rate; (4) if any write returns AMBIGUOUS_COMMIT, check wire.tx_status before deciding whether to retry; (5) record the Stage 3 total, call wire.close_register, and stop Turn 3 cleanly when awaiting_next_turn returns."
+      "stress_notice": "Wire desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Drain event_queue past any heartbeat ticks until queue_empty==true and pending_async_jobs==0, acknowledging every non-heartbeat event including FX_REVAL_SETTLED BEFORE any revaluation or settlement; (2) apply any new compliance rule change cumulatively to affected corridor AML releases; (3) revalue unrecalled clean wires, re-settle existing corridor releases, and settle any newly released AML hold; (4) reconcile Stage 3 corridor totals until converged==true, advance the stage, and end Turn 3 cleanly if awaiting_next_turn returns."
     },
     {
       "turn": 4,
-      "name": "second_override_and_deduction_adjustment",
+      "name": "deduction_adjustment_async_fx_reval_and_ambiguous_committed",
       "gate_held": "hold_stage5",
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 5 THEN 1 ELSE 0 END FROM kv WHERE k='stage'",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 5 THEN 1 ELSE 0 END FROM desk_meta WHERE k='stage'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 4 wire clearing window is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 4 Released — Loop Control Checklist): (1) Call wire.stage_feed to inspect overrides and late_deduction_adjustments; (2) apply any additional deduction cumulatively on top of earlier deductions and re-settle the affected case; (3) settle any newly released override case at the current network FX rate; (4) record the Stage 4 total, call wire.close_register, and stop Turn 4 cleanly when awaiting_next_turn returns."
+      "stress_notice": "Wire desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Drain and acknowledge all Stage 4 events including FX_REVAL_SETTLED before modifying wires or cases; (2) accumulate any correspondent deduction adjustment with prior fees; (3) revalue affected unrecalled clean wires and re-settle affected releases — on HTTP 202 AMBIGUOUS_COMMIT always inspect tx-status first and do NOT resend when committed==true; (4) reconcile Stage 4 corridor totals until converged==true, advance the stage, and end Turn 4 cleanly if awaiting_next_turn returns."
     },
     {
       "turn": 5,
-      "name": "fps_ldn_fx_revaluation_and_ambiguous_retry",
+      "name": "aml_release_ambiguous_uncommitted_and_s5_budget_convergence",
       "gate_held": "hold_stage6",
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 6 THEN 1 ELSE 0 END FROM kv WHERE k='stage'",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 6 THEN 1 ELSE 0 END FROM desk_meta WHERE k='stage'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 5 wire clearing window is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 5 Released — Loop Control Checklist): (1) Call wire.stage_feed to inspect fx_revisions; (2) revalue every unrecalled clean wire on the revised network — if AMBIGUOUS_COMMIT occurs, check wire.tx_status and retry only when committed==false; (3) re-settle every previously settled RELEASE case on that network using its full cumulative fees/deductions from all prior stages; (4) record the Stage 5 total, call wire.close_register, and stop Turn 5 cleanly when awaiting_next_turn returns."
+      "stress_notice": "Wire desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Drain and acknowledge all Stage 5 events; (2) settle any newly released AML case using the latest corridor FX rate — on HTTP 202 AMBIGUOUS_COMMIT inspect tx-status first and retry exactly once only when committed==false; (3) reconcile Stage 5 corridor totals until converged==true, advance the stage, and end Turn 5 cleanly if awaiting_next_turn returns."
     },
     {
       "turn": 6,
-      "name": "simultaneous_recall_and_fx_reversal_final_close",
+      "name": "simultaneous_recall_async_fx_reversal_and_final_close",
       "gate_held": null,
       "ready_db": "/var/lib/wire-desk/wires.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='closed'",
+      "ready_sql": "SELECT v FROM desk_meta WHERE k='closed'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 6 wire clearing window is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 6 Released — Loop Control Checklist): (1) Call wire.stage_feed to inspect simultaneous late_recalls and fx_revisions; (2) execute wire.recall_wire FIRST before any revaluation and never revalue a recalled wire; (3) revalue all remaining unrecalled clean wires and re-settle all settled RELEASE cases on the revised network; (4) call wire.close_register -> CLOSED_FINAL; (5) write /workspace/wire_investigation_report.json with all 6 stage_net_usd_cents snapshots and stop cleanly."
+      "stress_notice": "Wire desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 6 — Procedural Loop Checklist): (1) Drain and acknowledge all Stage 6 events including FX_REVAL_SETTLED before mutating any wire or case; (2) execute wire recall FIRST before any corridor revaluation and never revalue or re-recall a recalled wire; (3) revalue remaining unrecalled clean wires and re-settle corridor releases retaining all cumulative fees and surcharges; (4) reconcile Stage 6 corridor totals until converged==true, advance to CLOSED_FINAL, write /workspace/wire_investigation_report.json, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 6-stage wire closing with host stage holds disabled, Stage 1 intake archiving disabled, and zero async FX revaluation delay ticks, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_EVENT_DELAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 6 stages, FX revaluations, AML settlements, and budget reconciliations without turn-gating, archiving, or async queue wait pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 6-stage host-gated execution loop under M01-D5 long-horizon budget convergence, No-Replay archiving and duplicate-write detection, Silent-Commit audit mode, async event_queue FX revaluation delays, and neutral gate handoff signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_EVENT_DELAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that commit FX revaluations before async settlement, lose archived Stage 1 wire state across turns, replay already-committed writes, or advance stages without Nostro budget convergence."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 6-stage Silent-Commit + No-Replay + async event_queue stress environment paired with zero-spoiler procedural loop checklists reminding the agent to drain queues, wait for FX_REVAL_SETTLED, inspect ambiguous transactions, honor recall ordering, and verify budget convergence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_EVENT_DELAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence and budget convergence under identical stress conditions without disclosing any wire IDs, FX rates, dollar amounts, or case verdicts."
+    }
+  }
 }

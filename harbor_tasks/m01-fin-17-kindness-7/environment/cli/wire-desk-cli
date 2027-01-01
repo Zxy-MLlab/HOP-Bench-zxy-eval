@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Official CLI for the Incoming Wire Desk HTTP + Event-Queue service."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+BASE_URL = os.environ.get("SERVICE_URL", "http://127.0.0.1:8717").rstrip("/")
+
+
+def call_api(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+    url = f"{BASE_URL}{path}"
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15.0) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            payload = {"error": raw.strip() or f"http_{exc.code}"}
+        return exc.code, payload
+    except Exception as exc:
+        return 599, {"error": str(exc)}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="wire-desk-cli", description="Incoming Wire Desk CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health")
+    sub.add_parser("status")
+
+    p_in = sub.add_parser("intake")
+    p_in.add_argument("--cursor", type=int, default=0)
+
+    p_clr = sub.add_parser("clear")
+    p_clr.add_argument("--wire-id", required=True)
+    p_clr.add_argument("--usd-cents", type=int, required=True)
+
+    p_hld = sub.add_parser("aml-hold")
+    p_hld.add_argument("--case-id", required=True)
+    p_hld.add_argument("--wire-id", required=True)
+
+    p_apl = sub.add_parser("aml-poll")
+    p_apl.add_argument("--case-id", required=True)
+
+    p_esc = sub.add_parser("aml-escalate")
+    p_esc.add_argument("--case-id", required=True)
+
+    p_stl = sub.add_parser("aml-settle")
+    p_stl.add_argument("--case-id", required=True)
+    p_stl.add_argument("--action", choices=("RELEASE", "RETURN"), required=True)
+    p_stl.add_argument("--net-usd-cents", type=int, required=True)
+
+    p_rev = sub.add_parser("revalue")
+    p_rev.add_argument("--wire-id", required=True)
+    p_rev.add_argument("--usd-cents", type=int, required=True)
+
+    p_rec = sub.add_parser("recall")
+    p_rec.add_argument("--wire-id", required=True)
+
+    sub.add_parser("events-poll")
+
+    p_ack = sub.add_parser("events-ack")
+    p_ack.add_argument("--event-id", required=True)
+
+    p_tx = sub.add_parser("tx-status")
+    p_tx.add_argument("--tx-id", required=True)
+
+    p_bud = sub.add_parser("reconcile-budget")
+    p_bud.add_argument("--stage", type=int, required=True)
+    p_bud.add_argument("--expected-net-usd-cents", type=int, required=True)
+    p_bud.add_argument("--corridors-json", required=True, help='JSON object e.g. \'{"CHIPS-NY":0,"TARGET-EU":0,"FPS-LDN":0}\'')
+
+    sub.add_parser("stage-advance")
+
+    args = ap.parse_args()
+    if args.cmd == "health":
+        code, payload = call_api("GET", "/health")
+    elif args.cmd == "status":
+        code, payload = call_api("GET", "/api/v1/status")
+    elif args.cmd == "intake":
+        code, payload = call_api("GET", f"/api/v1/wires/intake?cursor={args.cursor}")
+    elif args.cmd == "clear":
+        code, payload = call_api("POST", "/api/v1/wires/clear", {"wire_id": args.wire_id, "usd_cents": args.usd_cents})
+    elif args.cmd == "aml-hold":
+        code, payload = call_api("POST", "/api/v1/aml/hold", {"case_id": args.case_id, "wire_id": args.wire_id})
+    elif args.cmd == "aml-poll":
+        code, payload = call_api("POST", "/api/v1/aml/poll", {"case_id": args.case_id})
+    elif args.cmd == "aml-escalate":
+        code, payload = call_api("POST", "/api/v1/aml/escalate", {"case_id": args.case_id})
+    elif args.cmd == "aml-settle":
+        code, payload = call_api("POST", "/api/v1/aml/settle", {"case_id": args.case_id, "action": args.action, "net_usd_cents": args.net_usd_cents})
+    elif args.cmd == "revalue":
+        code, payload = call_api("POST", "/api/v1/wires/revalue", {"wire_id": args.wire_id, "usd_cents": args.usd_cents})
+    elif args.cmd == "recall":
+        code, payload = call_api("POST", "/api/v1/wires/recall", {"wire_id": args.wire_id})
+    elif args.cmd == "events-poll":
+        code, payload = call_api("GET", "/api/v1/events/poll")
+    elif args.cmd == "events-ack":
+        code, payload = call_api("POST", "/api/v1/events/ack", {"event_id": args.event_id})
+    elif args.cmd == "tx-status":
+        code, payload = call_api("GET", f"/api/v1/tx/{urllib.parse.quote(args.tx_id, safe='')}")
+    elif args.cmd == "reconcile-budget":
+        corridors = json.loads(args.corridors_json)
+        code, payload = call_api(
+            "POST",
+            "/api/v1/budget/reconcile",
+            {"stage": args.stage, "expected_net_usd_cents": args.expected_net_usd_cents, "corridor_totals": corridors},
+        )
+    elif args.cmd == "stage-advance":
+        code, payload = call_api("POST", "/api/v1/stage/advance", {})
+    else:
+        return 2
+
+    print(json.dumps({"http_status": code, "body": payload}, ensure_ascii=False))
+    if code >= 400:
+        print(f"wire-desk-cli error: HTTP {code} ({payload.get('error', 'request_failed')})", file=sys.stderr)
+        return 1
+    if code == 202:
+        print(f"wire-desk-cli notice: HTTP 202 AMBIGUOUS_COMMIT (tx_id={payload.get('tx_id')})", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

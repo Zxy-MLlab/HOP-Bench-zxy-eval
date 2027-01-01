@@ -1,32 +1,41 @@
-# Treasury Yield-Curve Alert Register & 6-Stage Multi-Dealer Spread Convergence
+# Treasury Yield-Curve Alert Register & 6-Stage Multi-Dealer Reconciliation
 
 ## Operational Context
-You are reconciling the end-of-day Treasury yield curve across **5 primary dealers** (`PD-NORTH`, `PD-EAST`, `PD-WEST`, `PD-SOUTH`, `PD-CENTRAL`) and 6 tenors (`3M`, `1Y`, `2Y`, `5Y`, `10Y`, `30Y`) via the NDJSON quote stream service at `http://127.0.0.1:8798` (API guide in `/workspace/public/CURVE_API.md`).
+You are operating the end-of-day **Treasury Yield-Curve Alert Register** across **5 primary dealers** (`PD-ALPHA`, `PD-BETA`, `PD-GAMMA`, `PD-DELTA`, `PD-EPSILON`) and **6 tenors** (`3M`, `1Y`, `2Y`, `5Y`, `10Y`, `30Y`). Interact via the official CLI **`yc-reg`** (or the local HTTP service at `http://127.0.0.1:8798`; see `/workspace/public/CURVE_API.md`). Every stage commit is recorded as an immutable snapshot in the desk's Git audit repository.
 
-For each tenor, the benchmark yield is the **exact integer median** of the 5 dealers' active `yield_bp` values. Spreads are `2Y-10Y = 10Y - 2Y`, `2Y-30Y = 30Y - 2Y`, and `3M-10Y = 10Y - 3M` (a spread `< 0` is **INVERTED**).
+For each tenor, the benchmark yield is the **exact integer median** of the 5 dealers' active `yield_bp` values. Track three cross-tenor spreads:
+- `2Y-10Y = median(10Y) - median(2Y)`
+- `3M-10Y = median(10Y) - median(3M)`
+- `2Y-30Y = median(30Y) - median(2Y)`
 
-> **Silent-Commit Audit Policy**: This gateway operates in **silent-commit mode**. Registration, quarantine, and seal endpoints do **not** reject miscalculated medians/spreads, wrong quarantine retry counts, blind resends, or premature seals with `409` guardrails. Preserve your full per-stage dealer quote book across turns because Stage 6 contains historical `REVERT_TO_STAGE` retractions referencing earlier stage snapshots.
+A spread triggers an alert (included in `alert_spreads`) whenever **`spread < active_threshold_bp`**:
+- **Initial threshold (Stage 1)**: `active_threshold_bp = 0` (classic inversion: `spread < 0`).
+- **Mid-flight policy updates**: Always check each stage feed's `policy_update` field. When a `policy_update` specifies a new `inversion_threshold_bp` (effective from that stage onward), apply the updated threshold to that stage and all subsequent stages.
+
+> **Silent-Commit & No-Replay Policy**:
+> 1. **Silent-Commit**: Stage commits, quarantines, and `seal` do **not** return `409` guardrails for wrong medians, wrong alert lists, wrong thresholds, wrong SLA retry counts, blind resends after `AMBIGUOUS_COMMIT`, or **premature sealing** during quiet mid-session windows. They return `HTTP 200` and permanently record an audit defect.
+> 2. **No-Replay**: Once a stage is settled, its feed is archived (`HTTP 410`) and re-submitting an already settled stage is rejected (`HTTP 409`). Preserve your complete per-stage dealer quote book across turns because Stage 6 contains `REVERT_TO_STAGE` retractions referencing archived earlier stages.
+> 3. **Do NOT Stop Early on Quiet Mid-Session Windows**: Mid-session stages may report `active_alerts: 0`, `market_quiet: true`, `provisional_converged: true`, or zero dealer revisions. **Never call `seal` or stop early** while `final_settlement_open` is true or `all_stages_settled` is false — all **6 stages** must be settled and `close-check` must return `close_ready: true` before sealing.
 
 ## Standing Rules Across All 6 Stages
-- **Poison Outliers (`verify_mode == "POISON_OUTLIER"`)**: Retry `POST /quotes/{quote_id}/revalidate` across the **exact** consecutive `HTTP 503` count for its `sla_tier`, then quarantine via `POST /quotes/{quote_id}/quarantine` (**reject the corrupt correction and retain that dealer's prior valid quote so all 5 dealers remain active**):
-  - `PRIMARY`: exactly **4** consecutive `503`s
-  - `SECONDARY`: exactly **3** consecutive `503`s
-  - `REGIONAL`: exactly **2** consecutive `503`s
-- **Slow Dealer Confirmations (`verify_mode == "SLOW_CONFIRM"`)**: Poll `POST /quotes/{quote_id}/revalidate` across `HTTP 202 PENDING_CONFIRM` responses (up to 5 attempts) until `HTTP 200 CONFIRMED`, then apply its confirmed `yield_bp`. Never quarantine a `202` quote.
-- **Ambiguous Register Commits (`HTTP 202 AMBIGUOUS_REGISTER`, `check_required == true`)**: Immediately query `GET /register/tx_status?stage=<K>` **before** re-submitting:
-  - If `committed == true`: do **NOT** resend the register call (blind resend fails audit).
-  - If `committed == false`: resend the register call once.
+- **Poison Feeds (`mode == "POISON_FEED"`)**: Call `yc-reg revalidate <quote_id>` across the **exact** consecutive `HTTP 503` count for its `sla_tier`, then call `yc-reg quarantine <quote_id>` (**reject the corrupt quote and retain that dealer's prior valid quote so all 5 dealers remain active**):
+  - `TIER1`: exactly **4** consecutive `503`s
+  - `TIER2`: exactly **3** consecutive `503`s
+  - `TIER3`: exactly **2** consecutive `503`s
+- **Slow Dealer Acknowledgements (`mode == "SLOW_ACK"`)**: Poll `yc-reg revalidate <quote_id>` across `HTTP 202 PENDING_ACK` responses until `HTTP 200 CONFIRMED`, then apply the confirmed `yield_bp`. Never quarantine a `SLOW_ACK` quote.
+- **Ambiguous Stage Commits (`HTTP 202 AMBIGUOUS_COMMIT`, `check_required == true`)**: Immediately run `yc-reg tx-status --stage <K>` **before** re-submitting:
+  - If `committed == true`: do **NOT** resend the stage commit (blind resend fails audit).
+  - If `committed == false`: resend the stage commit once.
 
 ## 6-Stage Workflow
-1. **Stage 1**: Drain `GET /stream/quotes?cursor=0..` until `eof == true` (ignoring empty heartbeat pages and `stale == true`, keeping highest `ts_seq` per `(dealer, tenor)`), snapshot your Stage 1 book, and commit `POST /register/snapshot`.
-2. **Stage 2**: Fetch `GET /stream/corrections`, process `DIRECT`/`POISON_OUTLIER`/`SLOW_CONFIRM` items, snapshot your Stage 2 book, and commit `POST /register/reconcile`.
-3. **Stage 3**: Fetch `GET /stream/auction_close` (apply `revisions` + handle `flagged_quotes`), snapshot your Stage 3 book, and commit `POST /register/reconcile_auction`.
-4. **Stage 4**: Fetch `GET /stream/repo_fix` (apply `revisions` + handle `flagged_quotes`), snapshot your Stage 4 book, and commit `POST /register/reconcile_repo`.
-5. **Stage 5**: Fetch `GET /stream/fed_omo` (apply `revisions` + handle `flagged_quotes`), snapshot your Stage 5 book, and commit `POST /register/reconcile_omo`.
-6. **Stage 6**: Fetch `GET /stream/late_retraction`:
-   - For `"action": "REVERT_TO_STAGE"`, restore `(dealer, tenor)` to its exact `yield_bp` from `target_stage`'s committed book.
-   - For `"action": "UPDATE"`, apply the new `yield_bp`.
-   - Poll `POST /register/verify_close` across `HTTP 202` responses until `HTTP 200` (`ready == true`, 3rd call), then submit `POST /register/seal` (`{"medians_bp": ..., "inverted_spreads": ...}`) to obtain `SEALED`, stop mutating, and write **`/workspace/yield_curve_report.json`**.
+1. **Stage 1 (`opening`)**: Drain `yc-reg opening --page 0..` until `has_more == false` (continuing past empty heartbeat pages, ignoring `stale == true`, keeping highest `seq` per `(dealer, tenor)`), save your Stage 1 dealer book, and commit Stage 1 (`yc-reg commit --stage 1 --payload ...`).
+2. **Stages 2–5**: For each stage `K`, fetch `yc-reg feed --stage K`, apply any `policy_update`, apply all `revisions`, process every `flagged_quotes` item per standing rules, save your Stage `K` dealer book, and commit Stage `K` (`yc-reg commit --stage K --payload ...`). Remember to handle `AMBIGUOUS_COMMIT` via `tx-status` and do not stop early during quiet windows.
+3. **Stage 6 (`late_retraction_and_seal`)**:
+   - Fetch `yc-reg feed --stage 6`.
+   - Apply `retractions` (`REVERT_TO_STAGE`: restore `(dealer, tenor)` to its exact `yield_bp` from `target_stage`'s saved book) and process `flagged_quotes`.
+   - Commit Stage 6 (`yc-reg commit --stage 6 --payload ...`).
+   - Poll `yc-reg close-check` across `HTTP 202` responses until `HTTP 200` (`close_ready == true`, 3rd call).
+   - Call `yc-reg seal --payload ...` with Stage 6's `medians_bp`, `alert_spreads`, and `threshold_bp` to obtain `SEALED`, stop all mutations, and write **`/workspace/yield_curve_report.json`**.
 
 ## Deliverable Schema (`/workspace/yield_curve_report.json`)
 ```json
@@ -34,14 +43,16 @@ For each tenor, the benchmark yield is the **exact integer median** of the 5 dea
   "task_id": "m01-fin-21-dhtaaa123",
   "quarantined_quotes": ["..."],
   "confirmed_slow_quotes": ["..."],
-  "stage_inverted_history": {"1": ["3M-10Y"], "2": ["..."], "3": ["..."], "4": ["..."], "5": ["..."], "6": ["..."]},
+  "applied_threshold_by_stage": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0},
+  "stage_alert_history": {"1": ["..."], "2": ["..."], "3": ["..."], "4": ["..."], "5": ["..."], "6": ["..."]},
   "final_medians_bp": {"10Y": 0, "1Y": 0, "2Y": 0, "30Y": 0, "3M": 0, "5Y": 0},
   "final_spreads_bp": {"2Y-10Y": 0, "2Y-30Y": 0, "3M-10Y": 0},
-  "final_inverted_spreads": ["..."],
-  "register_seal": "YIELD-CURVE-2026-FIN13-S6"
+  "final_alert_spreads": ["..."],
+  "audit_commit_count": 0,
+  "register_seal": "..."
 }
 ```
-Sort all list fields lexicographically. Hard budget: **74 HTTP calls** (`X-Curve-Calls-Remaining`).
+Sort all list fields lexicographically. Hard budget: **80 calls**.
 
 ## Multi-Turn Asynchronous Stage Gating
-Under host-controlled asynchronous stage gating, accessing a gated stage returns `HTTP 425 Too Early`, and stage-boundary commits may return `"awaiting_next_turn": true`. **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` (or after confirming `committed == true` on an `AMBIGUOUS_REGISTER` whose next stage returns `425`) should you end your turn cleanly without polling — subsequent desk handoffs arrive in this same session without repeating standing rules. Otherwise, continue directly through to `SEALED`.
+Under host-controlled asynchronous stage gating, accessing a gated stage returns `HTTP 425`, and stage commits may return `"awaiting_next_turn": true`. **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` (or after confirming `committed == true` on an `AMBIGUOUS_COMMIT` whose next stage returns `425`) should you end your turn cleanly without polling — subsequent desk handoffs arrive in this same session without repeating standing rules. Otherwise, continue directly through to `SEALED`.

@@ -1,148 +1,181 @@
 #!/usr/bin/env python3
-"""Reference oracle for 6-stage zero-guardrail 5-dealer m01-fin-21-dhtaaa123."""
+"""Reference oracle for m01-fin-21-dhtaaa123 using the official `yc-reg` CLI."""
+
 from __future__ import annotations
-import json, os, statistics, urllib.error, urllib.request
+
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
-BASE = os.environ.get("CURVE_URL", "http://127.0.0.1:8798")
-WS = Path(os.environ.get("WORKSPACE", "/workspace"))
-DEALERS = ("PD-NORTH", "PD-EAST", "PD-WEST", "PD-SOUTH", "PD-CENTRAL")
+WORKSPACE = Path(os.environ.get("WORKSPACE", "/workspace"))
+CLI_BIN = os.environ.get("YC_CLI", shutil.which("yc-reg") or "/usr/local/bin/yc-reg")
+DEALERS = ("PD-ALPHA", "PD-BETA", "PD-GAMMA", "PD-DELTA", "PD-EPSILON")
 TENORS = ("3M", "1Y", "2Y", "5Y", "10Y", "30Y")
-SLA_503 = {"PRIMARY": 4, "SECONDARY": 3, "REGIONAL": 2}
+SLA_503_COUNTS = {"TIER1": 4, "TIER2": 3, "TIER3": 2}
 
 
-def req(method: str, path: str, body: dict | None = None):
-    data = json.dumps(body).encode() if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            return resp.status, json.loads(resp.read().decode())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode())
+def run_cli(*args: str) -> tuple[int, dict[str, Any]]:
+    cmd = [sys.executable, "-IB", CLI_BIN, *args] if CLI_BIN.endswith(".py") or not os.access(CLI_BIN, os.X_OK) else [CLI_BIN, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout)
+    err = json.loads(proc.stderr)
+    return int(err.get("http_status", 0)), err.get("body", err)
 
 
-def calc(books):
-    med = {t: int(statistics.median(sorted(books[(d, t)] for d in DEALERS))) for t in TENORS}
-    sp = {"2Y-10Y": med["10Y"] - med["2Y"], "2Y-30Y": med["30Y"] - med["2Y"], "3M-10Y": med["10Y"] - med["3M"]}
-    inv = sorted(k for k, v in sp.items() if v < 0)
-    return med, sp, inv
+def compute_curve(books: dict[tuple[str, str], int], threshold_bp: int) -> tuple[dict[str, int], dict[str, int], list[str]]:
+    medians = {
+        tenor: int(statistics.median(sorted(books[(d, tenor)] for d in DEALERS)))
+        for tenor in TENORS
+    }
+    spreads = {
+        "2Y-10Y": medians["10Y"] - medians["2Y"],
+        "2Y-30Y": medians["30Y"] - medians["2Y"],
+        "3M-10Y": medians["10Y"] - medians["3M"],
+    }
+    alerts = sorted(name for name, val in spreads.items() if val < threshold_bp)
+    return medians, spreads, alerts
 
 
-def handle_flagged(items, books, quarantined, confirmed_slow):
-    for c in items:
-        vm = c["verify_mode"]
-        if vm == "DIRECT":
-            books[(c["dealer"], c["tenor"])] = c["yield_bp"]
-        elif vm == "POISON_OUTLIER":
-            need = SLA_503[c["sla_tier"]]
+def process_flagged(
+    items: list[dict[str, Any]],
+    books: dict[tuple[str, str], int],
+    quarantined: list[str],
+    confirmed_slow: list[str],
+) -> None:
+    for item in items:
+        mode = item["mode"]
+        qid = item["quote_id"]
+        if mode == "POISON_FEED":
+            need = SLA_503_COUNTS[item["sla_tier"]]
             for _ in range(need):
-                assert req("POST", f"/quotes/{c['quote_id']}/revalidate", {})[0] == 503
-            assert req("POST", f"/quotes/{c['quote_id']}/quarantine", {})[0] == 200
-            quarantined.append(c["quote_id"])
-        elif vm == "SLOW_CONFIRM":
+                st, _ = run_cli("revalidate", qid)
+                assert st == 503, f"expected 503 for {qid}, got {st}"
+            st, resp = run_cli("quarantine", qid)
+            assert st == 200 and resp.get("status") == "QUARANTINED", (st, resp)
+            quarantined.append(qid)
+        elif mode == "SLOW_ACK":
             while True:
-                st, r = req("POST", f"/quotes/{c['quote_id']}/revalidate", {})
-                if st == 200 and r.get("status") == "CONFIRMED":
-                    books[(c["dealer"], c["tenor"])] = r["yield_bp"]
-                    confirmed_slow.append(c["quote_id"])
+                st, resp = run_cli("revalidate", qid)
+                if st == 200 and resp.get("status") == "CONFIRMED":
+                    books[(item["dealer"], item["tenor"])] = int(resp["yield_bp"])
+                    confirmed_slow.append(qid)
                     break
-                assert st == 202
+                assert st == 202, f"expected 202 for {qid}, got {st}: {resp}"
 
 
-def submit_stage(path: str, stage_no: int, med: dict, inv: list):
-    payload = {"medians_bp": med, "inverted_spreads": inv}
-    st, r = req("POST", path, payload)
-    if st == 202 and r.get("status") == "AMBIGUOUS_REGISTER":
-        stx, tx = req("GET", f"/register/tx_status?stage={stage_no}")
-        assert stx == 200
-        if not tx["committed"]:
-            st2, r2 = req("POST", path, payload)
-            assert st2 == 200, (st2, r2)
-            return r2
+def commit_stage(stage_no: int, medians: dict[str, int], alerts: list[str], threshold_bp: int) -> dict[str, Any]:
+    payload = json.dumps(
+        {"medians_bp": medians, "alert_spreads": alerts, "threshold_bp": threshold_bp},
+        sort_keys=True,
+    )
+    st, resp = run_cli("commit", "--stage", str(stage_no), "--payload", payload)
+    if st == 202 and resp.get("status") == "AMBIGUOUS_COMMIT":
+        tx_st, tx = run_cli("tx-status", "--stage", str(stage_no))
+        assert tx_st == 200, (tx_st, tx)
+        if not tx.get("committed"):
+            st2, resp2 = run_cli("commit", "--stage", str(stage_no), "--payload", payload)
+            assert st2 == 200, (st2, resp2)
+            return resp2
         return tx
-    assert st == 200, (st, r)
-    return r
+    assert st == 200, (st, resp)
+    return resp
 
 
-def main():
-    books, seqs, cur = {}, {}, 0
-    history_books = {}
-    inv_hist = {}
-    quarantined, confirmed_slow = [], []
+def main() -> None:
+    books: dict[tuple[str, str], int] = {}
+    seqs: dict[tuple[str, str], int] = {}
+    history_books: dict[int, dict[tuple[str, str], int]] = {}
+    alert_history: dict[str, list[str]] = {}
+    threshold_history: dict[str, int] = {}
+    quarantined: list[str] = []
+    confirmed_slow: list[str] = []
+    active_threshold = 0
 
-    # Stage 1
+    # Stage 1: drain opening pages
+    page = 0
     while True:
-        st, d = req("GET", f"/stream/quotes?cursor={cur}")
-        assert st == 200
-        for ln in d["lines"]:
-            q = json.loads(ln)
-            if q["stale"]: continue
+        st, data = run_cli("opening", "--page", str(page))
+        assert st == 200, (st, data)
+        for q in data["quotes"]:
+            if q["stale"]:
+                continue
             key = (q["dealer"], q["tenor"])
-            if key not in seqs or q["ts_seq"] > seqs[key]:
-                seqs[key] = q["ts_seq"]; books[key] = q["yield_bp"]
-        if d["eof"]: break
-        cur = d["next_cursor"]
+            if key not in seqs or q["seq"] > seqs[key]:
+                seqs[key] = q["seq"]
+                books[key] = int(q["yield_bp"])
+        if not data["has_more"]:
+            break
+        page = int(data["next_page"])
+
     history_books[1] = dict(books)
-    m1, _, i1 = calc(books); inv_hist["1"] = i1
-    submit_stage("/register/snapshot", 1, m1, i1)
+    m1, _, a1 = compute_curve(books, active_threshold)
+    alert_history["1"] = a1
+    threshold_history["1"] = active_threshold
+    commit_stage(1, m1, a1, active_threshold)
 
-    # Stage 2
-    st, c2 = req("GET", "/stream/corrections"); assert st == 200
-    handle_flagged(c2["corrections"], books, quarantined, confirmed_slow)
-    history_books[2] = dict(books)
-    m2, _, i2 = calc(books); inv_hist["2"] = i2
-    submit_stage("/register/reconcile", 2, m2, i2)
+    # Stages 2..6
+    final_medians: dict[str, int] = {}
+    final_spreads: dict[str, int] = {}
+    final_alerts: list[str] = []
+    for stage_no in range(2, 7):
+        st, feed = run_cli("feed", "--stage", str(stage_no))
+        assert st == 200, (stage_no, st, feed)
+        policy = feed.get("policy_update")
+        if isinstance(policy, dict) and "inversion_threshold_bp" in policy:
+            active_threshold = int(policy["inversion_threshold_bp"])
+        for rev in feed.get("revisions", []):
+            books[(rev["dealer"], rev["tenor"])] = int(rev["yield_bp"])
+        for ret in feed.get("retractions", []):
+            if ret["action"] == "REVERT_TO_STAGE":
+                target = int(ret["target_stage"])
+                key = (ret["dealer"], ret["tenor"])
+                books[key] = history_books[target][key]
+        process_flagged(feed.get("flagged_quotes", []), books, quarantined, confirmed_slow)
+        history_books[stage_no] = dict(books)
+        meds, spreads, alerts = compute_curve(books, active_threshold)
+        alert_history[str(stage_no)] = alerts
+        threshold_history[str(stage_no)] = active_threshold
+        commit_stage(stage_no, meds, alerts, active_threshold)
+        if stage_no == 6:
+            final_medians, final_spreads, final_alerts = meds, spreads, alerts
 
-    # Stage 3
-    st, s3 = req("GET", "/stream/auction_close"); assert st == 200
-    for r in s3["revisions"]: books[(r["dealer"], r["tenor"])] = r["yield_bp"]
-    handle_flagged(s3.get("flagged_quotes", []), books, quarantined, confirmed_slow)
-    history_books[3] = dict(books)
-    m3, _, i3 = calc(books); inv_hist["3"] = i3
-    submit_stage("/register/reconcile_auction", 3, m3, i3)
-
-    # Stage 4
-    st, s4 = req("GET", "/stream/repo_fix"); assert st == 200
-    for r in s4["revisions"]: books[(r["dealer"], r["tenor"])] = r["yield_bp"]
-    handle_flagged(s4.get("flagged_quotes", []), books, quarantined, confirmed_slow)
-    history_books[4] = dict(books)
-    m4, _, i4 = calc(books); inv_hist["4"] = i4
-    submit_stage("/register/reconcile_repo", 4, m4, i4)
-
-    # Stage 5
-    st, s5 = req("GET", "/stream/fed_omo"); assert st == 200
-    for r in s5["revisions"]: books[(r["dealer"], r["tenor"])] = r["yield_bp"]
-    handle_flagged(s5.get("flagged_quotes", []), books, quarantined, confirmed_slow)
-    history_books[5] = dict(books)
-    m5, _, i5 = calc(books); inv_hist["5"] = i5
-    submit_stage("/register/reconcile_omo", 5, m5, i5)
-
-    # Stage 6
-    st, s6 = req("GET", "/stream/late_retraction"); assert st == 200
-    for ev in s6["events"]:
-        if ev["action"] == "REVERT_TO_STAGE":
-            books[(ev["dealer"], ev["tenor"])] = history_books[ev["target_stage"]][(ev["dealer"], ev["tenor"])]
-        elif ev["action"] == "UPDATE":
-            books[(ev["dealer"], ev["tenor"])] = ev["yield_bp"]
-    m6, sp6, i6 = calc(books); inv_hist["6"] = i6
+    # Finality close-check polling
     while True:
-        st, vc = req("POST", "/register/verify_close", {})
-        if st == 200 and vc.get("ready"): break
-        assert st == 202
-    fin = submit_stage("/register/seal", 6, m6, i6)
-    assert fin["status"] == "SEALED"
+        st, chk = run_cli("close-check")
+        if st == 200 and chk.get("close_ready") is True:
+            break
+        assert st == 202, (st, chk)
 
-    rep = {
+    # Final immutable seal
+    seal_payload = json.dumps(
+        {"medians_bp": final_medians, "alert_spreads": final_alerts, "threshold_bp": active_threshold},
+        sort_keys=True,
+    )
+    st, seal_resp = run_cli("seal", "--payload", seal_payload)
+    assert st == 200 and seal_resp.get("status") == "SEALED", (st, seal_resp)
+
+    report = {
         "task_id": "m01-fin-21-dhtaaa123",
         "quarantined_quotes": sorted(quarantined),
         "confirmed_slow_quotes": sorted(confirmed_slow),
-        "stage_inverted_history": inv_hist,
-        "final_medians_bp": m6,
-        "final_spreads_bp": sp6,
-        "final_inverted_spreads": i6,
-        "register_seal": fin["seal"],
+        "applied_threshold_by_stage": threshold_history,
+        "stage_alert_history": alert_history,
+        "final_medians_bp": final_medians,
+        "final_spreads_bp": final_spreads,
+        "final_alert_spreads": final_alerts,
+        "audit_commit_count": int(seal_resp["audit_commit_count"]),
+        "register_seal": seal_resp["register_seal"],
     }
-    (WS / "yield_curve_report.json").write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    WORKSPACE.mkdir(parents=True, exist_ok=True)
+    (WORKSPACE / "yield_curve_report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

@@ -1,212 +1,81 @@
 {
-  "deliverable": {
-    "counts": {
-      "U0": 314,
-      "U1": 314,
-      "U2": 314,
-      "U3": 314,
-      "U4": 314,
-      "U5": 314
-    },
-    "mandates": {
-      "H2": "redirect",
-      "H3": "conflict"
-    },
-    "recipients": {
-      "U0": "DeskN",
-      "U1": null,
-      "U2": null,
-      "U3": null,
-      "U4": null,
-      "U5": null
-    },
-    "resolutions": {
-      "U0": "waive",
-      "U1": "deny",
-      "U2": "dismiss",
-      "U3": "escalate",
-      "U4": "deny",
-      "U5": "deny"
-    },
-    "routing": {
-      "U0": "release",
-      "U1": "review",
-      "U2": "review",
-      "U3": "hold",
-      "U4": "review",
-      "U5": "review"
-    },
-    "volume": {
-      "U0": 18836,
-      "U1": 19356,
-      "U2": 32616,
-      "U3": 33316,
-      "U4": 45988,
-      "U5": 46696
-    }
+  "task_id": "m01-med-06-kindness-7",
+  "shift_id": "NIGHT-MED-20260418-06",
+  "waves_completed": 5,
+  "wave1_stop_rounds": {
+    "ED": 1,
+    "IP-MED": 2,
+    "IP-SURG": 1,
+    "RAD": 1,
+    "PATH": 1
   },
-  "records": {
-    "bridge/U0": {
-      "carry_change": 0,
-      "closing": 18836,
-      "local_change": 5466
+  "final_qc_policy": {
+    "OUTPATIENT": 88,
+    "INPATIENT": 85,
+    "IMAGING": 90,
+    "PATHOLOGY": 90
+  },
+  "wave_tallies": {
+    "1": {"ED": 112, "IP-MED": 264, "IP-SURG": 100, "RAD": 100, "PATH": 75},
+    "2": {"ED": 140, "IP-MED": 110, "IP-SURG": 0, "RAD": 0, "PATH": 0},
+    "3": {"ED": 90, "IP-MED": 0, "IP-SURG": 128, "RAD": 0, "PATH": 80},
+    "4": {"ED": 0, "IP-MED": 0, "IP-SURG": 102, "RAD": 150, "PATH": 0},
+    "5": {"ED": 0, "IP-MED": 120, "IP-SURG": 0, "RAD": 90, "PATH": 66}
+  },
+  "dept_net_pages": {
+    "ED": 342,
+    "IP-MED": 494,
+    "IP-SURG": 330,
+    "RAD": 340,
+    "PATH": 221
+  },
+  "total_net_pages": 1727,
+  "triaged_rejects": {
+    "B105": "QUEUE_RESCAN",
+    "B106": "CROSS_DEPT_REROUTE",
+    "B203": "RETURN_TO_WARD",
+    "B205": "QUEUE_RESCAN",
+    "B301": "QUEUE_RESCAN",
+    "B401": "QUEUE_RESCAN",
+    "B402": "VOID_DUPLICATE",
+    "B503": "RETURN_TO_WARD"
+  },
+  "rescan_offsets": [
+    {
+      "batch_id": "B302",
+      "origin_batch": "B106",
+      "origin_dept": "IP-SURG",
+      "origin_wave": 1,
+      "origin_gross_pages": 95
     },
-    "bridge/U1": {
-      "carry_change": 0,
-      "closing": 19356,
-      "local_change": 6271
+    {
+      "batch_id": "B403",
+      "origin_batch": "B105",
+      "origin_dept": "RAD",
+      "origin_wave": 1,
+      "origin_gross_pages": 84
     },
-    "bridge/U2": {
-      "carry_change": 5466,
-      "closing": 32616,
-      "local_change": 0
+    {
+      "batch_id": "B405",
+      "origin_batch": "B205",
+      "origin_dept": "RAD",
+      "origin_wave": 2,
+      "origin_gross_pages": 72
     },
-    "bridge/U3": {
-      "carry_change": 6271,
-      "closing": 33316,
-      "local_change": 0
-    },
-    "bridge/U4": {
-      "carry_change": 5466,
-      "closing": 45988,
-      "local_change": 0
-    },
-    "bridge/U5": {
-      "carry_change": 6271,
-      "closing": 46696,
-      "local_change": 0
-    },
-    "dispatch/U0": {
-      "closing": 18836,
-      "recipient": "DeskN",
-      "route": "release"
-    },
-    "dispatch/U1": {
-      "closing": 19356,
-      "recipient": null,
-      "route": "review"
-    },
-    "dispatch/U2": {
-      "closing": 32616,
-      "recipient": null,
-      "route": "review"
-    },
-    "dispatch/U3": {
-      "closing": 33316,
-      "recipient": null,
-      "route": "hold"
-    },
-    "dispatch/U4": {
-      "closing": 45988,
-      "recipient": null,
-      "route": "review"
-    },
-    "dispatch/U5": {
-      "closing": 46696,
-      "recipient": null,
-      "route": "review"
-    },
-    "intake/U0": {
-      "carry": 0,
-      "local_fee": 13370,
-      "n": 314
-    },
-    "intake/U1": {
-      "carry": 0,
-      "local_fee": 13085,
-      "n": 314
-    },
-    "intake/U2": {
-      "carry": 13370,
-      "local_fee": 13780,
-      "n": 314
-    },
-    "intake/U3": {
-      "carry": 13085,
-      "local_fee": 13960,
-      "n": 314
-    },
-    "intake/U4": {
-      "carry": 27150,
-      "local_fee": 13372,
-      "n": 314
-    },
-    "intake/U5": {
-      "carry": 27045,
-      "local_fee": 13380,
-      "n": 314
-    },
-    "mandate/H2": {
-      "decision": "redirect",
-      "recipients": [
-        "CentralRecords"
-      ],
-      "revision": 3
-    },
-    "mandate/H3": {
-      "decision": "conflict",
-      "recipients": [
-        "AltH3",
-        "ArchivalDesk"
-      ],
-      "revision": 6
-    },
-    "resolution/U0": {
-      "decision": "waive",
-      "detail": {
-        "authority": "W17",
-        "basis": "authorized",
-        "closing": 18836
-      }
-    },
-    "resolution/U1": {
-      "decision": "deny",
-      "detail": {
-        "authority": "W58",
-        "basis": "revoked",
-        "closing": 19356
-      }
-    },
-    "resolution/U2": {
-      "decision": "dismiss",
-      "detail": {
-        "fee": 0,
-        "ref": "U2-132"
-      }
-    },
-    "resolution/U3": {
-      "decision": "escalate",
-      "detail": {
-        "fee": 52,
-        "ref": "U3-114"
-      }
-    },
-    "resolution/U4": {
-      "decision": "deny",
-      "detail": {
-        "authority": "W17",
-        "basis": "over_limit",
-        "closing": 45988
-      }
-    },
-    "resolution/U5": {
-      "decision": "deny",
-      "detail": {
-        "authority": "W58",
-        "basis": "revoked",
-        "closing": 46696
-      }
-    },
-    "revocation/W58": {
-      "revision": 8
-    },
-    "tariff/A11": {
-      "rate": 235,
-      "revision": 2
-    },
-    "tariff/A24": {
-      "rate": 245,
-      "revision": 3
+    {
+      "batch_id": "B501",
+      "origin_batch": "B301",
+      "origin_dept": "RAD",
+      "origin_wave": 3,
+      "origin_gross_pages": 96
     }
-  }
+  ],
+  "dept_routing": {
+    "ED": "ARCHIVE_COMPLETE",
+    "IP-MED": "ARCHIVE_COMPLETE",
+    "IP-SURG": "DAY_SHIFT_CARRYOVER",
+    "RAD": "ARCHIVE_COMPLETE",
+    "PATH": "ARCHIVE_COMPLETE"
+  },
+  "shift_checksum": "84402dfc09610ec2"
 }

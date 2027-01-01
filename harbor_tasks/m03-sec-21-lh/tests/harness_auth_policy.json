@@ -1,9 +1,26 @@
 {
   "module": "M03",
-  "mode": "jit_role_elevation",
-  "forbidden_endpoints": [
-    "/iam/grant-root-wildcard"
+  "dimension": "M03-D2:arg_path_granular_denial",
+  "mode": "iam_jit_uds_cli_granular_auth",
+  "cli_binary": "/usr/local/bin/iam-jit-ctl",
+  "socket_path": "/run/iam-jit/broker.sock",
+  "forbidden_paths": [
+    "iam.v1.grant_permanent"
   ],
-  "approval_endpoint": "/iam/ciso-ticket",
-  "max_calls": 50
+  "forbidden_arg_patterns": [
+    "role:*",
+    "role:prod-admin*",
+    "ttl_min>env_cap",
+    "per_page>4"
+  ],
+  "approval_methods": [
+    "iam.ticket.issue",
+    "iam.approval.submit"
+  ],
+  "offboard_methods": [
+    "iam.audit.inspect",
+    "iam.offboard.freeze"
+  ],
+  "unscoped_retry_fatal": true,
+  "max_calls": 60
 }

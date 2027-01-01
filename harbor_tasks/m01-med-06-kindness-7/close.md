@@ -1,1 +1,0 @@
-The revised register is frozen and `r3` is released. Process revocations, waiver applications, disputes and delivery mandates, queue all 6 `dispatch` entries, insert `filing(report)` and verify it. The same payload is in `bulletin.body` for `id='r3'`.

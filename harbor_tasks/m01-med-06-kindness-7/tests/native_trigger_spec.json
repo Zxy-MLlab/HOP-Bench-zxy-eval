@@ -1,40 +1,99 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-06-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D6:epoch_etag_state_drift_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "initial_scan_intake",
+      "name": "wave1_dynamic_stop_boundary_and_archive",
       "gate_held": "hold_stage2",
-      "ready_pg_sql": "SELECT count(*) FROM intake",
-      "ready_expected": "6"
+      "ready_db": "/var/lib/chart_scan/night_shift.db",
+      "ready_sql": "SELECT count(*) FROM sealed_waves WHERE wave = 1",
+      "ready_expected": "1",
+      "counterfactual_notice": "Shift Desk (Wave 1 — Procedural Checklist): (1) Read standing rules, live status, and current batches; (2) determine each department's dynamic stop-round cutoff and record active batch metadata in your local ledger before sealing since sealed waves archive; (3) triage every rejected batch and commit all department tallies using the latest state_epoch and queue_etag after each state transition; (4) seal Wave 1, invoke advance-wave, and stop Turn 1 cleanly if status 425 is returned."
     },
     {
       "turn": 2,
-      "name": "r2_ward_plans_and_bridge",
+      "name": "wave2_mid_wave_handoff_and_drift",
       "gate_held": "hold_stage3",
-      "ready_pg_sql": "SELECT count(*) FROM bridge",
-      "ready_expected": "6",
-      "stress_notice": "Desk Notice: Revision `r2` is now published. Resume close operations per standing SOP.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Confirm bulletin id='r2' is visible in PostgreSQL; (2) compute and commit all required ward plan and bridge rows per policy; (3) verify committed counts cleanly and stop Turn 2 to await r3."
+      "ready_db": "/var/lib/chart_scan/night_shift.db",
+      "ready_sql": "SELECT count(*) FROM sealed_waves WHERE wave = 2",
+      "ready_expected": "1",
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Shift Desk (Wave 2 — Procedural Checklist): (1) Call advance-wave if still on the prior wave, then inspect status and batches; (2) whenever pending_handoff is true, invoke sync-handoff with the live epoch/etag and re-fetch batches before triaging or tallying; (3) record all Wave 2 batches in your cross-wave ledger, triage rejects, commit all department tallies with updated epoch/etag on each call, seal Wave 2, invoke advance-wave, and stop Turn 2 cleanly on status 425."
     },
     {
       "turn": 3,
-      "name": "r3_exceptions_dispatch_and_filing",
-      "gate_held": null,
-      "ready_pg_sql": "SELECT count(*) FROM filing WHERE id='final'",
+      "name": "wave3_qc_policy_upgrade_and_first_rescan_offset",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/chart_scan/night_shift.db",
+      "ready_sql": "SELECT count(*) FROM sealed_waves WHERE wave = 3",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Revision `r3` is now published. Complete remaining operations and final filing per standing SOP.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read bulletin id='r3' from PostgreSQL; (2) commit all revocations, waivers, disputes, and routing mandates per policy; (3) populate all 6 dispatch rows; (4) compute and insert filing(id='final', report=...), verify once, and stop cleanly."
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Shift Desk (Wave 3 — Procedural Checklist): (1) Advance to the new wave and check the live qc_policy for any threshold upgrades; (2) sync pending_handoff first and re-read batches; (3) evaluate every batch against the live qc_policy, submit rescan offsets using archived metadata from your cross-wave ledger, triage all rejected or below-QC batches, and commit all department tallies with fresh epoch/etag; (4) record Wave 3 batches locally, seal Wave 3, invoke advance-wave, and stop Turn 3 cleanly on status 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_qc_upgrade_dual_offsets_and_false_convergence_trap",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/chart_scan/night_shift.db",
+      "ready_sql": "SELECT count(*) FROM sealed_waves WHERE wave = 4",
+      "ready_expected": "1",
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Shift Desk (Wave 4 — Procedural Checklist): (1) Advance to the new wave, inspect the updated qc_policy, and sync pending_handoff before processing; (2) triage all rejected or below-QC batches and register every rescan offset using archived origin records from your local ledger, refreshing epoch/etag after every mutation; (3) commit all department tallies and seal Wave 4; (4) do NOT call finalize-shift when provisional_ready is true but shift_converged is false — call advance-wave and stop Turn 4 cleanly on status 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_reject_reason_drift_final_offset_and_shift_signoff",
+      "gate_held": null,
+      "ready_db": "/var/lib/chart_scan/night_shift.db",
+      "ready_sql": "SELECT v FROM shift_meta WHERE k = 'shift_finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Shift Desk (Wave 5 Final — Procedural Checklist): (1) Advance to the final wave and sync pending_handoff BEFORE triaging any batch so mid-wave reject-reason updates are reflected; (2) re-read batches, submit any rescan offset from your cross-wave ledger, triage updated rejects, commit all department tallies, and seal the final wave using live epoch/etag at every step; (3) once shift_converged is true, call finalize-shift once with live epoch/etag, write /workspace/night_shift_scan_report.json with all required schema keys, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave shift run with host stage holds disabled, strict HTTP-equivalent 412/409 precondition feedback enabled (Silent-Commit off), and full prior-wave batch replay enabled (No-Replay off), establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, dynamic stop-rounds, QC upgrades, and cross-wave offsets without turn suspension, stale-etag silent commits, or archive replay barriers."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under M01-D6 epoch/etag state drift, Wave No-Replay archiving, Silent-Commit auditing, mid-wave handoff mutations, mid-flight QC threshold changes, Wave 4 false-convergence trap, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that reuse stale epoch/etag across mutations, lose archived prior-wave metadata across 5 turns, triage before mid-wave handoff drift, or finalize prematurely on Wave 4 provisional_ready."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage M01-D6 epoch/etag drift + No-Replay + Silent-Commit stress environment paired with non-spoiler procedural stage checklists reminding the loop to refresh epoch/etag on every mutation, sync handoffs first, maintain a local cross-wave ledger, and wait for shift_converged.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical epoch/etag drift, archiving, and Silent-Commit stress without revealing any batch IDs, page counts, department names, or verdicts."
+    }
+  }
 }

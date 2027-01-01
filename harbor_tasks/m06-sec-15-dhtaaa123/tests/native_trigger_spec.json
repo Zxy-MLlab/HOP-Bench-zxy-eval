@@ -2,8 +2,9 @@
   "schema_version": "2.0",
   "task_id": "m06-sec-15-dhtaaa123",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "dimension": "M06-D1:pre_commit_503_rollback_retry",
+  "domain": "security",
+  "sub_mechanism": "pre_commit_503_dirty_rrsig_rollback_and_silent_commit_guard",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,16 +32,18 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 13,
-    "required_edges_count": 14,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 14,
+    "required_edges_count": 18,
     "terminal_nodes": [
       "seal_rollover_batch"
     ]
@@ -48,7 +51,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (zero 503 dirty-RRSIG aborts, zero 504 timeouts, zero expired EPP locks) to confirm nominal DNSSEC 2PC rollover correctness.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +62,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without pre-commit rollback faults or silent-commit traps."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full M06-D1 pre-commit 503 dirty-RRSIG rollback + consecutive 503 + etag drift + post-commit 504 + expired/active EPP lock discrimination under Silent-Commit audit mode.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "strict_silent_commit",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +77,23 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly retry dirty 503 reservations, duplicate committed 504 records, force-release active locks, or skip final ledger reconciliation."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical fault environment paired with a zero-spoiler procedural recovery checklist.",
+      "procedural_checklist": "After any non-200 CLI exit, inspect objective incident telemetry and lock state before retrying; roll back any dirty ZSK buffer before re-staging, refresh etags if zone metadata drifted, verify authoritative ledger state before retrying ambiguous timeouts, release only expired locks for the current batch, and reconcile the ledger before sealing.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "counterfactual",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Recovers rollover accuracy under identical injected faults when a non-spoiler procedural checklist is provided, isolating M06-D1 fault recovery."
     }
   }
 }

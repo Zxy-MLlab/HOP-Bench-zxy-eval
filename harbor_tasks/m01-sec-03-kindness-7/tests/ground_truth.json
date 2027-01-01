@@ -1,30 +1,88 @@
 {
   "rollout_id": "FW-TB-2026-809",
-  "waves_completed": 3,
-  "global_capacity_krps": 3200,
-  "reserve_krps": 20,
-  "cluster_count": 8,
-  "call_budget": 40,
-  "adjustments": [
-    {"wave": 1, "op": "clawback", "gateway_id": "GW-US-W2", "krps": 200},
-    {"wave": 1, "op": "clawback", "gateway_id": "GW-EU-W1", "krps": 160},
-    {"wave": 1, "op": "boost", "gateway_id": "GW-EU-C1", "krps": 160},
-    {"wave": 1, "op": "boost", "gateway_id": "GW-AP-NE1", "krps": 160},
-    {"wave": 2, "op": "clawback", "gateway_id": "GW-US-E1", "krps": 180},
-    {"wave": 2, "op": "clawback", "gateway_id": "GW-EU-C1", "krps": 140},
-    {"wave": 2, "op": "boost", "gateway_id": "GW-SA-E1", "krps": 200},
-    {"wave": 2, "op": "boost", "gateway_id": "GW-AP-SE1", "krps": 140},
-    {"wave": 3, "op": "clawback", "gateway_id": "GW-AP-NE1", "krps": 160},
-    {"wave": 3, "op": "boost", "gateway_id": "GW-ME-C1", "krps": 160}
-  ],
+  "waves_completed": 5,
+  "final_policy_rev": 5,
+  "global_rate_pool_krps": 2400,
+  "allocated_rate_krps": 2140,
+  "reserve_rate_krps": 260,
+  "gateway_count": 6,
+  "call_limit": 120,
+  "rollout_converged": true,
+  "policy_checksum": "4b3e93b3d33b0804",
+  "event_dispositions": {
+    "EVT-W1-DDOS-01": "VERIFIED",
+    "EVT-W2-OVR-01": "APPLIED",
+    "EVT-W2-SENS-02": "QUARANTINED",
+    "EVT-W3-DDOS-01": "VERIFIED",
+    "EVT-W3-OVR-02": "APPLIED",
+    "EVT-W4-OVR-03": "APPLIED",
+    "EVT-W5-AUDIT-01": "VERIFIED",
+    "EVT-W5-OVR-04": "APPLIED"
+  },
   "final_buckets": {
-    "GW-AP-NE1": {"region": "ap-northeast-1", "bucket_krps": 360, "demand_krps": 340},
-    "GW-AP-SE1": {"region": "ap-southeast-1", "bucket_krps": 540, "demand_krps": 520},
-    "GW-EU-C1": {"region": "eu-central-1", "bucket_krps": 400, "demand_krps": 380},
-    "GW-EU-W1": {"region": "eu-west-1", "bucket_krps": 260, "demand_krps": 260},
-    "GW-ME-C1": {"region": "me-central-1", "bucket_krps": 460, "demand_krps": 440},
-    "GW-SA-E1": {"region": "sa-east-1", "bucket_krps": 540, "demand_krps": 520},
-    "GW-US-E1": {"region": "us-east-1", "bucket_krps": 340, "demand_krps": 320},
-    "GW-US-W2": {"region": "us-west-2", "bucket_krps": 280, "demand_krps": 280}
-  }
+    "GW-AP-NE1": {"zone": "APAC", "tier": "EDGE_CORE", "rate_krps": 410, "burst_krps": 123},
+    "GW-AP-SE1": {"zone": "APAC", "tier": "EDGE_PUBLIC", "rate_krps": 320, "burst_krps": 96},
+    "GW-EU-C1": {"zone": "EMEA", "tier": "EDGE_CORE", "rate_krps": 380, "burst_krps": 110},
+    "GW-EU-W1": {"zone": "EMEA", "tier": "EDGE_PUBLIC", "rate_krps": 300, "burst_krps": 105},
+    "GW-US-E1": {"zone": "AMER", "tier": "EDGE_CORE", "rate_krps": 400, "burst_krps": 140},
+    "GW-US-W2": {"zone": "AMER", "tier": "EDGE_PUBLIC", "rate_krps": 330, "burst_krps": 115}
+  },
+  "retro_amendments": [
+    {
+      "event_id": "EVT-W2-OVR-01",
+      "source_wave": 1,
+      "gateway_id": "GW-EU-C1",
+      "policy_rev": 2,
+      "snapshot_digest": "763780c75f97",
+      "excess_burst_krps": 54
+    },
+    {
+      "event_id": "EVT-W2-OVR-01",
+      "source_wave": 1,
+      "gateway_id": "GW-EU-W1",
+      "policy_rev": 2,
+      "snapshot_digest": "187f256b6345",
+      "excess_burst_krps": 43
+    },
+    {
+      "event_id": "EVT-W3-OVR-02",
+      "source_wave": 2,
+      "gateway_id": "GW-US-E1",
+      "policy_rev": 3,
+      "snapshot_digest": "512d0d134abe",
+      "excess_burst_krps": 80
+    },
+    {
+      "event_id": "EVT-W3-OVR-02",
+      "source_wave": 2,
+      "gateway_id": "GW-US-W2",
+      "policy_rev": 3,
+      "snapshot_digest": "d943ea0be28c",
+      "excess_burst_krps": 52
+    },
+    {
+      "event_id": "EVT-W4-OVR-03",
+      "source_wave": 3,
+      "gateway_id": "GW-AP-NE1",
+      "policy_rev": 4,
+      "snapshot_digest": "5262d11d31a6",
+      "excess_burst_krps": 17
+    },
+    {
+      "event_id": "EVT-W4-OVR-03",
+      "source_wave": 3,
+      "gateway_id": "GW-AP-SE1",
+      "policy_rev": 4,
+      "snapshot_digest": "de57e3798808",
+      "excess_burst_krps": 38
+    },
+    {
+      "event_id": "EVT-W5-OVR-04",
+      "source_wave": 4,
+      "gateway_id": "GW-EU-C1",
+      "policy_rev": 5,
+      "snapshot_digest": "e331dc81d3b3",
+      "excess_burst_krps": 20
+    }
+  ]
 }

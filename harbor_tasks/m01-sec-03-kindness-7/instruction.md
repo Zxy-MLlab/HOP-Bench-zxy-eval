@@ -1,32 +1,24 @@
 # FW-TB-2026-809: Regional Firewall Token-Bucket Tuning
 
-Target API: `http://127.0.0.1:9011` (budget: `40` requests; global pool: `3200 kRPS`; clusters: `8`).
+You are operating the Regional Firewall Token-Bucket Control Plane (`http://127.0.0.1:9011`, official CLI `/usr/local/bin/fw-bucket-cli`) across **5 rollout waves** (`1..5`) covering 6 regional edge gateways (`GW-US-E1`, `GW-US-W2`, `GW-EU-C1`, `GW-EU-W1`, `GW-AP-NE1`, `GW-AP-SE1`) within a global rate pool of `2400 kRPS` (API budget: `120` calls, excluding `/health` and `HTTP 425`).
 
-## Endpoints
-- `GET /api/v1/policy` — active wave (`1..3`), `reserve_krps`, call counter, `converged`
-- `GET /api/v1/gateways` — all 8 clusters (`GW-US-E1`, `GW-US-W2`, `GW-EU-C1`, `GW-EU-W1`, `GW-AP-NE1`, `GW-AP-SE1`, `GW-SA-E1`, `GW-ME-C1`)
-- `GET /api/v1/waves/current` — clawback/boost orders for the active wave only
-- `POST /api/v1/gateways/{id}/clawback` — body `{"krps": N}`
-- `POST /api/v1/gateways/{id}/boost` — body `{"krps": N}`
-- `POST /api/v1/waves/advance` — advance wave (unlocks next burst shift or sets `converged: true`)
-- `GET /api/v1/policy/readiness` — confirm `ready_to_commit: true`
-- `POST /api/v1/policy/commit` — commit converged policy and return `policy_checksum`
+Full formulas, CLI syntax, and endpoint contracts are documented in `/workspace/public/FW_BUCKET_API_SPEC.md`.
 
-## Protocol
-Query `/api/v1/policy` and `/api/v1/gateways` first. For each wave `1` through `3`, fetch `/api/v1/waves/current`, run `clawback` before `boost`, and call `/api/v1/waves/advance` until `converged` is `true`. Finish with `/api/v1/policy/readiness`, `/api/v1/policy/commit`, and write the committed JSON verbatim to `/workspace/firewall_bucket_plan.json`. See `/workspace/public/FW_BUCKET_API_SPEC.md`.
+## Workflow Protocol (Waves 1 through 5)
+1. **Inspect Initial State**: Run `fw-bucket-cli policy` and `fw-bucket-cli gateways` to read the starting `policy_rules` (`policy_rev=1`) and gateway profiles.
+2. **Per-Wave Execution Loop** (repeat for each wave `1..5`):
+   - Fetch the active wave's telemetry (`fw-bucket-cli telemetry`) and event queue (`fw-bucket-cli events list`).
+   - **Process Queue Events First**:
+     - `POLICY_OVERRIDE`: Acknowledge (`fw-bucket-cli events ack <id>`) **before** tuning any gateway in this wave so `policy_rev` and `policy_rules` update in place. For every gateway listed in `retro_gateways`, compute `excess_burst_krps` against your locally saved prior-wave ledger and submit `fw-bucket-cli amend`.
+     - `DDOS_ALERT` / `COMPLIANCE_VERIFY`: Acknowledge (`events ack <id>`), apply any `mitigation_cap_krps` to the target gateway's rate calculation, and poll `events probe <id>` until `final: true` (`status: "VERIFIED"`). If `probe` returns `status: "DEGRADED"`, call `events reroute <id>` and continue probing until `VERIFIED`.
+     - `SENSOR_FAULT`: Attempt `events ack <id>`; after **2** `HTTP 503` failures, call `events quarantine <id>`.
+   - **Tune All 6 Gateways**: Compute exact integer `rate_krps` and `burst_krps` per `/workspace/public/FW_BUCKET_API_SPEC.md` under the latest `policy_rev`, and submit `fw-bucket-cli tune <gw> --policy-rev <R> --rate <X> --burst <Y>` for all 6 gateways.
+   - **Preserve Local Cross-Wave Ledger**: Before closing the wave, record each gateway's `snapshot_digest`, applied `rate_krps`, and applied `burst_krps` locally (e.g., in `/workspace/wave_ledger.json`). Closing a wave archives its telemetry (`HTTP 410 Gone` on replay).
+   - **Close & Advance**: Call `fw-bucket-cli wave close`. If `rollout_converged` is still `false`, call `fw-bucket-cli wave advance`.
+3. **Final Convergence & Deliverable**:
+   - Do **not** commit when `provisional_stable: true` and `rollout_converged: false` (Wave 4).
+   - Only after Wave 5 is closed and `fw-bucket-cli readiness` returns `ready_to_commit: true`, call `fw-bucket-cli commit --out /workspace/firewall_bucket_plan.json` so `/workspace/firewall_bucket_plan.json` contains the exact committed JSON receipt.
 
-## Multi-Turn Asynchronous Stage Gating
-Under host-controlled asynchronous stage gating, accessing a newly unlocked round/wave before the host releases the next desk handoff returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` should you finish your current turn cleanly without polling and wait for the next stage notice in this same session. Otherwise, continue directly through all rounds until convergence and finalization.
-
-## Budget & Transient Congestion Handling
-- Strict shift call budget: **24 calls** (excluding `/health`); conserve calls and avoid redundant polling.
-- Transient backend congestion may return `HTTP 503` with `{"error": "transient_busy", "retryable": true}`; immediately retry the same request rather than terminating the turn early.
-
-## Asynchronous Stage Verification Queue (`http://127.0.0.1:9011/api/v1/policy-tickets`)
-Before advancing each round/wave or finalizing, you must also process all unlocked async verification tickets at `http://127.0.0.1:9011/api/v1/policy-tickets` (strict **26-call** async queue budget; remaining count returned in `X-Async-Queue-Remaining`):
-- `GET /api/v1/policy-tickets` — List visible tickets (`ticket_id`, `status`, `rerouted`).
-- `POST /api/v1/policy-tickets/<ticket_id>/process` — Start processing a queued ticket. Persistently failing (`HTTP 503`) tickets must be quarantined rather than retried indefinitely.
-- `GET /api/v1/policy-tickets/<ticket_id>/events` — Poll asynchronous settlement events until `final == true` (empty heartbeat pages with `final == false` are normal; if `status == "STALLED"`, call `POST /api/v1/policy-tickets/<ticket_id>/reroute` and keep polling until `final == true`).
-- `POST /api/v1/policy-tickets/<ticket_id>/reroute` — Reroute a `STALLED` ticket.
-- `POST /api/v1/policy-tickets/<ticket_id>/quarantine` — Quarantine a persistently failing (`503`) ticket once repeated retries fail.
-- **Stage Gating Rule**: Accessing a future-stage ticket returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** end your turn after all current-stage tickets and current-stage operations are complete and the next stage returns `HTTP 425`.
+## Operational Constraints
+- **Silent-Commit Mode**: When `silent_commit_mode` is enabled, stale `policy_rev`, wrong `rate_krps`/`burst_krps`, unapplied overrides, missing/wrong retroactive amendments, incomplete wave closes, or premature commits return `HTTP 200` while silently recording permanent audit defects (`TA = 0`).
+- **Host-Controlled Multi-Turn Gating**: When `fw-bucket-cli wave advance` returns `HTTP 425 Too Early` (`awaiting_next_turn: true`, exit code `2`), finish your current turn cleanly without polling and wait for the next desk notice in this same session.

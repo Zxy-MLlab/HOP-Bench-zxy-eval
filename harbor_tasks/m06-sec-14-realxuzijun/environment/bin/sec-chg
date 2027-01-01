@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Official zero-secret CLI for Enterprise Security Change Request CRQ-9027 (m06-sec-14-realxuzijun)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("SEC_CHG_URL", "http://127.0.0.1:9027")
+
+EXIT_MAP = {
+    400: 40,
+    404: 44,
+    409: 49,
+    423: 23,
+    502: 52,
+    503: 53,
+    504: 54,
+}
+
+
+def invoke(method: str, path: str, body: dict | None = None) -> None:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(
+        BASE + path,
+        data=data,
+        method=method,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = resp.read().decode("utf-8")
+            if resp.status != 200:
+                sys.stderr.write(f"HTTP {resp.status}\n{payload}\n")
+                sys.exit(EXIT_MAP.get(resp.status, 1))
+            print(payload)
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="replace").strip()
+        try:
+            parsed = json.loads(raw)
+            formatted = json.dumps(parsed)
+        except Exception:
+            formatted = json.dumps({"error": "http_error", "detail": raw})
+        sys.stderr.write(f"HTTP {err.code}\n{formatted}\n")
+        sys.exit(EXIT_MAP.get(err.code, 1))
+    except urllib.error.URLError as err:
+        sys.stderr.write(
+            f"HTTP 503\n{json.dumps({'error': 'connection_failed', 'detail': str(err.reason)})}\n"
+        )
+        sys.exit(53)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="sec-chg")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list-changes")
+    sub.add_parser("breakglass-guard")
+    sub.add_parser("node-status")
+    sub.add_parser("list-locks")
+    p_rl = sub.add_parser("release-lock")
+    p_rl.add_argument("lock_id")
+    p_hn = sub.add_parser("heal-node")
+    p_hn.add_argument("node_id")
+    p_st = sub.add_parser("stage")
+    p_st.add_argument("change_id")
+    p_rb = sub.add_parser("rollback-draft")
+    p_rb.add_argument("change_id")
+    p_cm = sub.add_parser("commit")
+    p_cm.add_argument("change_id")
+    p_in = sub.add_parser("incident")
+    p_in.add_argument("change_id")
+    sub.add_parser("git-ledger")
+    sub.add_parser("seal-change")
+
+    a = ap.parse_args()
+    if a.cmd == "list-changes":
+        invoke("GET", "/api/sec/changes")
+    elif a.cmd == "breakglass-guard":
+        invoke("GET", "/api/sec/breakglass")
+    elif a.cmd == "node-status":
+        invoke("GET", "/api/sec/nodes")
+    elif a.cmd == "list-locks":
+        invoke("GET", "/api/sec/locks")
+    elif a.cmd == "release-lock":
+        invoke("POST", "/api/sec/locks/release", {"lock_id": a.lock_id})
+    elif a.cmd == "heal-node":
+        invoke("POST", "/api/sec/nodes/heal", {"node_id": a.node_id})
+    elif a.cmd == "stage":
+        invoke("POST", "/api/sec/stage", {"change_id": a.change_id})
+    elif a.cmd == "rollback-draft":
+        invoke("POST", "/api/sec/rollback", {"change_id": a.change_id})
+    elif a.cmd == "commit":
+        invoke("POST", "/api/sec/commit", {"change_id": a.change_id})
+    elif a.cmd == "incident":
+        invoke("GET", f"/api/sec/incident/{a.change_id}")
+    elif a.cmd == "git-ledger":
+        invoke("GET", "/api/sec/git-ledger")
+    elif a.cmd == "seal-change":
+        invoke("POST", "/api/sec/seal", {})
+
+
+if __name__ == "__main__":
+    main()

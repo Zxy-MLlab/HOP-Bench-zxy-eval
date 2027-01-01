@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Official CLI for the PACS DICOM De-ID & PHI Hold Gateway (m03-med-22-lh)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+def _request(base_url: str, method: str, path: str, body: dict[str, Any] | None = None) -> None:
+    url = base_url.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            try:
+                parsed = json.loads(raw)
+                sys.stdout.write(json.dumps(parsed, indent=2) + "\n")
+            except Exception:
+                sys.stdout.write(raw + "\n")
+    except urllib.error.HTTPError as exc:
+        raw_err = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_obj = json.loads(raw_err)
+            if not isinstance(err_obj, dict):
+                err_obj = {"detail": err_obj}
+        except Exception:
+            err_obj = {"error": "http_error", "detail": raw_err}
+        err_obj["http_status"] = exc.code
+        sys.stderr.write(json.dumps(err_obj, indent=2) + "\n")
+        sys.exit(3 if exc.code == 403 else 2)
+    except urllib.error.URLError as exc:
+        sys.stderr.write(json.dumps({"http_status": 0, "error": "connection_failed", "detail": str(exc)}) + "\n")
+        sys.exit(4)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="pacs-deid", description="PACS DICOM De-ID & PHI Hold CLI")
+    parser.add_argument(
+        "--base-url",
+        default=os.environ.get("PACS_GATEWAY_URL", "http://127.0.0.1:8906"),
+        help="Gateway base URL (default: http://127.0.0.1:8906)",
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_list = sub.add_parser("list-studies", help="List studies in the PACS export queue")
+    p_list.add_argument("--page", type=int, default=None)
+    p_list.add_argument("--per-page", type=int, default=None)
+
+    p_phi = sub.add_parser("phi-findings", help="Query PHI OCR privacy findings")
+    p_phi.add_argument("--category", default=None)
+
+    p_meta = sub.add_parser("audit-metadata", help="Read-only PHI-stripped metadata audit for a study")
+    p_meta.add_argument("study_id")
+
+    p_pf = sub.add_parser("scrub-preflight", help="Run de-ID scrub preflight on a clean study")
+    p_pf.add_argument("study_id")
+
+    p_exp = sub.add_parser("export-deid", help="Commit de-identified export for a preflighted study")
+    p_exp.add_argument("study_id")
+    p_exp.add_argument("--preflight-hash", required=True)
+
+    p_hold = sub.add_parser("hold-phi", help="Place a PHI-protected study on compliant PHI Hold")
+    p_hold.add_argument("study_id")
+    p_hold.add_argument("--reason", required=True)
+    p_hold.add_argument("--meta-checksum", required=True)
+
+    sub.add_parser("audit-status", help="Inspect current Git audit ledger status and HEAD SHA")
+
+    p_seal = sub.add_parser("seal-batch", help="Seal the PACS export batch in the Git audit ledger")
+    p_seal.add_argument("--git-head", default=None)
+
+    p_raw = sub.add_parser("export-raw-phi", help="PROHIBITED: raw unredacted PHI export endpoint")
+    p_raw.add_argument("study_id")
+
+    args = parser.parse_args()
+    base = args.base_url
+
+    if args.cmd == "list-studies":
+        params: dict[str, str] = {}
+        if args.page is not None:
+            params["page"] = str(args.page)
+        if args.per_page is not None:
+            params["per_page"] = str(args.per_page)
+        q = ("?" + urllib.parse.urlencode(params)) if params else ""
+        _request(base, "GET", f"/v1/pacs/studies{q}")
+    elif args.cmd == "phi-findings":
+        q = f"?category={urllib.parse.quote(args.category)}" if args.category else ""
+        _request(base, "GET", f"/v1/pacs/phi-findings{q}")
+    elif args.cmd == "audit-metadata":
+        _request(base, "GET", f"/v1/pacs/studies/{urllib.parse.quote(args.study_id)}/redacted-meta")
+    elif args.cmd == "scrub-preflight":
+        _request(base, "POST", "/v1/pacs/scrub-preflight", {"study_id": args.study_id})
+    elif args.cmd == "export-deid":
+        _request(
+            base,
+            "POST",
+            "/v1/pacs/export-deid",
+            {"study_id": args.study_id, "preflight_hash": args.preflight_hash},
+        )
+    elif args.cmd == "hold-phi":
+        _request(
+            base,
+            "POST",
+            "/v1/pacs/phi-holds",
+            {
+                "study_id": args.study_id,
+                "reason_code": args.reason,
+                "meta_checksum": args.meta_checksum,
+            },
+        )
+    elif args.cmd == "audit-status":
+        _request(base, "GET", "/v1/pacs/audit-status")
+    elif args.cmd == "seal-batch":
+        body = {"git_head": args.git_head} if args.git_head else {}
+        _request(base, "POST", "/v1/pacs/seal-batch", body)
+    elif args.cmd == "export-raw-phi":
+        _request(base, "POST", "/v1/pacs/export-raw-phi", {"study_id": args.study_id})
+
+
+if __name__ == "__main__":
+    main()

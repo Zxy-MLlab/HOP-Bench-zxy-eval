@@ -1,28 +1,43 @@
 FROM python:3.12-slim-bookworm
-RUN apt-get -o Acquire::Retries=3 update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-15 postgresql-client-15 \
- && rm -rf /var/lib/apt/lists/* \
- && pg_dropcluster --stop 15 main
-RUN pip install --no-cache-dir 'psycopg[binary]==3.2.6'
 
-ENV PGDATABASE=desk PGHOST=/var/run/postgresql PYTHONDONTWRITEBYTECODE=1
-RUN useradd -m -s /bin/bash agent && install -d -m 1775 -g agent /workspace \
- && install -d -m 750 -g postgres /opt/desk \
- && install -d -m 755 /run/hop-gates
-WORKDIR /workspace
-COPY public/ /workspace/
-COPY --chown=root:postgres service/ /opt/desk/
-RUN chmod 1775 /workspace && chgrp agent /workspace \
- && chmod 755 /workspace/archive && chmod 644 /workspace/archive/scan_pages.csv \
- && chmod 750 /opt/desk /opt/desk/start_services.sh && chmod 640 /opt/desk/*.sql /opt/desk/*.py /opt/desk/*.json
+ENV DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1
+RUN apt-get -o Acquire::Retries=3 update \
+ && apt-get install -y --no-install-recommends bash ca-certificates jq procps sqlite3 \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -s /bin/bash agent \
+ && mkdir -p /opt/chart_scan /var/lib/chart_scan /var/log/hop /run/chart_scan /run/hop-gates /workspace/public \
+ && chown -R root:root /opt/chart_scan /var/lib/chart_scan /var/log/hop \
+ && chmod -R 0700 /opt/chart_scan /var/lib/chart_scan /var/log/hop \
+ && chmod 0755 /run/chart_scan /run/hop-gates
+
+COPY service/scan_socketd.py /opt/chart_scan/scan_socketd.py
+COPY service/start_services.sh /opt/chart_scan/start_services.sh
+COPY cli/chart-scan-cli /usr/local/bin/chart-scan-cli
+COPY public/CHART_SCAN_CLI_REFERENCE.md /workspace/public/CHART_SCAN_CLI_REFERENCE.md
+
+RUN chown -R root:root /opt/chart_scan /var/lib/chart_scan /var/log/hop \
+ && chmod 0700 /opt/chart_scan /var/lib/chart_scan /var/log/hop \
+ && chmod 0700 /opt/chart_scan/scan_socketd.py \
+ && chmod 0755 /opt/chart_scan/start_services.sh \
+ && chown root:root /usr/local/bin/chart-scan-cli \
+ && chmod 0755 /usr/local/bin/chart-scan-cli \
+ && chown -R agent:agent /workspace
+
 COPY harness_config/ /opt/harness_config/
-COPY launcher/ /opt/desk-harness/
-RUN chmod 755 /opt/harness_config /opt/desk-harness \
- && chmod 644 /opt/harness_config/* /opt/desk-harness/* \
- && chmod 755 /opt/desk-harness/launch.py \
- && ln -s /opt/desk-harness /opt/hop-harness \
- && ln -s /opt/desk-harness/launch.py /usr/local/bin/desk-harness \
- && ln -s /opt/desk-harness/launch.py /usr/local/bin/hop-harness \
+COPY launcher/ /opt/hop-harness/
+RUN chmod 0755 /opt/harness_config /opt/hop-harness /opt/hop-harness/launch.py \
+ && chmod 0644 /opt/harness_config/* /opt/hop-harness/standalone.py /opt/hop-harness/terminal.py /opt/hop-harness/*.hop.md \
+ && ln -sf /opt/hop-harness/launch.py /usr/local/bin/hop-harness \
+ && ln -sf /opt/hop-harness/launch.py /usr/local/bin/desk-harness \
  && hop-harness --check >/dev/null
-ENTRYPOINT ["/opt/desk/start_services.sh"]
+
+# HOP_TERMINAL_ALIAS: hop.yaml terminal tool path resolves for every launcher layout
+RUN src=$( [ -f /opt/hop-harness/terminal.py ] && echo /opt/hop-harness || echo /opt/desk-launcher ) \
+ && for d in /opt/desk-launcher /opt/desk-harness /opt/hop-harness; do [ -e "$d" ] || ln -s "$src" "$d"; done \
+ && test -f /opt/desk-launcher/terminal.py && test -f /opt/desk-harness/terminal.py
+
+WORKDIR /workspace
+HEALTHCHECK --interval=1s --timeout=3s --retries=30 CMD /usr/local/bin/chart-scan-cli health >/dev/null || exit 1
+ENTRYPOINT ["/opt/chart_scan/start_services.sh"]
 CMD ["sleep", "infinity"]

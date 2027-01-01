@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p /var/lib/kms_gate /var/log/hop /workspace/work
+mkdir -p /run/hop-gates /var/lib/kms_gate /var/log/hop /workspace/work
+chmod 0755 /run/hop-gates
 chown -R root:root /var/lib/kms_gate /var/log/hop
 chmod 700 /var/lib/kms_gate /var/log/hop
 chown -R agent:agent /workspace
 
-python3 /opt/kms_gate/kms_daemon.py \
+python3 -B /opt/kms_gate/kms_daemon.py \
   --host 127.0.0.1 \
   --port 8975 \
   --db /var/lib/kms_gate/kms_vault.db \

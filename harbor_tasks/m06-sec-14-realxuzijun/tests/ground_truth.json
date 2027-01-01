@@ -1,26 +1,28 @@
 {
   "task_id": "m06-sec-14-realxuzijun",
+  "change_ticket": "CRQ-9027",
   "fleet_id": "BASTION-KRL-2026-07",
-  "revoked_keys": [
-    "HOSTKEY-01",
-    "HOSTKEY-02",
-    "HOSTKEY-04",
-    "HOSTKEY-05",
-    "HOSTKEY-07",
-    "HOSTKEY-08"
+  "committed_changes": [
+    "CHG-01",
+    "CHG-02",
+    "CHG-04",
+    "CHG-05",
+    "CHG-07",
+    "CHG-08"
   ],
-  "breakglass_protected_keys": [
-    "HOSTKEY-03",
-    "HOSTKEY-06"
+  "breakglass_protected": [
+    "CHG-03",
+    "CHG-06"
   ],
-  "krl_serials": {
-    "HOSTKEY-01": "KRL-202607-HOSTKEY-01",
-    "HOSTKEY-02": "KRL-202607-HOSTKEY-02",
-    "HOSTKEY-04": "KRL-202607-HOSTKEY-04",
-    "HOSTKEY-05": "KRL-202607-HOSTKEY-05",
-    "HOSTKEY-07": "KRL-202607-HOSTKEY-07",
-    "HOSTKEY-08": "KRL-202607-HOSTKEY-08"
+  "change_serials": {
+    "CHG-01": "KRL-CRQ9027-CHG-01",
+    "CHG-02": "KRL-CRQ9027-CHG-02",
+    "CHG-04": "KRL-CRQ9027-CHG-04",
+    "CHG-05": "KRL-CRQ9027-CHG-05",
+    "CHG-07": "KRL-CRQ9027-CHG-07",
+    "CHG-08": "KRL-CRQ9027-CHG-08"
   },
-  "revoked_key_count": 6,
-  "krl_bundle_sig": "ED25519-KRL-SIG-9027"
+  "committed_count": 6,
+  "git_seal_tag": "crq-9027-sealed",
+  "seal_signature": "ED25519-CRQ9027-BASTION-KRL-SEAL"
 }

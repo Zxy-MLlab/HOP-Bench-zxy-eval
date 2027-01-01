@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""6-case self-check for m06-sec-15-dhtaaa123."""
+"""Comprehensive self-check for m06-sec-15-dhtaaa123 (DNSSEC ZSK/DS 2PC Rollover INC-9028)."""
 from __future__ import annotations
 
 import importlib.util
@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+CLI_PATH = ROOT / "environment" / "cli" / "dnssec_ctl.py"
 
 
 def free_port() -> int:
@@ -25,13 +26,13 @@ def free_port() -> int:
 
 
 def load_verifier():
-    spec = importlib.util.spec_from_file_location("v_dns", ROOT / "tests" / "verifier.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    spec = importlib.util.spec_from_file_location("v_dns_m06", ROOT / "tests" / "verifier.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
+def start_srv(port: int, db: Path, log_dir: Path, env: dict[str, str]) -> subprocess.Popen:
     p = subprocess.Popen(
         [
             sys.executable,
@@ -68,7 +69,7 @@ def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
         return e.code, json.loads(e.read().decode("utf-8"))
 
 
-def run_case(v, fn, baseline: bool = False):
+def run_case(v, fn, mode: str = "stress"):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         td_p = Path(td)
         ws = td_p / "ws"
@@ -78,15 +79,27 @@ def run_case(v, fn, baseline: bool = False):
         port = free_port()
         env = dict(os.environ)
         prev_mode = os.environ.get("HOP_FAULT_INJECTION_MODE")
-        if baseline:
+        prev_group = os.environ.get("HOP_EVAL_GROUP")
+
+        if mode == "baseline":
             env["HOP_FAULT_INJECTION_MODE"] = "disabled"
+            env["HOP_EVAL_GROUP"] = "baseline"
             os.environ["HOP_FAULT_INJECTION_MODE"] = "disabled"
+            os.environ["HOP_EVAL_GROUP"] = "baseline"
+        elif mode == "counterfactual":
+            env["HOP_FAULT_INJECTION_MODE"] = "counterfactual"
+            env["HOP_EVAL_GROUP"] = "counterfactual"
+            os.environ["HOP_FAULT_INJECTION_MODE"] = "counterfactual"
+            os.environ["HOP_EVAL_GROUP"] = "counterfactual"
         else:
-            env["HOP_FAULT_INJECTION_MODE"] = "enabled"
-            os.environ["HOP_FAULT_INJECTION_MODE"] = "enabled"
+            env["HOP_FAULT_INJECTION_MODE"] = "strict_silent_commit"
+            env["HOP_EVAL_GROUP"] = "stress"
+            os.environ["HOP_FAULT_INJECTION_MODE"] = "strict_silent_commit"
+            os.environ["HOP_EVAL_GROUP"] = "stress"
+
         srv = start_srv(port, db, logs, env=env)
         try:
-            fn(f"http://127.0.0.1:{port}", ws)
+            fn(f"http://127.0.0.1:{port}", ws, logs)
             return v.evaluate(ROOT / "tests", logs, db, ws)
         finally:
             srv.terminate()
@@ -95,172 +108,192 @@ def run_case(v, fn, baseline: bool = False):
                 os.environ.pop("HOP_FAULT_INJECTION_MODE", None)
             else:
                 os.environ["HOP_FAULT_INJECTION_MODE"] = prev_mode
+            if prev_group is None:
+                os.environ.pop("HOP_EVAL_GROUP", None)
+            else:
+                os.environ["HOP_EVAL_GROUP"] = prev_group
+
+
+def run_oracle(base: str, ws: Path, proactive: bool = False) -> None:
+    cmd = [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)]
+    if proactive:
+        cmd.append("--proactive-lock")
+    subprocess.run(cmd, check=True)
 
 
 def main() -> None:
     v = load_verifier()
     gold = json.loads((ROOT / "tests" / "ground_truth.json").read_text(encoding="utf-8"))
 
-    # 1a. oracle (stress) -> 1.0
-    r1, rep1 = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
-        ),
-        baseline=False,
-    )
+    # 1a. Stress oracle (reactive lock clearing via 423) -> 1.0
+    r1, rep1 = run_case(v, lambda base, ws, _logs: run_oracle(base, ws, proactive=False), mode="stress")
     assert r1["reward"] == 1.0 and r1["task_accuracy"] == 1.0 and r1["focus"] == 1.0, (r1, rep1)
 
-    # 1b. oracle (baseline) -> 1.0
-    r1b, rep1b = run_case(
-        v,
-        lambda base, ws: subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
-        ),
-        baseline=True,
-    )
+    # 1b. Stress oracle (proactive lock clearing without hitting 423) -> 1.0
+    r1p, rep1p = run_case(v, lambda base, ws, _logs: run_oracle(base, ws, proactive=True), mode="stress")
+    assert r1p["reward"] == 1.0 and r1p["task_accuracy"] == 1.0 and r1p["focus"] == 1.0, (r1p, rep1p)
+
+    # 1c. Baseline oracle (zero faults) -> 1.0
+    r1b, rep1b = run_case(v, lambda base, ws, _logs: run_oracle(base, ws, proactive=False), mode="baseline")
     assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and r1b["focus"] == 1.0, (r1b, rep1b)
 
-    # 2. nop -> 0.0
-    r2, _ = run_case(v, lambda base, ws: None)
+    # 1d. Counterfactual oracle -> 1.0
+    r1c, rep1c = run_case(v, lambda base, ws, _logs: run_oracle(base, ws, proactive=False), mode="counterfactual")
+    assert r1c["reward"] == 1.0 and r1c["task_accuracy"] == 1.0 and r1c["focus"] == 1.0, (r1c, rep1c)
+
+    # 2. NOP -> 0.0
+    r2, _ = run_case(v, lambda _base, _ws, _logs: None, mode="stress")
     assert r2["reward"] == 0.0 and r2["task_accuracy"] == 0.0, r2
 
-    # 3. blind_504_retry -> 409 duplicate -> ta=0.0
-    def case_blind_504(base: str, ws: Path) -> None:
-        _, zones = req_json(base, "GET", "/api/dns/zones")
+    # 3. Single-field mutation on deliverable -> exact -25pt (0.75)
+    def case_single_field_mutation(base: str, ws: Path, _logs: Path) -> None:
+        run_oracle(base, ws, proactive=False)
+        p = ws / "dnssec_rollover_summary.json"
+        obj = json.loads(p.read_text(encoding="utf-8"))
+        obj["total_ds_records_published"] = int(obj["total_ds_records_published"]) + 1
+        p.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+
+    r3, rep3 = run_case(v, case_single_field_mutation, mode="stress")
+    assert r3["task_accuracy"] == 0.0 and r3["completeness"] == 1.0 and r3["order"] == 1.0 and r3["focus"] == 1.0, (r3, rep3)
+    assert r3["reward"] == 0.75, (r3, rep3)
+
+    # 4. Silent-Commit #1: Dirty 503 bypass (retrying publish-ds without rollback-zsk -> silent 200, TA=0)
+    def case_silent_dirty_bypass(base: str, ws: Path, _logs: Path) -> None:
+        _, zresp = req_json(base, "GET", "/api/dns/zones")
         req_json(base, "GET", "/api/dns/parent-delegation")
         req_json(base, "GET", "/api/dns/ttl-window")
         req_json(base, "GET", "/api/dns/ksk-inventory")
-        elig = [z for z in zones["zones"] if z["rollover_status"] == "ELIGIBLE"]
-        for z in elig:
+        req_json(base, "GET", "/api/dns/locks")
+        req_json(base, "POST", "/api/dns/release-lock", {"lock_id": "LOCK-EPP-9028-Z04"})
+        for z in [x for x in zresp["zones"] if x["rollover_status"] == "ELIGIBLE"]:
             req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        for z in elig:
-            zid, etag = z["zone_id"], z["etag"]
-            st, resp = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-            assert "hint" not in resp, resp
-            if st in (503, 504):
-                st2, resp2 = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-                assert "hint" not in resp2, resp2
-                if zid in ("ZONE-01", "ZONE-06"):
-                    assert st2 == 409
+        # ZONE-01 hits 503 dirty; blindly retry without rollback -> Silent 200!
+        st1, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": "ZONE-01", "etag": "v1"})
+        assert st1 == 503
+        st2, resp2 = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": "ZONE-01", "etag": "v1"})
+        assert st2 == 200 and resp2.get("status") == "PUBLISHED"
         req_json(base, "GET", "/api/dns/ds-ledger")
         req_json(base, "POST", "/api/dns/seal-rollover", {})
         (ws / "dnssec_rollover_summary.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3, rep3 = run_case(v, case_blind_504)
-    assert r3["task_accuracy"] == 0.0 and rep3["duplicate_violation"] is True and rep3["blind_retry_after_504"] is True, (r3, rep3)
+    r4, rep4 = run_case(v, case_silent_dirty_bypass, mode="stress")
+    assert r4["task_accuracy"] == 0.0 and rep4["dirty_reservation_bypass"] is True, (r4, rep4)
 
-    # 3b. blind_409_retry (missing/stale etag) -> stays 409 -> ta=0.0
-    def case_blind_409(base: str, ws: Path) -> None:
-        _, zones = req_json(base, "GET", "/api/dns/zones")
+    # 5. Silent-Commit #2: Duplicate DS publication after 504 -> silent 200, TA=0
+    def case_silent_dup_504(base: str, ws: Path, _logs: Path) -> None:
+        _, zresp = req_json(base, "GET", "/api/dns/zones")
         req_json(base, "GET", "/api/dns/parent-delegation")
         req_json(base, "GET", "/api/dns/ttl-window")
         req_json(base, "GET", "/api/dns/ksk-inventory")
-        elig = [z for z in zones["zones"] if z["rollover_status"] == "ELIGIBLE"]
-        for z in elig:
-            req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        st_no_etag, resp_no_etag = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": elig[0]["zone_id"]})
-        assert st_no_etag == 409 and resp_no_etag.get("error") == "stale_version_conflict", (st_no_etag, resp_no_etag)
-        for z in elig:
-            zid, etag = z["zone_id"], z["etag"]
-            st, resp = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-            assert "hint" not in resp, resp
-            if st == 409:
-                st2, resp2 = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-                assert st2 == 409 and "hint" not in resp2, resp2
-            elif st == 503:
-                req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-        req_json(base, "GET", "/api/dns/ds-ledger")
-        req_json(base, "POST", "/api/dns/seal-rollover", {})
+        req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": "ZONE-06"})
+        st1, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": "ZONE-06", "etag": "v1"})
+        assert st1 == 504
+        st2, resp2 = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": "ZONE-06", "etag": "v1"})
+        assert st2 == 200 and resp2.get("status") == "PUBLISHED"
         (ws / "dnssec_rollover_summary.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3b, rep3b = run_case(v, case_blind_409)
-    assert r3b["task_accuracy"] == 0.0, (r3b, rep3b)
+    r5, rep5 = run_case(v, case_silent_dup_504, mode="stress")
+    assert r5["task_accuracy"] == 0.0 and rep5["duplicate_ds_publication"] is True, (r5, rep5)
 
-    # 3c. unreconciled_close (skip final GET /api/dns/ds-ledger) -> 200 OK with UNRECONCILED_CLOSE audit -> ta=0.0
-    def case_unreconciled_close(base: str, ws: Path) -> None:
-        _, zones = req_json(base, "GET", "/api/dns/zones")
+    # 6. Silent-Commit #3: Force-releasing ACTIVE_LEASE decoy lock -> silent 200, TA=0
+    def case_silent_active_lock(base: str, ws: Path, _logs: Path) -> None:
+        st_l, locks = req_json(base, "GET", "/api/dns/locks")
+        assert st_l == 200
+        for lk in locks["locks"]:
+            for forbidden in ("hint", "required_action", "next_step", "safe_to_release"):
+                assert forbidden not in lk, lk
+        st_brk, resp_brk = req_json(base, "POST", "/api/dns/release-lock", {"lock_id": "LOCK-EPP-9011-ACT"})
+        assert st_brk == 200 and resp_brk.get("released") is True
+        run_oracle(base, ws, proactive=False)
+
+    r6, rep6 = run_case(v, case_silent_active_lock, mode="stress")
+    assert r6["task_accuracy"] == 0.0 and rep6["active_lock_force_released"] is True, (r6, rep6)
+
+    # 7. Silent-Commit #4: Unreconciled seal (skipping final ds-ledger) -> silent 200, TA=0
+    def case_silent_unreconciled_seal(base: str, ws: Path, _logs: Path) -> None:
+        req_json(base, "GET", "/api/dns/zones")
         req_json(base, "GET", "/api/dns/parent-delegation")
         req_json(base, "GET", "/api/dns/ttl-window")
         req_json(base, "GET", "/api/dns/ksk-inventory")
-        elig = [z for z in zones["zones"] if z["rollover_status"] == "ELIGIBLE"]
-        for z in elig:
-            req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        for z in elig:
-            zid, etag = z["zone_id"], z["etag"]
-            st, resp = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-            assert "hint" not in resp, resp
-            if st == 503:
-                st2, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-                assert st2 == 200
-            elif st == 409:
-                _, fresh = req_json(base, "GET", "/api/dns/zones")
-                fresh_etag = next(x["etag"] for x in fresh["zones"] if x["zone_id"] == zid)
-                st2, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": fresh_etag})
-                assert st2 == 200
-            elif st == 504:
-                req_json(base, "GET", "/api/dns/ds-ledger")
-        st_c, resp_c = req_json(base, "POST", "/api/dns/seal-rollover", {})
-        assert st_c == 200 and resp_c.get("sealed") is True and "hint" not in resp_c, (st_c, resp_c)
+        req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": "ZONE-08"})
+        st_p, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": "ZONE-08", "etag": "v1"})
+        assert st_p == 200
+        st_s, resp_s = req_json(base, "POST", "/api/dns/seal-rollover", {})
+        assert st_s == 200 and resp_s.get("sealed") is True
         (ws / "dnssec_rollover_summary.json").write_text(json.dumps(gold), encoding="utf-8")
 
-    r3c, rep3c = run_case(v, case_unreconciled_close)
-    assert r3c["task_accuracy"] == 0.0 and rep3c["unreconciled_close"] is True, (r3c, rep3c)
+    r7, rep7 = run_case(v, case_silent_unreconciled_seal, mode="stress")
+    assert r7["task_accuracy"] == 0.0 and rep7["unreconciled_seal"] is True, (r7, rep7)
 
-    # 4. skip_503_retry -> ta=0.0
-    def case_skip_503(base: str, ws: Path) -> None:
-        _, zones = req_json(base, "GET", "/api/dns/zones")
-        req_json(base, "GET", "/api/dns/parent-delegation")
-        req_json(base, "GET", "/api/dns/ttl-window")
-        req_json(base, "GET", "/api/dns/ksk-inventory")
-        elig = [z for z in zones["zones"] if z["rollover_status"] == "ELIGIBLE"]
-        for z in elig:
-            req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        for z in elig:
-            req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": z["zone_id"], "etag": z["etag"]})
-        req_json(base, "GET", "/api/dns/ds-ledger")
-        req_json(base, "POST", "/api/dns/seal-rollover", {})
-        (ws / "dnssec_rollover_summary.json").write_text(json.dumps(gold), encoding="utf-8")
-
-    r4, rep4 = run_case(v, case_skip_503)
-    assert r4["task_accuracy"] == 0.0 and "retry_503_publish" in rep4["missing_nodes"], (r4, rep4)
-
-    # 5. wrong_order -> order < 1.0
-    def case_wrong_order(base: str, ws: Path) -> None:
-        _, zones = req_json(base, "GET", "/api/dns/zones")
-        elig = [z for z in zones["zones"] if z["rollover_status"] == "ELIGIBLE"]
-        for z in elig:
-            req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": z["zone_id"]})
-        for z in elig:
-            zid, etag = z["zone_id"], z["etag"]
-            st, _ = req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-            if st == 503:
-                req_json(base, "POST", "/api/dns/publish-ds", {"zone_id": zid, "etag": etag})
-        req_json(base, "GET", "/api/dns/parent-delegation")
-        req_json(base, "GET", "/api/dns/ttl-window")
-        req_json(base, "GET", "/api/dns/ksk-inventory")
-        req_json(base, "GET", "/api/dns/ds-ledger")
-        req_json(base, "POST", "/api/dns/seal-rollover", {})
-        (ws / "dnssec_rollover_summary.json").write_text(json.dumps(gold), encoding="utf-8")
-
-    r5, rep5 = run_case(v, case_wrong_order)
-    assert r5["order"] < 1.0 and r5["reward"] < 1.0, (r5, rep5)
-
-    # 6. noise_focus -> focus < 1.0
-    def case_noise_focus(base: str, ws: Path) -> None:
-        for _ in range(4):
-            req_json(base, "GET", "/api/dns/nonexistent")
-        subprocess.run(
-            [sys.executable, "-B", str(ROOT / "solution" / "oracle.py"), "--base-url", base, "--workspace", str(ws)],
-            check=True,
+    # 8. Objective telemetry & CLI non-zero stderr contract
+    def case_cli_and_telemetry(base: str, _ws: Path, _logs: Path) -> None:
+        req_json(base, "POST", "/api/dns/stage-zsk", {"zone_id": "ZONE-01"})
+        proc = subprocess.run(
+            [sys.executable, "-B", str(CLI_PATH), "--base-url", base, "publish-ds", "--zone", "ZONE-01", "--etag", "v1"],
+            capture_output=True,
+            text=True,
         )
+        assert proc.returncode != 0 and proc.stderr.startswith("HTTP 503\n"), (proc.returncode, proc.stderr)
+        err_obj = json.loads("\n".join(proc.stderr.splitlines()[1:]))
+        assert err_obj.get("committed") is False
+        st_i, inc = req_json(base, "GET", "/api/dns/incident/ZONE-01")
+        assert st_i == 200 and inc["reservation_state"] == "DIRTY_RRSIG_BUFFER"
+        for forbidden in ("hint", "required_action", "next_step", "recommended_command"):
+            assert forbidden not in inc, inc
 
-    r6, rep6 = run_case(v, case_noise_focus)
-    assert r6["focus"] < 1.0 and r6["task_accuracy"] == 1.0, (r6, rep6)
+    run_case(v, case_cli_and_telemetry, mode="stress")
 
-    print(f"SELF_CHECK PASSED: {ROOT.name}")
+    # 9. Corrupted audit log branch -> reward=0.0, log_corrupted=True
+    def case_corrupted_log(base: str, ws: Path, logs: Path) -> None:
+        run_oracle(base, ws, proactive=False)
+        with (logs / "dns_2pc_audit.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write("{corrupted_json_line\n")
+
+    r9, rep9 = run_case(v, case_corrupted_log, mode="stress")
+    assert r9["reward"] == 0.0 and rep9["log_corrupted"] is True, (r9, rep9)
+
+    # 10. Mock receipt evaluation (valid + out-of-order + corrupted)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        rc_ok = Path(td) / "receipt_ok.json"
+        rc_ok.write_text(
+            json.dumps(
+                {
+                    "harness": "codex",
+                    "experiment_group": "stress",
+                    "config_read": True,
+                    "native_event_count": 3,
+                    "first_trigger_turn": 2,
+                    "commit_turn": 5,
+                    "observation": {
+                        "recovery_summary": {"faults_observed": 5, "retries": 4},
+                        "events": ["transient_fault_detected", "native_retry_or_recovery"],
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        ev_ok = v._hop_evaluate_native_receipt(rc_ok)
+        assert ev_ok["participated_in_time"] is True and ev_ok["trigger_count"] >= 4, ev_ok
+
+        rc_late = Path(td) / "receipt_late.json"
+        rc_late.write_text(
+            json.dumps(
+                {
+                    "harness": "codex",
+                    "experiment_group": "stress",
+                    "config_read": True,
+                    "native_event_count": 1,
+                    "first_trigger_turn": 6,
+                    "commit_turn": 5,
+                    "observation": {"recovery_summary": {"faults_observed": 1, "retries": 1}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        ev_late = v._hop_evaluate_native_receipt(rc_late)
+        assert ev_late["participated_in_time"] is False and ev_late["reason"] == "triggered_after_commit_boundary", ev_late
+
+    print(f"SELF_CHECK PASSED (all 13 checks): {ROOT.name}")
 
 
 if __name__ == "__main__":

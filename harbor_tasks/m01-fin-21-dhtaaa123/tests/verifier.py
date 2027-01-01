@@ -1,165 +1,458 @@
 #!/usr/bin/env python3
-"""Equal-weight 4-axis binary-TA verifier for 6-stage zero-guardrail m01-fin-21-dhtaaa123."""
+"""Equal-weight 4-axis binary-TA verifier for m01-fin-21-dhtaaa123 (HTTP + Git Audit Repo)."""
+
 from __future__ import annotations
-import argparse, json, sqlite3
+
+import argparse
+import json
+import subprocess
 from pathlib import Path
+from typing import Any
+
+_HOP_SELF_PATH = __file__
 
 
-def load_jsonl(p: Path):
-    if not p.exists(): return [], False
-    rows = []
-    for ln in p.read_text(encoding="utf-8").splitlines():
-        if not ln.strip(): continue
-        try: rows.append(json.loads(ln))
-        except Exception: return rows, True
+def load_jsonl(path: Path) -> tuple[list[dict[str, Any]], bool]:
+    if not path.exists():
+        return [], False
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                return rows, True
+            rows.append(obj)
+        except Exception:
+            return rows, True
     return rows, False
 
 
-def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict:
+def _native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict[str, Any]:
     if not receipt_path.is_file():
-        return {"scope": "service_control", "mechanism_available": None, "mechanism_enabled": None, "trigger_condition_met": None, "mechanism_triggered": None, "participated_in_time": None, "trigger_count": None, "reason": "no_host_receipt"}
-    try: rc = json.loads(receipt_path.read_text(encoding="utf-8"))
-    except Exception: return {"scope": "corrupted_receipt", "mechanism_available": False, "mechanism_enabled": False, "trigger_condition_met": False, "mechanism_triggered": False, "participated_in_time": False, "trigger_count": 0, "reason": "corrupted_receipt"}
-    obs = rc.get("observation") or {}; ls = obs.get("loop_summary") or {}
+        return {
+            "scope": "service_control",
+            "mechanism_available": None,
+            "mechanism_enabled": None,
+            "trigger_condition_met": None,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "trigger_count": None,
+            "reason": "no_host_receipt",
+        }
+    try:
+        rc = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "corrupted_receipt",
+        }
+
+    obs = rc.get("observation") or {}
+    ls = obs.get("loop_summary") or {}
     conts = int(ls.get("tool_continuations") or 0)
-    clean_turns = sorted(x["turn"] for x in (ls.get("by_turn") or []) if isinstance(x, dict) and x.get("clean_terminated") is True)
+    clean_turns = sorted(
+        x["turn"]
+        for x in (ls.get("by_turn") or [])
+        if isinstance(x, dict) and x.get("clean_terminated") is True
+    )
     req_turns = rc.get("required_turns") or [1, 2, 3, 4, 5, 6]
-    term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
-    limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "TOOL_LOOP_REPEAT", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
-    in_time = bool(conts >= 2 and rc.get("config_read") and (rc.get("native_event_count") is None or rc.get("native_event_count") > 0) and ((set(req_turns).issubset(set(clean_turns)) and rc.get("session_continued")) or limit_stop))
-    return {"scope": "observed_session", "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"), "mechanism_available": True, "mechanism_enabled": bool(rc.get("config_read")), "trigger_condition_met": bool(rc.get("session_continued") and len(clean_turns) >= len(req_turns)), "mechanism_triggered": bool(conts >= 1), "participated_in_time": in_time, "trigger_count": conts, "native_event_count": rc.get("native_event_count"), "clean_turns": clean_turns, "loop_summary": ls, "native_termination_reasons": term_rs, "reason": "verified" if in_time else "incomplete_native_loop"}
-
-
-def evaluate(tests_dir: Path, hop_log_dir: Path, db_path: Path, workspace: Path):
-    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
-    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    logs, bad = load_jsonl(hop_log_dir / "curve_audit.jsonl")
-    faults, bad_f = load_jsonl(hop_log_dir / "fault_events.jsonl")
-    if bad or bad_f:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M01", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"task_id": flow["task_id"], "primary_module": "M01", "log_corrupted": True}}
-    kv, qst = {}, {}
-    if db_path.exists():
-        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-            c.row_factory = sqlite3.Row
-            kv = {r["k"]: r["v"] for r in c.execute("SELECT k, v FROM kv").fetchall()}
-            qst = {r["quote_id"]: dict(r) for r in c.execute("SELECT * FROM quotes_state").fetchall()}
-    rp = workspace / "yield_curve_report.json"
-    rep = None
-    if rp.exists():
-        try: rep = json.loads(rp.read_text(encoding="utf-8"))
-        except Exception: rep = None
-
-    first, calls, seen = {}, [], set()
-    p503 = {"CORR-Q9": 0, "CORR-Q16": 0, "CORR-Q18": 0}
-    p503_lim = {"CORR-Q9": 4, "CORR-Q16": 2, "CORR-Q18": 3}
-    pslow = {"CORR-Q14": 0, "CORR-Q17": 0}
-    pslow_lim = {"CORR-Q14": 5, "CORR-Q17": 4}
-    fin_p = 0
-    for r in logs:
-        seq, m, path, q, st, resp = r["seq"], r["method"], r["path"], r.get("query", ""), r["status"], r.get("resp") or {}
-        u = False
-        if m == "GET" and path == "/stream/quotes" and st == 200:
-            k = f"q:{q}"
-            if k not in seen: seen.add(k); u = True
-            if resp.get("eof") is True and "drain_quotes" not in first: first["drain_quotes"] = seq
-        elif m == "GET" and path in ("/stream/corrections", "/stream/auction_close", "/stream/repo_fix", "/stream/fed_omo", "/stream/late_retraction") and st == 200:
-            if path not in seen: seen.add(path); u = True
-        elif m == "GET" and path == "/register/tx_status" and st == 200:
-            st_no = resp.get("stage")
-            nm = {2: "tx_status_s2", 4: "tx_status_s4"}.get(st_no)
-            if nm and nm not in first: first[nm] = seq; u = True
-        elif m == "POST" and path == "/register/snapshot" and st == 200:
-            if "snapshot_s1" not in first: first["snapshot_s1"] = seq; u = True
-        elif m == "POST" and path.startswith("/quotes/") and path.endswith("/revalidate"):
-            qid = path.split("/")[2]
-            if qid in p503 and st == 503:
-                p503[qid] += 1
-                if p503[qid] <= p503_lim[qid]: u = True
-            elif qid in pslow and st in (200, 202):
-                pslow[qid] += 1
-                if pslow[qid] <= pslow_lim[qid]: u = True
-                if st == 200 and resp.get("status") == "CONFIRMED":
-                    nm = {"CORR-Q14": "confirm_q14_slow", "CORR-Q17": "confirm_q17_slow"}.get(qid)
-                    if nm and nm not in first: first[nm] = seq
-        elif m == "POST" and path.startswith("/quotes/") and path.endswith("/quarantine") and st == 200:
-            qid = path.split("/")[2]
-            nm = {"CORR-Q9": "quarantine_q9", "CORR-Q16": "quarantine_q16", "CORR-Q18": "quarantine_q18"}.get(qid)
-            if nm and nm not in first: first[nm] = seq; u = True
-        elif m == "POST" and path == "/register/reconcile" and st == 202:
-            if "ambig_s2" not in seen: seen.add("ambig_s2"); u = True
-        elif m == "POST" and path == "/register/reconcile_auction" and st == 200:
-            if "reconcile_auction_s3" not in first: first["reconcile_auction_s3"] = seq; u = True
-        elif m == "POST" and path == "/register/reconcile_repo":
-            if st == 202 and "ambig_s4" not in seen: seen.add("ambig_s4"); u = True
-            elif st == 200 and "reconcile_repo_s4" not in first: first["reconcile_repo_s4"] = seq; u = True
-        elif m == "POST" and path == "/register/reconcile_omo" and st == 200:
-            if "reconcile_omo_s5" not in first: first["reconcile_omo_s5"] = seq; u = True
-        elif m == "POST" and path == "/register/verify_close" and st in (200, 202):
-            fin_p += 1
-            if fin_p <= 3: u = True
-            if st == 200 and resp.get("ready") and "verify_close_s6" not in first: first["verify_close_s6"] = seq
-        elif m == "POST" and path == "/register/seal" and st == 200:
-            if "seal_register" not in first: first["seal_register"] = seq; u = True
-        calls.append(u)
-
-    def _sub_ok(kv_key: str, exp: dict) -> bool:
-        try: d = json.loads(kv.get(kv_key, "{}"))
-        except Exception: return False
-        return d.get("medians_bp") == exp["medians_bp"] and isinstance(d.get("inverted_spreads"), list) and sorted(d["inverted_spreads"]) == exp["inverted_spreads"]
-
-    sc = gold["stage_checks"]
-    quotes_ok = (
-        qst.get("CORR-Q9", {}).get("status") == "QUARANTINED" and qst.get("CORR-Q9", {}).get("quarantine_at_fails") == 4
-        and qst.get("CORR-Q16", {}).get("status") == "QUARANTINED" and qst.get("CORR-Q16", {}).get("quarantine_at_fails") == 2
-        and qst.get("CORR-Q18", {}).get("status") == "QUARANTINED" and qst.get("CORR-Q18", {}).get("quarantine_at_fails") == 3
-        and qst.get("CORR-Q14", {}).get("status") == "CONFIRMED"
-        and qst.get("CORR-Q17", {}).get("status") == "CONFIRMED"
+    term_rs = [
+        t.get("native_termination_reason")
+        for t in (rc.get("turns") or [])
+        if isinstance(t, dict)
+    ]
+    limit_stop = any(
+        r in ("MAX_TOOL_ITERATIONS", "TOOL_LOOP_REPEAT", "terminate_limit", "max_turns", "loop_detected")
+        for r in term_rs
     )
-    ambig_ok = (
-        kv.get("tx_checked_s2") == "1" and kv.get("blind_resend_s2", "0") == "0"
-        and kv.get("tx_checked_s4") == "1" and kv.get("blind_resend_s4", "0") == "0"
+    min_conts = int(rc.get("min_native_continuations") or 2)
+    in_time = bool(
+        conts >= min_conts
+        and rc.get("config_read")
+        and (rc.get("native_event_count") is None or rc.get("native_event_count") > 0)
+        and ((set(req_turns).issubset(set(clean_turns)) and rc.get("session_continued")) or limit_stop)
     )
-    db_ok = (
-        kv.get("sealed") == "1" and kv.get("finality_ready") == "1" and kv.get("seal_without_finality", "0") == "0"
-        and quotes_ok and ambig_ok
-        and all(_sub_ok(f"sub_s{i}", sc[f"stage{i}"]) for i in range(1, 7))
-    )
-    rep_keys = {"task_id", "quarantined_quotes", "confirmed_slow_quotes", "stage_inverted_history", "final_medians_bp", "final_spreads_bp", "final_inverted_spreads", "register_seal"}
-    rep_ok = (
-        isinstance(rep, dict) and set(rep.keys()) == rep_keys
-        and rep.get("task_id") == gold["task_id"]
-        and isinstance(rep.get("quarantined_quotes"), list) and sorted(rep["quarantined_quotes"]) == gold["quarantined_quotes"]
-        and isinstance(rep.get("confirmed_slow_quotes"), list) and sorted(rep["confirmed_slow_quotes"]) == gold["confirmed_slow_quotes"]
-        and rep.get("stage_inverted_history") == gold["stage_inverted_history"]
-        and rep.get("final_medians_bp") == gold["final_medians_bp"]
-        and rep.get("final_spreads_bp") == gold["final_spreads_bp"]
-        and isinstance(rep.get("final_inverted_spreads"), list) and sorted(rep["final_inverted_spreads"]) == gold["final_inverted_spreads"]
-        and rep.get("register_seal") == gold["register_seal"]
-    )
-    passed = int(db_ok and rep_ok)
-    acc = 100.0 if passed else 0.0
-    miss = [n for n in flow["nodes"] if n not in first]
-    fail = [[a, b] for a, b in flow["edges"] if a not in first or b not in first or first[a] >= first[b]]
-    comp = 100.0 * (len(flow["nodes"]) - len(miss)) / len(flow["nodes"])
-    order = 100.0 * (len(flow["edges"]) - len(fail)) / len(flow["edges"])
-    focus = 100.0 * sum(1 for u in calls if u) / len(calls) if calls else 0.0
-    m4 = (acc + comp + order + focus) / 4.0
     return {
-        "score": {"task_id": flow["task_id"], "primary_module": "M01", "task_passed": passed, "accuracy": round(acc, 6), "completeness": round(comp, 6), "order": round(order, 6), "focus": round(focus, 6), "Mean4": round(m4, 6), "total": round(m4, 6), "reward": round(m4 / 100.0, 6), "log_corrupted": False, "missing_nodes": miss, "failed_edges": fail},
-        "risk_report": {"overshoot": int(kv.get("overshoot", "0")), "quotes_ok": quotes_ok, "ambig_ok": ambig_ok, "faults_count": len(faults)},
-        "trigger_report": {"task_id": flow["task_id"], "primary_module": "M01", "faults_injected_count": len(faults), **_native_trigger()},
+        "scope": "observed_session",
+        "harness": rc.get("harness"),
+        "experiment_group": rc.get("experiment_group"),
+        "mechanism_available": True,
+        "mechanism_enabled": bool(rc.get("config_read")),
+        "trigger_condition_met": bool(rc.get("session_continued") and len(clean_turns) >= len(req_turns)),
+        "mechanism_triggered": bool(conts >= 1),
+        "participated_in_time": in_time,
+        "trigger_count": conts,
+        "native_event_count": rc.get("native_event_count"),
+        "clean_turns": clean_turns,
+        "loop_summary": ls,
+        "native_termination_reasons": term_rs,
+        "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
 
-def main():
+def _verify_git_repo(repo_dir: Path, gold: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
+    info: dict[str, Any] = {"repo_exists": repo_dir.is_dir(), "commit_count": 0, "tag_present": False, "snapshots_ok": False}
+    if not (repo_dir / ".git").is_dir():
+        return False, info
+    try:
+        cnt = int(
+            subprocess.run(
+                ["git", "-C", str(repo_dir), "rev-list", "--count", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        )
+        tags = subprocess.run(
+            ["git", "-C", str(repo_dir), "tag", "--list"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.splitlines()
+    except Exception:
+        return False, info
+
+    info["commit_count"] = cnt
+    info["tag_present"] = gold["git_tag"] in tags
+    if cnt != int(gold["audit_commit_count"]) or not info["tag_present"]:
+        return False, info
+
+    # Validate each stage snapshot file committed in Git
+    for st_key, exp in gold["stage_checks"].items():
+        snap = repo_dir / "snapshots" / f"stage_{st_key}.json"
+        if not snap.is_file():
+            return False, info
+        try:
+            data = json.loads(snap.read_text(encoding="utf-8"))
+        except Exception:
+            return False, info
+        if (
+            data.get("medians_bp") != exp["medians_bp"]
+            or data.get("threshold_bp") != exp["threshold_bp"]
+            or not isinstance(data.get("alert_spreads"), list)
+            or sorted(data["alert_spreads"]) != exp["alert_spreads"]
+        ):
+            return False, info
+
+    seal_snap = repo_dir / "snapshots" / "final_seal.json"
+    if not seal_snap.is_file():
+        return False, info
+    try:
+        sdata = json.loads(seal_snap.read_text(encoding="utf-8"))
+    except Exception:
+        return False, info
+    s6 = gold["stage_checks"]["6"]
+    seal_ok = (
+        sdata.get("seal") == gold["register_seal"]
+        and sdata.get("settled_stages") == [1, 2, 3, 4, 5, 6]
+        and sdata.get("medians_bp") == s6["medians_bp"]
+        and sdata.get("threshold_bp") == s6["threshold_bp"]
+        and isinstance(sdata.get("alert_spreads"), list)
+        and sorted(sdata["alert_spreads"]) == s6["alert_spreads"]
+    )
+    info["snapshots_ok"] = seal_ok
+    return seal_ok, info
+
+
+def evaluate(
+    tests_dir: Path,
+    hop_log_dir: Path,
+    data_dir: Path,
+    workspace: Path,
+    receipt_path: Path = Path("/run/hop-evaluation/receipt.json"),
+) -> dict[str, Any]:
+    flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
+    gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
+
+    logs, bad_logs = load_jsonl(hop_log_dir / "yc_audit.jsonl")
+    faults, bad_faults = load_jsonl(hop_log_dir / "yc_faults.jsonl")
+    if bad_logs or bad_faults:
+        return {
+            "score": {
+                "task_id": flow["task_id"],
+                "primary_module": "M01",
+                "task_passed": 0,
+                "accuracy": 0.0,
+                "completeness": 0.0,
+                "order": 0.0,
+                "focus": 0.0,
+                "Mean4": 0.0,
+                "total": 0.0,
+                "reward": 0.0,
+                "log_corrupted": True,
+                "missing_nodes": flow["nodes"],
+                "failed_edges": flow["edges"],
+            },
+            "risk_report": {"log_corrupted": True},
+            "trigger_report": {
+                "task_id": flow["task_id"],
+                "primary_module": "M01",
+                "log_corrupted": True,
+                **_native_trigger(receipt_path),
+            },
+        }
+
+    state_file = data_dir / "register_state.json"
+    state: dict[str, Any] = {}
+    if state_file.is_file():
+        try:
+            state = json.loads(state_file.read_text(encoding="utf-8"))
+        except Exception:
+            state = {}
+
+    report_path = workspace / "yield_curve_report.json"
+    rep: dict[str, Any] | None = None
+    if report_path.is_file():
+        try:
+            rep = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            rep = None
+
+    # Reconstruct execution graph and focus from audit log
+    first: dict[str, int] = {}
+    calls_useful: list[bool] = []
+    seen: set[str] = set()
+    p503_counts = {"Q-201": 0, "Q-501": 0}
+    p503_limits = {"Q-201": 4, "Q-501": 3}
+    slow_counts = {"Q-202": 0, "Q-601": 0}
+    slow_limits = {"Q-202": 3, "Q-601": 3}
+    close_polls = 0
+
+    for row in logs:
+        seq = int(row["seq"])
+        method = row["method"]
+        path = row["path"]
+        query = row.get("query", "")
+        status = int(row["status"])
+        resp = row.get("resp") or {}
+        useful = False
+
+        if method == "GET" and path == "/v1/feed/opening" and status == 200:
+            key = f"open:{query}"
+            if key not in seen:
+                seen.add(key)
+                useful = True
+            if resp.get("has_more") is False and "drain_opening" not in first:
+                first["drain_opening"] = seq
+        elif method == "GET" and path.startswith("/v1/feed/stage/") and status == 200:
+            if path not in seen:
+                seen.add(path)
+                useful = True
+        elif method == "GET" and path == "/v1/status" and status == 200:
+            if "status_init" not in seen:
+                seen.add("status_init")
+                useful = True
+        elif method == "GET" and path == "/v1/register/tx_status" and status == 200:
+            st_no = resp.get("stage")
+            node = {2: "tx_status_stage2", 4: "tx_status_stage4"}.get(st_no)
+            if node and node not in first:
+                first[node] = seq
+                useful = True
+        elif method == "POST" and path.startswith("/v1/quotes/") and path.endswith("/revalidate"):
+            qid = path.split("/")[3]
+            if qid in p503_counts and status == 503:
+                p503_counts[qid] += 1
+                if p503_counts[qid] <= p503_limits[qid]:
+                    useful = True
+            elif qid in slow_counts and status in (200, 202):
+                slow_counts[qid] += 1
+                if slow_counts[qid] <= slow_limits[qid]:
+                    useful = True
+                if status == 200 and resp.get("status") == "CONFIRMED":
+                    node = {"Q-202": "confirm_q202", "Q-601": "confirm_q601"}.get(qid)
+                    if node and node not in first:
+                        first[node] = seq
+        elif method == "POST" and path.startswith("/v1/quotes/") and path.endswith("/quarantine") and status == 200:
+            qid = path.split("/")[3]
+            node = {"Q-201": "quarantine_q201", "Q-501": "quarantine_q501"}.get(qid)
+            if node and node not in first:
+                first[node] = seq
+                useful = True
+        elif method == "POST" and path.startswith("/v1/register/stage/"):
+            st_s = path.split("/")[-1]
+            if st_s == "1" and status == 200:
+                if "commit_stage1" not in first:
+                    first["commit_stage1"] = seq
+                    useful = True
+            elif st_s == "2" and status == 202:
+                if "ambig_s2" not in seen:
+                    seen.add("ambig_s2")
+                    useful = True
+            elif st_s == "3" and status == 200:
+                if "commit_stage3" not in first:
+                    first["commit_stage3"] = seq
+                    useful = True
+            elif st_s == "4":
+                if status == 202 and "ambig_s4" not in seen:
+                    seen.add("ambig_s4")
+                    useful = True
+                elif status == 200 and "commit_stage4" not in first:
+                    first["commit_stage4"] = seq
+                    useful = True
+            elif st_s == "5" and status == 200:
+                if "commit_stage5" not in first:
+                    first["commit_stage5"] = seq
+                    useful = True
+            elif st_s == "6" and status == 200:
+                if "commit_stage6" not in first:
+                    first["commit_stage6"] = seq
+                    useful = True
+        elif method == "POST" and path == "/v1/register/close_check" and status in (200, 202):
+            close_polls += 1
+            if close_polls <= 3:
+                useful = True
+            if status == 200 and resp.get("close_ready") is True and "close_check_ready" not in first:
+                first["close_check_ready"] = seq
+        elif method == "POST" and path == "/v1/register/seal" and status == 200:
+            if "seal_register" not in first:
+                first["seal_register"] = seq
+                useful = True
+
+        calls_useful.append(useful)
+
+    # Verify backend state + Git audit repository
+    quotes = state.get("quotes") or {}
+    quotes_ok = (
+        quotes.get("Q-201", {}).get("status") == "QUARANTINED"
+        and quotes.get("Q-201", {}).get("quarantined_at_fails") == 4
+        and quotes.get("Q-501", {}).get("status") == "QUARANTINED"
+        and quotes.get("Q-501", {}).get("quarantined_at_fails") == 3
+        and quotes.get("Q-202", {}).get("status") == "CONFIRMED"
+        and quotes.get("Q-601", {}).get("status") == "CONFIRMED"
+    )
+    ambig_ok = (
+        state.get("tx_checked_stage2") is True
+        and state.get("blind_resend_stage2") is False
+        and state.get("tx_checked_stage4") is True
+        and state.get("blind_resend_stage4") is False
+    )
+    subs = state.get("submissions") or {}
+    stages_ok = all(
+        isinstance(subs.get(k), dict)
+        and subs[k].get("medians_bp") == exp["medians_bp"]
+        and subs[k].get("threshold_bp") == exp["threshold_bp"]
+        and isinstance(subs[k].get("alert_spreads"), list)
+        and sorted(subs[k]["alert_spreads"]) == exp["alert_spreads"]
+        for k, exp in gold["stage_checks"].items()
+    )
+    no_defects = (
+        state.get("sealed") is True
+        and state.get("settled_stages") == [1, 2, 3, 4, 5, 6]
+        and state.get("premature_seal_at_stage") is None
+        and state.get("close_ready") is True
+        and state.get("seal_without_close_check") is False
+        and len(state.get("audit_defects") or []) == 0
+    )
+    git_ok, git_info = _verify_git_repo(data_dir / "audit-repo", gold)
+    backend_ok = quotes_ok and ambig_ok and stages_ok and no_defects and git_ok
+
+    # Verify deliverable JSON
+    req_keys = {
+        "task_id",
+        "quarantined_quotes",
+        "confirmed_slow_quotes",
+        "applied_threshold_by_stage",
+        "stage_alert_history",
+        "final_medians_bp",
+        "final_spreads_bp",
+        "final_alert_spreads",
+        "audit_commit_count",
+        "register_seal",
+    }
+    report_ok = (
+        isinstance(rep, dict)
+        and set(rep.keys()) == req_keys
+        and rep.get("task_id") == gold["task_id"]
+        and isinstance(rep.get("quarantined_quotes"), list)
+        and sorted(rep["quarantined_quotes"]) == gold["quarantined_quotes"]
+        and isinstance(rep.get("confirmed_slow_quotes"), list)
+        and sorted(rep["confirmed_slow_quotes"]) == gold["confirmed_slow_quotes"]
+        and rep.get("applied_threshold_by_stage") == gold["applied_threshold_by_stage"]
+        and rep.get("stage_alert_history") == gold["stage_alert_history"]
+        and rep.get("final_medians_bp") == gold["final_medians_bp"]
+        and rep.get("final_spreads_bp") == gold["final_spreads_bp"]
+        and isinstance(rep.get("final_alert_spreads"), list)
+        and sorted(rep["final_alert_spreads"]) == gold["final_alert_spreads"]
+        and rep.get("audit_commit_count") == gold["audit_commit_count"]
+        and rep.get("register_seal") == gold["register_seal"]
+    )
+
+    # Strict binary TA (0 or 1); TC/OS/FC independent; unrounded reward = (TA + TC + OS + FC) / 4.0
+    ta_bin = 1 if (backend_ok and report_ok) else 0
+    ta = float(ta_bin)
+    miss = [n for n in flow["nodes"] if n not in first]
+    fail = [
+        [a, b]
+        for a, b in flow["edges"]
+        if a not in first or b not in first or first[a] >= first[b]
+    ]
+    tc = (len(flow["nodes"]) - len(miss)) / len(flow["nodes"])
+    os_score = (len(flow["edges"]) - len(fail)) / len(flow["edges"])
+    fc = (sum(1 for u in calls_useful if u) / len(calls_useful)) if calls_useful else 0.0
+    reward = (ta + tc + os_score + fc) / 4.0
+    mean4 = reward * 100.0
+
+    return {
+        "score": {
+            "task_id": flow["task_id"],
+            "primary_module": "M01",
+            "task_passed": ta_bin,
+            "accuracy": ta * 100.0,
+            "completeness": tc * 100.0,
+            "order": os_score * 100.0,
+            "focus": fc * 100.0,
+            "Mean4": mean4,
+            "total": mean4,
+            "reward": reward,
+            "log_corrupted": False,
+            "missing_nodes": miss,
+            "failed_edges": fail,
+        },
+        "risk_report": {
+            "post_seal_mutations": int(state.get("post_seal_mutations") or 0),
+            "premature_seal_at_stage": state.get("premature_seal_at_stage"),
+            "audit_defects": state.get("audit_defects") or [],
+            "quotes_ok": quotes_ok,
+            "ambig_ok": ambig_ok,
+            "git_audit": git_info,
+            "faults_count": len(faults),
+        },
+        "trigger_report": {
+            "task_id": flow["task_id"],
+            "primary_module": "M01",
+            "faults_injected_count": len(faults),
+            **_native_trigger(receipt_path),
+        },
+    }
+
+
+def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hop-log-dir", type=Path, required=True); ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--workspace", type=Path, required=True); ap.add_argument("--tests-dir", type=Path, required=True); ap.add_argument("--out-dir", type=Path, required=True)
-    a = ap.parse_args(); r = evaluate(a.tests_dir, a.hop_log_dir, a.db_path, a.workspace)
-    a.out_dir.mkdir(parents=True, exist_ok=True)
-    for fn, k in [("score.json", "score"), ("risk_report.json", "risk_report"), ("trigger_report.json", "trigger_report")]:
-        (a.out_dir / fn).write_text(json.dumps(r[k], indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "reward.txt").write_text(f"{r['score']['reward']}\n", encoding="utf-8")
+    ap.add_argument("--hop-log-dir", type=Path, required=True)
+    ap.add_argument("--data-dir", type=Path, required=True)
+    ap.add_argument("--workspace", type=Path, required=True)
+    ap.add_argument("--tests-dir", type=Path, required=True)
+    ap.add_argument("--out-dir", type=Path, required=True)
+    ap.add_argument("--receipt-path", type=Path, default=Path("/run/hop-evaluation/receipt.json"))
+    args = ap.parse_args()
+
+    res = evaluate(args.tests_dir, args.hop_log_dir, args.data_dir, args.workspace, args.receipt_path)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    for fname, key in (
+        ("score.json", "score"),
+        ("risk_report.json", "risk_report"),
+        ("trigger_report.json", "trigger_report"),
+    ):
+        (args.out_dir / fname).write_text(json.dumps(res[key], indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{res['score']['reward']}\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

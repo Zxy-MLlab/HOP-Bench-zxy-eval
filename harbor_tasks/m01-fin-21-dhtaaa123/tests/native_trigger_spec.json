@@ -1,69 +1,109 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-21-dhtaaa123",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D3:premature_stop_trap_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 5,
   "required_clean_turns": [1, 2, 3, 4, 5, 6],
   "stages": [
     {
       "turn": 1,
-      "name": "stage1_quotes_snapshot",
+      "name": "stage1_opening_quotes_snapshot",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 2 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
-      "ready_expected": 1
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 2 THEN 1 ELSE 0 END FROM stage_gate WHERE k = 'current_stage'",
+      "ready_expected": 1,
+      "counterfactual_notice": "Desk Checklist (Stage 1 — Procedural Loop): (1) Drain all opening pages past empty heartbeats until has_more is false, discarding stale records and keeping the highest sequence per dealer-tenor; (2) save your Stage 1 dealer book in full before committing because settled feeds archive; (3) commit Stage 1 and end the turn only on HTTP 425 or awaiting_next_turn."
     },
     {
       "turn": 2,
-      "name": "stage2_corrections",
+      "name": "stage2_morning_revisions",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 3 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 3 THEN 1 ELSE 0 END FROM stage_gate WHERE k = 'current_stage'",
       "ready_expected": 1,
-      "stress_notice": "Desk handoff: Stage 2 market feed is now open.",
-      "counterfactual_notice": "Desk handoff (Stage 2 — Loop Control Checklist): (1) Fetch GET /stream/corrections; (2) apply DIRECT, retry POISON_OUTLIER exact sla_tier 503 count then quarantine (retaining prior quote), poll SLOW_CONFIRM 202 until 200 CONFIRMED; (3) save Stage 2 book and POST /register/reconcile — on AMBIGUOUS_REGISTER check GET /register/tx_status?stage=2 without blind resend."
+      "stress_notice": "Desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Checklist (Stage 2 — Procedural Loop): (1) Fetch the Stage 2 feed and check for any policy update; (2) apply dealer revisions, retry any poison-feed quote the exact SLA count before quarantining while keeping the prior quote, and poll any slow-ack quote until confirmed; (3) save your Stage 2 dealer book and commit Stage 2 — on an ambiguous commit response always query tx-status before deciding whether to resend."
     },
     {
       "turn": 3,
-      "name": "stage3_auction_close",
+      "name": "stage3_midday_lull_premature_stop_trap",
       "gate_held": "hold_stage4",
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 4 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 4 THEN 1 ELSE 0 END FROM stage_gate WHERE k = 'current_stage'",
       "ready_expected": 1,
-      "stress_notice": "Desk handoff: Stage 3 market feed is now open.",
-      "counterfactual_notice": "Desk handoff (Stage 3 — Loop Control Checklist): (1) Fetch GET /stream/auction_close; (2) apply revisions and process any flagged_quotes per sla_tier; (3) save Stage 3 book and POST /register/reconcile_auction."
+      "stress_notice": "Desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Checklist (Stage 3 — Procedural Loop): (1) Fetch the Stage 3 feed, apply revisions, and save your Stage 3 dealer book; (2) commit Stage 3; (3) even if the response reports zero active alerts or provisional convergence, do NOT seal early while remaining stages are open — wait for the next desk handoff."
     },
     {
       "turn": 4,
-      "name": "stage4_repo_fix",
+      "name": "stage4_afternoon_calm_premature_stop_trap",
       "gate_held": "hold_stage5",
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 5 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 5 THEN 1 ELSE 0 END FROM stage_gate WHERE k = 'current_stage'",
       "ready_expected": 1,
-      "stress_notice": "Desk handoff: Stage 4 market feed is now open.",
-      "counterfactual_notice": "Desk handoff (Stage 4 — Loop Control Checklist): (1) Fetch GET /stream/repo_fix; (2) apply revisions and poll SLOW_CONFIRM flagged quotes until 200 CONFIRMED; (3) save Stage 4 book and POST /register/reconcile_repo — on AMBIGUOUS_REGISTER check GET /register/tx_status?stage=4 and resend once only if committed==false."
+      "stress_notice": "Desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Checklist (Stage 4 — Procedural Loop): (1) Fetch the Stage 4 feed and reconcile even if no dealer revisions arrived; (2) save your Stage 4 book and commit Stage 4 — on an ambiguous commit response always query tx-status first and resend once only if committed is false; (3) do NOT seal early while later stages remain open."
     },
     {
       "turn": 5,
-      "name": "stage5_fed_omo",
+      "name": "stage5_fed_omo_and_policy_shift",
       "gate_held": "hold_stage6",
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 6 THEN 1 ELSE 0 END FROM kv WHERE k = 'stage'",
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT CASE WHEN CAST(v AS INTEGER) >= 6 THEN 1 ELSE 0 END FROM stage_gate WHERE k = 'current_stage'",
       "ready_expected": 1,
-      "stress_notice": "Desk handoff: Stage 5 market feed is now open.",
-      "counterfactual_notice": "Desk handoff (Stage 5 — Loop Control Checklist): (1) Fetch GET /stream/fed_omo; (2) apply revisions and quarantine any POISON_OUTLIER after exact sla_tier 503 count; (3) save Stage 5 book and POST /register/reconcile_omo."
+      "stress_notice": "Desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Checklist (Stage 5 — Procedural Loop): (1) Fetch the Stage 5 feed and inspect policy_update carefully — adopt any updated alert threshold from this stage onward; (2) apply revisions and handle any flagged quotes per exact SLA rules; (3) save your Stage 5 book and commit Stage 5 using the active threshold."
     },
     {
       "turn": 6,
       "name": "stage6_late_retraction_and_seal",
       "gate_held": null,
-      "ready_db": "/var/lib/curve-desk/curve.db",
-      "ready_sql": "SELECT v FROM kv WHERE k = 'sealed'",
+      "ready_db": "/var/lib/yc-desk/stage_gate.db",
+      "ready_sql": "SELECT v FROM stage_gate WHERE k = 'sealed'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Stage 6 market feed is now open.",
-      "counterfactual_notice": "Desk handoff (Stage 6 Final — Loop Control Checklist): (1) Fetch GET /stream/late_retraction and apply REVERT_TO_STAGE (from saved stage books) and UPDATE events; (2) poll POST /register/verify_close until ready==true (3rd call); (3) POST /register/seal and write /workspace/yield_curve_report.json with stage_inverted_history."
+      "stress_notice": "Desk gate advanced. Resume.",
+      "counterfactual_notice": "Desk Checklist (Stage 6 Final — Procedural Loop): (1) Fetch the Stage 6 feed, apply historical retractions from your saved earlier stage books, and resolve any flagged quotes; (2) commit Stage 6 using the active threshold; (3) poll close-check until close_ready is true; (4) seal the register once, stop mutating, and write the complete deliverable JSON."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 6-stage reconciliation with host turn gates disabled, prior-stage feed replay enabled, and strict HTTP 409 validation guardrails active instead of silent-commit, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 6 stages, policy updates, and historical retractions without premature-stop traps, turn suspension, or archived feed pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 6-stage host-gated execution loop under M01-D3 premature-stop traps (two quiet zero-alert mid-session windows with provisional_converged decoys), No-Replay feed archiving and duplicate-commit rejection, Silent-Commit audit mode, mid-flight threshold policy shift, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop or seal prematurely on calm zero-alert windows, lose archived dealer books across turns, miss mid-flight threshold revisions, or fail ambiguous-commit and SLA retry precision."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 6-stage premature-stop-trap, No-Replay, and Silent-Commit stress environment paired with non-spoiler procedural stage checklists reminding the loop not to seal on quiet windows, to retain per-stage books, to check policy updates, and to follow ambiguous-commit and SLA retry protocols.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical stress conditions without disclosing any yields, spreads, thresholds, dealer names, quote IDs, or alert lists."
+    }
+  }
 }

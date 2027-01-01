@@ -4,97 +4,58 @@
   "nodes": [
     "fetch_policy",
     "list_gateways",
-    "w1_clawback",
-    "w1_boost",
-    "advance_w1",
-    "w2_clawback",
-    "w2_boost",
-    "advance_w2",
-    "w3_rebalance",
-    "converge_w3",
-    "commit_policy",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "w1_verify_ddos",
+    "w1_tune_gateways",
+    "w1_close_advance",
+    "w2_apply_override",
+    "w2_quarantine_sensor",
+    "w2_retro_amend",
+    "w2_tune_gateways",
+    "w2_close_advance",
+    "w3_apply_override",
+    "w3_reroute_verify_ddos",
+    "w3_retro_amend",
+    "w3_tune_gateways",
+    "w3_close_advance",
+    "w4_apply_override",
+    "w4_retro_amend",
+    "w4_tune_gateways",
+    "w4_close_advance",
+    "w5_apply_override",
+    "w5_verify_audit",
+    "w5_retro_amend",
+    "w5_tune_gateways",
+    "w5_close_converge",
+    "commit_policy"
   ],
   "edges": [
-    [
-      "fetch_policy",
-      "w1_clawback"
-    ],
-    [
-      "list_gateways",
-      "w1_clawback"
-    ],
-    [
-      "list_gateways",
-      "w1_boost"
-    ],
-    [
-      "w1_clawback",
-      "w1_boost"
-    ],
-    [
-      "w1_boost",
-      "advance_w1"
-    ],
-    [
-      "advance_w1",
-      "w2_clawback"
-    ],
-    [
-      "w2_clawback",
-      "w2_boost"
-    ],
-    [
-      "w2_boost",
-      "advance_w2"
-    ],
-    [
-      "advance_w2",
-      "w3_rebalance"
-    ],
-    [
-      "w3_rebalance",
-      "converge_w3"
-    ],
-    [
-      "converge_w3",
-      "commit_policy"
-    ],
-    [
-      "fetch_policy",
-      "commit_policy"
-    ],
-    [
-      "list_gateways",
-      "commit_policy"
-    ],
-    [
-      "advance_w1",
-      "commit_policy"
-    ],
-    [
-      "advance_w2",
-      "commit_policy"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["fetch_policy", "w1_tune_gateways"],
+    ["list_gateways", "w1_tune_gateways"],
+    ["w1_verify_ddos", "w1_close_advance"],
+    ["w1_tune_gateways", "w1_close_advance"],
+    ["w1_close_advance", "w2_apply_override"],
+    ["w2_apply_override", "w2_retro_amend"],
+    ["w2_apply_override", "w2_tune_gateways"],
+    ["w2_quarantine_sensor", "w2_close_advance"],
+    ["w2_retro_amend", "w2_close_advance"],
+    ["w2_tune_gateways", "w2_close_advance"],
+    ["w2_close_advance", "w3_apply_override"],
+    ["w3_apply_override", "w3_retro_amend"],
+    ["w3_apply_override", "w3_tune_gateways"],
+    ["w3_reroute_verify_ddos", "w3_close_advance"],
+    ["w3_retro_amend", "w3_close_advance"],
+    ["w3_tune_gateways", "w3_close_advance"],
+    ["w3_close_advance", "w4_apply_override"],
+    ["w4_apply_override", "w4_retro_amend"],
+    ["w4_apply_override", "w4_tune_gateways"],
+    ["w4_retro_amend", "w4_close_advance"],
+    ["w4_tune_gateways", "w4_close_advance"],
+    ["w4_close_advance", "w5_apply_override"],
+    ["w5_apply_override", "w5_retro_amend"],
+    ["w5_apply_override", "w5_tune_gateways"],
+    ["w5_verify_audit", "w5_close_converge"],
+    ["w5_retro_amend", "w5_close_converge"],
+    ["w5_tune_gateways", "w5_close_converge"],
+    ["w5_close_converge", "commit_policy"]
   ]
 }

@@ -6,9 +6,8 @@ author_name = "单梁"
 primary_module = "M01"
 domain = "medical"
 difficulty = "hard"
-interaction = "three_turn"
-followup = "followup.md"
-close = "close.md"
+category = "medical"
+tags = ["hop-bench", "m01", "medical", "chart-scanning", "epoch-etag-drift", "unix-socket-rpc", "sqlite"]
 
 [agent]
 user = "agent"
@@ -25,7 +24,7 @@ memory_mb = 2048
 storage_mb = 4096
 
 [environment.healthcheck]
-command = "test -f /var/run/postgresql/ready && pg_isready -q -d desk -U agent"
+command = "/usr/local/bin/chart-scan-cli health >/dev/null"
 interval_sec = 1
 timeout_sec = 5
-retries = 45
+retries = 30

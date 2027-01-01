@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference oracle for m01-med-07-fyzev."""
+"""Reference oracle for m01-med-07-fyzev (Municipal Vaccine Cold-Chain Dispatch)."""
 from __future__ import annotations
 
 import argparse
@@ -7,115 +7,158 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+PRIORITY_RANK = {"CRITICAL": 3, "URGENT": 2, "ROUTINE": 1}
+RETRY_CEILING = {"CLASS_A": 3, "CLASS_B": 2}
 
 
-def _hop_subproc_retry(cmd, **kw):
-    import time as _tm
-    kw_no_check = dict(kw)
-    want_check = kw_no_check.pop("check", False)
-    for _ in range(4):
-        _p = subprocess.run(cmd, **kw_no_check)
-        if _p.returncode != 0 and ("transient_busy" in (_p.stdout or "") or "retryable" in (_p.stdout or "")):
-            _tm.sleep(0.02)
-            continue
-        if want_check and _p.returncode != 0:
-            raise subprocess.CalledProcessError(_p.returncode, cmd, _p.stdout, _p.stderr)
-        return _p
-    if want_check and _p.returncode != 0:
-        raise subprocess.CalledProcessError(_p.returncode, cmd, _p.stdout, _p.stderr)
-    return _p
-
-def run_cli(cli: str, base_url: str, args: list[str]) -> dict:
+def call_cli(cli: str, sock: str, args: list[str], allow_err: bool = False) -> tuple[int, dict]:
     env = os.environ.copy()
-    env["VAX_LOOP_URL"] = base_url
+    env["VAX_SOCK_PATH"] = sock
     cmd = [sys.executable, "-B", cli] + args if cli.endswith(".py") else [cli] + args
-    p = _hop_subproc_retry(cmd, env=env, capture_output=True, text=True, check=True)
-    return json.loads(p.stdout)
+    for _ in range(4):
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+        if proc.returncode == 0:
+            return 0, json.loads(proc.stdout)
+        err_obj = json.loads(proc.stderr) if proc.stderr.strip() else {"status_code": 500, "error": "empty_stderr"}
+        if err_obj.get("error") == "transient_busy" and err_obj.get("retryable") is True:
+            time.sleep(0.02)
+            continue
+        if allow_err:
+            return proc.returncode, err_obj
+        raise RuntimeError(f"CLI failed ({cmd}): {err_obj}")
+    raise RuntimeError(f"CLI retries exhausted: {cmd}")
 
-
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/vax/cold-tickets')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
-            continue
-        if stage == 1 and tid == 'CLD-W2-LOT':
-            continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/vax/cold-tickets/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
-            break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/vax/cold-tickets/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/vax/cold-tickets/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/vax/cold-tickets/{tid}/reroute")
-                assert rs == 200
-                continue
-            if ev.get("final") is True:
-                break
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", default="/usr/local/bin/vax-loop")
-    ap.add_argument("--base-url", default="http://127.0.0.1:9008")
+    ap.add_argument("--sock", default=os.environ.get("VAX_SOCK_PATH", "/run/vax-coldchain/daemon.sock"))
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
     a = ap.parse_args()
 
-    run_cli(a.cli, a.base_url, ["campaign-info"])
-    run_cli(a.cli, a.base_url, ["clinics"])
+    # Baseline inspection
+    call_cli(a.cli, a.sock, ["wave-status"])
+    _, cl_data = call_cli(a.cli, a.sock, ["clinics"])
+    clinics = {c["clinic_id"]: dict(c) for c in cl_data["clinics"]}
 
-    _hop_stage = [1]
+    # Cross-round dispatch ledger (essential under No-Replay Archiving)
+    ledger: dict[str, dict] = {}
+
     while True:
-        excs = run_cli(a.cli, a.base_url, ["excursions"])["excursions"]
-        for ex in excs:
-            if ex["status"] == "REPORTED":
-                run_cli(a.cli, a.base_url, ["quarantine-lot", "--excursion", ex["excursion_id"]])
-        for ex in excs:
-            run_cli(
+        _, al = call_cli(a.cli, a.sock, ["alerts"])
+        rnd = int(al["round"])
+
+        # Re-read clinics if mid-campaign directives arrived
+        if al["directives"]:
+            _, cl_data = call_cli(a.cli, a.sock, ["clinics"])
+            clinics = {c["clinic_id"]: dict(c) for c in cl_data["clinics"]}
+
+        # 1. Quarantine active excursions
+        for exc in al["excursions"]:
+            if exc["status"] == "REPORTED":
+                call_cli(a.cli, a.sock, ["quarantine-lot", "--excursion", exc["excursion_id"]])
+                cid = exc["clinic_id"]
+                clinics[cid]["usable_doses"] -= int(exc["spoiled_doses"])
+                clinics[cid]["shortfall"] = max(0, clinics[cid]["target_doses"] - clinics[cid]["usable_doses"])
+
+        # 2. Execute retroactive recalls from cross-round ledger
+        for rec in al["retroactive_recalls"]:
+            if rec["status"] == "PENDING":
+                orig = ledger[rec["orig_dispatch_id"]]
+                call_cli(
+                    a.cli,
+                    a.sock,
+                    [
+                        "recall-lot",
+                        "--recall",
+                        rec["recall_id"],
+                        "--lot",
+                        orig["lot_code"],
+                        "--from-depot",
+                        orig["depot_id"],
+                        "--doses",
+                        str(orig["doses"]),
+                    ],
+                )
+                cid = rec["clinic_id"]
+                clinics[cid]["usable_doses"] -= int(orig["doses"])
+                clinics[cid]["shortfall"] = max(0, clinics[cid]["target_doses"] - clinics[cid]["usable_doses"])
+
+        # 3. Clear all Thermal QA Gates in current wave
+        _, qa_data = call_cli(a.cli, a.sock, ["qa-gates"])
+        released_gates: list[dict] = []
+        for g in qa_data["gates"]:
+            gid = g["gate_id"]
+            tier = g["sensor_tier"]
+            ceiling = RETRY_CEILING[tier]
+            fails = 0
+            started = False
+            for _ in range(ceiling):
+                rc, resp = call_cli(a.cli, a.sock, ["qa-start", "--gate", gid], allow_err=True)
+                if rc == 0:
+                    started = True
+                    break
+                if resp.get("status_code") == 503 and resp.get("error") == "thermal_probe_timeout":
+                    fails += 1
+                    continue
+                raise RuntimeError(f"Unexpected qa-start error for {gid}: {resp}")
+            if fails == ceiling and not started:
+                call_cli(a.cli, a.sock, ["qa-isolate", "--gate", gid])
+                continue
+
+            while True:
+                _, poll = call_cli(a.cli, a.sock, ["qa-poll", "--gate", gid])
+                if poll.get("status") == "STALLED":
+                    call_cli(a.cli, a.sock, ["qa-reroute", "--gate", gid])
+                    continue
+                if poll.get("final") is True:
+                    released_gates.append(dict(g))
+                    break
+
+        # 4. Dispatch shortfalls in strict priority order, matching shelf-life constraint
+        needy = [c for c in clinics.values() if c["shortfall"] > 0]
+        needy.sort(key=lambda c: (-PRIORITY_RANK[c["priority_tier"]], c["clinic_id"]))
+        for c in needy:
+            need = int(c["shortfall"])
+            min_shelf = int(c["min_shelf_life_days"])
+            # Pick released gate with smallest sufficient shelf life (conserves long-shelf lots for strict clinics)
+            candidates = [
+                g for g in released_gates if int(g["shelf_life_days"]) >= min_shelf and int(g["available_doses"]) >= need
+            ]
+            candidates.sort(key=lambda g: (int(g["shelf_life_days"]), g["gate_id"]))
+            chosen = candidates[0]
+            _, dsp = call_cli(
                 a.cli,
-                a.base_url,
+                a.sock,
                 [
-                    "rebalance",
-                    "--excursion", ex["excursion_id"],
-                    "--from-clinic", ex["donor_clinic"],
-                    "--to-clinic", ex["clinic_id"],
-                    "--doses", str(ex["spoiled_doses"]),
+                    "dispatch",
+                    "--clinic",
+                    c["clinic_id"],
+                    "--gate",
+                    chosen["gate_id"],
+                    "--lot",
+                    chosen["lot_code"],
+                    "--doses",
+                    str(need),
                 ],
             )
-        _hop_drain_tickets(a.base_url, _hop_stage[0])
-        adv = run_cli(a.cli, a.base_url, ["advance"])
-        _hop_stage[0] += 1
+            chosen["available_doses"] -= need
+            c["usable_doses"] += need
+            c["shortfall"] = 0
+            ledger[dsp["dispatch_id"]] = dsp
+
+        # 5. Advance wave
+        _, adv = call_cli(a.cli, a.sock, ["advance"])
         if adv.get("converged") is True:
             break
 
-    vc = run_cli(a.cli, a.base_url, ["verify-coldchain"])
-    assert vc.get("ready_to_seal") is True
-    _hop_drain_tickets(a.base_url, 3)
-    sealed = run_cli(a.cli, a.base_url, ["seal-quota"])
+    # Verify & Seal
+    _, vc = call_cli(a.cli, a.sock, ["verify-coldchain"])
+    assert vc.get("ready_to_seal") is True, f"verify-coldchain not ready: {vc}"
+    _, sealed = call_cli(a.cli, a.sock, ["seal-manifest"])
 
     a.workspace.mkdir(parents=True, exist_ok=True)
     (a.workspace / "vaccine_quota_reconciliation.json").write_text(

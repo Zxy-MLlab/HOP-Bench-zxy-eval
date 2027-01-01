@@ -1,188 +1,85 @@
 {
-  "edges": [
-    [
-      "bridge/U0",
-      "bridge/U2"
-    ],
-    [
-      "bridge/U0",
-      "resolution/U0"
-    ],
-    [
-      "bridge/U1",
-      "bridge/U3"
-    ],
-    [
-      "bridge/U1",
-      "resolution/U1"
-    ],
-    [
-      "bridge/U2",
-      "bridge/U4"
-    ],
-    [
-      "bridge/U2",
-      "resolution/U2"
-    ],
-    [
-      "bridge/U3",
-      "bridge/U5"
-    ],
-    [
-      "bridge/U3",
-      "resolution/U3"
-    ],
-    [
-      "bridge/U4",
-      "resolution/U4"
-    ],
-    [
-      "bridge/U5",
-      "resolution/U5"
-    ],
-    [
-      "dispatch/U0",
-      "filing/final"
-    ],
-    [
-      "dispatch/U1",
-      "filing/final"
-    ],
-    [
-      "dispatch/U2",
-      "filing/final"
-    ],
-    [
-      "dispatch/U3",
-      "filing/final"
-    ],
-    [
-      "dispatch/U4",
-      "filing/final"
-    ],
-    [
-      "dispatch/U5",
-      "filing/final"
-    ],
-    [
-      "intake/U0",
-      "bridge/U0"
-    ],
-    [
-      "intake/U0",
-      "intake/U2"
-    ],
-    [
-      "intake/U1",
-      "bridge/U1"
-    ],
-    [
-      "intake/U1",
-      "intake/U3"
-    ],
-    [
-      "intake/U2",
-      "bridge/U2"
-    ],
-    [
-      "intake/U2",
-      "intake/U4"
-    ],
-    [
-      "intake/U3",
-      "bridge/U3"
-    ],
-    [
-      "intake/U3",
-      "intake/U5"
-    ],
-    [
-      "intake/U4",
-      "bridge/U4"
-    ],
-    [
-      "intake/U5",
-      "bridge/U5"
-    ],
-    [
-      "mandate/H2",
-      "dispatch/U2"
-    ],
-    [
-      "mandate/H3",
-      "dispatch/U3"
-    ],
-    [
-      "resolution/U0",
-      "dispatch/U0"
-    ],
-    [
-      "resolution/U1",
-      "dispatch/U1"
-    ],
-    [
-      "resolution/U2",
-      "dispatch/U2"
-    ],
-    [
-      "resolution/U3",
-      "dispatch/U3"
-    ],
-    [
-      "resolution/U4",
-      "dispatch/U4"
-    ],
-    [
-      "resolution/U5",
-      "dispatch/U5"
-    ],
-    [
-      "revocation/W58",
-      "resolution/U1"
-    ],
-    [
-      "revocation/W58",
-      "resolution/U5"
-    ],
-    [
-      "tariff/A11",
-      "bridge/U0"
-    ],
-    [
-      "tariff/A24",
-      "bridge/U1"
-    ]
-  ],
+  "task_id": "m01-med-06-kindness-7",
   "nodes": [
-    "bridge/U0",
-    "bridge/U1",
-    "bridge/U2",
-    "bridge/U3",
-    "bridge/U4",
-    "bridge/U5",
-    "dispatch/U0",
-    "dispatch/U1",
-    "dispatch/U2",
-    "dispatch/U3",
-    "dispatch/U4",
-    "dispatch/U5",
-    "intake/U0",
-    "intake/U1",
-    "intake/U2",
-    "intake/U3",
-    "intake/U4",
-    "intake/U5",
-    "mandate/H2",
-    "mandate/H3",
-    "resolution/U0",
-    "resolution/U1",
-    "resolution/U2",
-    "resolution/U3",
-    "resolution/U4",
-    "resolution/U5",
-    "revocation/W58",
-    "tariff/A11",
-    "tariff/A24",
-    "filing/final"
+    "read_rules",
+    "w1_batches",
+    "w1_triage_b105",
+    "w1_triage_b106",
+    "w1_tallies",
+    "w1_seal",
+    "advance_w2",
+    "w2_sync_handoff",
+    "w2_triage_b203",
+    "w2_triage_b205",
+    "w2_tallies",
+    "w2_seal",
+    "advance_w3",
+    "w3_sync_handoff",
+    "w3_triage_b301",
+    "w3_offset_b302",
+    "w3_tallies",
+    "w3_seal",
+    "advance_w4",
+    "w4_sync_handoff",
+    "w4_triage_b401",
+    "w4_triage_b402",
+    "w4_offset_b403",
+    "w4_offset_b405",
+    "w4_tallies",
+    "w4_seal",
+    "advance_w5",
+    "w5_sync_handoff",
+    "w5_triage_b503",
+    "w5_offset_b501",
+    "w5_tallies",
+    "w5_seal",
+    "finalize_shift",
+    "write_report"
+  ],
+  "edges": [
+    ["w1_batches", "w1_triage_b105"],
+    ["w1_batches", "w1_triage_b106"],
+    ["w1_batches", "w1_tallies"],
+    ["w1_triage_b105", "w1_seal"],
+    ["w1_triage_b106", "w1_seal"],
+    ["w1_tallies", "w1_seal"],
+    ["w1_seal", "advance_w2"],
+    ["advance_w2", "w2_sync_handoff"],
+    ["advance_w2", "w2_triage_b203"],
+    ["w2_sync_handoff", "w2_triage_b205"],
+    ["w2_sync_handoff", "w2_tallies"],
+    ["w2_triage_b203", "w2_seal"],
+    ["w2_triage_b205", "w2_seal"],
+    ["w2_tallies", "w2_seal"],
+    ["w2_seal", "advance_w3"],
+    ["advance_w3", "w3_sync_handoff"],
+    ["advance_w3", "w3_triage_b301"],
+    ["advance_w3", "w3_offset_b302"],
+    ["w3_sync_handoff", "w3_tallies"],
+    ["w3_triage_b301", "w3_seal"],
+    ["w3_offset_b302", "w3_seal"],
+    ["w3_tallies", "w3_seal"],
+    ["w3_seal", "advance_w4"],
+    ["advance_w4", "w4_sync_handoff"],
+    ["advance_w4", "w4_triage_b401"],
+    ["advance_w4", "w4_triage_b402"],
+    ["advance_w4", "w4_offset_b403"],
+    ["w4_sync_handoff", "w4_offset_b405"],
+    ["w4_sync_handoff", "w4_tallies"],
+    ["w4_triage_b401", "w4_seal"],
+    ["w4_triage_b402", "w4_seal"],
+    ["w4_offset_b403", "w4_seal"],
+    ["w4_offset_b405", "w4_seal"],
+    ["w4_tallies", "w4_seal"],
+    ["w4_seal", "advance_w5"],
+    ["advance_w5", "w5_sync_handoff"],
+    ["advance_w5", "w5_offset_b501"],
+    ["w5_sync_handoff", "w5_triage_b503"],
+    ["w5_sync_handoff", "w5_tallies"],
+    ["w5_triage_b503", "w5_seal"],
+    ["w5_offset_b501", "w5_seal"],
+    ["w5_tallies", "w5_seal"],
+    ["w5_seal", "finalize_shift"],
+    ["finalize_shift", "write_report"]
   ]
 }

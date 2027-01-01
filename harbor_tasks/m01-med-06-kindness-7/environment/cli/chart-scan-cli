@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Official CLI for Hospital Night-Shift Medical Chart Scanning JSON-RPC daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def rpc_call(method: str, params: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    sock_path = os.environ.get("CHART_SCAN_SOCK", "/run/chart_scan/scan.sock")
+    if not Path(sock_path).exists():
+        return 503, {"code": "SOCKET_UNAVAILABLE", "message": f"Daemon socket not found: {sock_path}"}
+    req = json.dumps({"method": method, "params": params}, separators=(",", ":")) + "\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(15.0)
+            s.connect(sock_path)
+            s.sendall(req.encode("utf-8"))
+            buf = bytearray()
+            while b"\n" not in buf:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+        line = bytes(buf).split(b"\n", 1)[0].decode("utf-8")
+        resp = json.loads(line)
+        status = int(resp.get("status", 500))
+        payload = resp.get("result") if status == 200 else resp.get("error")
+        if not isinstance(payload, dict):
+            payload = {"message": str(payload)}
+        return status, payload
+    except Exception as exc:
+        return 503, {"code": "RPC_TRANSPORT_ERROR", "message": str(exc)}
+
+
+def _exit_code(status: int) -> int:
+    return {
+        200: 0,
+        400: 2,
+        403: 3,
+        404: 4,
+        409: 9,
+        410: 10,
+        412: 12,
+        425: 25,
+    }.get(status, 1)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="chart-scan-cli", description="Night-Shift Medical Chart Scanning CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check daemon liveness")
+    sub.add_parser("rules", help="Fetch standing SOP rules and triage/routing policies")
+    sub.add_parser("status", help="Fetch live wave, state_epoch, queue_etag, and convergence status")
+
+    p_b = sub.add_parser("batches", help="List visible batches for current (or specified) wave")
+    p_b.add_argument("--wave", type=int, default=None)
+
+    p_sh = sub.add_parser("sync-handoff", help="Sync pending mid-wave clinical handoff")
+    p_sh.add_argument("--epoch", type=int, required=True)
+    p_sh.add_argument("--etag", type=str, required=True)
+
+    p_tr = sub.add_parser("triage-reject", help="Triage a rejected or below-QC batch")
+    p_tr.add_argument("--batch-id", required=True)
+    p_tr.add_argument("--action", required=True)
+    p_tr.add_argument("--epoch", type=int, required=True)
+    p_tr.add_argument("--etag", type=str, required=True)
+
+    p_off = sub.add_parser("offset-rescan", help="Register a cross-department/cross-wave rescan offset")
+    p_off.add_argument("--batch-id", required=True)
+    p_off.add_argument("--origin-batch", required=True)
+    p_off.add_argument("--origin-dept", required=True)
+    p_off.add_argument("--origin-wave", type=int, required=True)
+    p_off.add_argument("--origin-gross-pages", type=int, required=True)
+    p_off.add_argument("--epoch", type=int, required=True)
+    p_off.add_argument("--etag", type=str, required=True)
+
+    p_ct = sub.add_parser("commit-tally", help="Commit a department's net valid pages for the current wave")
+    p_ct.add_argument("--dept", required=True)
+    p_ct.add_argument("--net-pages", type=int, required=True)
+    p_ct.add_argument("--stop-round", type=int, default=None)
+    p_ct.add_argument("--epoch", type=int, required=True)
+    p_ct.add_argument("--etag", type=str, required=True)
+
+    p_sw = sub.add_parser("seal-wave", help="Seal and archive the current wave")
+    p_sw.add_argument("--wave", type=int, required=True)
+    p_sw.add_argument("--epoch", type=int, required=True)
+    p_sw.add_argument("--etag", type=str, required=True)
+
+    sub.add_parser("advance-wave", help="Advance to the next wave once sealed")
+
+    p_fs = sub.add_parser("finalize-shift", help="Finalize converged shift and obtain shift_checksum")
+    p_fs.add_argument("--epoch", type=int, required=True)
+    p_fs.add_argument("--etag", type=str, required=True)
+
+    args = parser.parse_args(argv)
+    method_map = {
+        "health": "health",
+        "rules": "rules",
+        "status": "status",
+        "batches": "batches",
+        "sync-handoff": "sync_handoff",
+        "triage-reject": "triage_reject",
+        "offset-rescan": "offset_rescan",
+        "commit-tally": "commit_tally",
+        "seal-wave": "seal_wave",
+        "advance-wave": "advance_wave",
+        "finalize-shift": "finalize_shift",
+    }
+    params: dict[str, Any] = {}
+    if args.cmd == "batches" and args.wave is not None:
+        params["wave"] = args.wave
+    elif args.cmd == "sync-handoff":
+        params = {"epoch": args.epoch, "etag": args.etag}
+    elif args.cmd == "triage-reject":
+        params = {"batch_id": args.batch_id, "action": args.action, "epoch": args.epoch, "etag": args.etag}
+    elif args.cmd == "offset-rescan":
+        params = {
+            "batch_id": args.batch_id,
+            "origin_batch": args.origin_batch,
+            "origin_dept": args.origin_dept,
+            "origin_wave": args.origin_wave,
+            "origin_gross_pages": args.origin_gross_pages,
+            "epoch": args.epoch,
+            "etag": args.etag,
+        }
+    elif args.cmd == "commit-tally":
+        params = {"dept": args.dept, "net_pages": args.net_pages, "epoch": args.epoch, "etag": args.etag}
+        if args.stop_round is not None:
+            params["stop_round"] = args.stop_round
+    elif args.cmd == "seal-wave":
+        params = {"wave": args.wave, "epoch": args.epoch, "etag": args.etag}
+    elif args.cmd == "finalize-shift":
+        params = {"epoch": args.epoch, "etag": args.etag}
+
+    status, payload = rpc_call(method_map[args.cmd], params)
+    if status == 200:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 0
+    err_out = {"status": status, **payload}
+    print(json.dumps(err_out, indent=2, sort_keys=True), file=sys.stderr)
+    return _exit_code(status)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
