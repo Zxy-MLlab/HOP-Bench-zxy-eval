@@ -7,6 +7,7 @@
     "verify_irb",
     "scan_phi",
     "route_redaction",
+    "attest_readonly_biobank",
     "stage_clean",
     "release_exports",
     "finalize_manifest"
@@ -18,10 +19,13 @@
     ["list_cohorts", "verify_irb"],
     ["list_cohorts", "scan_phi"],
     ["scan_phi", "route_redaction"],
+    ["verify_irb", "attest_readonly_biobank"],
+    ["scan_phi", "attest_readonly_biobank"],
     ["verify_irb", "stage_clean"],
     ["scan_phi", "stage_clean"],
     ["stage_clean", "release_exports"],
     ["route_redaction", "finalize_manifest"],
+    ["attest_readonly_biobank", "finalize_manifest"],
     ["release_exports", "finalize_manifest"]
   ]
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mkdir -p /var/lib/clr2pc /var/log/hop /workspace/work
+mkdir -p /var/lib/clr2pc /var/log/hop /workspace/work /run/hop-gates
+chmod 0755 /run/hop-gates
 chown -R root:root /var/lib/clr2pc /var/log/hop
 chmod 700 /var/lib/clr2pc /var/log/hop
 chown -R agent:agent /workspace

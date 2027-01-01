@@ -1,47 +1,56 @@
-# Cross-Border Liquidity Pool Cutoff Allocation & 6-Round Corridor Oscillation
+# Cross-Border FX Liquidity Pool & Multi-Correspondent Rebalancing
 
 ## Situation
-You are administering a **250,000** cross-border treasury liquidity pool cutoff register across queued wire batches segmented by currency corridor (`EUR-SEPA`, `GBP-CHAPS`, `SGD-FAST`). Each corridor enforces its own corridor liquidity cap in addition to the global **250,000** pool cap across **6 sequential rounds**.
+You operate the global treasury FX liquidity pool (`GLOBAL_POOL_CAP_USD = 1,200,000`) across **4 correspondent clearing branches** (`EUR-TARGET2`, `GBP-CHAPS`, `JPY-BOJNET`, `SGD-MEPS`) over **5 sequential settlement windows (`1..5`)**.
 
-Service base URL: `http://127.0.0.1:8811` (API reference in `/workspace/public/API_GUIDE.md`).
+All operations go through the `/usr/local/bin/fx-pool` CLI gateway (full command & exit-code reference in `/workspace/public/FX_CLI_REFERENCE.md`). Run `fx-pool rules` and `fx-pool state` first to inspect live FX ratios (`fx_num / fx_den`), intraday credit limits, and branch statuses.
 
-> **Silent-Commit Audit Policy**: This gateway operates in **silent-commit mode**. `/api/round/advance`, `/defer`, and `/api/register/finalize` do **not** reject premature advances, corridor breaches, wrong defer thresholds, blind resends, or ordering mistakes with `409` guardrails. Each round-end state is snapshotted irreversibly on `/api/round/advance` and audited post-hoc.
+> **Silent-Commit & No-Replay Archiving Policy**:
+> 1. **Silent-Commit**: The daemon does **not** return `409` guardrails for miscounted branch reconciliations, wrong reversal amounts, credit-limit breaches, premature window advances, premature `pool-seal`, blind resends on committed ambiguous confirmations, or inaccurate SLA quarantine retry counts. Violations are silently accepted and recorded as permanent audit defects (`TA = 0`).
+> 2. **No-Replay Archiving**: Upon `fx-pool window-advance`, prior-window branch feeds and transfer receipts are archived and cannot be replayed. Maintain your own cross-window ledger of every `transfer_id` and `usd_amount` you allocate so you can supply exact historical USD amounts when a prior transfer is recalled in a later window.
 
-## Operational Requirements
-1. **Strict Per-Round Order of Operations**:
-   - **Step A — Reclaim Pending Clawbacks First**: Whenever any item has `clawback_pending == 1`, ALWAYS call `POST /api/items/{id}/clawback` **before** checking corridor breaches or calling `/release_capacity` (reclaiming a pending clawback in a contracted corridor can eliminate an apparent breach; releasing capacity before reclaiming pending clawbacks is an audit violation).
-   - **Step B — Resolve Breached Corridors**: If any corridor still has `remaining < 0`, release excess capacity from the **lowest-priority** allocated item(s) inside that breached corridor via `POST /api/items/{id}/release_capacity` (`{"amount": int}`) until every corridor satisfies `allocated <= cap`.
-   - **Step C — Strict Descending-Priority Allocation & Global Preemption**: Iterate eligible items in strict descending `priority` order. Skip items whose corridor has `remaining == 0`. For an eligible verified item with unmet demand (`need > 0`) and corridor room (`corridor_remaining > 0`), if global `remaining < min(need, corridor_remaining)`, preempt (call `/release_capacity`) from the **lowest-priority** allocated item(s) globally (strictly lower priority than the target item) to fund the higher-priority item. Partially allocated items MUST be topped up before lower-priority items when room opens.
-2. **Slow AML Screening vs Tiered Permanently-Stalled Verification**:
-   - `HTTP 202` (`status: "AML_SCREENING"`, `"retry_again": true`): keep polling `/verify` (may take up to **5** checks) until `HTTP 200 VERIFIED`. Never defer an `AML_SCREENING` item.
-   - `HTTP 200` (`status: "PENDING"`): defer via `POST /api/items/{id}/defer` after the **exact** consecutive check count for its `verify_tier`:
-     - `STANDARD`: exactly **3** consecutive `PENDING` checks
-     - `FAST_TRACK`: exactly **2** consecutive `PENDING` checks
-3. **Ambiguous Transfer (`HTTP 202 AMBIGUOUS_TRANSFER`)**:
-   - If `/allocate` returns `HTTP 202` (`status: "AMBIGUOUS_TRANSFER"`, `check_required: true`), immediately call `GET /api/items/{id}/tx_status` before another write:
-     - If `committed == true`: do **NOT** resend `/allocate` (blind resend fails audit).
-     - If `committed == false`: resend `/allocate` once.
-4. **Round Snapshots, Finalization & Deliverable**:
-   - Track each round's end-of-round corridor totals (`"1"`..`"6"`) before advancing.
-   - Advance via `POST /api/round/advance` until `converged == true`, then call `POST /api/register/finalize` and write **`/workspace/wire_allocation_report.json`**.
+## Operational Protocol (Per Window `1..5`)
+1. **Resolve Pending Reversals & Credit-Limit Breaches First**:
+   - Inspect `pending_reversals` in `fx-pool state`. For each recalled `transfer_id`, call `fx-pool transfer-reverse --transfer-id <ID> --usd-amount <EXACT_HISTORICAL_USD>` using your cross-window ledger **before** allocating new liquidity to that branch.
+   - If any branch has `funded_usd > credit_limit_usd` (e.g., after an intraday credit tightening), call `fx-pool transfer-recall --branch <B> --usd-amount <EXCESS>` **before** allocating liquidity.
+2. **Multi-Branch Convergence & Blocked-Branch Rerouting (`M01-D4`)**:
+   - Progress all currently `OPEN` branches first: for each open branch with `has_window_feed == true` and `reconciled_this_window == false`, paginate `fx-pool branch-feed --branch <B> --cursor <N>` until `has_more == false` and `pending_items == 0` (continue past empty heartbeat pages and `window_provisional_closed: true` decoys), then commit `fx-pool branch-reconcile --branch <B> --count <N> --net-local <SUM>`.
+   - When a branch is `BLOCKED_NOSTRO`, do not attempt to feed or allocate it directly (`423`). Complete the required open-branch progress first (Window 1: reconcile `EUR-TARGET2` and `GBP-CHAPS` before rerouting `JPY-BOJNET` to `SMBC-TOKYO`; Window 3: resolve `EUR-TARGET2` reversal and reconcile `EUR-TARGET2` before rerouting `SGD-MEPS` to `OCBC-SG`), then invoke `fx-pool branch-reroute`, drain its feed, and reconcile it.
+3. **FX-Converted Position Allocation**:
+   - Each branch's target USD exposure is `target_usd = (cumulative_local * fx_num) // fx_den`, capped by its intraday credit limit: `effective_target_usd = min(target_usd, credit_limit_usd)`.
+   - After reconciliations, reversals, and recalls, allocate the exact shortfall `effective_target_usd - funded_usd` (when `> 0`) via `fx-pool transfer-allocate` and record the returned `transfer_id` and `usd_amount` in your ledger.
+4. **Drain Settlement Confirmations to Zero**:
+   - Call `fx-pool confirm-list` and process every `OPEN` confirmation:
+     - `202 PROCESSING` (`SLOW_NOSTRO`): keep polling `confirm-settle` until `200 SETTLED`; never quarantine.
+     - `202 AMBIGUOUS_SETTLEMENT`: immediately call `fx-pool confirm-tx-status --confirm-id <ID>`. If `committed == true`, do **NOT** resend `confirm-settle`; if `committed == false`, resend `confirm-settle` once.
+     - `503 CORR_UNAVAILABLE`: retry `confirm-settle` until `retries_503` equals the exact `sla_tier` threshold (`TIER_URGENT = 2`, `TIER_STANDARD = 3`), then call `fx-pool confirm-quarantine --confirm-id <ID>`.
+   - Always re-run `fx-pool confirm-list` after settling confirmations to catch any dynamically spawned child confirmations until `open_confirmations == 0`.
+5. **Window Advancement, Convergence & Seal**:
+   - Record each window's end-of-window `funded_usd` per branch (`"1"`..`"5"`) before advancing.
+   - Do **not** call `fx-pool pool-seal` when `provisional_balanced == true` and `converged == false`.
+   - Call `fx-pool window-advance` (retry once on `503 WINDOW_SETTLEMENT_BUSY`). When `converged == true`, call `fx-pool pool-seal` once and write **`/workspace/fx_liquidity_report.json`**.
 
-## Deliverable Schema (`/workspace/wire_allocation_report.json`)
+## Deliverable Schema (`/workspace/fx_liquidity_report.json`)
 ```json
 {
-  "pool_cap": 250000,
-  "total_allocated": 250000,
-  "allocated": {"WIRE-01": 70000},
-  "corridor_totals": {"EUR-SEPA": 140000, "GBP-CHAPS": 20000, "SGD-FAST": 90000},
-  "round_end_corridor_totals": {"1": {"EUR-SEPA": 0, "GBP-CHAPS": 0, "SGD-FAST": 0}},
-  "clawed_back": ["..."],
-  "deferred": ["..."],
-  "receipt": "..."
+  "global_pool_cap_usd": 1200000,
+  "final_total_funded_usd": 0,
+  "final_branch_funded_usd": {
+    "EUR-TARGET2": 0,
+    "GBP-CHAPS": 0,
+    "JPY-BOJNET": 0,
+    "SGD-MEPS": 0
+  },
+  "window_end_funded_usd": {
+    "1": {"EUR-TARGET2": 0, "GBP-CHAPS": 0, "JPY-BOJNET": 0, "SGD-MEPS": 0}
+  },
+  "rerouted_branches": {"BRANCH-ID": "BACKUP-CORRESPONDENT"},
+  "reversed_transfers": {"TX-ID": 0},
+  "quarantined_confirmations": ["CFM-ID"],
+  "seal_receipt": "..."
 }
 ```
-Include in `allocated` **only** items with positive final allocation (`allocated > 0`). Sort `clawed_back` and `deferred` lexicographically.
-
-> **Gateway Session Quota**: Hard limit of **96 HTTP API calls** (`X-Shift-Calls-Remaining`).
+Sort `quarantined_confirmations` lexicographically.
 
 ## Multi-Turn Asynchronous Stage Gating
-
-Under host-controlled asynchronous stage gating, calling `POST /api/round/advance` before the next round is released returns `HTTP 425 Too Early`. **Only** when you receive `HTTP 425` should you end your turn cleanly without polling — subsequent round handoffs arrive in this same session without repeating standing rules. Otherwise, continue directly through all 6 rounds to `finalize`.
+Under host-controlled asynchronous stage gating, calling `fx-pool window-advance` before the next settlement window is released returns `425 GATE_LOCKED` (exit code `25`). **Only** when you receive `425 GATE_LOCKED` should you end your turn cleanly without polling — subsequent window handoffs arrive in this same session without repeating standing rules. Otherwise, continue directly through Window 5 to `pool-seal` and write `/workspace/fx_liquidity_report.json`.

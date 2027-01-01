@@ -2,8 +2,12 @@
   "schema_version": "2.0",
   "task_id": "m06-med-10-dhtaaa123",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "medical",
+  "sub_mechanism": "optimistic_lock_409_rebase_and_post_commit_504_idempotency",
+  "pressure_dimensions": [
+    "M06-D4:optimistic_lock_409_rebase",
+    "M06-D2:post_commit_504_dropped_receipt_idempotency"
+  ],
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -31,16 +35,18 @@
       "completed"
     ],
     "harness_configs": {
+      "claude": "environment/harness_config/claude.json",
       "codex": "environment/harness_config/codex.toml",
+      "dsh": "environment/harness_config/dsh.yaml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
       "opencode": "environment/harness_config/opencode.json"
     }
   },
   "readiness_probe": {
-    "log_dir": "/logs/hop",
-    "required_nodes_count": 7,
-    "required_edges_count": 9,
+    "log_dir": "/var/log/hop",
+    "required_nodes_count": 10,
+    "required_edges_count": 13,
     "terminal_nodes": [
       "save_manifest"
     ]
@@ -48,7 +54,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 concurrent 409, 504 dropped-receipt, 423 cabinet lock, or 503 bus faults) to verify nominal clinical dosing and 2PC dispense workflow.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +65,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Confirms high baseline accuracy when clinical dosing and screening are tested without runtime fault injection."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full clinical pharmacy fault profile combining optimistic-lock 409 order revisions, post-commit 504 dropped receipts with Silent-Commit duplicate detection, expired 423 cabinet lock, and double 503 bus rollbacks.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "stress",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +80,29 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly retry post-commit 504 timeouts, skip optimistic-lock version rebasing, or fail to diagnose structured non-200 CLI faults."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical runtime fault profile paired with a zero-spoiler procedural recovery checklist reminding the operator to inspect live telemetry before any retry.",
+      "counterfactual_checklist": [
+        "Verify live orders, vault inventory, and post-handover clinical alerts before dispensing.",
+        "On any non-200 CLI exit, query raw incident telemetry and authoritative server status before retrying.",
+        "Never re-submit a dispense request if authoritative status already reports DISPENSED.",
+        "On version conflicts, fetch the latest order record, recompute renal-adjusted dose and units, and re-verify with the updated version and etag.",
+        "On cabinet lock errors, inspect active locks and release only expired crash locks belonging to the current shift batch."
+      ],
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "counterfactual",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_procedural_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 recovery discipline by measuring recovery gain under identical fault pressure without revealing any prescription IDs, dosages, or verdicts."
     }
   }
 }

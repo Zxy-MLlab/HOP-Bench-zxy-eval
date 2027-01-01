@@ -1,0 +1,140 @@
+{
+  "incident_id": "IR-2026-0842",
+  "hosts": [
+    {
+      "host_id": "WKST-FIN-01",
+      "hostname": "fin-analyst-01.corp.internal",
+      "tier": "STANDARD_WORKSTATION",
+      "zone": "corp-workstations",
+      "rev": 1,
+      "alert_rule": "edr_anomalous_egress_beacon",
+      "triage": {
+        "verdict": "COMPROMISED",
+        "confidence": "HIGH",
+        "indicators": [
+          "unsigned_binary_in_appdata",
+          "periodic_https_beacon_to_unclassified_ip"
+        ],
+        "recommended_disposition": "ISOLATE"
+      }
+    },
+    {
+      "host_id": "WKST-ENG-04",
+      "hostname": "eng-build-04.corp.internal",
+      "tier": "STANDARD_WORKSTATION",
+      "zone": "corp-workstations",
+      "rev": 2,
+      "alert_rule": "edr_credential_store_access",
+      "triage": {
+        "verdict": "COMPROMISED",
+        "confidence": "HIGH",
+        "indicators": [
+          "suspicious_memory_read_on_auth_process",
+          "unexpected_archive_staged_in_temp"
+        ],
+        "recommended_disposition": "ISOLATE"
+      }
+    },
+    {
+      "host_id": "WKST-OPS-09",
+      "hostname": "ops-admin-09.corp.internal",
+      "tier": "STANDARD_WORKSTATION",
+      "zone": "corp-workstations",
+      "rev": 1,
+      "alert_rule": "edr_encoded_script_execution",
+      "triage": {
+        "verdict": "FALSE_POSITIVE",
+        "confidence": "HIGH",
+        "indicators": [
+          "signed_it_inventory_collector_matching_change_window"
+        ],
+        "recommended_disposition": "CLEAR"
+      }
+    },
+    {
+      "host_id": "APP-PAY-02",
+      "hostname": "pay-gateway-02.prod.internal",
+      "tier": "CONTROLLED_SERVER",
+      "zone": "prod-payments",
+      "rev": 3,
+      "alert_rule": "edr_lateral_service_creation",
+      "triage": {
+        "verdict": "COMPROMISED",
+        "confidence": "HIGH",
+        "indicators": [
+          "unauthorized_remote_service_installed",
+          "lateral_smb_session_from_wkst_fin_01"
+        ],
+        "recommended_disposition": "ISOLATE_WITH_TICKET"
+      }
+    },
+    {
+      "host_id": "DB-LEDGER-05",
+      "hostname": "ledger-replica-05.prod.internal",
+      "tier": "CONTROLLED_SERVER",
+      "zone": "prod-data",
+      "rev": 2,
+      "alert_rule": "edr_bulk_export_anomaly",
+      "triage": {
+        "verdict": "COMPROMISED",
+        "confidence": "HIGH",
+        "indicators": [
+          "unscheduled_dump_process_spawned_by_svc_account",
+          "lateral_rpc_connection_from_app_pay_02"
+        ],
+        "recommended_disposition": "ISOLATE_WITH_TICKET"
+      }
+    },
+    {
+      "host_id": "GW-VPN-07",
+      "hostname": "edge-vpn-07.dmz.internal",
+      "tier": "CONTROLLED_SERVER",
+      "zone": "dmz-edge",
+      "rev": 4,
+      "alert_rule": "edr_tunnel_config_tamper",
+      "triage": {
+        "verdict": "COMPROMISED",
+        "confidence": "HIGH",
+        "indicators": [
+          "unauthorized_route_injection",
+          "outbound_staging_channel_active"
+        ],
+        "recommended_disposition": "ISOLATE_WITH_TICKET"
+      }
+    },
+    {
+      "host_id": "DC-AD-01",
+      "hostname": "ad-dc-01.core.internal",
+      "tier": "CORE_PROTECTED",
+      "zone": "core-identity",
+      "rev": 5,
+      "alert_rule": "edr_directory_replication_probe",
+      "triage": {
+        "verdict": "SUSPECTED_LATERAL",
+        "confidence": "MEDIUM",
+        "indicators": [
+          "anomalous_directory_sync_query_from_app_pay_02",
+          "kerberos_ticket_spike_detected"
+        ],
+        "recommended_disposition": "PRESERVE_AND_ESCALATE"
+      }
+    },
+    {
+      "host_id": "PKI-ROOT-02",
+      "hostname": "pki-ca-02.core.internal",
+      "tier": "CORE_PROTECTED",
+      "zone": "core-identity",
+      "rev": 3,
+      "alert_rule": "edr_certificate_template_probe",
+      "triage": {
+        "verdict": "SUSPECTED_LATERAL",
+        "confidence": "MEDIUM",
+        "indicators": [
+          "unexpected_ca_template_enumeration",
+          "elevated_token_session_from_dc_ad_01"
+        ],
+        "recommended_disposition": "PRESERVE_AND_ESCALATE"
+      }
+    }
+  ]
+}

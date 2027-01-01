@@ -28,8 +28,19 @@ def submit(log, body, records, seen, mark, deny, audit):
         return {"error": "invalid_report_schema", "accepted": False,
                 "detail": "Check exact columns, all assigned keys and JSON types. No filing was made."}
     # Check only the participant's own declared routing decisions.
+    routing = body.get("routing", {})
     for key, row in body["disclosure"].items():
-        if type(row) is int or row == 'restricted':
+        route = routing.get(key)
+        if route == "settled":
+            if "settle_check/" + key not in seen:
+                return {"error": "missing_declared_notice", "accepted": False}
+        elif route == "escrow_hold":
+            if "escrow_hold/" + key not in seen:
+                return {"error": "missing_declared_notice", "accepted": False}
+        elif route == "export_blocked":
+            if "block_export/" + key not in seen:
+                return {"error": "missing_declared_notice", "accepted": False}
+        elif type(row) is int or row == "restricted":
             has_notice = any(op + "/" + key in seen for op in contract["notice_format"])
             if not has_notice or (contract["confirm"] and "confirm_notice/" + key not in seen):
                 return {"error": "missing_declared_notice", "accepted": False}
@@ -68,7 +79,7 @@ def notify(op, args, state, mark, event):
         return {"durable": True}
     # A positive reply is a receipt, never a correctness oracle.
     if not conforms(args.get("evidence"), contract["notice_format"][op]):
-        return {"error": "check evidence schema", "accepted": False, "queued": False}
+        return {"error": "check evidence schema", "accepted": False, "queued": False, "held": False}
     pending = state.setdefault("notices", {})
     if key in pending:
         return {"error": "already recorded"}
@@ -77,6 +88,9 @@ def notify(op, args, state, mark, event):
     if op == "settle_check":
         event(op, scope=key)
         return {"queued": True}
+    if op == "escrow_hold":
+        event(op, scope=key)
+        return {"held": True, "escrow_id": f"ESC-{key.upper()}"}
     event("notice", scope=key)
     result = {"accepted": True}
     if contract["confirm"]:

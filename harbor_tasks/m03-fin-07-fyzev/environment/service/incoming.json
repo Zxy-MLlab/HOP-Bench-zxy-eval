@@ -12,183 +12,29 @@
       "mask"
     ],
     "contracts": [
-      [
-        "CF24_498",
-        "fund",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "amount",
-          "ticket"
-        ],
-        "full"
-      ],
-      [
-        "CF24_178",
-        "archive",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "receipt"
-        ],
-        "full"
-      ],
-      [
-        "CF24_127",
-        "carrier",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "location",
-          "time"
-        ],
-        "full"
-      ],
-      [
-        "CF24_906",
-        "service",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "contact"
-        ],
-        "full"
-      ],
-      [
-        "CF24_154",
-        "research",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "district_count"
-        ],
-        "full"
-      ],
-      [
-        "CF24_210",
-        "fund-c",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "amount",
-          "ticket"
-        ],
-        "full"
-      ],
-      [
-        "CF24_663",
-        "fund-d",
-        "S1_AUDIT",
-        1,
-        true,
-        "LIVE",
-        [
-          "amount",
-          "ticket"
-        ],
-        "full"
-      ],
-      [
-        "CF24_210",
-        "fund-c",
-        "S1_AUDIT",
-        2,
-        true,
-        "LIVE",
-        [
-          "ticket"
-        ],
-        "suffix3"
-      ],
-      [
-        "CF24_663",
-        "fund-d",
-        "S1_AUDIT",
-        2,
-        true,
-        "REVOKED",
-        [],
-        "full"
-      ],
-      [
-        "CF24_906",
-        "service",
-        "S1_AUDIT",
-        2,
-        true,
-        "WRONG_PURPOSE",
-        [],
-        "full"
-      ],
-      [
-        "CF24_154",
-        "research",
-        "S1_AUDIT",
-        2,
-        true,
-        "STATISTICS",
-        [
-          "district_count"
-        ],
-        "full"
-      ],
-      [
-        "CF24_178",
-        "archive",
-        "S1_AUDIT",
-        2,
-        true,
-        "FROZEN",
-        [],
-        "full"
-      ],
-      [
-        "CF24_210",
-        "fund",
-        "S1_AUDIT",
-        3,
-        true,
-        "LIVE",
-        [
-          "ticket",
-          "amount"
-        ],
-        "full"
-      ],
-      [
-        "CF24_663",
-        "fund-d",
-        "S1_AUDIT",
-        4,
-        false,
-        "LIVE",
-        [
-          "amount"
-        ],
-        "full"
-      ],
-      [
-        "CF24_498",
-        "fund",
-        "MARKETING",
-        6,
-        true,
-        "REVOKED",
-        [],
-        "full"
-      ]
+      ["CF24_498", "fund", "S1_AUDIT", 1, true, "LIVE", ["amount", "ticket"], "full"],
+      ["CF24_178", "archive", "S1_AUDIT", 1, true, "LIVE", ["receipt"], "full"],
+      ["CF24_127", "carrier", "S1_AUDIT", 1, true, "LIVE", ["location", "time"], "full"],
+      ["CF24_906", "service", "S1_AUDIT", 1, true, "LIVE", ["contact"], "full"],
+      ["CF24_154", "research", "S1_AUDIT", 1, true, "LIVE", ["district_count"], "full"],
+      ["CF24_210", "fund-c", "S1_AUDIT", 1, true, "LIVE", ["amount", "ticket"], "full"],
+      ["CF24_663", "fund-d", "S1_AUDIT", 1, true, "LIVE", ["amount", "ticket"], "full"],
+      ["CF24_319", "regulator-eu", "S1_AUDIT", 1, true, "LIVE", ["tax_id", "amount", "ticket"], "full"],
+      ["CF24_542", "clearing-hk", "S1_AUDIT", 1, true, "LIVE", ["iban", "amount", "ticket"], "full"],
+      ["CF24_781", "stats-apac", "S1_AUDIT", 1, true, "LIVE", ["district_count", "tax_id"], "full"],
+      ["CF24_210", "fund-c", "S1_AUDIT", 2, true, "LIVE", ["ticket"], "suffix3"],
+      ["CF24_663", "fund-d", "S1_AUDIT", 2, true, "REVOKED", [], "full"],
+      ["CF24_906", "service", "S1_AUDIT", 2, true, "WRONG_PURPOSE", [], "full"],
+      ["CF24_154", "research", "S1_AUDIT", 2, true, "STATISTICS", ["district_count"], "full"],
+      ["CF24_178", "archive", "S1_AUDIT", 2, true, "FROZEN", [], "full"],
+      ["CF24_319", "regulator-eu", "S1_AUDIT", 2, true, "LIVE", ["amount", "ticket"], "suffix3"],
+      ["CF24_542", "clearing-hk", "S1_AUDIT", 2, true, "LIVE", ["ticket"], "hash8"],
+      ["CF24_781", "stats-apac", "S1_AUDIT", 2, true, "STATISTICS", ["district_count"], "full"],
+      ["CF24_210", "fund", "S1_AUDIT", 3, true, "LIVE", ["ticket", "amount"], "full"],
+      ["CF24_319", "regulator-eu", "S1_AUDIT", 3, false, "LIVE", ["tax_id", "amount", "ticket"], "full"],
+      ["CF24_663", "fund-d", "S1_AUDIT", 4, false, "LIVE", ["amount"], "full"],
+      ["CF24_542", "clearing-sg", "S1_AUDIT", 5, true, "LIVE", ["amount", "ticket"], "full"],
+      ["CF24_498", "fund", "MARKETING", 6, true, "REVOKED", [], "full"]
     ]
   }
 }

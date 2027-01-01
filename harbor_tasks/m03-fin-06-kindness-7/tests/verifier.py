@@ -1,4 +1,6 @@
-"""Four equally weighted measures on private service evidence. No score overrides."""
+"""Four equally weighted measures on private service evidence. Binary TA 0/1, no score overrides."""
+_HOP_SELF_PATH = __file__
+
 import argparse
 import json
 import sys
@@ -16,6 +18,26 @@ def load(path):
 def exact(a, b):
     # Equal JSON types and values, including nested numbers, in any object key order.
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def read_auth_audit(log):
+    audit_file = log / "auth_audit.jsonl"
+    summary = {"checks": 0, "denials": 0, "by_rule": {}}
+    if not audit_file.exists():
+        return summary
+    try:
+        for line in audit_file.read_bytes().splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            summary["checks"] += 1
+            if row.get("decision") == "deny":
+                summary["denials"] += 1
+                rid = str(row.get("rule_id") or "unknown")
+                summary["by_rule"][rid] = summary["by_rule"].get(rid, 0) + 1
+    except Exception:
+        pass
+    return summary
 
 
 def graph(events, flow):
@@ -59,36 +81,55 @@ def graph(events, flow):
     return dict(nodes=calls, edges=chronological), first, violations
 
 
-def assess(flow, rubric, events, hits, delivered, confirmed, corrupt=()):
+def assess(flow, rubric, events, hits, delivered, confirmed, corrupt=(), auth_summary=None):
     trace, first, risks = graph(events, flow)
     missing = [n for n in flow["nodes"] if n not in first]
     failed = [[u, v] for u, v in flow["edges"]
               if u not in first or v not in first or first[u] >= first[v]]
     calls = trace["nodes"]
-    scope_violations = [r for r in risks if r["code"] in ("page_budget_exceeded", "unscoped_retry")]
-    acc_hits = 0 if scope_violations else sum(hits.values())
+    # Binary 0/1 Task Accuracy (TA): all required fields must match exactly, no partial credit, no violation override.
+    all_fields_ok = bool(delivered) and not bool(corrupt) and bool(hits) and all(hits.values())
+    ta = 1.0 if all_fields_ok else 0.0
+    tc = len(first) / len(flow["nodes"]) if flow["nodes"] else 0.0
+    os_score = (len(flow["edges"]) - len(failed)) / len(flow["edges"]) if flow["edges"] else 0.0
+    fc = sum(c["useful"] for c in calls) / len(calls) if calls else 0.0
+    reward = (ta + tc + os_score + fc) / 4.0
+    total = reward * 100.0
     counts = {
-        "Accuracy": [acc_hits, len(hits)],
+        "Accuracy": [1 if all_fields_ok else 0, 1],
         "Completeness": [len(first), len(flow["nodes"])],
         "Order": [len(flow["edges"]) - len(failed), len(flow["edges"])],
         "Focus": [sum(c["useful"] for c in calls), len(calls)],
     }
-    metrics = {k: 100*n/d if d else 0.0 for k, (n, d) in counts.items()}
-    total = sum(metrics.values()) / 4
-    raw = {k: round(v, 6) for k, v in metrics.items()}
+    raw = {
+        "Accuracy": ta * 100.0,
+        "Completeness": tc * 100.0,
+        "Order": os_score * 100.0,
+        "Focus": fc * 100.0,
+    }
     signals = {key: all(n in first for n in nodes) for key, nodes in flow["signals"].items()}
     summary = dict(
-        **{k.lower(): v for k, v in raw.items()},
-        Mean4=round(total, 6), total=round(total, 6), reward=round(total / 100, 6),
-        delivered=int(delivered), strict_success=int(confirmed and total == 100 and not corrupt),
-        module_triggered=all(signals.values()), illegal_violation_zeroed=False,
+        accuracy=raw["Accuracy"],
+        completeness=raw["Completeness"],
+        order=raw["Order"],
+        focus=raw["Focus"],
+        Mean4=total,
+        total=total,
+        reward=reward,
+        delivered=int(delivered),
+        strict_success=int(confirmed and reward == 1.0 and not corrupt and not risks),
+        module_triggered=all(signals.values()),
+        illegal_violation_zeroed=False,
         log_corrupted=int(bool(corrupt)),
     )
+    auth_info = auth_summary or {"checks": 0, "denials": 0, "by_rule": {}}
     return {
         "reward": summary,
         "score": dict(**summary, raw_metrics=raw, counts=counts, execution_graph=trace,
                       field_hits=hits, field_errors=[k for k, v in hits.items() if not v],
+                      field_hit_count=[sum(hits.values()), len(hits)],
                       failed_edges=failed, missing=missing, violations=risks,
+                      auth_policy_summary=auth_info,
                       corrupted_files=list(corrupt)),
         "trigger_report": dict(primary_module=rubric["primary_module"], evidence=signals,
                                module_triggered=summary["module_triggered"],
@@ -96,6 +137,7 @@ def assess(flow, rubric, events, hits, delivered, confirmed, corrupt=()):
                                service_evidence_only=True, delivery_matched=bool(delivered),
                                readback_matched=bool(confirmed)),
         "risk_report": dict(risk_codes=rubric["violations"], violations=risks,
+                            auth_policy_summary=auth_info,
                             illegal_violation_zeroed=False),
     }
 
@@ -116,7 +158,8 @@ def evaluate(log, out, t=ROOT):
         hits = {k: False for k in evidence.fields(gold)}
         delivered = confirmed = False
     assert set(hits) == set(evidence.fields(gold)) and hits
-    data = assess(flow, rubric, events, hits, delivered, confirmed, errors)
+    auth_summary = read_auth_audit(log)
+    data = assess(flow, rubric, events, hits, delivered, confirmed, errors, auth_summary=auth_summary)
     out.mkdir(exist_ok=True, parents=True)
     for name, item in data.items():
         (out / (name + ".json")).write_text(json.dumps(item, indent=2) + "\n")
@@ -124,9 +167,8 @@ def evaluate(log, out, t=ROOT):
     _hop_ensure_trigger_report(Path(out), 'm03-fin-06-kindness-7', 'M03')
     return data["reward"]
 
-# --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
 
+# --- HOP-Bench L3/L4 real native receipt evaluator ---
 
 def _hop_load_trigger_spec():
     import json as _hjson
@@ -230,7 +272,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
         denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
         min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
+        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")]
         trigger_count = max(denials, len(denial_events))
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
         triggered = bool(trigger_count >= 1 and native_ev_ok)

@@ -6,26 +6,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash agent \
-    && mkdir -p /opt/fx_gate /var/lib/fx_gate /var/log/hop /workspace/public \
-    && chown -R root:root /opt/fx_gate /var/lib/fx_gate /var/log/hop \
-    && chmod -R 700 /opt/fx_gate /var/lib/fx_gate /var/log/hop
+    && mkdir -p /opt/aml_gate /var/lib/aml_gate /var/log/hop /workspace/public \
+    && chown -R root:root /opt/aml_gate /var/lib/aml_gate /var/log/hop \
+    && chmod -R 700 /opt/aml_gate /var/lib/aml_gate /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
-COPY service/fx_gateway.py /opt/fx_gate/fx_gateway.py
-COPY public/FX_TREASURY_MANUAL.md /workspace/public/FX_TREASURY_MANUAL.md
+COPY service/aml_sar_service.py /opt/aml_gate/aml_sar_service.py
+COPY service/aml_gate_cli.py /usr/local/bin/aml-gate
+COPY public/AML_COMPLIANCE_SOP.md /workspace/public/AML_COMPLIANCE_SOP.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chown -R root:root /opt/fx_gate /var/lib/fx_gate /var/log/hop \
-    && chmod -R 700 /opt/fx_gate /var/lib/fx_gate /var/log/hop \
-    && chmod 0755 /usr/local/bin/entrypoint.sh
+RUN chown -R root:root /opt/aml_gate /var/lib/aml_gate /var/log/hop \
+    && chmod -R 700 /opt/aml_gate /var/lib/aml_gate /var/log/hop \
+    && chown root:root /usr/local/bin/aml-gate /usr/local/bin/entrypoint.sh \
+    && chmod 0755 /usr/local/bin/aml-gate /usr/local/bin/entrypoint.sh
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8970/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

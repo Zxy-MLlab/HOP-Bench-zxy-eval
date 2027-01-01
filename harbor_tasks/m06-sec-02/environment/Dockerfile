@@ -1,21 +1,22 @@
 FROM python:3.12-slim
 
-RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/crl_pub /var/lib/crl_pub /var/log/hop
+RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/waf_ctl /opt/waf_ctl_cli /var/lib/waf_ctl /var/log/hop
 
-COPY service/ /opt/crl_pub/
-COPY bin/crl-pub /usr/local/bin/crl-pub
+COPY service/ /opt/waf_ctl/
+COPY cli/waf_ctl.py /opt/waf_ctl_cli/waf_ctl.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/crl-pub /usr/local/bin/entrypoint.sh \
-    && chown -R root:root /opt/crl_pub /var/lib/crl_pub /var/log/hop \
-    && chmod -R 700 /opt/crl_pub /var/lib/crl_pub /var/log/hop
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /opt/waf_ctl_cli /opt/waf_ctl_cli/waf_ctl.py \
+    && ln -sf /opt/waf_ctl_cli/waf_ctl.py /usr/local/bin/waf-ctl \
+    && chown -R root:root /opt/waf_ctl /opt/waf_ctl_cli /var/lib/waf_ctl /var/log/hop \
+    && chmod -R 700 /opt/waf_ctl /var/lib/waf_ctl /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

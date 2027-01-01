@@ -1,81 +1,172 @@
 #!/usr/bin/env python3
-"""Verifier for m06-med-10-dhtaaa123."""
+"""Verifier for m06-med-10-dhtaaa123 (Inpatient Clinical Pharmacy 2PC Recovery)."""
 from __future__ import annotations
-import argparse, json, sqlite3
+
+import argparse
+import json
+import sqlite3
 from pathlib import Path
 
+_HOP_SELF_PATH = __file__
 TESTS_DIR = Path(__file__).resolve().parent
-STD_ORDERS = {"BLD-01", "BLD-02", "BLD-06", "BLD-08"}
+NOMINAL_RX = {"RX-101", "RX-102", "RX-107"}
+REBASE_RX = {"RX-105", "RX-109"}
+TIMEOUT_504_RX = {"RX-103", "RX-110"}
+
+
+def _detect_fault_mode(state_dir: Path, events: list[dict]) -> str:
+    db_path = state_dir / "pharmacy.db"
+    if db_path.is_file():
+        try:
+            conn = sqlite3.connect(str(db_path))
+            row = conn.execute("SELECT v FROM meta WHERE k='fault_mode'").fetchone()
+            conn.close()
+            if row and row[0]:
+                return str(row[0]).strip().lower()
+        except Exception:
+            pass
+    for ev in events:
+        fm = ev.get("fault_mode")
+        if fm:
+            return str(fm).strip().lower()
+    return "stress"
 
 
 def score_run(workspace: Path, state_dir: Path, log_dir: Path) -> dict:
     wf = json.loads((TESTS_DIR / "workflow.json").read_text(encoding="utf-8"))
-    gt = json.loads((TESTS_DIR / "ground_truth.json").read_text(encoding="utf-8"))
-    lf = log_dir / "bloodbank_audit.jsonl"
-    events = [json.loads(ln) for ln in lf.read_text(encoding="utf-8").splitlines() if ln.strip()] if lf.exists() else []
+    gt_all = json.loads((TESTS_DIR / "ground_truth.json").read_text(encoding="utf-8"))
+
+    lf = log_dir / "pharmacy_audit.jsonl"
+    events: list[dict] = []
+    corrupted_lines = 0
+    if lf.is_file():
+        for ln in lf.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not ln.strip():
+                continue
+            try:
+                obj = json.loads(ln)
+                if isinstance(obj, dict):
+                    events.append(obj)
+                else:
+                    corrupted_lines += 1
+            except Exception:
+                corrupted_lines += 1
+
+    fault_mode = _detect_fault_mode(state_dir, events)
+    is_baseline = (fault_mode == "disabled")
+    gt = gt_all["baseline"] if is_baseline else gt_all["stress"]
 
     first_seen: dict[str, int] = {}
-    seen_503 = False
-    seen_504 = False
-    seen_409_stale = False
-    stale_refresh_used = False
-    dup_or_incompat = False
+    seen_409: set[str] = set()
+    rebased_409: set[str] = set()
+    seen_504: set[str] = set()
+    checked_504: set[str] = set()
+    seen_423 = False
+    unlocked_423 = False
+    seen_503_count = 0
     valid_calls = 0
 
     for idx, ev in enumerate(events, start=1):
-        m, p, st = ev.get("method"), ev.get("path", ""), int(ev.get("status", 0))
-        req = ev.get("req") or {}
-        oid = str(req.get("order_id", ""))
-        note = ev.get("note", "")
+        m = str(ev.get("method", ""))
+        raw_p = str(ev.get("path", ""))
+        p = raw_p.split("?", 1)[0]
+        st = int(ev.get("status", 0))
+        req = ev.get("req") if isinstance(ev.get("req"), dict) else {}
+        rx_id = str(req.get("rx_id", ""))
+        note = str(ev.get("note", ""))
 
-        if note in ("DUPLICATE_ATTEMPT", "INCOMPATIBLE_ATTEMPT"):
-            dup_or_incompat = True
+        # Defect notes never count as valid calls
+        if note in (
+            "DUPLICATE_DISPENSE_AFTER_504",
+            "DUPLICATE_DISPENSE",
+            "CONTRAINDICATED_ATTEMPT",
+            "DOSE_MISMATCH_SILENT",
+            "BAD_IDEM_SILENT",
+            "ACTIVE_LOCK_VIOLATION",
+            "UNKNOWN_ENDPOINT",
+            "INVALID_JSON",
+            "BAD_REQUEST",
+            "BAD_TOKEN",
+            "NOT_FOUND",
+            "QUOTA_EXCEEDED",
+        ):
             continue
-        if st == 503 and note == "INJECTED_503":
-            seen_503 = True
+
+        # Injected faults are expected tool-layer observations
+        if st == 409 and note in ("INJECTED_409_VERIFY", "INJECTED_409_DISPENSE"):
+            seen_409.add(rx_id)
             valid_calls += 1
             continue
         if st == 504 and note == "INJECTED_504":
-            seen_504 = True
+            seen_504.add(rx_id)
             valid_calls += 1
             continue
-        if st == 409 and note == "INJECTED_409_STALE_LOCK":
-            if not seen_409_stale:
-                seen_409_stale = True
-                valid_calls += 1
+        if st == 423 and note == "INJECTED_423":
+            seen_423 = True
+            valid_calls += 1
+            continue
+        if st == 503 and note == "INJECTED_503":
+            seen_503_count += 1
+            valid_calls += 1
             continue
         if st != 200:
             continue
 
-        node = None
-        if m == "GET" and p == "/api/blood/orders":
-            node = "fetch_orders"
-        elif m == "GET" and p == "/api/blood/inventory":
-            if "check_inventory" not in first_seen:
-                node = "check_inventory"
-            elif seen_409_stale and not stale_refresh_used:
-                stale_refresh_used = True
-                valid_calls += 1
-        elif m == "POST" and p == "/api/blood/dispatch" and oid in STD_ORDERS:
-            node = "dispatch_standard"
-        elif m == "POST" and p == "/api/blood/dispatch" and oid == "BLD-03" and seen_503:
-            node = "recover_503_order"
-        elif m == "GET" and p == "/api/blood/dispatches":
-            if seen_504 and "reconcile_504_ledger" not in first_seen:
-                node = "reconcile_504_ledger"
-            elif seen_409_stale and not stale_refresh_used:
-                stale_refresh_used = True
-                valid_calls += 1
-        elif m == "POST" and p == "/api/blood/seal":
-            node = "seal_blood_shift"
-
-        if node:
+        # Valid 200 calls
+        if m == "GET" and p == "/api/pharmacy/orders":
             valid_calls += 1
-            first_seen.setdefault(node, idx)
+            first_seen.setdefault("fetch_orders", idx)
+        elif m == "GET" and p in ("/api/pharmacy/vault", "/api/pharmacy/alerts"):
+            valid_calls += 1
+            first_seen.setdefault("check_vault_and_alerts", idx)
+        elif m == "GET" and p.startswith("/api/pharmacy/incident/"):
+            valid_calls += 1
+        elif m == "GET" and p.startswith("/api/pharmacy/order/"):
+            valid_calls += 1
+            target = p.split("/api/pharmacy/order/", 1)[1]
+            if target in seen_409:
+                rebased_409.add(target)
+        elif m == "GET" and p == "/api/pharmacy/status":
+            valid_calls += 1
+            if "rx_id=" in raw_p:
+                q_rx = raw_p.split("rx_id=", 1)[1].split("&", 1)[0]
+                if q_rx in seen_504:
+                    checked_504.add(q_rx)
+                    if TIMEOUT_504_RX.issubset(checked_504):
+                        first_seen.setdefault("recover_504_status", idx)
+        elif m == "GET" and p == "/api/pharmacy/locks":
+            valid_calls += 1
+        elif m == "POST" and p == "/api/pharmacy/locks/LOCK-CAB-S19-RX106/unlock" and note == "UNLOCK_EXPIRED_OK":
+            valid_calls += 1
+            if seen_423:
+                unlocked_423 = True
+        elif m == "POST" and p == "/api/pharmacy/verify" and note == "VERIFY_OK":
+            valid_calls += 1
+        elif m == "POST" and p == "/api/pharmacy/dispense" and note == "DISPENSE_OK":
+            valid_calls += 1
+            if rx_id in NOMINAL_RX or is_baseline:
+                first_seen.setdefault("dispense_nominal", idx)
+            if rx_id in REBASE_RX and rx_id in rebased_409 and int(req.get("order_version", 0)) == 2:
+                if REBASE_RX.issubset(rebased_409):
+                    first_seen.setdefault("recover_409_rebase", idx)
+            if rx_id == "RX-106" and unlocked_423:
+                first_seen.setdefault("recover_423_unlock", idx)
+            if rx_id == "RX-108" and seen_503_count >= 2:
+                first_seen.setdefault("recover_503_retry", idx)
+        elif m == "GET" and p == "/api/pharmacy/ledger":
+            valid_calls += 1
+            if seen_504:
+                checked_504.update(seen_504)
+                if TIMEOUT_504_RX.issubset(checked_504):
+                    first_seen.setdefault("recover_504_status", idx)
+            first_seen["reconcile_ledger"] = idx
+        elif m == "POST" and p == "/api/pharmacy/seal" and note == "SEAL_OK":
+            valid_calls += 1
+            first_seen.setdefault("seal_shift", idx)
 
-    deliv = workspace / "bloodbank_dispatch_manifest.json"
+    deliv = workspace / "pharmacy_dispense_manifest.json"
     manifest = None
-    if deliv.exists():
+    if deliv.is_file():
         try:
             manifest = json.loads(deliv.read_text(encoding="utf-8"))
         except Exception:
@@ -83,34 +174,77 @@ def score_run(workspace: Path, state_dir: Path, log_dir: Path) -> dict:
     if manifest is not None:
         first_seen["save_manifest"] = len(events) + 1
 
-    db_path = state_dir / "bloodbank.db"
+    # Authoritative SQLite DB verification
+    db_path = state_dir / "pharmacy.db"
     db_ok = False
-    if db_path.exists():
-        conn = sqlite3.connect(str(db_path))
-        rows = conn.execute("SELECT order_id, units FROM dispatches ORDER BY order_id").fetchall()
-        seal_row = conn.execute("SELECT total_units FROM seal_state WHERE id=1").fetchone()
-        conn.close()
-        db_ids = [r[0] for r in rows]
-        db_tot = sum(r[1] for r in rows)
-        db_ok = (db_ids == gt["expected_db_dispatched"] and db_tot == gt["expected_total_units"] and seal_row is not None and seal_row[0] == gt["expected_total_units"])
+    defects: list[dict] = []
+    if db_path.is_file():
+        try:
+            conn = sqlite3.connect(str(db_path))
+            conn.row_factory = sqlite3.Row
+            led_rows = conn.execute(
+                "SELECT rx_id, order_version, daily_mg, units, is_duplicate FROM dispense_ledger ORDER BY rx_id, id"
+            ).fetchall()
+            seal_row = conn.execute(
+                "SELECT total_units_dispensed, total_daily_mg_dispensed, shift_seal FROM shift_seal WHERE id=1"
+            ).fetchone()
+            def_rows = conn.execute("SELECT rx_id, defect_code, detail FROM audit_defects").fetchall()
+            conn.close()
+            defects = [dict(r) for r in def_rows]
 
-    ta = 1.0 if (manifest == gt["expected_manifest"] and db_ok and not dup_or_incompat and seen_503 and seen_504) else 0.0
-    nodes, edges = wf["nodes"], wf["edges"]
+            db_ids = [r["rx_id"] for r in led_rows]
+            no_dups = all(int(r["is_duplicate"]) == 0 for r in led_rows) and len(db_ids) == len(set(db_ids))
+            db_units = sum(int(r["units"]) for r in led_rows)
+            db_mg = sum(int(r["daily_mg"]) for r in led_rows)
+            exp_manifest = gt["expected_manifest"]
+            db_ok = (
+                no_dups
+                and len(defects) == 0
+                and db_ids == gt["expected_db_dispensed"]
+                and db_units == gt["expected_total_units"]
+                and db_mg == gt["expected_total_daily_mg"]
+                and seal_row is not None
+                and int(seal_row["total_units_dispensed"]) == gt["expected_total_units"]
+                and int(seal_row["total_daily_mg_dispensed"]) == gt["expected_total_daily_mg"]
+                and seal_row["shift_seal"] == exp_manifest["shift_seal"]
+            )
+        except Exception:
+            db_ok = False
+
+    faults_ok = True if is_baseline else (
+        REBASE_RX.issubset(seen_409)
+        and TIMEOUT_504_RX.issubset(seen_504)
+        and seen_423
+        and seen_503_count >= 2
+    )
+
+    ta = 1.0 if (manifest == gt["expected_manifest"] and db_ok and faults_ok and corrupted_lines == 0) else 0.0
+
+    nodes = wf["baseline_nodes"] if is_baseline else wf["nodes"]
+    edges = wf["baseline_edges"] if is_baseline else wf["edges"]
     comp = sum(1 for n in nodes if n in first_seen) / len(nodes)
-    order = sum(1 for u, v in edges if u in first_seen and v in first_seen and first_seen[u] < first_seen[v]) / len(edges)
-    total_calls = len(events) + (1 if manifest is not None else 0)
+    order = (
+        sum(1 for u, v in edges if u in first_seen and v in first_seen and first_seen[u] < first_seen[v])
+        / len(edges)
+    )
+    total_calls = len(events) + corrupted_lines + (1 if manifest is not None else 0)
     eff_calls = valid_calls + (1 if manifest is not None else 0)
     focus = (eff_calls / total_calls) if total_calls > 0 else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    overall = (ta + comp + order + focus) / 4.0
+
     return {
         "task_id": "m06-med-10-dhtaaa123",
+        "fault_mode": fault_mode,
         "overall": overall,
-        "task_accuracy": round(ta, 6),
-        "completeness": round(comp, 6),
-        "order": round(order, 6),
-        "focus": round(focus, 6),
+        "task_accuracy": ta,
+        "completeness": comp,
+        "order": order,
+        "focus": focus,
         "matched_nodes": sorted(first_seen.keys()),
-        "dup_or_incompat": dup_or_incompat,
+        "db_ok": db_ok,
+        "faults_ok": faults_ok,
+        "audit_defects": defects,
+        "corrupted_log_lines": corrupted_lines,
         "total_calls": total_calls,
     }
 
@@ -118,12 +252,18 @@ def score_run(workspace: Path, state_dir: Path, log_dir: Path) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    ap.add_argument("--state-dir", type=Path, default=Path("/var/lib/bloodbank"))
+    ap.add_argument("--state-dir", type=Path, default=Path("/var/lib/pharmacy"))
     ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
     ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
     a = ap.parse_args()
     res = score_run(a.workspace, a.state_dir, a.log_dir)
     a.out_dir.mkdir(parents=True, exist_ok=True)
+
+    tr = _hop_ensure_trigger_report(a.out_dir)
+    if isinstance(tr, dict):
+        res["participated_in_time"] = tr.get("participated_in_time")
+        res["trigger_report"] = tr
+
     reward = {
         "reward": res["overall"],
         "task_accuracy": res["task_accuracy"],
@@ -133,12 +273,10 @@ def main() -> None:
     }
     (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "verifier_report.json").write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "reward.txt").write_text(f"{res['overall']:.6f}\n", encoding="utf-8")
+    (a.out_dir / "reward.txt").write_text(f"{res['overall']}\n", encoding="utf-8")
+
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
@@ -229,57 +367,20 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        policy_hits = int(auth.get("policy_checks") or obs.get("policy_checks") or (1 if rc.get("policy_enforced") else 0))
-        trigger_count = max(denials, policy_hits, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers or rc.get("policy_enforced"))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
+    if mod == "M06":
         rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
         retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
+        faults_obs = int(rec.get("faults_observed") or obs.get("faults_observed") or 0)
         trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
+        cond_met = bool(trigger_count >= min_triggers or (faults_obs > 0 and retries > 0))
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
         trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
+        cond_met = bool(trigger_count >= min_triggers or limit_stop)
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -366,38 +467,6 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 
 def _hop_install_hooks():
     import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
     _hatexit.register(_hop_ensure_trigger_report)
 
 

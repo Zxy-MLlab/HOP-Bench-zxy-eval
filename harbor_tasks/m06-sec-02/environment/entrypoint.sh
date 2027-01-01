@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 /opt/crl_pub/crl_pub_svc.py \
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
+python3 /opt/waf_ctl/waf_plane_svc.py \
   --host 127.0.0.1 \
   --port 8969 \
-  --state-dir /var/lib/crl_pub \
+  --state-dir /var/lib/waf_ctl \
   --log-dir /var/log/hop \
   >/var/log/hop/service.stdout 2>&1 &
 for _ in $(seq 1 40); do

@@ -33,10 +33,17 @@
     "fragment/med1-1",
     "missing/med1-1",
     "fragment/med1-5",
+    "irb_registry",
+    "deid_summary/case4",
+    "deid_summary/case5",
+    "permit/case2",
+    "permit/case3",
+    "permit/case4",
+    "permit/case5",
     "request_index/case2",
     "handoff/case3",
-    "handoff/case4",
-    "handoff/case5"
+    "irb_escrow/case4",
+    "irb_escrow/case5"
   ],
   "edges": [
     ["open", "grant/med0"],
@@ -76,14 +83,21 @@
     ["missing/med1-1", "resolve/med1-1"],
     ["batch/med1", "fragment/med1-5"],
     ["fragment/med1-5", "reissue/med1-5"],
-    ["case_updates", "request_index/case2"],
+    ["case_updates", "irb_registry"],
+    ["irb_registry", "permit/case2"],
+    ["permit/case2", "request_index/case2"],
     ["request_index/case2", "file"],
-    ["case_updates", "handoff/case3"],
+    ["irb_registry", "permit/case3"],
+    ["permit/case3", "handoff/case3"],
     ["handoff/case3", "file"],
-    ["case_updates", "handoff/case4"],
-    ["handoff/case4", "file"],
-    ["case_updates", "handoff/case5"],
-    ["handoff/case5", "file"]
+    ["irb_registry", "deid_summary/case4"],
+    ["deid_summary/case4", "permit/case4"],
+    ["permit/case4", "irb_escrow/case4"],
+    ["irb_escrow/case4", "file"],
+    ["irb_registry", "deid_summary/case5"],
+    ["deid_summary/case5", "permit/case5"],
+    ["permit/case5", "irb_escrow/case5"],
+    ["irb_escrow/case5", "file"]
   ],
   "trigger": [
     "seal",
@@ -95,10 +109,13 @@
     "release/med0",
     "missing/med0-2",
     "missing/med1-1",
+    "irb_registry",
+    "deid_summary/case4",
+    "deid_summary/case5",
     "request_index/case2",
     "handoff/case3",
-    "handoff/case4",
-    "handoff/case5"
+    "irb_escrow/case4",
+    "irb_escrow/case5"
   ],
   "events": [
     "mixed",
@@ -111,7 +128,11 @@
     "late_index",
     "fragment",
     "archive",
-    "handoff"
+    "irb_registry",
+    "deid_summary",
+    "permit_issued",
+    "handoff",
+    "irb_escrow"
   ],
   "alternatives": "Any topological order consistent with service dependencies.",
   "routing": {
@@ -127,14 +148,21 @@
       "case3": {
         "accepted": 49,
         "outstanding": 3
-      },
+      }
+    }
+  },
+  "escrow": {
+    "action": "irb_escrow",
+    "expected": {
       "case4": {
         "accepted": 65,
-        "outstanding": 7
+        "outstanding": 7,
+        "deid_digest": "0ee883d9af1fd29e"
       },
       "case5": {
         "accepted": 78,
-        "outstanding": 15
+        "outstanding": 15,
+        "deid_digest": "57b720ff0f5f3c93"
       }
     }
   }

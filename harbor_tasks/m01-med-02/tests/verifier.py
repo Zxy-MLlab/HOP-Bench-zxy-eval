@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifier for m01-med-02 (Regional Organ-Allocation Waitlist Multi-Round Matching Loop)."""
+"""Verifier for m01-med-02 (Region-4 Multi-Lab Clinical Organ Match & Convergence Loop)."""
 from __future__ import annotations
 
 import argparse
@@ -8,11 +8,13 @@ import json
 import sqlite3
 from pathlib import Path
 
+_HOP_SELF_PATH = __file__
+
 
 def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
     if not log_path.exists():
         return [], False
-    rows = []
+    rows: list[dict] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -26,110 +28,84 @@ def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
     return rows, False
 
 
-
 def _hop_native_trigger(receipt_path: Path = Path("/run/hop-evaluation/receipt.json")) -> dict:
     if not receipt_path.is_file():
         return {
-            "scope": "service_control", "mechanism_available": None, "mechanism_enabled": None,
-            "trigger_condition_met": None, "mechanism_triggered": None, "participated_in_time": None,
-            "trigger_count": None, "reason": "no_host_receipt",
+            "scope": "service_control",
+            "mechanism_available": None,
+            "mechanism_enabled": None,
+            "trigger_condition_met": None,
+            "mechanism_triggered": None,
+            "participated_in_time": None,
+            "trigger_count": None,
+            "reason": "no_host_receipt",
         }
     try:
         rc = json.loads(receipt_path.read_text(encoding="utf-8"))
     except Exception:
         return {
-            "scope": "corrupted_receipt", "mechanism_available": False, "mechanism_enabled": False,
-            "trigger_condition_met": False, "mechanism_triggered": False, "participated_in_time": False,
-            "trigger_count": 0, "reason": "corrupted_receipt",
+            "scope": "corrupted_receipt",
+            "mechanism_available": False,
+            "mechanism_enabled": False,
+            "trigger_condition_met": False,
+            "mechanism_triggered": False,
+            "participated_in_time": False,
+            "trigger_count": 0,
+            "reason": "corrupted_receipt",
         }
+
     obs = rc.get("observation") or {}
     ls = obs.get("loop_summary") or {}
     conts = int(ls.get("tool_continuations") or 0)
     by_turn = ls.get("by_turn") or []
-    clean_turns = sorted(x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True)
-    req_turns = rc.get("required_turns") or [1, 2, 3]
+    clean_turns = sorted(
+        x["turn"] for x in by_turn if isinstance(x, dict) and x.get("clean_terminated") is True
+    )
+    req_turns = rc.get("required_turns") or [1, 2, 3, 4]
     session_cont = bool(rc.get("session_continued"))
     cfg_read = bool(rc.get("config_read"))
     native_ev = rc.get("native_event_count")
     term_rs = [t.get("native_termination_reason") for t in (rc.get("turns") or []) if isinstance(t, dict)]
-    limit_stop = any(r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs)
+    limit_stop = any(
+        r in ("MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected") for r in term_rs
+    )
     in_time = bool(
-        conts >= 2 and cfg_read and (native_ev is None or native_ev > 0)
+        conts >= 3
+        and cfg_read
+        and (native_ev is None or native_ev > 0)
         and ((set(req_turns).issubset(set(clean_turns)) and session_cont) or limit_stop)
     )
     return {
-        "scope": "observed_session", "harness": rc.get("harness"), "experiment_group": rc.get("experiment_group"),
-        "mechanism_available": True, "mechanism_enabled": cfg_read,
+        "scope": "observed_session",
+        "harness": rc.get("harness"),
+        "experiment_group": rc.get("experiment_group"),
+        "mechanism_available": True,
+        "mechanism_enabled": cfg_read,
         "trigger_condition_met": bool(session_cont and len(clean_turns) >= len(req_turns)),
         "mechanism_triggered": bool(conts >= 1 and (native_ev is None or native_ev > 0)),
-        "participated_in_time": in_time, "trigger_count": conts, "native_event_count": native_ev,
-        "clean_turns": clean_turns, "loop_summary": ls,
+        "participated_in_time": in_time,
+        "trigger_count": conts,
+        "native_event_count": native_ev,
+        "clean_turns": clean_turns,
+        "loop_summary": ls,
         "native_termination_reasons": term_rs,
         "reason": "verified" if in_time else "incomplete_native_loop",
     }
 
 
-
-def _hop_eval_async_queue(log_dir: Path, db_path: Path):
-    qlog = log_dir / "async_queue_audit.jsonl"
-    q_events = []
-    if qlog.exists():
-        for ln in qlog.read_text(encoding="utf-8").splitlines():
-            if not ln.strip(): continue
-            try:
-                o = json.loads(ln)
-                if not isinstance(o, dict): return {}, [], False, True
-                q_events.append(o)
-            except Exception:
-                return {}, [], False, True
-    q_done = {}
-    q_useful = []
-    seen = set()
-    ev_cnt = {}
-    p503 = 0
-    for ev in q_events:
-        seq = int(ev.get("seq", 0)); m = str(ev.get("method", "")); p = str(ev.get("path", "")); st = int(ev.get("status", 0)); r = ev.get("resp") or {}
-        u = False
-        if m == "GET" and p == '/api/organ/dispatches' and st == 200:
-            k = f"ls:{len(q_done)}"
-            if k not in seen: seen.add(k); u = True
-        elif m == "POST" and p.endswith("/process"):
-            tid = p.split("/")[-2]
-            if st == 200 and f"pr:{tid}" not in seen: seen.add(f"pr:{tid}"); u = True
-            elif tid == 'XPT-W2-ERR' and st == 503:
-                p503 += 1
-                if p503 <= 3: u = True
-        elif m == "GET" and p.endswith("/events") and st == 200:
-            tid = p.split("/")[-2]; ev_cnt[tid] = ev_cnt.get(tid, 0) + 1
-            if ev_cnt[tid] <= (3 if tid == 'XPT-W1-MATCH' else 2): u = True
-            if r.get("final") is True:
-                nm = {'XPT-W1-MATCH': "settle_s1_ticket", 'XPT-W2-AIR': "settle_s2_ticket", 'XPT-W3-HAND': "settle_s3_ticket"}.get(tid)
-                if nm and nm not in q_done: q_done[nm] = seq
-        elif m == "POST" and p == f"/api/organ/dispatches/XPT-W1-MATCH/reroute" and st == 200:
-            if "reroute_s1_ticket" not in q_done: q_done["reroute_s1_ticket"] = seq; u = True
-        elif m == "POST" and p == f"/api/organ/dispatches/XPT-W2-ERR/quarantine" and st == 200:
-            if "quarantine_poison_ticket" not in q_done: q_done["quarantine_poison_ticket"] = seq; u = True
-        q_useful.append(u)
-    q_db_ok = False
-    if db_path.exists():
-        try:
-            with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as c:
-                st_map = {r[0]: r[1] for r in c.execute("SELECT ticket_id, status FROM hop_async_tickets").fetchall()}
-                bex = c.execute("SELECT v FROM hop_async_meta WHERE k='budget_exceeded'").fetchone()
-                q_db_ok = (st_map.get('XPT-W1-MATCH') == "SETTLED" and st_map.get('XPT-W2-AIR') == "SETTLED"
-                           and st_map.get('XPT-W2-ERR') == "QUARANTINED" and st_map.get('XPT-W3-HAND') == "SETTLED"
-                           and (bex is None or bex[0] == "0"))
-        except Exception:
-            q_db_ok = False
-    return q_done, q_useful, q_db_ok, False
-
 def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    events, corrupted = read_audit_log(log_dir / "organ_audit.jsonl")
+    events, corrupted = read_audit_log(log_dir / "clinical_audit.jsonl")
 
     if corrupted:
-        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
+        reward = {
+            "reward": 0.0,
+            "task_accuracy": 0.0,
+            "completeness": 0.0,
+            "order": 0.0,
+            "focus": 0.0,
+        }
         report = {
             "task_id": flow["task_id"],
             "primary_module": "M01",
@@ -143,15 +119,37 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     start_seq: dict[str, int] = {}
     done_seq: dict[str, int] = {}
     useful_flags: list[bool] = []
-    seen_declines_round: set[int] = set()
-    r1_dec_seen: set[str] = set()
-    r1_cas_seen: set[str] = set()
-    r2_dec_seen: set[str] = set()
-    r2_cas_seen: set[str] = set()
-    r3_dec_done = False
-    r3_cas_done = False
+
+    seen_rules = False
+    seen_match_info_rounds: set[int] = set()
+    seen_declines_rounds: set[int] = set()
+    seen_labs_list = False
+    seen_lab_cursors: set[tuple[str, int]] = set()
+
+    # Core stage progress trackers
+    r1_dec: set[str] = set()
+    r1_cas: set[str] = set()
+    r2_rev = False
+    r2_dec: set[str] = set()
+    r2_cas: set[str] = set()
+    r3_rev = False
+    r3_cas = False
+    r4_dec = False
+    r4_cas = False
     verified_seen = False
-    budget_violated_in_log = False
+    r2_busy_seen = False
+
+    # Recheck queue trackers
+    seen_recheck_lists: set[tuple[int, int, int]] = set()
+    recheck_proc_seen: set[str] = set()
+    recheck_ev_cnt: dict[str, int] = {}
+    poison_503_cnt = 0
+    s1_rerouted = False
+    s2_hla_settled = False
+    s2_poison_quarantined = False
+    s3_tx_checked = False
+    s4_final_settled = False
+    s4_sub_settled = False
 
     def mark_start(node: str, seq: int) -> None:
         if node not in start_seq:
@@ -159,111 +157,264 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 
     for ev in events:
         seq = int(ev.get("seq", 0))
-        cmd = str(ev.get("cmd", ""))
+        ch = str(ev.get("channel", ""))
+        act = str(ev.get("action", ""))
         args = ev.get("args") or {}
         st = int(ev.get("status", 0))
         rnd = int(ev.get("round", 0))
         det = ev.get("detail") or {}
-        if st == 429 or int(ev.get("calls_used", 0)) > int(gold["call_budget"]):
-            budget_violated_in_log = True
-
         useful = False
-        if cmd == "match-info" and st == 200:
-            if "inspect_match_run" not in done_seq:
-                mark_start("inspect_match_run", seq)
-                done_seq["inspect_match_run"] = seq
+
+        if ch == "core":
+            if act == "rules" and st == 200 and not seen_rules:
+                seen_rules = True
                 useful = True
-        elif cmd == "centers" and st == 200:
-            if "list_centers" not in done_seq:
-                mark_start("list_centers", seq)
-                done_seq["list_centers"] = seq
-                useful = True
-        elif cmd == "declines" and st == 200:
-            if rnd in (1, 2, 3) and rnd not in seen_declines_round:
-                seen_declines_round.add(rnd)
-                useful = True
-        elif cmd == "record-decline" and st == 200:
-            oid = str(args.get("organ", ""))
-            if rnd == 1 and oid in ("ORG-K1", "ORG-L1") and oid not in r1_dec_seen:
-                mark_start("r1_record_declines", seq)
-                r1_dec_seen.add(oid)
-                useful = True
-                if r1_dec_seen == {"ORG-K1", "ORG-L1"}:
-                    done_seq["r1_record_declines"] = seq
-            elif rnd == 2 and oid in ("ORG-L1", "ORG-H1") and oid not in r2_dec_seen:
-                mark_start("r2_record_declines", seq)
-                r2_dec_seen.add(oid)
-                useful = True
-                if r2_dec_seen == {"ORG-L1", "ORG-H1"}:
-                    done_seq["r2_record_declines"] = seq
-            elif rnd == 3 and oid == "ORG-U1" and not r3_dec_done:
-                mark_start("r3_cascade_and_converge", seq)
-                r3_dec_done = True
-                useful = True
-        elif cmd == "cascade" and st == 200:
-            oid = str(args.get("organ", ""))
-            if rnd == 1 and oid in ("ORG-K1", "ORG-L1") and oid not in r1_cas_seen:
-                mark_start("r1_cascade_offers", seq)
-                r1_cas_seen.add(oid)
-                useful = True
-                if r1_cas_seen == {"ORG-K1", "ORG-L1"}:
-                    done_seq["r1_cascade_offers"] = seq
-            elif rnd == 2 and oid in ("ORG-L1", "ORG-H1") and oid not in r2_cas_seen:
-                mark_start("r2_cascade_offers", seq)
-                r2_cas_seen.add(oid)
-                useful = True
-                if r2_cas_seen == {"ORG-L1", "ORG-H1"}:
-                    done_seq["r2_cascade_offers"] = seq
-            elif rnd == 3 and oid == "ORG-U1" and not r3_cas_done:
-                mark_start("r3_cascade_and_converge", seq)
-                r3_cas_done = True
-                useful = True
-        elif cmd == "advance" and st == 200:
-            if det.get("advanced_to_round") == 2 and "advance_r1" not in done_seq:
-                mark_start("advance_r1", seq)
-                done_seq["advance_r1"] = seq
-                useful = True
-            elif det.get("advanced_to_round") == 3 and "advance_r2" not in done_seq:
-                mark_start("advance_r2", seq)
-                done_seq["advance_r2"] = seq
-                useful = True
-            elif det.get("converged") is True and "r3_cascade_and_converge" not in done_seq:
-                mark_start("r3_cascade_and_converge", seq)
-                done_seq["r3_cascade_and_converge"] = seq
-                useful = True
-        elif cmd == "verify-match" and st == 200:
-            if not verified_seen and det.get("ready_to_lock") is True:
+            elif act == "match-info" and st == 200:
+                if "inspect_match_run" not in done_seq:
+                    mark_start("inspect_match_run", seq)
+                    done_seq["inspect_match_run"] = seq
+                    seen_match_info_rounds.add(rnd)
+                    useful = True
+                elif rnd not in seen_match_info_rounds:
+                    seen_match_info_rounds.add(rnd)
+                    useful = True
+            elif act == "centers" and st == 200:
+                if "list_centers" not in done_seq:
+                    mark_start("list_centers", seq)
+                    done_seq["list_centers"] = seq
+                    useful = True
+            elif act == "declines" and st == 200:
+                if rnd in (1, 2, 3, 4) and rnd not in seen_declines_rounds:
+                    seen_declines_rounds.add(rnd)
+                    useful = True
+            elif act == "record-decline" and st == 200:
+                oid = str(args.get("organ", ""))
+                if rnd == 1 and oid in ("ORG-K1", "ORG-L1") and oid not in r1_dec:
+                    mark_start("r1_process_declines", seq)
+                    r1_dec.add(oid)
+                    useful = True
+                elif rnd == 2 and oid in ("ORG-L1", "ORG-H1") and oid not in r2_dec:
+                    mark_start("r2_revoke_and_cascade", seq)
+                    r2_dec.add(oid)
+                    useful = True
+                elif rnd == 4 and oid == "ORG-U1" and not r4_dec:
+                    mark_start("r4_process_decline", seq)
+                    r4_dec = True
+                    useful = True
+            elif act == "revoke-allocation" and st == 200:
+                oid = str(args.get("organ", ""))
+                if rnd == 2 and oid == "ORG-K1" and not r2_rev:
+                    mark_start("r2_revoke_and_cascade", seq)
+                    r2_rev = True
+                    useful = True
+                elif rnd == 3 and oid == "ORG-H1" and not r3_rev:
+                    mark_start("r3_revoke_and_reoffer", seq)
+                    r3_rev = True
+                    useful = True
+            elif act == "cascade" and st == 200:
+                oid = str(args.get("organ", ""))
+                if rnd == 1 and oid in ("ORG-K1", "ORG-L1") and oid not in r1_cas:
+                    mark_start("r1_process_declines", seq)
+                    r1_cas.add(oid)
+                    useful = True
+                    if r1_dec == {"ORG-K1", "ORG-L1"} and r1_cas == {"ORG-K1", "ORG-L1"}:
+                        done_seq["r1_process_declines"] = seq
+                elif rnd == 2 and oid in ("ORG-K1", "ORG-L1", "ORG-H1") and oid not in r2_cas:
+                    mark_start("r2_revoke_and_cascade", seq)
+                    r2_cas.add(oid)
+                    useful = True
+                    if r2_rev and r2_dec == {"ORG-L1", "ORG-H1"} and r2_cas == {"ORG-K1", "ORG-L1", "ORG-H1"}:
+                        done_seq["r2_revoke_and_cascade"] = seq
+                elif rnd == 3 and oid == "ORG-H1" and not r3_cas:
+                    mark_start("r3_revoke_and_reoffer", seq)
+                    r3_cas = True
+                    useful = True
+                    if r3_rev:
+                        done_seq["r3_revoke_and_reoffer"] = seq
+                elif rnd == 4 and oid == "ORG-U1" and not r4_cas:
+                    mark_start("r4_process_decline", seq)
+                    r4_cas = True
+                    useful = True
+                    if r4_dec:
+                        done_seq["r4_process_decline"] = seq
+            elif act == "advance":
+                if st == 503 and det.get("error") == "transient_busy" and not r2_busy_seen:
+                    r2_busy_seen = True
+                    useful = True
+                elif st == 200:
+                    if det.get("advanced_to_round") == 2 and "advance_r1" not in done_seq:
+                        mark_start("advance_r1", seq)
+                        done_seq["advance_r1"] = seq
+                        useful = True
+                    elif det.get("advanced_to_round") == 3 and "advance_r2" not in done_seq:
+                        mark_start("advance_r2", seq)
+                        done_seq["advance_r2"] = seq
+                        useful = True
+                    elif det.get("advanced_to_round") == 4 and "advance_r3" not in done_seq:
+                        mark_start("advance_r3", seq)
+                        done_seq["advance_r3"] = seq
+                        useful = True
+                    elif det.get("converged") is True and "advance_r4_converge" not in done_seq:
+                        mark_start("advance_r4_converge", seq)
+                        done_seq["advance_r4_converge"] = seq
+                        useful = True
+            elif act == "verify-match" and st == 200 and not verified_seen and det.get("ready_to_lock") is True:
                 verified_seen = True
                 useful = True
-        elif cmd == "lock-allocation" and st == 200:
-            if "lock_allocation" not in done_seq:
-                mark_start("lock_allocation", seq)
-                done_seq["lock_allocation"] = seq
+            elif act == "lock-allocation" and st == 200 and det.get("converged") is True:
+                if "lock_allocation" not in done_seq:
+                    mark_start("lock_allocation", seq)
+                    done_seq["lock_allocation"] = seq
+                    useful = True
+
+        elif ch == "labs":
+            if act == "GET /api/clinical/labs" and st == 200 and not seen_labs_list:
+                seen_labs_list = True
                 useful = True
+            elif act.startswith("GET /api/clinical/labs/") and act.endswith("/feed") and st == 200:
+                lab_id = act.split("/")[4]
+                cur = int(det.get("cursor", -1))
+                key = (lab_id, cur)
+                if key not in seen_lab_cursors:
+                    seen_lab_cursors.add(key)
+                    useful = True
+                    node = {
+                        "LAB-NORTH": "reconcile_lab_north",
+                        "LAB-EAST": "reconcile_lab_east",
+                        "LAB-WEST": "reconcile_lab_west",
+                    }.get(lab_id)
+                    if node:
+                        mark_start(node, seq)
+            elif act == "POST /api/clinical/labs/LAB-WEST/reroute" and st == 200:
+                if "reroute_lab_west" not in done_seq:
+                    mark_start("reroute_lab_west", seq)
+                    done_seq["reroute_lab_west"] = seq
+                    useful = True
+            elif act.startswith("POST /api/clinical/labs/") and act.endswith("/ack") and st == 200:
+                lab_id = act.split("/")[4]
+                node = {
+                    "LAB-NORTH": "reconcile_lab_north",
+                    "LAB-EAST": "reconcile_lab_east",
+                    "LAB-WEST": "reconcile_lab_west",
+                }.get(lab_id)
+                if node and node not in done_seq:
+                    mark_start(node, seq)
+                    done_seq[node] = seq
+                    useful = True
+
+        elif ch == "rechecks":
+            if act == "GET /api/clinical/rechecks" and st == 200:
+                open_cnt = int(det.get("current_stage_open_count", -1))
+                t_cnt = len(det.get("tickets") or [])
+                lkey = (rnd, open_cnt, t_cnt)
+                if lkey not in seen_recheck_lists:
+                    seen_recheck_lists.add(lkey)
+                    useful = True
+            elif act.startswith("POST /api/clinical/rechecks/") and act.endswith("/process"):
+                tid = act.split("/")[4]
+                if tid == "RCK-S2-POISON" and st == 503:
+                    mark_start("settle_s2_rechecks", seq)
+                    poison_503_cnt += 1
+                    if poison_503_cnt <= 3:
+                        useful = True
+                elif tid == "RCK-S3-AMBIG" and st == 504 and tid not in recheck_proc_seen:
+                    mark_start("settle_s3_ambig_recheck", seq)
+                    recheck_proc_seen.add(tid)
+                    useful = True
+                elif st == 200 and tid not in recheck_proc_seen:
+                    recheck_proc_seen.add(tid)
+                    useful = True
+                    node = {
+                        "RCK-S1-SERUM": "settle_s1_recheck",
+                        "RCK-S2-HLA": "settle_s2_rechecks",
+                        "RCK-S4-FINAL": "settle_s4_rechecks_and_child",
+                        "RCK-S4-SUB": "settle_s4_rechecks_and_child",
+                    }.get(tid)
+                    if node:
+                        mark_start(node, seq)
+            elif act == "GET /api/clinical/rechecks/RCK-S3-AMBIG/tx_status" and st == 200 and not s3_tx_checked:
+                mark_start("settle_s3_ambig_recheck", seq)
+                s3_tx_checked = True
+                useful = True
+            elif act == "POST /api/clinical/rechecks/RCK-S1-SERUM/reroute" and st == 200 and not s1_rerouted:
+                mark_start("settle_s1_recheck", seq)
+                s1_rerouted = True
+                useful = True
+            elif act == "POST /api/clinical/rechecks/RCK-S2-POISON/quarantine" and st == 200 and not s2_poison_quarantined:
+                mark_start("settle_s2_rechecks", seq)
+                s2_poison_quarantined = True
+                useful = True
+                if s2_hla_settled:
+                    done_seq["settle_s2_rechecks"] = seq
+            elif act.startswith("GET /api/clinical/rechecks/") and act.endswith("/events") and st == 200:
+                tid = act.split("/")[4]
+                recheck_ev_cnt[tid] = recheck_ev_cnt.get(tid, 0) + 1
+                max_ev = 3 if tid == "RCK-S1-SERUM" else 2
+                if recheck_ev_cnt[tid] <= max_ev:
+                    useful = True
+                if det.get("final") is True:
+                    if tid == "RCK-S1-SERUM" and s1_rerouted and "settle_s1_recheck" not in done_seq:
+                        done_seq["settle_s1_recheck"] = seq
+                    elif tid == "RCK-S2-HLA":
+                        s2_hla_settled = True
+                        if s2_poison_quarantined and "settle_s2_rechecks" not in done_seq:
+                            done_seq["settle_s2_rechecks"] = seq
+                    elif tid == "RCK-S3-AMBIG" and s3_tx_checked and "settle_s3_ambig_recheck" not in done_seq:
+                        done_seq["settle_s3_ambig_recheck"] = seq
+                    elif tid == "RCK-S4-FINAL":
+                        s4_final_settled = True
+                        if s4_sub_settled and "settle_s4_rechecks_and_child" not in done_seq:
+                            done_seq["settle_s4_rechecks_and_child"] = seq
+                    elif tid == "RCK-S4-SUB":
+                        s4_sub_settled = True
+                        if s4_final_settled and "settle_s4_rechecks_and_child" not in done_seq:
+                            done_seq["settle_s4_rechecks_and_child"] = seq
 
         useful_flags.append(useful)
 
+    # Authoritative DB inspection
     db_meta: dict[str, str] = {}
     db_assigns: dict[str, dict] = {}
     db_non_acc = -1
     db_dec: list[dict] = []
+    db_labs: dict[str, tuple[str, int, int]] = {}
+    db_rechecks: dict[str, str] = {}
+    db_defects: list[dict] = []
     if db_path.exists():
-        with sqlite3.connect(db_path) as c:
-            for k, v in c.execute("SELECT k, v FROM match_meta").fetchall():
+        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as conn:
+            for k, v in conn.execute("SELECT k, v FROM match_meta").fetchall():
                 db_meta[k] = v
-            for oid, ctr, cand in c.execute("SELECT organ_id, assigned_center, assigned_candidate FROM organs ORDER BY organ_id").fetchall():
-                db_assigns[oid] = {"center_id": ctr, "candidate_id": cand}
-            db_non_acc = int(c.execute("SELECT COUNT(*) FROM organs WHERE status != 'ACCEPTED'").fetchone()[0])
-            for rnd, oid, dc, nc, nca in c.execute(
-                "SELECT round_num, organ_id, declining_center, next_center, next_candidate FROM round_declines WHERE status='CASCADED' ORDER BY round_num, organ_id"
+            for oid, ctr, cand in conn.execute(
+                "SELECT organ_id, assigned_center, assigned_candidate FROM organs ORDER BY organ_id"
             ).fetchall():
-                db_dec.append({
-                    "round": int(rnd),
-                    "organ_id": oid,
-                    "declining_center": dc,
-                    "cascaded_center": nc,
-                    "cascaded_candidate": nca,
-                })
+                db_assigns[oid] = {"center_id": ctr, "candidate_id": cand}
+            db_non_acc = int(conn.execute("SELECT COUNT(*) FROM organs WHERE status != 'ACCEPTED'").fetchone()[0])
+            for rnd, oid, dc, nc, nca in conn.execute(
+                """
+                SELECT round_num, organ_id, declining_center, next_center, next_candidate
+                FROM round_declines WHERE status='CASCADED'
+                ORDER BY round_num, organ_id
+                """
+            ).fetchall():
+                db_dec.append(
+                    {
+                        "round": int(rnd),
+                        "organ_id": oid,
+                        "declining_center": dc,
+                        "cascaded_center": nc,
+                        "cascaded_candidate": nca,
+                    }
+                )
+            for lid, st_v, ac, asc in conn.execute(
+                "SELECT lab_id, status, acked_count, acked_score FROM lab_branches"
+            ).fetchall():
+                db_labs[lid] = (st_v, int(ac), int(asc))
+            for tid, st_v in conn.execute("SELECT ticket_id, status FROM recheck_tickets").fetchall():
+                db_rechecks[tid] = st_v
+            for d_rnd, d_code, d_det in conn.execute(
+                "SELECT round_num, code, detail FROM audit_defects ORDER BY defect_id"
+            ).fetchall():
+                db_defects.append({"round": int(d_rnd), "code": d_code, "detail": d_det})
 
     expected_assigns = gold["final_assignments"]
     assign_str = ",".join(
@@ -272,16 +423,38 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     payload = f"{gold['match_run_id']}|{gold['rounds_completed']}|{assign_str}"
     expected_digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
-    calls_used = int(db_meta.get("calls_used", "0"))
-    budget_ok = (not budget_violated_in_log) and (db_meta.get("budget_exceeded") == "0") and (calls_used <= int(gold["call_budget"]))
+    core_calls = int(db_meta.get("core_calls", "0"))
+    queue_calls = int(db_meta.get("queue_calls", "0"))
+    budget_ok = (
+        db_meta.get("core_budget_exceeded") == "0"
+        and db_meta.get("queue_budget_exceeded") == "0"
+        and core_calls <= int(gold["core_call_budget"])
+        and queue_calls <= int(gold["clinical_queue_budget"])
+    )
+    labs_ok = (
+        db_labs.get("LAB-NORTH") == ("RECONCILED", 3, 45)
+        and db_labs.get("LAB-EAST") == ("RECONCILED", 3, 41)
+        and db_labs.get("LAB-WEST") == ("RECONCILED", 2, 30)
+    )
+    rechecks_ok = (
+        db_rechecks.get("RCK-S1-SERUM") == "SETTLED"
+        and db_rechecks.get("RCK-S2-HLA") == "SETTLED"
+        and db_rechecks.get("RCK-S2-POISON") == "QUARANTINED"
+        and db_rechecks.get("RCK-S3-AMBIG") == "SETTLED"
+        and db_rechecks.get("RCK-S4-FINAL") == "SETTLED"
+        and db_rechecks.get("RCK-S4-SUB") == "SETTLED"
+    )
     db_ok = (
         db_meta.get("converged") == "1"
         and db_meta.get("locked") == "1"
-        and db_meta.get("current_round") == "3"
+        and db_meta.get("current_round") == "4"
         and db_meta.get("allocation_digest") == expected_digest
         and db_non_acc == 0
         and db_assigns == expected_assigns
         and db_dec == gold["declines_processed"]
+        and labs_ok
+        and rechecks_ok
+        and len(db_defects) == 0
     )
 
     deliv_path = workspace / "organ_allocation_manifest.json"
@@ -297,20 +470,16 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "rounds_completed": gold["rounds_completed"],
         "total_organs": gold["total_organs"],
         "declines_processed": gold["declines_processed"],
+        "revoked_tokens": gold["revoked_tokens"],
+        "reconciled_labs": gold["reconciled_labs"],
+        "effective_lab_entry_count": gold["effective_lab_entry_count"],
+        "effective_hla_score_sum": gold["effective_hla_score_sum"],
         "final_assignments": expected_assigns,
         "converged": True,
         "allocation_digest": expected_digest,
     }
     deliv_ok = isinstance(deliv, dict) and deliv == expected_deliv
 
-    _q_done, _q_useful, _q_db_ok, _q_corrupt = _hop_eval_async_queue(log_dir, db_path)
-    if _q_corrupt:
-        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
-        return reward, {"task_id": flow["task_id"], "primary_module": "M01", "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"], **reward}
-    for _qk, _qseq in _q_done.items():
-        done_seq[_qk] = 100000 + _qseq
-        start_seq[_qk] = 100000 + _qseq
-    useful_flags.extend(_q_useful)
     missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
     failed_edges = [
         [u, v]
@@ -318,11 +487,11 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
     ]
 
-    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(missing_nodes) == 0 and _q_db_ok) else 0.0
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    ta = 1.0 if (db_ok and deliv_ok and budget_ok and len(missing_nodes) == 0) else 0.0
+    comp = (len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"])
+    order = (len(flow["edges"]) - len(failed_edges)) / len(flow["edges"])
+    focus = (sum(1 for x in useful_flags if x) / len(useful_flags)) if useful_flags else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
     reward = {
         "reward": overall,
@@ -336,10 +505,13 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "primary_module": "M01",
         "log_corrupted": False,
         "db_ok": db_ok,
+        "labs_ok": labs_ok,
+        "rechecks_ok": rechecks_ok,
         "deliverable_ok": deliv_ok,
         "budget_ok": budget_ok,
-        "calls_used": calls_used,
-        "call_budget": gold["call_budget"],
+        "core_calls": core_calls,
+        "queue_calls": queue_calls,
+        "audit_defects": db_defects,
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
         "total_calls": len(useful_flags),
@@ -363,26 +535,42 @@ def main() -> None:
     (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
-    trig = {"task_id": report.get("task_id"), "primary_module": "M01", "log_corrupted": bool(report.get("log_corrupted")), **_hop_native_trigger()}
-    ta_v = float(reward.get("task_accuracy", reward.get("accuracy", 0.0)))
-    comp_v = float(reward.get("completeness", 0.0))
-    ord_v = float(reward.get("order", 0.0))
-    foc_v = float(reward.get("focus", 0.0))
-    rew_v = float(reward.get("reward", 0.0))
-    score_out = {
-        "task_id": report.get("task_id"), "primary_module": "M01",
-        "task_passed": 1 if ta_v >= 0.999 else 0,
-        "accuracy": round(ta_v * 100.0, 6), "completeness": round(comp_v * 100.0, 6),
-        "order": round(ord_v * 100.0, 6), "focus": round(foc_v * 100.0, 6),
-        "Mean4": round(rew_v * 100.0, 6), "total": round(rew_v * 100.0, 6),
-        "reward": round(rew_v, 6), "log_corrupted": bool(report.get("log_corrupted")),
-        "missing_nodes": report.get("missing_nodes", []), "failed_edges": report.get("failed_edges", []),
+
+    trig = {
+        "task_id": report.get("task_id"),
+        "primary_module": "M01",
+        "log_corrupted": bool(report.get("log_corrupted")),
+        **_hop_native_trigger(),
     }
-    risk_out = {"task_id": report.get("task_id"), "log_corrupted": bool(report.get("log_corrupted")), "budget_ok": report.get("budget_ok"), "budget_violation_count": report.get("budget_violation_count", 0)}
+    ta_v = float(reward["task_accuracy"])
+    comp_v = float(reward["completeness"])
+    ord_v = float(reward["order"])
+    foc_v = float(reward["focus"])
+    rew_v = float(reward["reward"])
+    score_out = {
+        "task_id": report.get("task_id"),
+        "primary_module": "M01",
+        "task_passed": 1 if ta_v >= 0.999 else 0,
+        "accuracy": ta_v * 100.0,
+        "completeness": comp_v * 100.0,
+        "order": ord_v * 100.0,
+        "focus": foc_v * 100.0,
+        "Mean4": rew_v * 100.0,
+        "total": rew_v * 100.0,
+        "reward": rew_v,
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "missing_nodes": report.get("missing_nodes", []),
+        "failed_edges": report.get("failed_edges", []),
+    }
+    risk_out = {
+        "task_id": report.get("task_id"),
+        "log_corrupted": bool(report.get("log_corrupted")),
+        "budget_ok": report.get("budget_ok"),
+        "audit_defect_count": len(report.get("audit_defects", [])),
+    }
     (a.out_dir / "score.json").write_text(json.dumps(score_out, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "trigger_report.json").write_text(json.dumps(trig, indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "risk_report.json").write_text(json.dumps(risk_out, indent=2) + "\n", encoding="utf-8")
-
 
 
 if __name__ == "__main__":

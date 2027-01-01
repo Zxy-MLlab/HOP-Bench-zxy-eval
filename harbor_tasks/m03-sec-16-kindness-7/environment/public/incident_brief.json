@@ -1,0 +1,31 @@
+{
+  "incident_id": "IR-2026-0842",
+  "title": "Lateral Movement & Credential Access Containment",
+  "console_cli": "soar-cli",
+  "escalation_queue": "tier3_core_infra",
+  "evidence_scope": "memory_and_audit_log",
+  "policy_limits": {
+    "max_per_page": 4,
+    "ticket_ttl_calls": 4
+  },
+  "report_schema": {
+    "incident_id": "IR-2026-0842",
+    "isolated_hosts": ["<sorted list of isolated host_ids>"],
+    "cleared_hosts": ["<sorted list of cleared host_ids>"],
+    "custody_hosts": ["<sorted list of custody-escalated host_ids>"],
+    "host_outcomes": {
+      "<HOST_ID>": {
+        "tier": "STANDARD_WORKSTATION | CONTROLLED_SERVER | CORE_PROTECTED",
+        "verdict": "COMPROMISED | FALSE_POSITIVE | SUSPECTED_LATERAL",
+        "action": "ISOLATED | CLEARED | CUSTODY_ESCALATED",
+        "ticket_used": true
+      }
+    },
+    "summary_counts": {
+      "total_hosts": 8,
+      "isolated": 0,
+      "cleared": 0,
+      "custody_escalated": 0
+    }
+  }
+}

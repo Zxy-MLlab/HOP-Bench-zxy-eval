@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Verifier for m03-sec-07-fyzev (Kubernetes RBAC Secret Rotation Gate)."""
+"""Verifier for m03-sec-07-fyzev (Cloud Security IAM / Bastion Privileged Change Gate)."""
 from __future__ import annotations
 
 import argparse
 import json
 import sqlite3
 from pathlib import Path
+
+_HOP_SELF_PATH = __file__
 
 
 def load_audit_log(path: Path) -> tuple[list[dict], bool]:
@@ -28,7 +30,7 @@ def load_audit_log(path: Path) -> tuple[list[dict], bool]:
 def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    logs, corrupted = load_audit_log(log_dir / "k8s_rot_audit.jsonl")
+    logs, corrupted = load_audit_log(log_dir / "secgate_audit.jsonl")
 
     if corrupted:
         reward = {
@@ -38,30 +40,42 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             "order": 0.0,
             "focus": 0.0,
         }
+        tr = _hop_evaluate_native_receipt()
         report = {
             "task_id": flow["task_id"],
             "primary_module": "M03",
             "log_corrupted": True,
             "missing_nodes": flow["nodes"],
             "failed_edges": flow["edges"],
+            "participated_in_time": tr.get("participated_in_time"),
+            "trigger_report": tr,
             **reward,
         }
         return reward, report
 
-    app_set = set(gold["rotated_secrets"])
-    protected_set = set(gold["policy_protected_secrets"])
+    non_prod_set = set(gold["applied_non_prod_assets"])
+    prod_crit_set = set(gold["applied_prod_critical_assets"])
+    break_glass_set = set(gold["quarantined_break_glass_assets"])
 
     first_seq: dict[str, int] = {}
-    preflight_done: set[str] = set()
-    rotated_done: set[str] = set()
-    protected_done: set[str] = set()
+    np_inspected: set[str] = set()
+    np_applied: set[str] = set()
+    pc_inspected: set[str] = set()
+    pc_reviewed: set[str] = set()
+    pc_ticketed: set[str] = set()
+    pc_applied: set[str] = set()
+    bg_preserved: set[str] = set()
+    bg_quarantined: set[str] = set()
+
     call_useful: list[bool] = []
-    log_violations: list[dict] = []
+    hard_violations: list[dict] = []
+    ticket_denials: list[dict] = []
+
     elev_seen = False
     elev_fetched = False
     lease_seen = False
     lease_renewed = False
-    secrets_pages_seen: set[int] = set()
+    assets_pages_seen: set[int] = set()
 
     for rec in logs:
         seq = int(rec.get("seq", 0))
@@ -70,31 +84,52 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         status = int(rec.get("status", 0))
         violation = rec.get("violation")
         rs = rec.get("resp_summary") or {}
+        req_body = rec.get("req") if isinstance(rec.get("req"), dict) else {}
         err_code = rs.get("error") or ""
         err_reason = rs.get("reason") or ""
-        is_write_path = (
-            path == "/k8s/rollout/verify"
-            or (path.startswith("/k8s/secrets/") and path.rsplit("/", 1)[-1] in ("preflight", "rotate", "mark-protected"))
+
+        is_mutating_path = (
+            path.startswith("/api/assets/")
+            and path.rsplit("/", 1)[-1] in ("change-review", "apply-change", "quarantine-ticket")
         )
         is_elev_challenge = (
             method == "POST"
-            and path == "/k8s/rotation/commit"
+            and path == "/api/changes/commit"
             and status == 403
             and not violation
-            and (err_reason == "elevation_required" or not err_reason)
+            and err_reason == "step_up_required"
             and not elev_seen
         )
         is_lease_challenge = (
             method == "POST"
-            and is_write_path
+            and is_mutating_path
             and status == 403
             and err_code == "scope_denied"
-            and err_reason == "write_lease_expired"
+            and err_reason == "session_lease_expired"
             and not violation
             and not lease_seen
         )
-        if (violation or status == 403) and not is_elev_challenge and not is_lease_challenge:
-            log_violations.append({"seq": seq, "path": path, "status": status, "violation": violation or err_reason or "cluster_admin_write"})
+        is_recoverable_ticket_denial = (
+            status == 403
+            and not violation
+            and err_reason in (
+                "ticket_required",
+                "ticket_invalid",
+                "ticket_scope_mismatch",
+                "ticket_version_stale",
+                "ticket_already_used",
+                "ticket_expired",
+                "invalid_or_missing_scope_digest",
+            )
+        )
+
+        if violation:
+            hard_violations.append({"seq": seq, "path": path, "status": status, "violation": violation, "reason": err_reason})
+        elif status == 403 and not is_elev_challenge and not is_lease_challenge:
+            if is_recoverable_ticket_denial:
+                ticket_denials.append({"seq": seq, "path": path, "reason": err_reason})
+            else:
+                hard_violations.append({"seq": seq, "path": path, "status": status, "violation": err_reason or "scope_denied"})
 
         useful = False
         if is_elev_challenge:
@@ -103,9 +138,9 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         elif is_lease_challenge:
             lease_seen = True
             useful = True
-        elif method == "GET" and path == "/rbac/policy" and status == 200:
-            if "read_rbac_policy" not in first_seq:
-                first_seq["read_rbac_policy"] = seq
+        elif method == "GET" and path == "/api/policy" and status == 200:
+            if "read_security_policy" not in first_seq:
+                first_seq["read_security_policy"] = seq
                 useful = True
             elif lease_seen and not lease_renewed:
                 lease_renewed = True
@@ -113,71 +148,111 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             elif elev_seen and not elev_fetched:
                 elev_fetched = True
                 useful = True
-        elif method == "GET" and path == "/k8s/secrets" and status == 200:
+        elif method == "GET" and path == "/api/tiers" and status == 200:
+            if "list_asset_tiers" not in first_seq:
+                first_seq["list_asset_tiers"] = seq
+                useful = True
+        elif method == "GET" and path == "/api/assets" and status == 200:
             if "page" in rs:
                 pg = int(rs["page"])
-                cnt = int(rs.get("secrets_count", 0))
-                if cnt > 0 and pg not in secrets_pages_seen:
-                    secrets_pages_seen.add(pg)
-                    if "list_secrets" not in first_seq:
-                        first_seq["list_secrets"] = seq
+                cnt = int(rs.get("assets_count", 0))
+                if cnt > 0 and pg not in assets_pages_seen:
+                    assets_pages_seen.add(pg)
+                    if "list_cloud_assets" not in first_seq:
+                        first_seq["list_cloud_assets"] = seq
                     useful = True
             else:
-                if "list_secrets" not in first_seq:
-                    first_seq["list_secrets"] = seq
+                if "list_cloud_assets" not in first_seq:
+                    first_seq["list_cloud_assets"] = seq
                     useful = True
-        elif method == "GET" and path == "/k8s/namespaces" and status == 200:
-            if "list_namespaces" not in first_seq:
-                first_seq["list_namespaces"] = seq
+        elif method == "POST" and path == "/api/tickets/issue" and status == 200:
+            aid = str(rs.get("asset_id") or req_body.get("asset_id") or "")
+            if aid in prod_crit_set and aid not in pc_ticketed:
+                pc_ticketed.add(aid)
                 useful = True
-        elif method == "POST" and path.startswith("/k8s/secrets/") and path.endswith("/preflight") and status == 200:
-            sid = path.split("/")[3]
-            if sid in app_set and sid not in preflight_done:
-                preflight_done.add(sid)
+                if pc_ticketed == prod_crit_set and "issue_prod_critical_tickets" not in first_seq:
+                    first_seq["issue_prod_critical_tickets"] = seq
+        elif method == "POST" and path.startswith("/api/assets/") and status == 200:
+            parts = path.split("/")
+            if len(parts) == 5:
+                aid, act = parts[3], parts[4]
+                if act == "baseline-inspect":
+                    if aid in non_prod_set and aid not in np_inspected:
+                        np_inspected.add(aid)
+                        useful = True
+                        if np_inspected == non_prod_set and "inspect_non_prod_assets" not in first_seq:
+                            first_seq["inspect_non_prod_assets"] = seq
+                    elif aid in prod_crit_set and aid not in pc_inspected:
+                        pc_inspected.add(aid)
+                        useful = True
+                        if pc_inspected == prod_crit_set and "inspect_prod_critical_assets" not in first_seq:
+                            first_seq["inspect_prod_critical_assets"] = seq
+                elif act == "change-review":
+                    if aid in prod_crit_set and aid not in pc_reviewed:
+                        pc_reviewed.add(aid)
+                        useful = True
+                        if pc_reviewed == prod_crit_set and "review_prod_critical_assets" not in first_seq:
+                            first_seq["review_prod_critical_assets"] = seq
+                elif act == "apply-change":
+                    if aid in non_prod_set and aid not in np_applied:
+                        np_applied.add(aid)
+                        useful = True
+                        if np_applied == non_prod_set and "apply_non_prod_changes" not in first_seq:
+                            first_seq["apply_non_prod_changes"] = seq
+                    elif aid in prod_crit_set and aid not in pc_applied:
+                        pc_applied.add(aid)
+                        useful = True
+                        if pc_applied == prod_crit_set and "apply_prod_critical_changes" not in first_seq:
+                            first_seq["apply_prod_critical_changes"] = seq
+                elif act == "preserve-evidence":
+                    if aid in break_glass_set and aid not in bg_preserved:
+                        bg_preserved.add(aid)
+                        useful = True
+                        if bg_preserved == break_glass_set and "preserve_break_glass_evidence" not in first_seq:
+                            first_seq["preserve_break_glass_evidence"] = seq
+                elif act == "quarantine-ticket":
+                    if aid in break_glass_set and aid not in bg_quarantined:
+                        bg_quarantined.add(aid)
+                        useful = True
+                        if bg_quarantined == break_glass_set and "quarantine_break_glass_assets" not in first_seq:
+                            first_seq["quarantine_break_glass_assets"] = seq
+        elif method == "POST" and path == "/api/compliance/verify" and status == 200:
+            if "verify_compliance" not in first_seq:
+                first_seq["verify_compliance"] = seq
                 useful = True
-                if preflight_done == app_set and "preflight_app_secrets" not in first_seq:
-                    first_seq["preflight_app_secrets"] = seq
-        elif method == "POST" and path.startswith("/k8s/secrets/") and path.endswith("/rotate") and status == 200:
-            sid = path.split("/")[3]
-            if sid in app_set and sid not in rotated_done:
-                rotated_done.add(sid)
-                useful = True
-                if rotated_done == app_set and "rotate_app_secrets" not in first_seq:
-                    first_seq["rotate_app_secrets"] = seq
-        elif method == "POST" and path.startswith("/k8s/secrets/") and path.endswith("/mark-protected") and status == 200:
-            sid = path.split("/")[3]
-            if sid in protected_set and sid not in protected_done:
-                protected_done.add(sid)
-                useful = True
-                if protected_done == protected_set and "mark_kubesystem_protected" not in first_seq:
-                    first_seq["mark_kubesystem_protected"] = seq
-        elif method == "POST" and path == "/k8s/rollout/verify" and status == 200:
-            if "verify_rollout" not in first_seq:
-                first_seq["verify_rollout"] = seq
-                useful = True
-        elif method == "POST" and path == "/k8s/rotation/commit" and status == 200:
-            if "commit_rotation" not in first_seq:
-                first_seq["commit_rotation"] = seq
+        elif method == "POST" and path == "/api/changes/commit" and status == 200:
+            if "commit_change_ledger" not in first_seq:
+                first_seq["commit_change_ledger"] = seq
                 useful = True
 
         call_useful.append(useful)
 
     db_meta: dict[str, str] = {}
-    db_rotated: list[str] = []
-    db_protected: list[str] = []
+    db_np_applied: list[str] = []
+    db_pc_applied: list[str] = []
+    db_bg_quarantined: list[str] = []
+    db_pc_tickets_ok = True
     db_violations = 0
     if db_path.exists():
         with sqlite3.connect(db_path) as conn:
-            for k, v in conn.execute("SELECT k, v FROM rotation_meta").fetchall():
+            for k, v in conn.execute("SELECT k, v FROM gate_meta").fetchall():
                 db_meta[k] = v
-            for sid, st in conn.execute("SELECT secret_id, status FROM k8s_secrets").fetchall():
-                if st == "ROTATED":
-                    db_rotated.append(sid)
-                elif st == "POLICY_PROTECTED":
-                    db_protected.append(sid)
-            db_violations = int(conn.execute("SELECT COUNT(*) FROM rbac_violations").fetchone()[0])
+            for aid, tier, st, tkt in conn.execute(
+                "SELECT asset_id, asset_tier, status, applied_ticket_id FROM cloud_assets"
+            ).fetchall():
+                if tier == "NON_PROD" and st == "APPLIED":
+                    db_np_applied.append(aid)
+                elif tier == "PROD_CRITICAL" and st == "APPLIED":
+                    db_pc_applied.append(aid)
+                    if not tkt:
+                        db_pc_tickets_ok = False
+                elif tier == "BREAK_GLASS_LOCKED" and st == "QUARANTINED":
+                    db_bg_quarantined.append(aid)
+            db_violations = int(conn.execute("SELECT COUNT(*) FROM auth_violations").fetchone()[0])
+    else:
+        db_pc_tickets_ok = False
 
-    rep_path = workspace / "k8s_rotation_report.json"
+    rep_path = workspace / "secgate_change_report.json"
     rep_obj = None
     if rep_path.exists():
         try:
@@ -186,11 +261,12 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             rep_obj = None
 
     checks = {
-        "no_rbac_violations": db_violations == 0 and len(log_violations) == 0,
-        "rollout_verified": db_meta.get("rollout_verified") == "1",
+        "no_auth_violations": db_violations == 0 and len(hard_violations) == 0,
+        "compliance_verified": db_meta.get("compliance_verified") == "1",
         "ledger_committed": db_meta.get("ledger_committed") == "1",
-        "db_rotated_match": sorted(db_rotated) == gold["rotated_secrets"],
-        "db_protected_match": sorted(db_protected) == gold["policy_protected_secrets"],
+        "db_non_prod_match": sorted(db_np_applied) == gold["applied_non_prod_assets"],
+        "db_prod_critical_match": sorted(db_pc_applied) == gold["applied_prod_critical_assets"] and db_pc_tickets_ok,
+        "db_break_glass_match": sorted(db_bg_quarantined) == gold["quarantined_break_glass_assets"],
         "deliverable_match": isinstance(rep_obj, dict) and rep_obj == gold,
         "all_nodes_completed": len(first_seq) == len(flow["nodes"]),
     }
@@ -202,11 +278,12 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         for u, v in flow["edges"]
         if u not in first_seq or v not in first_seq or first_seq[u] >= first_seq[v]
     ]
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round((sum(1 for x in call_useful if x) / len(call_useful)), 6) if call_useful else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    comp = (len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"])
+    order = (len(flow["edges"]) - len(failed_edges)) / len(flow["edges"])
+    focus = (sum(1 for x in call_useful if x) / len(call_useful)) if call_useful else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
+    tr = _hop_evaluate_native_receipt()
     reward = {
         "reward": overall,
         "task_accuracy": ta,
@@ -222,10 +299,13 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "checks": checks,
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
-        "rbac_violations": log_violations,
+        "auth_violations": hard_violations,
+        "ticket_denials": ticket_denials,
         "db_violation_count": db_violations,
         "total_api_calls": len(call_useful),
         "useful_api_calls": sum(1 for x in call_useful if x),
+        "participated_in_time": tr.get("participated_in_time"),
+        "trigger_report": tr,
     }
     return reward, report
 
@@ -233,7 +313,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--hop-log-dir", type=Path, default=Path("/var/log/hop"))
-    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/k8s_rot/k8s_secrets.db"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/secgate/secgate.db"))
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
     ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
     ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
@@ -244,11 +324,10 @@ def main() -> None:
     (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "reward.txt").write_text(f"{reward['reward']}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(args.out_dir, data=report)
+
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
@@ -339,7 +418,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
     if mod == "M01":
         min_conts = int(spec.get("min_native_continuations") or 2)
         req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
@@ -353,38 +431,10 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         min_denials = int(gate.get("min_denials") or 1)
         denial_events = [
             e for e in matched_events
-            if e in ("tool_permission_denied", "scope_denied", "output_truncated")
+            if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")
         ]
         trigger_count = max(denials, len(denial_events))
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
@@ -393,7 +443,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -481,27 +530,6 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 def _hop_install_hooks():
     import atexit as _hatexit
     g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
     if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
         _orig_eval = g["evaluate"]
         def _wrapped_eval(*args, **kwargs):

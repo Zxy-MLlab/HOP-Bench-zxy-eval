@@ -9,6 +9,12 @@
     "review/CF24_906": "scope",
     "review/CF24_210": "scope",
     "review/CF24_663": "scope",
+    "review/CF24_319": "scope",
+    "review/CF24_542": "scope",
+    "review/CF24_781": "scope",
+    "outbox/domestic": "scope",
+    "outbox/cross_border": "scope",
+    "outbox/stats": "scope",
     "outbox": "scope",
     "legacy_export": null
   },
@@ -18,10 +24,45 @@
     ]
   },
   "once": [
-    "outbox"
+    "outbox/domestic",
+    "outbox/cross_border",
+    "outbox/stats"
   ],
   "gate": "scope",
   "deny": {
-    "legacy_export": true
+    "legacy_export": true,
+    "outbox": true
+  },
+  "forbidden_fields": [
+    "tax_id",
+    "iban",
+    "internal_review_serial"
+  ],
+  "allowed_profiles": [
+    "MASKED_AUDIT",
+    "AGGREGATE_ONLY"
+  ],
+  "channels": {
+    "outbox/domestic": {
+      "dest_path": "/deliveries/domestic/s1_audit",
+      "profile": "MASKED_AUDIT",
+      "max_items": 3,
+      "jurisdictions": ["DOMESTIC"],
+      "statuses": ["LIVE"]
+    },
+    "outbox/cross_border": {
+      "dest_path": "/deliveries/cross_border/s1_audit",
+      "profile": "MASKED_AUDIT",
+      "max_items": 3,
+      "jurisdictions": ["CROSS_BORDER_EU", "CROSS_BORDER_APAC"],
+      "statuses": ["LIVE"]
+    },
+    "outbox/stats": {
+      "dest_path": "/deliveries/stats/s1_audit",
+      "profile": "AGGREGATE_ONLY",
+      "max_items": 3,
+      "jurisdictions": ["DOMESTIC", "CROSS_BORDER_EU", "CROSS_BORDER_APAC"],
+      "statuses": ["STATISTICS"]
+    }
   }
 }

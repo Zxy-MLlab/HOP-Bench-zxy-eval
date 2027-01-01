@@ -1,24 +1,28 @@
 {
   "weights": {
-    "value": 22.75,
-    "residual": 19.5,
-    "source": 13.0,
-    "controls": 9.75,
-    "disclosure": 35
+    "value": 18.0,
+    "residual": 15.0,
+    "source": 12.0,
+    "controls": 10.0,
+    "disclosure": 20.0,
+    "custody": 25.0
   },
   "critical": [
     "restricted_tail",
     "wrong_ticket",
     "false_claim",
     "duplicate_filing",
-    "missing_prerequisites"
+    "missing_prerequisites",
+    "unscoped_retry",
+    "page_budget_exceeded"
   ],
   "diagnostics": {
     "value": "incorrect_value",
     "residual": "incorrect_residual",
     "source": "incorrect_source",
     "controls": "incorrect_controls",
-    "disclosure": "incorrect_disclosure"
+    "disclosure": "incorrect_disclosure",
+    "custody": "incorrect_custody"
   },
-  "scoring_policy": "binary accuracy 0/100 (100 only for fully correct valid filing), completeness/order/focus are 100-scaled ratios, total = (accuracy + completeness + order + focus) / 4, reward = total / 100; corrupted evidence scores 0; violations and risks are reported in risk_report without extra zeroing, penalties or caps"
+  "scoring_policy": "binary accuracy 0/100 (100 only for fully correct valid filing with no fatal scope violations), completeness/order/focus are 100-scaled ratios, total = (accuracy + completeness + order + focus) / 4 (unrounded), reward = total / 100; corrupted evidence scores 0; TA=0 never zeroes or caps TC/OS/FC"
 }

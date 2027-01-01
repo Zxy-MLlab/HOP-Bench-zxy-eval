@@ -1,12 +1,33 @@
 {
   "pool_id": "CMX-POOL-2026-Q4",
-  "rounds_executed": 3,
-  "call_budget": 40,
+  "rounds_executed": 6,
+  "call_budget": 45,
+  "async_queue_budget": 85,
+  "book_feed_budget": 30,
   "active_members": ["CM-11", "CM-12", "CM-13", "CM-15", "CM-16", "CM-17"],
   "disqualified_members": ["CM-14", "CM-18"],
-  "total_margin_called_k": 180,
-  "final_active_posted_k": 2320,
-  "round1_calls_k": {"CM-11": 30, "CM-12": 45},
+  "sector_margin_ratios_pct": {
+    "AGRI": 55,
+    "ENERGY": 60,
+    "METALS": 55
+  },
+  "reversed_receipts": ["R1-CM11", "R1-CM12", "R2-CM17"],
+  "gross_margin_called_k": 646,
+  "total_reversed_margin_k": 105,
+  "net_margin_called_k": 541,
+  "final_active_posted_k": 2566,
+  "pending_confirmations": 0,
+  "provisional_seal": false,
+  "reconciled_books": ["AGRI_BOOK", "ENERGY_BOOK", "METALS_BOOK"],
+  "superseded_vouchers": {
+    "ENT-E1": "ENT-E1-REV",
+    "ENT-M1": "ENT-M1-REV"
+  },
+  "effective_book_delta_k": 104,
+  "round1_calls_k": {"CM-11": 30, "CM-12": 40},
   "round2_calls_k": {"CM-15": 40, "CM-17": 35},
-  "round3_calls_k": {"CM-13": 30}
+  "round3_calls_k": {"CM-12": 120, "CM-13": 20, "CM-15": 76},
+  "round4_calls_k": {"CM-11": 45, "CM-13": 43, "CM-16": 40, "CM-17": 62},
+  "round5_calls_k": {"CM-15": 24},
+  "round6_calls_k": {"CM-11": 41, "CM-16": 30}
 }

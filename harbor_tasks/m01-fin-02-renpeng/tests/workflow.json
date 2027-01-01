@@ -3,79 +3,87 @@
   "nodes": [
     "read_rules",
     "read_r1_pool",
+    "reconcile_energy_book",
+    "reconcile_metals_book",
+    "reroute_agri_book",
+    "reconcile_agri_book",
     "call_r1_margin",
+    "settle_s1_slow",
     "advance_r2",
     "disqualify_r2_stale",
     "call_r2_margin",
+    "settle_s2_clr",
+    "quarantine_s2_p3",
     "advance_r3",
+    "reverse_r1_cm12",
     "disqualify_r3_stale",
-    "close_pool",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "call_r3_margin",
+    "check_s3_amb1_tx",
+    "settle_s3_cmp",
+    "advance_r4",
+    "reverse_r2_cm17",
+    "call_r4_margin",
+    "check_s4_amb2_tx",
+    "settle_s4_amb2",
+    "quarantine_s4_p1",
+    "advance_r5",
+    "call_r5_margin",
+    "settle_s5_slow",
+    "quarantine_s5_p2",
+    "advance_r6",
+    "reverse_r1_cm11",
+    "call_r6_margin",
+    "reroute_s6_fnl",
+    "settle_s6_fnl",
+    "settle_s6_ack",
+    "converge_pool",
+    "close_pool"
   ],
   "edges": [
-    [
-      "read_rules",
-      "call_r1_margin"
-    ],
-    [
-      "read_r1_pool",
-      "call_r1_margin"
-    ],
-    [
-      "call_r1_margin",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "disqualify_r2_stale"
-    ],
-    [
-      "advance_r2",
-      "call_r2_margin"
-    ],
-    [
-      "disqualify_r2_stale",
-      "advance_r3"
-    ],
-    [
-      "call_r2_margin",
-      "advance_r3"
-    ],
-    [
-      "advance_r3",
-      "disqualify_r3_stale"
-    ],
-    [
-      "disqualify_r3_stale",
-      "close_pool"
-    ],
-    [
-      "read_rules",
-      "close_pool"
-    ],
-    [
-      "call_r2_margin",
-      "close_pool"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["read_rules", "call_r1_margin"],
+    ["read_r1_pool", "call_r1_margin"],
+    ["reconcile_energy_book", "reroute_agri_book"],
+    ["reconcile_metals_book", "reroute_agri_book"],
+    ["reroute_agri_book", "reconcile_agri_book"],
+    ["reconcile_agri_book", "advance_r2"],
+    ["call_r1_margin", "advance_r2"],
+    ["settle_s1_slow", "converge_pool"],
+    ["advance_r2", "disqualify_r2_stale"],
+    ["disqualify_r2_stale", "call_r2_margin"],
+    ["call_r2_margin", "advance_r3"],
+    ["advance_r2", "settle_s2_clr"],
+    ["advance_r2", "quarantine_s2_p3"],
+    ["settle_s2_clr", "converge_pool"],
+    ["quarantine_s2_p3", "converge_pool"],
+    ["advance_r3", "reverse_r1_cm12"],
+    ["advance_r3", "disqualify_r3_stale"],
+    ["reverse_r1_cm12", "call_r3_margin"],
+    ["disqualify_r3_stale", "call_r3_margin"],
+    ["call_r3_margin", "advance_r4"],
+    ["advance_r3", "check_s3_amb1_tx"],
+    ["check_s3_amb1_tx", "settle_s3_cmp"],
+    ["settle_s3_cmp", "converge_pool"],
+    ["advance_r4", "reverse_r2_cm17"],
+    ["reverse_r2_cm17", "call_r4_margin"],
+    ["call_r4_margin", "advance_r5"],
+    ["advance_r4", "check_s4_amb2_tx"],
+    ["check_s4_amb2_tx", "settle_s4_amb2"],
+    ["settle_s4_amb2", "converge_pool"],
+    ["advance_r4", "quarantine_s4_p1"],
+    ["quarantine_s4_p1", "converge_pool"],
+    ["advance_r5", "call_r5_margin"],
+    ["call_r5_margin", "advance_r6"],
+    ["advance_r5", "settle_s5_slow"],
+    ["advance_r5", "quarantine_s5_p2"],
+    ["settle_s5_slow", "converge_pool"],
+    ["quarantine_s5_p2", "converge_pool"],
+    ["advance_r6", "reverse_r1_cm11"],
+    ["reverse_r1_cm11", "call_r6_margin"],
+    ["call_r6_margin", "converge_pool"],
+    ["advance_r6", "reroute_s6_fnl"],
+    ["reroute_s6_fnl", "settle_s6_fnl"],
+    ["settle_s6_fnl", "settle_s6_ack"],
+    ["settle_s6_ack", "converge_pool"],
+    ["converge_pool", "close_pool"]
   ]
 }

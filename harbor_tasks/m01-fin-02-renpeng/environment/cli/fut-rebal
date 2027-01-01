@@ -29,18 +29,22 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="fut-rebal", description="Commodity futures margin-pool CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("rules", help="Fetch pool rebalancing rules and call budget")
-    sub.add_parser("pool", help="Inspect current round clearing-member exposures and margins")
+    sub.add_parser("rules", help="Fetch current pool rebalancing rules, sector ratios, directives, and call budget")
+    sub.add_parser("pool", help="Inspect current round clearing-member exposures, margins, directives, and pending confirmations")
 
     p_dq = sub.add_parser("disqualify", help="Disqualify a clearing member flagged with stale bid")
     p_dq.add_argument("member_id", help="Clearing member ID (e.g. CM-14)")
+
+    p_rv = sub.add_parser("reverse", help="Reverse a recalled prior-round margin receipt")
+    p_rv.add_argument("--receipt", required=True, help="Recalled receipt ID (e.g. R1-CM12)")
+    p_rv.add_argument("--amount-k", type=int, default=None, help="Historical receipt amount in kUSD (required when prior round is archived)")
 
     p_cm = sub.add_parser("call-margin", help="Submit round variation-margin top-up calls")
     p_cm.add_argument("--round", type=int, required=True, help="Current rebalancing round number")
     p_cm.add_argument("--calls-json", required=True, help="JSON object mapping member_id -> top-up in kUSD")
 
     sub.add_parser("advance", help="Advance to the next rebalancing round or trigger convergence")
-    sub.add_parser("close", help="Close and seal the converged margin pool")
+    sub.add_parser("close", help="Close and seal the margin pool")
 
     args = ap.parse_args()
     if args.cmd == "rules":
@@ -49,6 +53,11 @@ def main() -> None:
         sys.exit(call_daemon("GET", "/api/rebal/pool"))
     if args.cmd == "disqualify":
         sys.exit(call_daemon("POST", "/api/rebal/disqualify", {"member_id": args.member_id}))
+    if args.cmd == "reverse":
+        payload: dict = {"receipt_id": args.receipt}
+        if args.amount_k is not None:
+            payload["amount_k"] = args.amount_k
+        sys.exit(call_daemon("POST", "/api/rebal/reverse", payload))
     if args.cmd == "call-margin":
         calls = json.loads(args.calls_json)
         sys.exit(call_daemon("POST", "/api/rebal/call-margin", {"round": args.round, "calls_k": calls}))

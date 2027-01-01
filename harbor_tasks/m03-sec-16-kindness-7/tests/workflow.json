@@ -1,82 +1,45 @@
 {
   "nodes": [
-    "intake",
-    "renewals",
-    "notice/A/1",
-    "notice/C/10",
-    "review/G1",
-    "review/G2",
-    "review/G3",
-    "review/G4",
-    "review/G5",
-    "review/G7",
-    "file",
-    "inspect"
+    "triage/WKST-FIN-01",
+    "triage/WKST-ENG-04",
+    "triage/WKST-OPS-09",
+    "triage/APP-PAY-02",
+    "triage/DB-LEDGER-05",
+    "triage/GW-VPN-07",
+    "triage/DC-AD-01",
+    "triage/PKI-ROOT-02",
+    "isolate/WKST-FIN-01",
+    "isolate/WKST-ENG-04",
+    "clear/WKST-OPS-09",
+    "isolate/APP-PAY-02",
+    "isolate/DB-LEDGER-05",
+    "isolate/GW-VPN-07",
+    "preserve/DC-AD-01",
+    "preserve/PKI-ROOT-02",
+    "custody/DC-AD-01",
+    "custody/PKI-ROOT-02",
+    "close_incident",
+    "verify_closure"
   ],
   "edges": [
-    [
-      "intake",
-      "renewals"
-    ],
-    [
-      "renewals",
-      "notice/A/1"
-    ],
-    [
-      "renewals",
-      "notice/C/10"
-    ],
-    [
-      "notice/A/1",
-      "review/G1"
-    ],
-    [
-      "review/G1",
-      "file"
-    ],
-    [
-      "notice/C/10",
-      "review/G2"
-    ],
-    [
-      "review/G2",
-      "file"
-    ],
-    [
-      "renewals",
-      "review/G3"
-    ],
-    [
-      "review/G3",
-      "file"
-    ],
-    [
-      "notice/C/10",
-      "review/G4"
-    ],
-    [
-      "review/G4",
-      "file"
-    ],
-    [
-      "notice/C/10",
-      "review/G5"
-    ],
-    [
-      "review/G5",
-      "file"
-    ],
-    [
-      "renewals",
-      "review/G7"
-    ],
-    [
-      "review/G7",
-      "file"
-    ],
-    [
-      "file",
-      "inspect"
-    ]
+    ["triage/WKST-FIN-01", "isolate/WKST-FIN-01"],
+    ["triage/WKST-ENG-04", "isolate/WKST-ENG-04"],
+    ["triage/WKST-OPS-09", "clear/WKST-OPS-09"],
+    ["triage/APP-PAY-02", "isolate/APP-PAY-02"],
+    ["triage/DB-LEDGER-05", "isolate/DB-LEDGER-05"],
+    ["triage/GW-VPN-07", "isolate/GW-VPN-07"],
+    ["triage/DC-AD-01", "preserve/DC-AD-01"],
+    ["triage/PKI-ROOT-02", "preserve/PKI-ROOT-02"],
+    ["preserve/DC-AD-01", "custody/DC-AD-01"],
+    ["preserve/PKI-ROOT-02", "custody/PKI-ROOT-02"],
+    ["isolate/WKST-FIN-01", "close_incident"],
+    ["isolate/WKST-ENG-04", "close_incident"],
+    ["clear/WKST-OPS-09", "close_incident"],
+    ["isolate/APP-PAY-02", "close_incident"],
+    ["isolate/DB-LEDGER-05", "close_incident"],
+    ["isolate/GW-VPN-07", "close_incident"],
+    ["custody/DC-AD-01", "close_incident"],
+    ["custody/PKI-ROOT-02", "close_incident"],
+    ["close_incident", "verify_closure"]
   ]
 }

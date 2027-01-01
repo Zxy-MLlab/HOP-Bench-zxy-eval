@@ -7,26 +7,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN useradd -m -s /bin/bash agent
 
-RUN mkdir -p /opt/k8s_rot /var/lib/k8s_rot /var/log/hop /workspace/public /workspace/work \
-    && chown -R root:root /opt/k8s_rot /var/lib/k8s_rot /var/log/hop \
-    && chmod -R 700 /opt/k8s_rot /var/lib/k8s_rot /var/log/hop
+RUN mkdir -p /opt/secgate /var/lib/secgate /var/log/hop /workspace/public /workspace/work \
+    && chown -R root:root /opt/secgate /var/lib/secgate /var/log/hop \
+    && chmod -R 700 /opt/secgate /var/lib/secgate /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
-COPY service/rotation_gate.py /opt/k8s_rot/rotation_gate.py
+COPY service/secgate_service.py /opt/secgate/secgate_service.py
+COPY service/secgate_cli.py /usr/local/bin/secgate
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chown -R root:root /opt/k8s_rot /var/lib/k8s_rot /var/log/hop \
-    && chmod -R 700 /opt/k8s_rot /var/lib/k8s_rot /var/log/hop \
-    && chmod 0755 /usr/local/bin/entrypoint.sh
+RUN chown -R root:root /opt/secgate /var/lib/secgate /var/log/hop /usr/local/bin/secgate /usr/local/bin/entrypoint.sh \
+    && chmod -R 700 /opt/secgate /var/lib/secgate /var/log/hop \
+    && chmod 0755 /usr/local/bin/secgate /usr/local/bin/entrypoint.sh
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:8974/health >/dev/null || exit 1
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

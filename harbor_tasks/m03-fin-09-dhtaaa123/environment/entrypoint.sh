@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-python3 /opt/fx_gate/fx_gateway.py \
+mkdir -p /run/hop-gates
+chmod 0755 /run/hop-gates
+
+python3 -B /opt/aml_gate/aml_sar_service.py \
   --host 127.0.0.1 \
   --port 8970 \
-  --db /var/lib/fx_gate/treasury.db \
+  --db /var/lib/aml_gate/aml_sar.db \
   --log-dir /var/log/hop \
-  >/var/log/hop/fx_gateway.stdout.log 2>&1 &
+  >/var/log/hop/aml_sar_service.stdout.log 2>&1 &
 
 for _ in $(seq 1 40); do
   if curl -sf http://127.0.0.1:8970/health >/dev/null 2>&1; then

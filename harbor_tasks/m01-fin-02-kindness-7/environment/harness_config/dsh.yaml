@@ -1,0 +1,11 @@
+# DeepSeek Harness (dsh v0.4.0-rc.2) overlay patch for HOP-Bench local gateway
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+- id: deepseek-auth
+  name: '@deepseek-ai/dsh-deepseek-auth'
+  config:
+    apiKey: local-only
+    baseURL: http://127.0.0.1:17379

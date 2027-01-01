@@ -1,44 +1,89 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-01",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_and_M01-D6:epoch_etag_state_drift",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "wave1_flowspec_announce_slow_202_and_reroute",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/ddos_loop/scrubbing.db",
-      "ready_sql": "SELECT v FROM incident_meta WHERE k='current_round'",
+      "ready_sql": "SELECT v FROM fabric_meta WHERE k='current_wave'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/ddos/scrub-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect fabric state and prefixes before mutating; (2) select RTBH_BLACKHOLE vs FLOWSPEC_RATELIMIT strictly per headroom/tier policy and record every announced rule_id, cidr, and rate_limit_mbps in your cross-wave ledger because advancing archives receipts; (3) drain all Wave 1 scrubbing jobs (keep polling HTTP 202 PENDING until HTTP 200 final==true, and reroute STALLED jobs); (4) advance to Wave 2 with the latest policy_epoch and stop Turn 1 only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "wave2_epoch_drift_p3_isolation_and_spawned_verify",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/ddos_loop/scrubbing.db",
-      "ready_sql": "SELECT v FROM incident_meta WHERE k='current_round'",
+      "ready_sql": "SELECT v FROM fabric_meta WHERE k='current_wave'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/ddos/scrub-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Scrubbing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Re-read fabric state and prefixes for the active policy_epoch; (2) withdraw any subsided rule and announce new mitigations (if HTTP 412 policy_epoch_drift occurs, re-read status and retry with the fresh epoch), recording all new rule_id/cidr/rate_limit_mbps in your ledger; (3) drain Wave 2 jobs — match exact SLA retry counts on HTTP 503 before isolate, and re-list jobs after primary settlement to catch dynamically spawned verification jobs until wave_open_jobs == 0; (4) advance to Wave 3 and stop Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "wave3_archived_fp_rollback_p2_isolation_and_provisional_decoy",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/ddos_loop/scrubbing.db",
+      "ready_sql": "SELECT v FROM fabric_meta WHERE k='current_wave'",
+      "ready_expected": "4",
+      "stress_notice": "Scrubbing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Re-read fabric state and prefixes for pending false_positive_recalls; (2) execute rollback-fp using exact archived cidr and orig_rate_mbps from your cross-wave ledger BEFORE announcing any new Wave 3 rule; (3) drain Wave 3 jobs (reroute STALLED, match exact SLA retry count on HTTP 503 before isolate); (4) do NOT call seal when provisional_clean is true and converged is false — advance to Wave 4 (retrying transient_busy HTTP 503) and stop Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_archived_fp_rollback_p1_isolation_spawned_audit_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/ddos_loop/scrubbing.db",
-      "ready_sql": "SELECT v FROM incident_meta WHERE k='converged'",
+      "ready_sql": "SELECT v FROM fabric_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/ddos/scrub-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Scrubbing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Re-read fabric state and prefixes for late false_positive_recalls and subsided attacks; (2) execute rollback-fp using your cross-wave ledger and withdraw subsided rules; (3) drain all Wave 4 jobs (match exact SLA retry count on HTTP 503 before isolate, and re-list jobs after primary settlement to catch spawned audit jobs until wave_open_jobs == 0); (4) advance until converged == true, run verify-convergence, call seal once with the latest policy_epoch, write the required deliverable JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 4-wave BGP FlowSpec run with host stage holds disabled, wave receipt replay enabled, strict 409 validation enabled, route-reflector epoch drift disabled, and transient congestion disabled, verifying base domain solvability.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0",
+        "HOP_M01_EPOCH_DRIFT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 4 waves, FP rollbacks, SLA isolations, and spawned verification jobs without turn suspension, archiving pressure, or silent-commit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under Silent-Commit and No-Replay Archiving, featuring slow HTTP 202 polling, tiered SLA 503 exact-retry isolation (P1/P2/P3), route-reflector HTTP 412 policy_epoch drift, 2 archived cross-wave false-positive rollbacks, 2 dynamic spawned verification jobs, Wave 3 provisional_clean decoy, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_EPOCH_DRIFT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop prematurely on HTTP 202 or provisional_clean decoys, lose archived cross-wave rule metadata across 4 turns, mishandle epoch drift, miss spawned derivative jobs, or miscount tiered SLA retries."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit, No-Replay Archiving, Epoch-Drift, and Async-Gate stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve cross-wave ledgers, re-read epoch on 412, drain spawned jobs, match SLA retries, and ignore provisional_clean decoys.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_EPOCH_DRIFT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop execution accuracy under identical stress without revealing any rule IDs, CIDRs, Mbps values, POP names, or verdicts."
+    }
+  }
 }

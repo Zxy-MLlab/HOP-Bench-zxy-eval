@@ -4,88 +4,45 @@
   "nodes": [
     "inspect_match_run",
     "list_centers",
-    "r1_record_declines",
-    "r1_cascade_offers",
+    "reconcile_lab_north",
+    "reconcile_lab_east",
+    "reroute_lab_west",
+    "reconcile_lab_west",
+    "r1_process_declines",
+    "settle_s1_recheck",
     "advance_r1",
-    "r2_record_declines",
-    "r2_cascade_offers",
+    "r2_revoke_and_cascade",
+    "settle_s2_rechecks",
     "advance_r2",
-    "r3_cascade_and_converge",
-    "lock_allocation",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "r3_revoke_and_reoffer",
+    "settle_s3_ambig_recheck",
+    "advance_r3",
+    "r4_process_decline",
+    "settle_s4_rechecks_and_child",
+    "advance_r4_converge",
+    "lock_allocation"
   ],
   "edges": [
-    [
-      "inspect_match_run",
-      "r1_record_declines"
-    ],
-    [
-      "list_centers",
-      "r1_record_declines"
-    ],
-    [
-      "list_centers",
-      "r1_cascade_offers"
-    ],
-    [
-      "r1_record_declines",
-      "r1_cascade_offers"
-    ],
-    [
-      "r1_cascade_offers",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_record_declines"
-    ],
-    [
-      "r2_record_declines",
-      "r2_cascade_offers"
-    ],
-    [
-      "r2_cascade_offers",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_cascade_and_converge"
-    ],
-    [
-      "r3_cascade_and_converge",
-      "lock_allocation"
-    ],
-    [
-      "inspect_match_run",
-      "lock_allocation"
-    ],
-    [
-      "list_centers",
-      "lock_allocation"
-    ],
-    [
-      "advance_r1",
-      "lock_allocation"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_match_run", "r1_process_declines"],
+    ["list_centers", "r1_process_declines"],
+    ["reconcile_lab_north", "reroute_lab_west"],
+    ["reroute_lab_west", "reconcile_lab_west"],
+    ["reconcile_lab_north", "advance_r1"],
+    ["reconcile_lab_east", "advance_r1"],
+    ["reconcile_lab_west", "advance_r1"],
+    ["r1_process_declines", "advance_r1"],
+    ["settle_s1_recheck", "advance_r1"],
+    ["advance_r1", "r2_revoke_and_cascade"],
+    ["r2_revoke_and_cascade", "advance_r2"],
+    ["settle_s2_rechecks", "advance_r2"],
+    ["advance_r2", "r3_revoke_and_reoffer"],
+    ["r3_revoke_and_reoffer", "advance_r3"],
+    ["settle_s3_ambig_recheck", "advance_r3"],
+    ["advance_r3", "r4_process_decline"],
+    ["r4_process_decline", "advance_r4_converge"],
+    ["settle_s4_rechecks_and_child", "advance_r4_converge"],
+    ["advance_r4_converge", "lock_allocation"],
+    ["inspect_match_run", "lock_allocation"],
+    ["list_centers", "lock_allocation"]
   ]
 }

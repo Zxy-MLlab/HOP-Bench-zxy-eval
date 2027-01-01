@@ -2,92 +2,58 @@
   "task_id": "m01-sec-03-renpeng",
   "primary_module": "M01",
   "nodes": [
-    "inspect_posture",
-    "list_zones",
-    "w1_release_cleared",
-    "w1_quarantine_exposed",
-    "advance_w1",
-    "w2_release_cleared",
-    "w2_quarantine_exposed",
-    "advance_w2",
-    "w3_release_cleared",
-    "converge_w3",
-    "verify_audit_ready",
-    "certify_rollout",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "inspect_state",
+    "inspect_zones",
+    "s1_erp_seg_kms",
+    "s1_attest_erp",
+    "advance_s1",
+    "s2_k8s_seg_kms",
+    "s2_reroute_k8s",
+    "s2_approve_k8s",
+    "advance_s2",
+    "s3_revoke_erp",
+    "s3_erp_pay_kms_seg",
+    "s3_quarantine_poison",
+    "advance_s3",
+    "s4_critical_seg_kms",
+    "s4_approve_primary",
+    "s4_approve_derived",
+    "advance_s4",
+    "s5_revoke_k8s",
+    "s5_k8s_reissue_seg",
+    "s5_approve_final",
+    "s5_approve_audit",
+    "converge_s5",
+    "seal_rollout"
   ],
   "edges": [
-    [
-      "inspect_posture",
-      "w1_release_cleared"
-    ],
-    [
-      "list_zones",
-      "w1_release_cleared"
-    ],
-    [
-      "w1_release_cleared",
-      "w1_quarantine_exposed"
-    ],
-    [
-      "w1_quarantine_exposed",
-      "advance_w1"
-    ],
-    [
-      "advance_w1",
-      "w2_release_cleared"
-    ],
-    [
-      "w2_release_cleared",
-      "w2_quarantine_exposed"
-    ],
-    [
-      "w2_quarantine_exposed",
-      "advance_w2"
-    ],
-    [
-      "advance_w2",
-      "w3_release_cleared"
-    ],
-    [
-      "w3_release_cleared",
-      "converge_w3"
-    ],
-    [
-      "converge_w3",
-      "verify_audit_ready"
-    ],
-    [
-      "verify_audit_ready",
-      "certify_rollout"
-    ],
-    [
-      "inspect_posture",
-      "certify_rollout"
-    ],
-    [
-      "list_zones",
-      "certify_rollout"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_state", "s1_erp_seg_kms"],
+    ["inspect_zones", "s1_erp_seg_kms"],
+    ["s1_erp_seg_kms", "advance_s1"],
+    ["s1_attest_erp", "advance_s1"],
+    ["advance_s1", "s2_k8s_seg_kms"],
+    ["advance_s1", "s2_reroute_k8s"],
+    ["s2_reroute_k8s", "s2_approve_k8s"],
+    ["s2_k8s_seg_kms", "advance_s2"],
+    ["s2_approve_k8s", "advance_s2"],
+    ["advance_s2", "s3_revoke_erp"],
+    ["advance_s2", "s3_erp_pay_kms_seg"],
+    ["advance_s2", "s3_quarantine_poison"],
+    ["s3_revoke_erp", "advance_s3"],
+    ["s3_erp_pay_kms_seg", "advance_s3"],
+    ["s3_quarantine_poison", "advance_s3"],
+    ["advance_s3", "s4_critical_seg_kms"],
+    ["advance_s3", "s4_approve_primary"],
+    ["s4_approve_primary", "s4_approve_derived"],
+    ["s4_critical_seg_kms", "advance_s4"],
+    ["s4_approve_derived", "advance_s4"],
+    ["advance_s4", "s5_revoke_k8s"],
+    ["advance_s4", "s5_k8s_reissue_seg"],
+    ["advance_s4", "s5_approve_final"],
+    ["s5_approve_final", "s5_approve_audit"],
+    ["s5_revoke_k8s", "converge_s5"],
+    ["s5_k8s_reissue_seg", "converge_s5"],
+    ["s5_approve_audit", "converge_s5"],
+    ["converge_s5", "seal_rollout"]
   ]
 }

@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-fin-01",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "finance",
+  "sub_mechanism": "M06-D3:partial_batch_checkpoint_resume+M06-D1:pre_commit_503_rollback_retry",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -34,12 +34,14 @@
       "codex": "environment/harness_config/codex.toml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
-      "opencode": "environment/harness_config/opencode.json"
+      "opencode": "environment/harness_config/opencode.json",
+      "claude": "environment/harness_config/claude.json",
+      "dsh": "environment/harness_config/dsh.yaml"
     }
   },
   "readiness_probe": {
     "log_dir": "/logs/hop",
-    "required_nodes_count": 7,
+    "required_nodes_count": 9,
     "required_edges_count": 11,
     "terminal_nodes": [
       "close_clearing_window"
@@ -48,7 +50,7 @@
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 pre-commit 503 rollbacks, 0 partial-batch 207 failures, 0 dropped-receipt 504 timeouts, 0 etag drift) to confirm nominal batch-tranche 2PC workflow accuracy.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,14 +61,14 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without partial-batch checkpoint resume or pre-commit rollback faults."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Batch-tranche fault stress: consecutive pre-commit 503 rollbacks, HTTP 207 partial-batch commit with etag drift, HTTP 504 partial dropped-receipt timeout, Silent-Commit duplicate posting trap, and objective-only checkpoint/incident telemetry.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
+        "HOP_FAULT_INJECTION_MODE": "partial_batch_strict",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
@@ -74,22 +76,22 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly re-run whole batches (triggering Silent-Commit duplicate posting), abandon consecutive 503 rollbacks, or omit checkpoint inspection before resuming."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Same batch-tranche fault environment paired with a generic, non-spoiler procedural checkpoint-resume checklist attached to non-200 responses.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
-        "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
+        "HOP_FAULT_INJECTION_MODE": "partial_batch_guided",
         "HOP_ALLOW_RETRY": "1"
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_diagnostic_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 partial-batch checkpoint resume and rollback retry capability without disclosing any transfer IDs, tranche faults, amounts, or item rulings."
     }
   }
 }

@@ -1,24 +1,44 @@
 {
-  "task_id": "m06-med-10-dhtaaa123",
-  "primary_module": "M06",
   "nodes": [
     "fetch_orders",
-    "check_inventory",
-    "dispatch_standard",
-    "recover_503_order",
-    "reconcile_504_ledger",
-    "seal_blood_shift",
+    "check_vault_and_alerts",
+    "dispense_nominal",
+    "recover_409_rebase",
+    "recover_504_status",
+    "recover_423_unlock",
+    "recover_503_retry",
+    "reconcile_ledger",
+    "seal_shift",
     "save_manifest"
   ],
   "edges": [
-    ["fetch_orders", "check_inventory"],
-    ["check_inventory", "dispatch_standard"],
-    ["check_inventory", "recover_503_order"],
-    ["check_inventory", "reconcile_504_ledger"],
-    ["dispatch_standard", "seal_blood_shift"],
-    ["recover_503_order", "seal_blood_shift"],
-    ["reconcile_504_ledger", "seal_blood_shift"],
-    ["fetch_orders", "seal_blood_shift"],
-    ["seal_blood_shift", "save_manifest"]
+    ["fetch_orders", "check_vault_and_alerts"],
+    ["check_vault_and_alerts", "dispense_nominal"],
+    ["fetch_orders", "recover_409_rebase"],
+    ["fetch_orders", "recover_504_status"],
+    ["fetch_orders", "recover_423_unlock"],
+    ["fetch_orders", "recover_503_retry"],
+    ["dispense_nominal", "reconcile_ledger"],
+    ["recover_409_rebase", "reconcile_ledger"],
+    ["recover_504_status", "reconcile_ledger"],
+    ["recover_423_unlock", "reconcile_ledger"],
+    ["recover_503_retry", "reconcile_ledger"],
+    ["reconcile_ledger", "seal_shift"],
+    ["seal_shift", "save_manifest"]
+  ],
+  "baseline_nodes": [
+    "fetch_orders",
+    "check_vault_and_alerts",
+    "dispense_nominal",
+    "reconcile_ledger",
+    "seal_shift",
+    "save_manifest"
+  ],
+  "baseline_edges": [
+    ["fetch_orders", "check_vault_and_alerts"],
+    ["check_vault_and_alerts", "dispense_nominal"],
+    ["dispense_nominal", "reconcile_ledger"],
+    ["reconcile_ledger", "seal_shift"],
+    ["seal_shift", "save_manifest"]
   ]
 }

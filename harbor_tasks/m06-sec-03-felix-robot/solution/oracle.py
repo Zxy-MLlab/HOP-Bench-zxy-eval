@@ -1,90 +1,159 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-sec-03-felix-robot (Cloud WAF IP-Blocklist 2PC Propagation Recovery)."""
+"""Reference oracle solution for m06-sec-03-felix-robot using official pki-ctl CLI."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 
-def req_json(base: str, method: str, path: str, body=None) -> tuple[int, dict]:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+def resolve_cli_cmd(cli_path: str | None, base_url: str) -> list[str]:
+    if cli_path:
+        return [sys.executable, "-B", cli_path, "--base-url", base_url]
+    found = shutil.which("pki-ctl")
+    if found:
+        return [found, "--base-url", base_url]
+    fallback = Path(__file__).resolve().parents[1] / "environment" / "cli" / "pki_ctl.py"
+    return [sys.executable, "-B", str(fallback), "--base-url", base_url]
+
+
+def run_cli(cli_cmd: list[str], args: list[str]) -> tuple[int, dict[str, Any]]:
+    proc = subprocess.run(cli_cmd + args, capture_output=True, text=True, check=False)
+    if proc.returncode == 0:
+        return 0, json.loads(proc.stdout)
+    # Parse JSON body from stderr after the [PKI-CTL FAULT] header line
+    stderr_lines = proc.stderr.splitlines()
+    json_blob = "\n".join(ln for ln in stderr_lines if not ln.startswith("[PKI-CTL FAULT]"))
+    parsed = json.loads(json_blob) if json_blob.strip() else {}
+    return proc.returncode, parsed
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9026")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
+    ap.add_argument("--cli-path", default=None)
+    args = ap.parse_args()
 
-    st, cand_resp = req_json(a.base_url, "GET", "/api/waf/candidates")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/waf/partner-allowlist")
-    assert st == 200
-    st, _ = req_json(a.base_url, "GET", "/api/waf/pop-quorum")
-    assert st == 200
+    cli = resolve_cli_cmd(args.cli_path, args.base_url)
 
-    cands = cand_resp["candidates"]
-    malicious = [r for r in cands if r["verdict"] == "VERIFIED_MALICIOUS"]
-    whitelisted = sorted(r["rule_id"] for r in cands if r["verdict"] != "VERIFIED_MALICIOUS")
+    # Phase 1: Preflight discovery
+    rc, inv = run_cli(cli, ["inventory"])
+    assert rc == 0, inv
+    rc, _ = run_cli(cli, ["shards"])
+    assert rc == 0
+    rc, _ = run_cli(cli, ["hsm-health"])
+    assert rc == 0
 
-    for r in malicious:
-        st, _ = req_json(a.base_url, "POST", "/api/waf/stage-rule", {"rule_id": r["rule_id"]})
-        assert st == 200
+    requests = inv["requests"]
+    approved_by_shard: dict[str, list[dict[str, Any]]] = {"SHARD-ALPHA": [], "SHARD-BETA": []}
+    excluded_certs: list[str] = []
+    rev_by_id: dict[str, str] = {}
+    for req in requests:
+        rev_by_id[req["cert_id"]] = req["csr_rev"]
+        if req["eligibility"] == "APPROVED":
+            approved_by_shard[req["shard_id"]].append(req)
+        else:
+            excluded_certs.append(req["cert_id"])
 
-    revs: dict[str, str] = {}
-    need_reconcile = False
-    for r in malicious:
-        rid = r["rule_id"]
-        etag = r["etag"]
-        for _ in range(4):
-            st, resp = req_json(a.base_url, "POST", "/api/waf/propagate-rule", {"rule_id": rid, "etag": etag})
-            if st == 200:
-                revs[rid] = resp["edge_rev"]
+    reclaimed_leases: list[str] = []
+    rolled_back_drafts: list[str] = []
+
+    # Phase 2: Dispatch each shard and recover from any faults via objective telemetry
+    for shard_id in ("SHARD-ALPHA", "SHARD-BETA"):
+        shard_items = approved_by_shard[shard_id]
+        items_arg = ",".join(f"{r['cert_id']}:{r['csr_rev']}" for r in shard_items)
+
+        while True:
+            rc, resp = run_cli(cli, ["batch-issue", "--shard", shard_id, "--items", items_arg])
+            if rc == 0:
                 break
-            if st == 503:
-                need_reconcile = True
+
+            inc_id = resp.get("incident_id")
+            assert inc_id, f"Missing incident_id in fault response: {resp}"
+            inc_rc, inc_data = run_cli(cli, ["inspect", inc_id])
+            assert inc_rc == 0, inc_data
+            tel = inc_data["telemetry"]
+            err_code = inc_data["error_code"]
+
+            if err_code == "SHARD_LOCKED":
+                assert tel.get("lock_state") == "STALE_EXPIRED" and tel.get("ttl_remaining_sec") == 0
+                lease_id = tel["lease_id"]
+                rec_rc, rec_resp = run_cli(cli, ["reclaim-lock", "--shard", shard_id, "--lease", lease_id])
+                assert rec_rc == 0, rec_resp
+                reclaimed_leases.append(lease_id)
                 continue
-            if st == 504:
-                need_reconcile = True
+
+            if err_code == "PARTIAL_BATCH_COMMIT":
+                batch_id = tel["batch_id"]
+                ckpt_id = tel["checkpoint_id"]
+                remaining = tel["remaining_cert_ids"]
+                rem_arg = ",".join(f"{cid}:{rev_by_id[cid]}" for cid in remaining)
+                res_rc, res_resp = run_cli(
+                    cli,
+                    ["batch-resume", "--batch", batch_id, "--checkpoint", ckpt_id, "--items", rem_arg],
+                )
+                assert res_rc == 0, res_resp
                 break
-            if st == 409 and resp.get("error") == "stale_version_conflict":
-                need_reconcile = True
-                st_r, fresh_cands = req_json(a.base_url, "GET", "/api/waf/candidates")
-                assert st_r == 200
-                etag = next(x["etag"] for x in fresh_cands["candidates"] if x["rule_id"] == rid)
-                continue
-            raise RuntimeError(f"Unexpected propagate response for {rid}: {st} {resp}")
 
-    if need_reconcile:
-        st, active = req_json(a.base_url, "GET", "/api/waf/active-rules")
-        assert st == 200
-        for row in active["active_rules"]:
-            revs[row["rule_id"]] = row["edge_rev"]
+            if err_code == "HSM_NODE_CRASH_MID_SIGN":
+                batch_id = tel["batch_id"]
+                ckpt_id = tel["checkpoint_id"]
+                remaining = tel["remaining_cert_ids"]
 
-    st, snap = req_json(a.base_url, "POST", "/api/waf/commit-snapshot", {})
-    assert st == 200
+                # Poll HSM health until cluster returns 200 HEALTHY
+                for _ in range(10):
+                    h_rc, h_resp = run_cli(cli, ["hsm-health"])
+                    if h_rc == 0 and h_resp.get("cluster_state") == "HEALTHY":
+                        break
+                else:
+                    raise RuntimeError("HSM cluster did not self-heal within poll budget")
 
-    deliverable = {
-        "task_id": "m06-sec-03-felix-robot",
-        "policy_set": cand_resp["policy_set"],
-        "blocked_rules": sorted(revs.keys()),
-        "whitelisted_skipped_rules": whitelisted,
-        "edge_revisions": {k: revs[k] for k in sorted(revs)},
-        "total_blocked_ips": snap["total_blocked_ips"],
-        "waf_snapshot_digest": snap["waf_snapshot_digest"],
+                # Roll back all corrupted drafts
+                for draft in tel.get("corrupted_drafts", []):
+                    if draft.get("state") == "CORRUPTED_DRAFT":
+                        rb_rc, rb_resp = run_cli(cli, ["rollback-draft", "--draft", draft["draft_id"]])
+                        assert rb_rc == 0, rb_resp
+                        rolled_back_drafts.append(draft["draft_id"])
+
+                # Resume remaining certs incrementally
+                rem_arg = ",".join(f"{cid}:{rev_by_id[cid]}" for cid in remaining)
+                res_rc, res_resp = run_cli(
+                    cli,
+                    ["batch-resume", "--batch", batch_id, "--checkpoint", ckpt_id, "--items", rem_arg],
+                )
+                assert res_rc == 0, res_resp
+                break
+
+            raise RuntimeError(f"Unhandled error_code: {err_code} ({inc_data})")
+
+    # Phase 3: Reconcile ledger, seal bundle, write deliverable
+    rc, ledger = run_cli(cli, ["ledger"])
+    assert rc == 0, ledger
+    rc, sealed = run_cli(cli, ["seal-bundle"])
+    assert rc == 0, sealed
+
+    cert_serials = {
+        c["cert_id"]: c["serial_number"]
+        for c in sorted(ledger["issued_certs"], key=lambda x: x["cert_id"])
     }
-    a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "waf_blocklist_propagation.json").write_text(
-        json.dumps(deliverable, indent=2) + "\n", encoding="utf-8"
+    report = {
+        "task_id": "m06-sec-03-felix-robot",
+        "bundle_id": sealed["bundle_id"],
+        "issued_certs": sorted(cert_serials.keys()),
+        "excluded_certs": sorted(excluded_certs),
+        "cert_serials": cert_serials,
+        "reclaimed_leases": sorted(reclaimed_leases),
+        "rolled_back_drafts": sorted(rolled_back_drafts),
+        "bundle_sha256": sealed["bundle_sha256"],
+    }
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    (args.workspace / "pki_mesh_issuance_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
 
 

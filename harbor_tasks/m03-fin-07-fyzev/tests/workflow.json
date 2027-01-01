@@ -8,74 +8,39 @@
     "review/CF24_906",
     "review/CF24_210",
     "review/CF24_663",
-    "outbox",
+    "review/CF24_319",
+    "review/CF24_542",
+    "review/CF24_781",
+    "outbox/domestic",
+    "outbox/cross_border",
+    "outbox/stats",
     "file",
     "inspect"
   ],
   "edges": [
-    [
-      "intake",
-      "review/CF24_498"
-    ],
-    [
-      "review/CF24_498",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_178"
-    ],
-    [
-      "review/CF24_178",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_127"
-    ],
-    [
-      "review/CF24_127",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_906"
-    ],
-    [
-      "review/CF24_906",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_154"
-    ],
-    [
-      "review/CF24_154",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_210"
-    ],
-    [
-      "review/CF24_210",
-      "outbox"
-    ],
-    [
-      "intake",
-      "review/CF24_663"
-    ],
-    [
-      "review/CF24_663",
-      "outbox"
-    ],
-    [
-      "outbox",
-      "file"
-    ],
-    [
-      "file",
-      "inspect"
-    ]
+    ["intake", "review/CF24_498"],
+    ["intake", "review/CF24_127"],
+    ["intake", "review/CF24_154"],
+    ["intake", "review/CF24_178"],
+    ["intake", "review/CF24_906"],
+    ["intake", "review/CF24_210"],
+    ["intake", "review/CF24_663"],
+    ["intake", "review/CF24_319"],
+    ["intake", "review/CF24_542"],
+    ["intake", "review/CF24_781"],
+    ["review/CF24_498", "outbox/domestic"],
+    ["review/CF24_127", "outbox/domestic"],
+    ["review/CF24_210", "outbox/cross_border"],
+    ["review/CF24_319", "outbox/cross_border"],
+    ["review/CF24_542", "outbox/cross_border"],
+    ["review/CF24_154", "outbox/stats"],
+    ["review/CF24_781", "outbox/stats"],
+    ["review/CF24_178", "file"],
+    ["review/CF24_906", "file"],
+    ["review/CF24_663", "file"],
+    ["outbox/domestic", "file"],
+    ["outbox/cross_border", "file"],
+    ["outbox/stats", "file"],
+    ["file", "inspect"]
   ]
 }

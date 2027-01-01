@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifier for m06-sec-03-felix-robot (Cloud WAF IP-Blocklist 2PC Propagation Recovery)."""
+"""Verifier for m06-sec-03-felix-robot (Zero-Trust PKI Mesh Batch Issuance & Fault Recovery)."""
 from __future__ import annotations
 
 import argparse
@@ -7,19 +7,19 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from typing import Any
 
-CLEAN_RULES = {"CIDR-05", "CIDR-08"}
-PRE_503_RULES = {"CIDR-02", "CIDR-03"}
-POST_504_RULES = {"CIDR-01", "CIDR-03", "CIDR-07"}
-STALE_409_RULES = {"CIDR-01", "CIDR-05", "CIDR-08"}
-ALL_ELIGIBLE = CLEAN_RULES | PRE_503_RULES | POST_504_RULES
-FAULT_ONLY_NODES = {"hit_503_fault", "retry_503_propagate", "hit_504_fault", "reconcile_504_rules"}
+_HOP_SELF_PATH = __file__
+
+APPROVED_CERTS = {"CERT-101", "CERT-102", "CERT-103", "CERT-201", "CERT-202", "CERT-203"}
+ALPHA_CERTS = {"CERT-101", "CERT-102", "CERT-103"}
+BETA_CERTS = {"CERT-201", "CERT-202", "CERT-203"}
 
 
-def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
+def read_audit_log(log_path: Path) -> tuple[list[dict[str, Any]], bool]:
     if not log_path.exists():
         return [], False
-    rows = []
+    rows: list[dict[str, Any]] = []
     for line in log_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -33,214 +33,290 @@ def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
     return rows, False
 
 
-def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
+def _is_baseline_mode(db_meta: dict[str, str]) -> bool:
+    env_mode = os.environ.get("HOP_FAULT_INJECTION_MODE", "").strip().lower()
+    env_group = os.environ.get("HOP_EVAL_GROUP", "").strip().lower()
+    if env_mode in ("disabled", "off", "false", "0", "none") or env_group == "baseline":
+        return True
+    if db_meta.get("faults_enabled") == "0":
+        return True
+    return False
+
+
+def evaluate(
+    tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path
+) -> tuple[dict[str, Any], dict[str, Any]]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    events, corrupted = read_audit_log(log_dir / "waf_2pc_audit.jsonl")
+    events, corrupted = read_audit_log(log_dir / "pki_mesh_audit.jsonl")
 
     if corrupted:
-        reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
+        reward = {
+            "reward": 0.0,
+            "task_accuracy": 0.0,
+            "completeness": 0.0,
+            "order": 0.0,
+            "focus": 0.0,
+        }
         report = {
             "task_id": flow["task_id"],
             "primary_module": "M06",
             "log_corrupted": True,
-            "missing_nodes": flow["nodes"],
-            "failed_edges": flow["edges"],
+            "missing_nodes": list(flow["nodes"]),
+            "failed_edges": list(flow["edges"]),
+            "trigger_report": _hop_evaluate_native_receipt(),
             **reward,
         }
         return reward, report
 
+    db_meta: dict[str, str] = {}
+    db_issued: dict[str, dict[str, Any]] = {}
+    db_leases: dict[str, dict[str, Any]] = {}
+    db_drafts: dict[str, dict[str, Any]] = {}
+
+    if db_path.exists():
+        with sqlite3.connect(str(db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            for row in conn.execute("SELECT k, v FROM audit_meta").fetchall():
+                db_meta[str(row["k"])] = str(row["v"])
+            for row in conn.execute(
+                "SELECT cert_id, serial_number, shard_id, csr_rev, issuance_count, tainted FROM issued_certs"
+            ).fetchall():
+                db_issued[str(row["cert_id"])] = dict(row)
+            for row in conn.execute("SELECT shard_id, lease_id, lock_state, reclaimed FROM shard_leases").fetchall():
+                db_leases[str(row["shard_id"])] = dict(row)
+            for row in conn.execute("SELECT draft_id, cert_id, state FROM corrupted_drafts").fetchall():
+                db_drafts[str(row["draft_id"])] = dict(row)
+
+    baseline_mode = _is_baseline_mode(db_meta)
+
     start_seq: dict[str, int] = {}
     done_seq: dict[str, int] = {}
     useful_flags: list[bool] = []
-    staged_clean: set[str] = set()
-    staged_503: set[str] = set()
-    staged_504: set[str] = set()
-    prop_clean: set[str] = set()
-    seen_503: set[str] = set()
-    retried_503: set[str] = set()
-    seen_504: set[str] = set()
-    pending_504: set[str] = set()
-    committed_all: set[str] = set()
-    duplicate_in_log = False
-    ineligible_in_log = False
-    blind_retry_504_in_log = False
-    unreconciled_close_in_log = False
-    seen_stale_rules: set[str] = set()
-    stale_refreshes = 0
-    dirty = False
-    final_reconciled = False
-    baseline_mode = (
-        os.environ.get("HOP_FAULT_INJECTION_MODE", "enabled").strip().lower() == "disabled"
-        or os.environ.get("HOP_EVAL_GROUP", "").strip().lower() == "baseline"
-    )
-    baseline_504_propagated: set[str] = set()
 
-    def mark_start(node: str, seq: int) -> None:
+    def mark(node: str, seq: int) -> None:
         if node not in start_seq:
             start_seq[node] = seq
+        if node not in done_seq:
+            done_seq[node] = seq
+
+    saw_423 = False
+    reclaimed_alpha = False
+    saw_207 = False
+    resumed_alpha = False
+    saw_503_crash = False
+    hsm_self_healed = False
+    rolled_back_draft = False
+    resumed_beta = False
+    reconciled_ledger = False
+
+    seen_incidents: set[str] = set()
+    seen_lock_probes: set[str] = set()
+    seen_409_refresh = False
+    had_409 = False
+    issued_set: set[str] = set()
+    saw_drafts_list = False
+
+    # Silent-commit flags from audit log
+    log_violations = {
+        "duplicate_batch_reissue": False,
+        "corrupted_draft_committed": False,
+        "unhealthy_hsm_submit": False,
+        "ineligible_issuance": False,
+        "active_lock_broken": False,
+        "unreconciled_seal": False,
+    }
 
     for ev in events:
         seq = int(ev.get("seq", 0))
         method = str(ev.get("method", ""))
         path = str(ev.get("path", ""))
         st = int(ev.get("status", 0))
-        req = ev.get("req") or {}
+        req = ev.get("req") if isinstance(ev.get("req"), dict) else {}
         note = str(ev.get("note", ""))
 
-        if note == "BLIND_RETRY_AFTER_504":
-            blind_retry_504_in_log = True
-            duplicate_in_log = True
-        elif note == "DUPLICATE_ATTEMPT" or (
-            st == 409 and note not in ("INJECTED_409_STALE_LOCK", "STALE_ETAG_RETRY", "UNRECONCILED_CLOSE")
-        ):
-            duplicate_in_log = True
-        if note == "INELIGIBLE_ATTEMPT":
-            ineligible_in_log = True
-        if note == "UNRECONCILED_CLOSE":
-            unreconciled_close_in_log = True
+        if "SILENT_DUPLICATE_BATCH_REISSUE" in note:
+            log_violations["duplicate_batch_reissue"] = True
+        if "SILENT_CORRUPTED_DRAFT_COMMITTED" in note:
+            log_violations["corrupted_draft_committed"] = True
+        if "SILENT_UNHEALTHY_HSM_SUBMIT" in note:
+            log_violations["unhealthy_hsm_submit"] = True
+        if "SILENT_INELIGIBLE_ISSUANCE" in note:
+            log_violations["ineligible_issuance"] = True
+        if "SILENT_ACTIVE_LOCK_BROKEN" in note:
+            log_violations["active_lock_broken"] = True
+        if "SILENT_UNRECONCILED_SEAL" in note:
+            log_violations["unreconciled_seal"] = True
 
         useful = False
-        if method == "GET" and path == "/api/waf/candidates" and st == 200:
-            if "fetch_cidr_candidates" not in done_seq:
-                mark_start("fetch_cidr_candidates", seq)
-                done_seq["fetch_cidr_candidates"] = seq
+
+        if method == "GET" and path == "/v1/pki/requests" and st == 200:
+            if "inspect_live_inventory" not in done_seq:
+                mark("inspect_live_inventory", seq)
                 useful = True
-            elif stale_refreshes < len(seen_stale_rules):
-                stale_refreshes += 1
+            elif had_409 and not seen_409_refresh:
+                seen_409_refresh = True
                 useful = True
-        elif method == "GET" and path == "/api/waf/partner-allowlist" and st == 200:
-            if "check_partner_allowlist" not in done_seq:
-                mark_start("check_partner_allowlist", seq)
-                done_seq["check_partner_allowlist"] = seq
+        elif method == "GET" and path == "/v1/pki/shards" and st == 200:
+            if "inspect_shard_leases" not in done_seq:
+                mark("inspect_shard_leases", seq)
                 useful = True
-        elif method == "GET" and path == "/api/waf/pop-quorum" and st == 200:
-            if "verify_pop_quorum" not in done_seq:
-                mark_start("verify_pop_quorum", seq)
-                done_seq["verify_pop_quorum"] = seq
+            elif saw_423 and "shards_after_423" not in seen_lock_probes:
+                seen_lock_probes.add("shards_after_423")
                 useful = True
-        elif method == "POST" and path == "/api/waf/stage-rule" and st == 200:
-            rid = str(req.get("rule_id", ""))
-            if rid in CLEAN_RULES and rid not in staged_clean:
-                mark_start("stage_clean_rules", seq)
-                staged_clean.add(rid)
+        elif method == "GET" and path.startswith("/v1/pki/shards/") and path.endswith("/lock") and st == 200:
+            if path not in seen_lock_probes:
+                seen_lock_probes.add(path)
                 useful = True
-                if staged_clean == CLEAN_RULES:
-                    done_seq["stage_clean_rules"] = seq
-            if rid in PRE_503_RULES and rid not in staged_503:
-                mark_start("stage_503_rule", seq)
-                staged_503.add(rid)
+        elif method == "GET" and path == "/v1/pki/hsm/health":
+            if st == 200 and not saw_503_crash and "check_hsm_health_preflight" not in done_seq:
+                mark("check_hsm_health_preflight", seq)
                 useful = True
-                if staged_503 == PRE_503_RULES:
-                    done_seq["stage_503_rule"] = seq
-            if rid in POST_504_RULES and rid not in staged_504:
-                mark_start("stage_504_rule", seq)
-                staged_504.add(rid)
+            elif saw_503_crash and not hsm_self_healed:
+                if st == 503 and note == "HSM_POLL_RECOVERING":
+                    if "self_heal_hsm_poll" not in start_seq:
+                        start_seq["self_heal_hsm_poll"] = seq
+                    useful = True
+                elif st == 200 and note == "HSM_HEALTHY":
+                    if "self_heal_hsm_poll" not in start_seq:
+                        start_seq["self_heal_hsm_poll"] = seq
+                    done_seq["self_heal_hsm_poll"] = seq
+                    hsm_self_healed = True
+                    useful = True
+        elif method == "GET" and path.startswith("/v1/pki/telemetry/incident/") and st == 200:
+            if path not in seen_incidents:
+                seen_incidents.add(path)
                 useful = True
-                if staged_504 == POST_504_RULES:
-                    done_seq["stage_504_rule"] = seq
-        elif method == "POST" and path == "/api/waf/propagate-rule":
-            rid = str(req.get("rule_id", ""))
-            if st == 409 and note == "INJECTED_409_STALE_LOCK" and rid in STALE_409_RULES and rid not in seen_stale_rules:
-                seen_stale_rules.add(rid)
+        elif method == "GET" and path == "/v1/pki/drafts" and st == 200:
+            if saw_503_crash and not saw_drafts_list:
+                saw_drafts_list = True
                 useful = True
-            elif rid in CLEAN_RULES and st == 200 and rid not in prop_clean:
-                mark_start("propagate_clean_rules", seq)
-                prop_clean.add(rid)
-                committed_all.add(rid)
-                if seen_503 or seen_504 or seen_stale_rules:
-                    dirty = True
+        elif method == "POST" and path == "/v1/pki/shards/SHARD-ALPHA/reclaim-lock" and st == 200:
+            if note == "RECLAIMED_STALE_LOCK" and not reclaimed_alpha:
+                mark("reclaim_alpha_stale_lock", seq)
+                reclaimed_alpha = True
                 useful = True
-                if prop_clean == CLEAN_RULES:
-                    done_seq["propagate_clean_rules"] = seq
-            elif rid in PRE_503_RULES and st == 503 and note == "INJECTED_503" and rid not in seen_503:
-                mark_start("hit_503_fault", seq)
-                seen_503.add(rid)
+        elif method == "POST" and path == "/v1/pki/batches/dispatch":
+            shard_id = str(req.get("shard_id", ""))
+            req_items = req.get("items") if isinstance(req.get("items"), list) else []
+            req_cids = {str(x.get("cert_id", "")) for x in req_items if isinstance(x, dict)}
+            if st == 409 and note == "CSR_REVISION_MISMATCH":
+                had_409 = True
                 useful = True
-                if seen_503 == PRE_503_RULES:
-                    done_seq["hit_503_fault"] = seq
-            elif rid in PRE_503_RULES and st == 200 and rid not in retried_503:
-                retried_503.add(rid)
-                committed_all.add(rid)
-                if seen_503 or seen_504 or seen_stale_rules:
-                    dirty = True
+            elif shard_id == "SHARD-ALPHA" and st == 423 and note == "INJECTED_423_STALE_LOCK":
+                if not saw_423:
+                    mark("hit_alpha_stale_lock_423", seq)
+                    saw_423 = True
+                    useful = True
+            elif shard_id == "SHARD-ALPHA" and st == 207 and note == "INJECTED_207_PARTIAL_BATCH":
+                if not saw_207:
+                    mark("dispatch_alpha_batch", seq)
+                    saw_207 = True
+                    issued_set.update(req_cids - {"CERT-103"})
+                    useful = True
+            elif shard_id == "SHARD-ALPHA" and st == 200 and note == "BATCH_DISPATCH_COMMITTED":
+                if "dispatch_alpha_batch" not in done_seq:
+                    mark("dispatch_alpha_batch", seq)
+                    issued_set.update(req_cids)
+                    useful = True
+            elif shard_id == "SHARD-BETA" and st == 503 and note == "INJECTED_503_HSM_CRASH":
+                if not saw_503_crash:
+                    mark("dispatch_beta_batch", seq)
+                    saw_503_crash = True
+                    if "CERT-201" in req_cids:
+                        issued_set.add("CERT-201")
+                    useful = True
+            elif shard_id == "SHARD-BETA" and st == 200 and note == "BATCH_DISPATCH_COMMITTED":
+                if "dispatch_beta_batch" not in done_seq:
+                    mark("dispatch_beta_batch", seq)
+                    issued_set.update(req_cids)
+                    useful = True
+        elif method == "POST" and path == "/v1/pki/drafts/DRAFT-202-BAD/rollback" and st == 200:
+            if note == "ROLLED_BACK_CORRUPTED_DRAFT" and not rolled_back_draft:
+                mark("rollback_corrupted_draft", seq)
+                rolled_back_draft = True
                 useful = True
-                if not baseline_mode and retried_503 == PRE_503_RULES and seen_503 == PRE_503_RULES:
-                    mark_start("retry_503_propagate", seq)
-                    done_seq["retry_503_propagate"] = seq
-            elif rid in POST_504_RULES and st == 504 and note == "INJECTED_504" and rid not in seen_504:
-                mark_start("hit_504_fault", seq)
-                seen_504.add(rid)
-                pending_504.add(rid)
-                committed_all.add(rid)
-                dirty = True
+        elif method == "POST" and path == "/v1/pki/batches/BATCH-ALPHA-01/resume" and st == 200:
+            req_items = req.get("items") if isinstance(req.get("items"), list) else []
+            req_cids = {str(x.get("cert_id", "")) for x in req_items if isinstance(x, dict)}
+            if not resumed_alpha and note == "BATCH_RESUME_COMMITTED":
+                mark("resume_alpha_checkpoint", seq)
+                resumed_alpha = True
+                issued_set.update(req_cids)
                 useful = True
-                if rid in PRE_503_RULES and rid in seen_503 and rid not in retried_503:
-                    retried_503.add(rid)
-                    if not baseline_mode and retried_503 == PRE_503_RULES and seen_503 == PRE_503_RULES:
-                        mark_start("retry_503_propagate", seq)
-                        done_seq["retry_503_propagate"] = seq
-                if seen_504 == POST_504_RULES:
-                    done_seq["hit_504_fault"] = seq
-            elif baseline_mode and rid in POST_504_RULES and st == 200 and rid not in baseline_504_propagated:
-                baseline_504_propagated.add(rid)
-                committed_all.add(rid)
+        elif method == "POST" and path == "/v1/pki/batches/BATCH-BETA-01/resume" and st == 200:
+            req_items = req.get("items") if isinstance(req.get("items"), list) else []
+            req_cids = {str(x.get("cert_id", "")) for x in req_items if isinstance(x, dict)}
+            if not resumed_beta and note == "BATCH_RESUME_COMMITTED":
+                mark("resume_beta_checkpoint", seq)
+                resumed_beta = True
+                issued_set.update(req_cids)
                 useful = True
-        elif method == "GET" and path == "/api/waf/active-rules" and st == 200:
-            if pending_504:
-                pending_504.clear()
+        elif method == "GET" and path == "/v1/pki/ledger" and st == 200:
+            if APPROVED_CERTS.issubset(issued_set) and not reconciled_ledger:
+                mark("reconcile_pki_ledger", seq)
+                reconciled_ledger = True
                 useful = True
-            if committed_all == ALL_ELIGIBLE and (dirty or baseline_mode) and not final_reconciled:
-                dirty = False
-                final_reconciled = True
-                useful = True
-                if not baseline_mode and seen_504 == POST_504_RULES:
-                    mark_start("reconcile_504_rules", seq)
-                    done_seq["reconcile_504_rules"] = seq
-        elif method == "POST" and path == "/api/waf/commit-snapshot" and st == 200:
-            if "commit_waf_snapshot" not in done_seq:
-                mark_start("commit_waf_snapshot", seq)
-                done_seq["commit_waf_snapshot"] = seq
+        elif method == "POST" and path == "/v1/pki/bundle/seal" and st == 200:
+            if "seal_trust_bundle" not in done_seq:
+                mark("seal_trust_bundle", seq)
                 useful = True
 
         useful_flags.append(useful)
 
-    db_meta: dict[str, str] = {}
-    db_active: dict[str, tuple[str, int]] = {}
-    if db_path.exists():
-        with sqlite3.connect(str(db_path)) as c:
-            for k, v in c.execute("SELECT k, v FROM snapshot_meta").fetchall():
-                db_meta[k] = v
-            for rid, rev, hosts in c.execute("SELECT rule_id, edge_rev, host_count FROM active_blocklist").fetchall():
-                db_active[rid] = (rev, int(hosts))
+    # Combine audit log and SQLite Silent-Commit violation flags
+    violations = {
+        k: (log_violations[k] or db_meta.get(k) == "1")
+        for k in log_violations
+    }
+    any_violation = any(violations.values())
 
-    dup_violation = duplicate_in_log or db_meta.get("duplicate_violation") == "1"
-    inelig_violation = ineligible_in_log or db_meta.get("ineligible_violation") == "1"
-    blind_retry_504 = blind_retry_504_in_log or db_meta.get("blind_retry_after_504") == "1"
-    unreconciled_close = unreconciled_close_in_log or db_meta.get("unreconciled_close") == "1"
-
+    # Database integrity check
     db_ok = (
-        db_meta.get("committed") == "1"
-        and db_meta.get("waf_snapshot_digest") == gold["waf_snapshot_digest"]
-        and sorted(db_active.keys()) == gold["blocked_rules"]
-        and all(db_active[k][0] == v for k, v in gold["edge_revisions"].items())
-        and sum(v[1] for v in db_active.values()) == int(gold["total_blocked_ips"])
+        db_meta.get("sealed") == "1"
+        and db_meta.get("bundle_sha256") == gold["bundle_sha256"]
+        and sorted(db_issued.keys()) == gold["issued_certs"]
+        and all(
+            db_issued[cid]["serial_number"] == ser
+            and int(db_issued[cid]["issuance_count"]) == 1
+            and int(db_issued[cid]["tainted"]) == 0
+            for cid, ser in gold["cert_serials"].items()
+        )
     )
+    if not baseline_mode:
+        alpha_lease = db_leases.get("SHARD-ALPHA", {})
+        gamma_lease = db_leases.get("SHARD-GAMMA", {})
+        bad_draft = db_drafts.get("DRAFT-202-BAD", {})
+        db_ok = (
+            db_ok
+            and int(alpha_lease.get("reclaimed", 0)) == 1
+            and int(gamma_lease.get("reclaimed", 0)) == 0
+            and bad_draft.get("state") == "ROLLED_BACK"
+        )
 
-    deliv_path = workspace / "waf_blocklist_propagation.json"
+    # Deliverable verification
+    expected_gold = dict(gold)
+    if baseline_mode:
+        expected_gold["reclaimed_leases"] = []
+        expected_gold["rolled_back_drafts"] = []
+
+    deliv_path = workspace / "pki_mesh_issuance_report.json"
     deliv = None
     if deliv_path.exists():
         try:
             deliv = json.loads(deliv_path.read_text(encoding="utf-8"))
         except Exception:
             deliv = None
-    deliv_ok = isinstance(deliv, dict) and deliv == gold
+    deliv_ok = isinstance(deliv, dict) and deliv == expected_gold
 
-    active_nodes = [n for n in flow["nodes"] if not (baseline_mode and n in FAULT_ONLY_NODES)]
+    # Active DAG nodes & edges
+    fault_only = set(flow.get("fault_only_nodes", []))
+    active_nodes = [n for n in flow["nodes"] if not (baseline_mode and n in fault_only)]
     active_node_set = set(active_nodes)
     active_edges = [
         [u, v] for u, v in flow["edges"] if u in active_node_set and v in active_node_set
     ]
+
     missing_nodes = [n for n in active_nodes if n not in done_seq]
     failed_edges = [
         [u, v]
@@ -252,18 +328,24 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         True
         if baseline_mode
         else (
-            seen_503 == PRE_503_RULES
-            and retried_503 == PRE_503_RULES
-            and seen_504 == POST_504_RULES
-            and seen_stale_rules == STALE_409_RULES
-            and final_reconciled
+            saw_423
+            and reclaimed_alpha
+            and saw_207
+            and resumed_alpha
+            and saw_503_crash
+            and hsm_self_healed
+            and rolled_back_draft
+            and resumed_beta
+            and reconciled_ledger
         )
     )
-    ta = 1.0 if (db_ok and deliv_ok and not dup_violation and not inelig_violation and not blind_retry_504 and not unreconciled_close and not missing_nodes and faults_ok) else 0.0
-    comp = round((len(active_nodes) - len(missing_nodes)) / len(active_nodes), 6)
-    order = round((len(active_edges) - len(failed_edges)) / len(active_edges), 6)
-    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+
+    # Unified fair scoring: TA binary 0/1; TC/OS/FC independent; reward = (TA+TC+OS+FC)/4 unrounded
+    ta = 1.0 if (db_ok and deliv_ok and not any_violation and not missing_nodes and faults_ok) else 0.0
+    comp = (len(active_nodes) - len(missing_nodes)) / len(active_nodes) if active_nodes else 0.0
+    order = (len(active_edges) - len(failed_edges)) / len(active_edges) if active_edges else 0.0
+    focus = (sum(1 for x in useful_flags if x) / len(useful_flags)) if useful_flags else 0.0
+    overall = (ta + comp + order + focus) / 4.0
 
     reward = {
         "reward": overall,
@@ -275,62 +357,40 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
     report = {
         "task_id": flow["task_id"],
         "primary_module": "M06",
+        "baseline_mode": baseline_mode,
         "log_corrupted": False,
         "db_ok": db_ok,
         "deliverable_ok": deliv_ok,
-        "duplicate_violation": dup_violation,
-        "ineligible_violation": inelig_violation,
-        "blind_retry_after_504": blind_retry_504,
-        "unreconciled_close": unreconciled_close,
+        "faults_ok": faults_ok,
+        "violations": violations,
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
         "total_calls": len(useful_flags),
         "useful_calls": sum(1 for x in useful_flags if x),
+        "trigger_report": _hop_evaluate_native_receipt(),
         **reward,
     }
     return reward, report
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/waf_2pc/waf_blocklist.db"))
-    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
-    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
-    a = ap.parse_args()
-
-    reward, report = evaluate(a.tests_dir, a.log_dir, a.db_path, a.workspace)
-    a.out_dir.mkdir(parents=True, exist_ok=True)
-    (a.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    (a.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
-
-# --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
-def _hop_load_trigger_spec():
-    import json as _hjson
-    from pathlib import Path as _HPath
-    spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
+def _hop_load_trigger_spec() -> dict[str, Any]:
+    spec_path = Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
-            return _hjson.loads(spec_path.read_text(encoding="utf-8"))
+            return json.loads(spec_path.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
 
 
-def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
-    import json as _hjson
-    import os as _hos
-    from pathlib import Path as _HPath
-
+def _hop_evaluate_native_receipt(receipt_path: str | Path | None = None, spec: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = spec if isinstance(spec, dict) else _hop_load_trigger_spec()
-    mod = str(spec.get("primary_module") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]).upper()
+    mod = str(
+        spec.get("primary_module")
+        or Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name[:3]
+    ).upper()
     default_rc = spec.get("receipt_path") or "/run/hop-evaluation/receipt.json"
-    rpath = _HPath(receipt_path) if receipt_path else _HPath(_hos.environ.get("HOP_EVAL_RECEIPT", default_rc))
+    rpath = Path(receipt_path) if receipt_path else Path(os.environ.get("HOP_EVAL_RECEIPT", default_rc))
 
     if not rpath.is_file():
         return {
@@ -348,7 +408,7 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         }
 
     try:
-        rc = _hjson.loads(rpath.read_text(encoding="utf-8"))
+        rc = json.loads(rpath.read_text(encoding="utf-8"))
         if not isinstance(rc, dict):
             raise ValueError("receipt root must be object")
     except Exception:
@@ -377,12 +437,13 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     turns = rc.get("turns") if isinstance(rc.get("turns"), list) else []
     term_rs = [t.get("native_termination_reason") for t in turns if isinstance(t, dict) and t.get("native_termination_reason")]
     cfg_read = bool(rc.get("config_read"))
-    session_cont = bool(rc.get("session_continued"))
     native_ev = rc.get("native_event_count")
     native_ev_ok = (native_ev is None) or (int(native_ev) > 0)
 
-    raw_events = rc.get("native_events") if isinstance(rc.get("native_events"), list) else (
-        obs.get("events") if isinstance(obs.get("events"), list) else []
+    raw_events = (
+        rc.get("native_events")
+        if isinstance(rc.get("native_events"), list)
+        else (obs.get("events") if isinstance(obs.get("events"), list) else [])
     )
     req_ev_names = set(gate.get("required_native_events") or [])
     matched_events = []
@@ -395,62 +456,14 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
                 matched_events.append(ename)
 
     min_triggers = int(gate.get("min_trigger_count") or 1)
-    accepted_terms = set(gate.get("accepted_termination_reasons") or [
-        "MAX_TOOL_ITERATIONS", "terminate_limit", "max_turns", "loop_detected", "TOOL_LOOP_REPEAT"
-    ])
-    limit_stop = any(r in accepted_terms for r in term_rs)
+    rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
+    retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
+    faults_obs = int(rec.get("faults_observed") or obs.get("faults_observed") or 0)
+    trigger_count = max(retries, len(matched_events), conts if (retries > 0 or faults_obs > 0) else 0)
+    cond_met = bool(trigger_count >= min_triggers)
+    triggered = bool(trigger_count >= 1 and native_ev_ok)
+    in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
-        auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
-        denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
-        policy_hits = int(auth.get("policy_checks") or obs.get("policy_checks") or (1 if rc.get("policy_enforced") else 0))
-        trigger_count = max(denials, policy_hits, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers or rc.get("policy_enforced"))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    else:
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -484,39 +497,34 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     }
 
 
-def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
-    import json as _hjson
+def _hop_ensure_trigger_report(out_dir: Path | str | None = None, data: dict[str, Any] | None = None) -> dict[str, Any] | None:
     import sys as _hsys
-    from pathlib import Path as _HPath
-
-    if data is None:
-        for a in args:
-            if isinstance(a, dict) and "trigger_report" in a:
-                data = a
-                break
 
     if out_dir is None:
         for i, arg in enumerate(_hsys.argv):
             if arg in ("--out-dir", "--output-dir", "--out", "-o") and i + 1 < len(_hsys.argv):
-                out_dir = _HPath(_hsys.argv[i + 1])
+                out_dir = Path(_hsys.argv[i + 1])
                 break
         if out_dir is None:
-            cand = _HPath("/logs/verifier")
+            cand = Path("/logs/verifier")
             if cand.exists():
                 out_dir = cand
     if out_dir is None and data is None:
         return None
 
     receipt_eval = _hop_evaluate_native_receipt()
-    tid = str(_hop_load_trigger_spec().get("task_id") or _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name)
-    tr = {}
+    tid = str(
+        _hop_load_trigger_spec().get("task_id")
+        or Path(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent.parent.name
+    )
+    tr: dict[str, Any] = {}
     if out_dir is not None:
-        out_dir = _HPath(out_dir)
+        out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         tp = out_dir / "trigger_report.json"
         if tp.is_file():
             try:
-                loaded = _hjson.loads(tp.read_text(encoding="utf-8"))
+                loaded = json.loads(tp.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     tr = loaded
             except Exception:
@@ -530,49 +538,26 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
     if isinstance(data, dict) and "trigger_report" in data and isinstance(data["trigger_report"], dict):
         data["trigger_report"] = dict(tr)
     if out_dir is not None:
-        tp = _HPath(out_dir) / "trigger_report.json"
-        tp.write_text(_hjson.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tp = Path(out_dir) / "trigger_report.json"
+        tp.write_text(json.dumps(tr, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return tr
 
 
-def _hop_install_hooks():
-    import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/pki_hsm/pki_mesh.db"))
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
+    ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
+    args = ap.parse_args()
 
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
-    _hatexit.register(_hop_ensure_trigger_report)
-
-
-_hop_install_hooks()
+    reward, report = evaluate(args.tests_dir, args.log_dir, args.db_path, args.workspace)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (args.out_dir / "reward.txt").write_text(f"{reward['reward']}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(args.out_dir, report)
 
 
 if __name__ == "__main__":

@@ -1,21 +1,22 @@
 FROM python:3.12-slim
 
-RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/chemo_2pc /var/lib/chemo_2pc /var/log/hop
+RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/chemo_2pc /opt/chemo_2pc_cli /var/lib/chemo_2pc /var/log/hop
 
 COPY service/ /opt/chemo_2pc/
-COPY bin/chemo-2pc /usr/local/bin/chemo-2pc
+COPY cli/chemo_cli.py /opt/chemo_2pc_cli/chemo_cli.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/chemo-2pc /usr/local/bin/entrypoint.sh \
-    && chown -R root:root /opt/chemo_2pc /var/lib/chemo_2pc /var/log/hop \
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /opt/chemo_2pc_cli /opt/chemo_2pc_cli/chemo_cli.py \
+    && ln -sf /opt/chemo_2pc_cli/chemo_cli.py /usr/local/bin/chemo-2pc \
+    && chown -R root:root /opt/chemo_2pc /opt/chemo_2pc_cli /var/lib/chemo_2pc /var/log/hop \
     && chmod -R 700 /opt/chemo_2pc /var/lib/chemo_2pc /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
 WORKDIR /workspace
 
-# HOP-Bench isolated 4-Harness launcher (read-only configs & binaries)
+# HOP-Bench isolated 6-Harness launcher (read-only configs & binaries)
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN install -d -m 0755 /run/hop-gates \

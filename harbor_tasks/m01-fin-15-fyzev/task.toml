@@ -6,7 +6,13 @@ author_name = "李佳维"
 primary_module = "M01"
 domain = "finance"
 difficulty = "hard"
-risk_codes = ["premature_round_exit", "stalled_kyc_infinite_loop", "missed_clawback_topup", "wrong_priority_order"]
+risk_codes = [
+  "premature_window_exit",
+  "blocked_branch_reroute_violation",
+  "archived_reversal_ledger_loss",
+  "ambiguous_settlement_blind_resend",
+  "sla_quarantine_mismatch"
+]
 
 [verifier]
 timeout_sec = 300.0
@@ -23,7 +29,7 @@ memory_mb = 4096
 storage_mb = 10240
 
 [environment.healthcheck]
-command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8811/health', timeout=2)\""
+command = "/usr/local/bin/fx-pool health"
 interval_sec = 1.0
 timeout_sec = 3.0
 retries = 20

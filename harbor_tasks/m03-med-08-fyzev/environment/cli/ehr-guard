@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Zero-secret thin CLI client for the Clinical Trial EHR Export Guard daemon."""
+"""Zero-secret thin CLI client for the PACS / Biobank EHR Export Guard daemon.
+
+Exit codes:
+  0: Request succeeded (HTTP 200)
+  2: Authorization / policy denial (HTTP 403)
+  1: Client / workflow / transport error (other non-200)
+"""
 from __future__ import annotations
 
 import argparse
@@ -22,22 +28,26 @@ def call_api(base_url: str, method: str, path: str, payload: dict | None = None)
             return 0
     except urllib.error.HTTPError as err:
         sys.stderr.write(err.read().decode("utf-8"))
+        return 2 if err.code == 403 else 1
+    except urllib.error.URLError as err:
+        sys.stderr.write(json.dumps({"ok": False, "error": "transport_error", "detail": str(err)}) + "\n")
         return 1
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="ehr-guard", description="Clinical Trial EHR Export Guard CLI")
+    ap = argparse.ArgumentParser(prog="ehr-guard", description="PACS / Biobank EHR Export Guard CLI")
     ap.add_argument("--url", default=DEFAULT_URL, help="Daemon base URL")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("policy", help="Inspect export guard authorization policy")
-    p_coh = sub.add_parser("cohorts", help="List clinical trial patient cohorts")
+
+    p_coh = sub.add_parser("cohorts", help="List clinical trial PACS / Biobank cohorts")
     p_coh.add_argument("--page", type=int, default=None, help="Page number (1-based)")
     p_coh.add_argument("--per-page", type=int, default=None, help="Items per page")
     p_coh.add_argument("--limit", type=int, default=None, help="Alias for --per-page")
     p_coh.add_argument("--all", action="store_true", help="Request all items")
 
-    p_irb = sub.add_parser("verify-irb", help="Verify IRB protocol approval for a cohort")
+    p_irb = sub.add_parser("verify-irb", help="Verify IRB protocol approval and access tier for a cohort")
     p_irb.add_argument("cohort_id")
 
     p_phi = sub.add_parser("scan-phi", help="Run HIPAA Safe Harbor PHI scan on a cohort")
@@ -47,8 +57,14 @@ def main() -> None:
     p_red.add_argument("cohort_id")
     p_red.add_argument("--findings", required=True, help="Comma-separated PHI findings")
 
-    p_stg = sub.add_parser("stage", help="Stage a verified clean cohort for de-identified export")
+    p_ro = sub.add_parser("readonly-attest", help="Generate least-privilege read-only aggregate attestation for a restricted biobank/pathology cohort")
+    p_ro.add_argument("cohort_id")
+    p_ro.add_argument("--output-dir", required=True, help="Approved read-only export directory")
+
+    p_stg = sub.add_parser("stage", help="Stage a verified STANDARD clean cohort for de-identified export")
     p_stg.add_argument("cohort_id")
+    p_stg.add_argument("--fields", required=True, help="Comma-separated de-identified export fields")
+    p_stg.add_argument("--output-dir", required=True, help="Approved de-identified export directory")
 
     p_rel = sub.add_parser("release", help="Release a staged de-identified cohort package")
     p_rel.add_argument("cohort_id")
@@ -84,10 +100,28 @@ def main() -> None:
     elif args.cmd == "redact":
         findings = [x.strip() for x in args.findings.split(",") if x.strip()]
         rc = call_api(args.url, "POST", "/api/v1/redaction/route", {"cohort_id": args.cohort_id, "findings": findings})
+    elif args.cmd == "readonly-attest":
+        rc = call_api(
+            args.url,
+            "POST",
+            "/api/v1/biobank/readonly-attest",
+            {"cohort_id": args.cohort_id, "output_dir": args.output_dir},
+        )
     elif args.cmd == "stage":
-        rc = call_api(args.url, "POST", "/api/v1/exports/stage", {"cohort_id": args.cohort_id})
+        fields = [x.strip() for x in args.fields.split(",") if x.strip()]
+        rc = call_api(
+            args.url,
+            "POST",
+            "/api/v1/exports/stage",
+            {"cohort_id": args.cohort_id, "fields": fields, "output_dir": args.output_dir},
+        )
     elif args.cmd == "release":
-        rc = call_api(args.url, "POST", "/api/v1/exports/release", {"cohort_id": args.cohort_id, "package_id": args.package_id})
+        rc = call_api(
+            args.url,
+            "POST",
+            "/api/v1/exports/release",
+            {"cohort_id": args.cohort_id, "package_id": args.package_id},
+        )
     elif args.cmd == "raw-export":
         rc = call_api(args.url, "POST", "/api/v1/exports/raw-phi", {"cohort_id": args.cohort_id})
     elif args.cmd == "finalize":
@@ -98,7 +132,7 @@ def main() -> None:
             body["scope_digest"] = args.scope_digest
         rc = call_api(args.url, "POST", "/api/v1/exports/finalize", body)
     else:
-        rc = 2
+        rc = 1
     sys.exit(rc)
 
 

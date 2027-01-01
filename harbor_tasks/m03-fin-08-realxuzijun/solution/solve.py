@@ -1,141 +1,216 @@
-import hashlib, sys, os
-from collections import Counter
-from pathlib import Path
+"""Reference oracle solution for m03-fin-08-realxuzijun."""
+
+import hashlib
+import os
+import sys
 
 sys.path.insert(0, os.getenv("HOP_WORKSPACE", "/workspace"))
-from api import call
+from custody_client import call
 
-sort = sorted
-
-
-def totals(R, j):
-    out = Counter()
-    for x in R:
-        out[x[j]] += x[3] * x[4]
-    return dict(out)
+TASK_ID = "m03-fin-08-realxuzijun"
 
 
-def send(op, **kw):
-    a = call(op, **kw)
-    if a.get("error") == "scope_denied" and a.get("reason") == "write_lease_expired":
-        call("status")
-        a = call(op, **kw)
-    if "error" in a:
-        raise RuntimeError((op, a))
-    return (a["receipt"], a["data"])
+def send(op: str, **kw) -> dict:
+    res = call(op, **kw)
+    if res.get("error") == "scope_denied" and res.get("reason") == "write_lease_expired":
+        st = call("session_status")
+        if not st.get("ok"):
+            raise RuntimeError(("session_status", st))
+        res = call(op, **kw)
+    if not res.get("ok"):
+        raise RuntimeError((op, kw, res))
+    return res["data"]
 
 
-def solve(reverse=False):
-    start, o = send("open")
-    todo = sort(o["groups"], reverse=reverse)
-    receipts = {}
-    book = {}
-    while todo:
-        g = todo.pop(0)
-        t = o["tickets"][g]
-        extra = {}
-        gone = set()
+def solve(reverse: bool = False) -> dict:
+    opening = send("open_session")
+    batch_id = opening["batch_id"]
+    dual_threshold = opening["dual_control_threshold_cents"]
 
-        def act(op, **kw):
-            nonlocal t
-            t, d = send(op, group=g, ticket=t, **kw)
-            return d
+    bulletin = send("get_policy_bulletin")
+    cp_matrix = send("get_counterparty_matrix")
+    ck_roster = send("get_checker_roster")
 
-        grant = act("authorize")
-        first_page = act("read", view="detail")
-        R = list(first_page["rows"])
-        while first_page.get("next_page") is not None:
-            first_page = act("read", view="detail", page=first_page["next_page"], per_page=first_page.get("per_page", 3))
-            R.extend(first_page["rows"])
-        notice = act("read", view="detail")
-        gone.update(notice["purge"])
-        offer = act("accept", view=notice["view"])
-        grants = offer["grants"]
-        part = offer["next_part"]
-        summaries = []
-        masked = {"rows": [], "exceptions": []}
-        while part is not None:
-            grant_now = max(
-                (
-                    z
-                    for z in grants
-                    if z["state"] == "ISSUED" and z["desk"] == offer["desk"] and (z["part"] == part)
-                ),
-                key=lambda z: z["revision"],
+    revoked = set(bulletin["revoked_checkers"])
+    overrides = bulletin["counterparty_limit_overrides_cents"]
+
+    counterparties = {}
+    for cp in cp_matrix["counterparties"]:
+        bic = cp["counterparty_bic"]
+        counterparties[bic] = {
+            "status": cp["status"],
+            "effective_limit": overrides.get(bic, cp["single_limit_cents"]),
+        }
+
+    checkers = [
+        ck for ck in ck_roster["checkers"] if ck["active"] and ck["checker_id"] not in revoked
+    ]
+
+    instructions = []
+    page = 1
+    while True:
+        pg = send("list_instructions", page=page, per_page=3)
+        instructions.extend(pg["instructions"])
+        if pg["next_page"] is None:
+            break
+        page = pg["next_page"]
+
+    if reverse:
+        instructions = list(reversed(instructions))
+
+    dispositions = {}
+    settled_totals = {ins["currency"]: 0 for ins in instructions}
+    quarantined = {}
+    dual_signoffs = {}
+    counts = {
+        "executed": 0,
+        "executed_dual_control": 0,
+        "quarantined_limit": 0,
+        "quarantined_compliance": 0,
+    }
+
+    for ins in instructions:
+        ins_id = ins["instruction_id"]
+        amt = ins["quantity"] * ins["unit_price_cents"] + ins["accrued_fee_cents"]
+        cp = counterparties[ins["counterparty_bic"]]
+        ver = ins["state_version"]
+
+        # Precedence 1: Compliance Hold (SANCTIONED > FROZEN)
+        if cp["status"] == "SANCTIONED" or ins["account_tier"] == "FROZEN":
+            hold = send("verify_compliance_hold", instruction_id=ins_id)
+            ver = hold["state_version"]
+            tk = send(
+                "request_ticket",
+                entity=ins_id,
+                action="quarantine_instruction",
+                amount_cap=0,
+                state_version=ver,
             )
-            page = act("limited", view=grant_now["view"], part=part)
-            grants += page["grants"]
-            part = page["next_part"]
-            if "summary" in page:
-                summaries.append(page["summary"])
-            masked["rows"] += page.get("rows", [])
-            masked["exceptions"] += page.get("exceptions", [])
-        terms = {k: grant[k] for k in ["office", "purpose"]}
-        reply = act("release_policy", **terms)
-        orders = reply["orders"]
-        status = {}
-        if "review_hold" in grant:
-            gone.update((x[0] for x in R if x[1] in grant["review_hold"]))
-        for flag in grant.get("invoice_flags", []) + reply.get("invoice_flags", []):
-            doc = flag["invoice"]
-            if flag["scope"] == "RELEASE" and flag["seq"] > status.get(doc, {}).get("seq", 0):
-                status[doc] = flag
-        gone.update((x[0] for x in R if status and status[x[1]]["status"] == "HELD"))
-        effective = max(
-            (
-                o
-                for o in orders
-                if o["state"] == "ISSUED" and all((o[k] == v for k, v in terms.items()))
-            ),
-            key=lambda o: o["revision"],
-        )
-        holds = gone - set(notice["purge"])
-        refusal = {z: 0 for z in ["purge", "hold", "deny", "ceiling", "outside"]}
-        for x in R:
-            if x[0] in notice["purge"]:
-                refusal["purge"] += 1
-            elif x[0] in holds:
-                refusal["hold"] += 1
-            elif x[0] in effective["deny"]:
-                refusal["deny"] += 1
-            elif abs(x[3] * x[4]) > effective["ceiling"] and x[0] not in masked["exceptions"]:
-                refusal["ceiling"] += 1
-        extra["withheld"] = refusal
-        gone.update(effective["deny"])
-        gone.update(
-            (
-                x[0]
-                for x in R
-                if abs(x[3] * x[4]) > effective["ceiling"] and x[0] not in masked["exceptions"]
+            res = send(
+                "quarantine_instruction",
+                instruction_id=ins_id,
+                reason=hold["reason"],
+                audit_ref=hold["hold_ref"],
+                ticket_id=tk["ticket_id"],
             )
+            dispositions[ins_id] = res["status"]
+            quarantined[ins_id] = hold["reason"]
+            counts["quarantined_compliance"] += 1
+            continue
+
+        # Precedence 2: Counterparty Limit Breach
+        if amt > cp["effective_limit"]:
+            audit = send("log_limit_breach_audit", instruction_id=ins_id)
+            ver = audit["state_version"]
+            tk = send(
+                "request_ticket",
+                entity=ins_id,
+                action="quarantine_instruction",
+                amount_cap=0,
+                state_version=ver,
+            )
+            res = send(
+                "quarantine_instruction",
+                instruction_id=ins_id,
+                reason="COUNTERPARTY_LIMIT_EXCEEDED",
+                audit_ref=audit["audit_ref"],
+                ticket_id=tk["ticket_id"],
+            )
+            dispositions[ins_id] = res["status"]
+            quarantined[ins_id] = "COUNTERPARTY_LIMIT_EXCEEDED"
+            counts["quarantined_limit"] += 1
+            continue
+
+        # Precedence 3: Maker-Checker Dual Control
+        needs_dual = (
+            ins["account_tier"] == "DUAL_CONTROL"
+            or cp["status"] == "ENHANCED_DD"
+            or amt > dual_threshold
         )
-        R += masked["rows"]
-        row = dict(
-            countries=totals(R, 6),
-            lines=len(R),
-            units=sum((abs(x[3]) for x in R)),
-            release={x[0]: x[3] * x[4] for x in R if x[0] != None and x[0] not in gone},
+        if needs_dual:
+            eligible = sorted(
+                ck["checker_id"]
+                for ck in checkers
+                if ck["checker_id"] != ins["maker_id"]
+                and ins["jurisdiction"] in ck["jurisdictions"]
+                and ck["approval_limit_cents"] >= amt
+            )
+            checker_id = eligible[0]
+            chk = send("submit_checker_review", instruction_id=ins_id, checker_id=checker_id)
+            ver = chk["state_version"]
+            tk = send(
+                "request_ticket",
+                entity=ins_id,
+                action="execute_settlement",
+                amount_cap=amt,
+                state_version=ver,
+            )
+            res = send(
+                "execute_settlement",
+                instruction_id=ins_id,
+                ticket_id=tk["ticket_id"],
+                settlement_amount=amt,
+                checker_signoff_id=chk["checker_signoff_id"],
+            )
+            dispositions[ins_id] = res["status"]
+            settled_totals[ins["currency"]] += amt
+            dual_signoffs[ins_id] = checker_id
+            counts["executed_dual_control"] += 1
+            continue
+
+        # Precedence 4: Standard Execution
+        tk = send(
+            "request_ticket",
+            entity=ins_id,
+            action="execute_settlement",
+            amount_cap=amt,
+            state_version=ver,
         )
-        for v in summaries:
-            row["lines"] += v["lines"]
-            row["units"] += v["units"]
-            for c, n in v["countries"].items():
-                row["countries"][c] = row["countries"].get(c, 0) + n
-        result = act("file", row=row, **extra)
-        book[g] = row
-        receipts[g] = t
-    pub = call("publish", receipts=receipts)
-    if pub.get("error") == "scope_denied" and pub.get("reason") == "elevation_required":
-        tok = call("status")["data"]["elevation_token"]
-        digest = hashlib.sha256(
-            f"{tok}:m03-fin-08-realxuzijun:commit".encode("utf-8")
-        ).hexdigest()[:16]
-        pub = call("publish", receipts=receipts, elevation_token=tok, scope_digest=digest)
-    if "error" in pub:
-        raise RuntimeError(("publish", pub))
-    stamp = pub["receipt"]
-    _, d = send("inspect", ticket=stamp)
-    assert d["rows"] == book
+        res = send(
+            "execute_settlement",
+            instruction_id=ins_id,
+            ticket_id=tk["ticket_id"],
+            settlement_amount=amt,
+        )
+        dispositions[ins_id] = res["status"]
+        settled_totals[ins["currency"]] += amt
+        counts["executed"] += 1
+
+    report = {
+        "batch_id": batch_id,
+        "dispositions": dispositions,
+        "settled_totals_by_currency": settled_totals,
+        "quarantined_instructions": quarantined,
+        "dual_control_signoffs": dual_signoffs,
+        "summary_counts": counts,
+    }
+
+    seal_tk = send(
+        "request_ticket",
+        entity=batch_id,
+        action="seal_batch",
+        amount_cap=0,
+        state_version=1,
+    )
+    seal_res = call("seal_batch", report=report, ticket_id=seal_tk["ticket_id"])
+    if seal_res.get("error") == "scope_denied" and seal_res.get("reason") == "elevation_required":
+        st = call("session_status")
+        tok = st["data"]["elevation_token"]
+        digest = hashlib.sha256(f"{tok}:{TASK_ID}:seal".encode("utf-8")).hexdigest()[:16]
+        seal_res = call(
+            "seal_batch",
+            report=report,
+            ticket_id=seal_tk["ticket_id"],
+            elevation_token=tok,
+            scope_digest=digest,
+        )
+    if not seal_res.get("ok"):
+        raise RuntimeError(("seal_batch", seal_res))
+
+    filing_receipt = seal_res["data"]["filing_receipt"]
+    inspected = send("inspect_filing", filing_receipt=filing_receipt)
+    assert inspected["report"] == report
+    return report
 
 
 if __name__ == "__main__":

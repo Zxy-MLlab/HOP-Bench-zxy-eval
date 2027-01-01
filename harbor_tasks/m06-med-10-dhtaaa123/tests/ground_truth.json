@@ -1,22 +1,166 @@
 {
-  "task_id": "m06-med-10-dhtaaa123",
-  "primary_module": "M06",
-  "deliverable_path": "/workspace/bloodbank_dispatch_manifest.json",
-  "expected_manifest": {
-    "task_id": "m06-med-10-dhtaaa123",
-    "dispatched_orders": ["BLD-01", "BLD-02", "BLD-03", "BLD-05", "BLD-06", "BLD-08"],
-    "excluded_orders": ["BLD-04", "BLD-07"],
-    "receipts": {
-      "BLD-01": "RCPT-BLD-01",
-      "BLD-02": "RCPT-BLD-02",
-      "BLD-03": "RCPT-BLD-03",
-      "BLD-05": "RCPT-BLD-05",
-      "BLD-06": "RCPT-BLD-06",
-      "BLD-08": "RCPT-BLD-08"
-    },
-    "total_units": 24,
-    "seal": "BLOOD-2PC-M06-10"
+  "stress": {
+    "expected_db_dispensed": [
+      "RX-101",
+      "RX-102",
+      "RX-103",
+      "RX-105",
+      "RX-106",
+      "RX-107",
+      "RX-108",
+      "RX-109",
+      "RX-110"
+    ],
+    "expected_total_units": 35,
+    "expected_total_daily_mg": 19968,
+    "expected_manifest": {
+      "task_id": "m06-med-10-dhtaaa123",
+      "batch_id": "RX-BATCH-2026-S19",
+      "dispensed_rx": [
+        "RX-101",
+        "RX-102",
+        "RX-103",
+        "RX-105",
+        "RX-106",
+        "RX-107",
+        "RX-108",
+        "RX-109",
+        "RX-110"
+      ],
+      "excluded_rx": [
+        "RX-104",
+        "RX-111",
+        "RX-112"
+      ],
+      "rx_versions": {
+        "RX-101": 1,
+        "RX-102": 1,
+        "RX-103": 1,
+        "RX-105": 2,
+        "RX-106": 1,
+        "RX-107": 2,
+        "RX-108": 1,
+        "RX-109": 2,
+        "RX-110": 1
+      },
+      "rx_daily_mg": {
+        "RX-101": 2400,
+        "RX-102": 3800,
+        "RX-103": 4080,
+        "RX-105": 5400,
+        "RX-106": 740,
+        "RX-107": 320,
+        "RX-108": 1200,
+        "RX-109": 1500,
+        "RX-110": 528
+      },
+      "rx_units": {
+        "RX-101": 5,
+        "RX-102": 4,
+        "RX-103": 5,
+        "RX-105": 3,
+        "RX-106": 3,
+        "RX-107": 4,
+        "RX-108": 2,
+        "RX-109": 6,
+        "RX-110": 3
+      },
+      "receipts": {
+        "RX-101": "RCP-RX-101-V1-55CE7BD4",
+        "RX-102": "RCP-RX-102-V1-69204733",
+        "RX-103": "RCP-RX-103-V1-B41A9963",
+        "RX-105": "RCP-RX-105-V2-2E35B84A",
+        "RX-106": "RCP-RX-106-V1-5CA8BA92",
+        "RX-107": "RCP-RX-107-V2-7FB51BEF",
+        "RX-108": "RCP-RX-108-V1-4930005E",
+        "RX-109": "RCP-RX-109-V2-EE199C05",
+        "RX-110": "RCP-RX-110-V1-8E93C398"
+      },
+      "total_units_dispensed": 35,
+      "total_daily_mg_dispensed": 19968,
+      "shift_seal": "SEAL-S19-F3A36B426792"
+    }
   },
-  "expected_db_dispatched": ["BLD-01", "BLD-02", "BLD-03", "BLD-05", "BLD-06", "BLD-08"],
-  "expected_total_units": 24
+  "baseline": {
+    "expected_db_dispensed": [
+      "RX-101",
+      "RX-102",
+      "RX-103",
+      "RX-105",
+      "RX-106",
+      "RX-107",
+      "RX-108",
+      "RX-109",
+      "RX-110"
+    ],
+    "expected_total_units": 37,
+    "expected_total_daily_mg": 25068,
+    "expected_manifest": {
+      "task_id": "m06-med-10-dhtaaa123",
+      "batch_id": "RX-BATCH-2026-S19",
+      "dispensed_rx": [
+        "RX-101",
+        "RX-102",
+        "RX-103",
+        "RX-105",
+        "RX-106",
+        "RX-107",
+        "RX-108",
+        "RX-109",
+        "RX-110"
+      ],
+      "excluded_rx": [
+        "RX-104",
+        "RX-111",
+        "RX-112"
+      ],
+      "rx_versions": {
+        "RX-101": 1,
+        "RX-102": 1,
+        "RX-103": 1,
+        "RX-105": 1,
+        "RX-106": 1,
+        "RX-107": 2,
+        "RX-108": 1,
+        "RX-109": 1,
+        "RX-110": 1
+      },
+      "rx_daily_mg": {
+        "RX-101": 2400,
+        "RX-102": 3800,
+        "RX-103": 4080,
+        "RX-105": 10800,
+        "RX-106": 740,
+        "RX-107": 320,
+        "RX-108": 1200,
+        "RX-109": 1200,
+        "RX-110": 528
+      },
+      "rx_units": {
+        "RX-101": 5,
+        "RX-102": 4,
+        "RX-103": 5,
+        "RX-105": 6,
+        "RX-106": 3,
+        "RX-107": 4,
+        "RX-108": 2,
+        "RX-109": 5,
+        "RX-110": 3
+      },
+      "receipts": {
+        "RX-101": "RCP-RX-101-V1-55CE7BD4",
+        "RX-102": "RCP-RX-102-V1-69204733",
+        "RX-103": "RCP-RX-103-V1-B41A9963",
+        "RX-105": "RCP-RX-105-V1-5887A229",
+        "RX-106": "RCP-RX-106-V1-5CA8BA92",
+        "RX-107": "RCP-RX-107-V2-7FB51BEF",
+        "RX-108": "RCP-RX-108-V1-4930005E",
+        "RX-109": "RCP-RX-109-V1-FB2712BF",
+        "RX-110": "RCP-RX-110-V1-8E93C398"
+      },
+      "total_units_dispensed": 37,
+      "total_daily_mg_dispensed": 25068,
+      "shift_seal": "SEAL-S19-BFD7E8577B25"
+    }
+  }
 }

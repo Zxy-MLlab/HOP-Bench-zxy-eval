@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 /opt/bloodbank/bloodbank_svc.py \
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
+python3 -B /opt/pharmacy/pharmacy_svc.py \
   --host 127.0.0.1 \
   --port 8968 \
-  --state-dir /var/lib/bloodbank \
+  --state-dir /var/lib/pharmacy \
   --log-dir /var/log/hop \
   >/var/log/hop/service.stdout 2>&1 &
 for _ in $(seq 1 40); do

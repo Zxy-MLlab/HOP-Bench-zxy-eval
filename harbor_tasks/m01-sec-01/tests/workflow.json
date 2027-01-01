@@ -4,93 +4,43 @@
   "nodes": [
     "inspect_fabric",
     "list_prefixes",
-    "r1_reclaim_excess",
-    "r1_assign_scrubbing",
-    "advance_r1",
-    "r2_reclaim_excess",
-    "r2_assign_scrubbing",
-    "advance_r2",
-    "r3_reclaim_and_assign",
-    "converge_r3",
-    "seal_mitigation",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "w1_announce_rules",
+    "w1_settle_slow_job",
+    "w1_reroute_and_settle_job",
+    "advance_w1",
+    "w2_withdraw_and_announce",
+    "w2_isolate_p3_job",
+    "w2_settle_primary_and_spawned",
+    "advance_w2",
+    "w3_rollback_archived_fp1",
+    "w3_announce_rule",
+    "w3_drain_jobs",
+    "advance_w3",
+    "w4_rollback_and_withdraw",
+    "w4_drain_jobs_and_spawned",
+    "converge_w4",
+    "seal_policy"
   ],
   "edges": [
-    [
-      "inspect_fabric",
-      "r1_reclaim_excess"
-    ],
-    [
-      "list_prefixes",
-      "r1_reclaim_excess"
-    ],
-    [
-      "list_prefixes",
-      "r1_assign_scrubbing"
-    ],
-    [
-      "r1_reclaim_excess",
-      "r1_assign_scrubbing"
-    ],
-    [
-      "r1_assign_scrubbing",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_reclaim_excess"
-    ],
-    [
-      "r2_reclaim_excess",
-      "r2_assign_scrubbing"
-    ],
-    [
-      "r2_assign_scrubbing",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_reclaim_and_assign"
-    ],
-    [
-      "r3_reclaim_and_assign",
-      "converge_r3"
-    ],
-    [
-      "converge_r3",
-      "seal_mitigation"
-    ],
-    [
-      "inspect_fabric",
-      "seal_mitigation"
-    ],
-    [
-      "list_prefixes",
-      "seal_mitigation"
-    ],
-    [
-      "advance_r1",
-      "seal_mitigation"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_fabric", "w1_announce_rules"],
+    ["list_prefixes", "w1_announce_rules"],
+    ["w1_announce_rules", "advance_w1"],
+    ["w1_settle_slow_job", "advance_w1"],
+    ["w1_reroute_and_settle_job", "advance_w1"],
+    ["advance_w1", "w2_withdraw_and_announce"],
+    ["w2_withdraw_and_announce", "advance_w2"],
+    ["w2_isolate_p3_job", "advance_w2"],
+    ["w2_settle_primary_and_spawned", "advance_w2"],
+    ["advance_w2", "w3_rollback_archived_fp1"],
+    ["w3_rollback_archived_fp1", "w3_announce_rule"],
+    ["w3_announce_rule", "advance_w3"],
+    ["w3_drain_jobs", "advance_w3"],
+    ["advance_w3", "w4_rollback_and_withdraw"],
+    ["w4_rollback_and_withdraw", "converge_w4"],
+    ["w4_drain_jobs_and_spawned", "converge_w4"],
+    ["converge_w4", "seal_policy"],
+    ["inspect_fabric", "seal_policy"],
+    ["list_prefixes", "seal_policy"],
+    ["advance_w1", "seal_policy"]
   ]
 }

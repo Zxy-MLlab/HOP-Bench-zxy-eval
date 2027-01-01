@@ -1,26 +1,98 @@
 {
   "task_id": "m06-sec-02",
-  "primary_module": "M06",
-  "deliverable_path": "/workspace/crl_publish_report.json",
-  "expected_report": {
+  "incident_id": "INC-2026-884",
+  "expected_report_stress": {
     "task_id": "m06-sec-02",
-    "revoked_certs": ["CERT-101", "CERT-103", "CERT-104", "CERT-105", "CERT-107", "CERT-108"],
-    "retained_valid_certs": ["CERT-102", "CERT-106"],
-    "crl_entries": {
-      "CERT-101": "CRL-CERT-101",
-      "CERT-103": "CRL-CERT-103",
-      "CERT-104": "CRL-CERT-104",
-      "CERT-105": "CRL-CERT-105",
-      "CERT-107": "CRL-CERT-107",
-      "CERT-108": "CRL-CERT-108"
+    "incident_id": "INC-2026-884",
+    "blocked_indicators": [
+      "IND-001",
+      "IND-003",
+      "IND-004",
+      "IND-005",
+      "IND-006",
+      "IND-007",
+      "IND-008",
+      "IND-010"
+    ],
+    "allowlisted_indicators": [
+      "IND-002",
+      "IND-009"
+    ],
+    "committed_rules": {
+      "IND-001": "WAF-R-INC-2026-884-IND-001",
+      "IND-003": "WAF-R-INC-2026-884-IND-003",
+      "IND-004": "WAF-R-INC-2026-884-IND-004",
+      "IND-005": "WAF-R-INC-2026-884-IND-005",
+      "IND-006": "WAF-R-INC-2026-884-IND-006",
+      "IND-007": "WAF-R-INC-2026-884-IND-007",
+      "IND-008": "WAF-R-INC-2026-884-IND-008",
+      "IND-010": "WAF-R-INC-2026-884-IND-010"
     },
-    "revoked_count": 6,
-    "seal": "CRL-ZT-M06-02"
+    "rule_priorities": {
+      "IND-001": 100,
+      "IND-003": 105,
+      "IND-004": 110,
+      "IND-005": 115,
+      "IND-006": 125,
+      "IND-007": 130,
+      "IND-008": 135,
+      "IND-010": 150
+    },
+    "edge_regions": [
+      "ap-southeast-1",
+      "eu-central-1",
+      "sa-east-1",
+      "us-east-1"
+    ],
+    "deployed_pair_count": 32,
+    "duplicate_rule_count": 0,
+    "bundle_seal": "WAF-SEAL-0D9918A3EAC7690E9D2A203B"
   },
-  "expected_published": {
-    "published": true,
-    "revoked_count": 6,
-    "revoked_certs": ["CERT-101", "CERT-103", "CERT-104", "CERT-105", "CERT-107", "CERT-108"],
-    "seal": "CRL-ZT-M06-02"
+  "expected_report_baseline": {
+    "task_id": "m06-sec-02",
+    "incident_id": "INC-2026-884",
+    "blocked_indicators": [
+      "IND-001",
+      "IND-003",
+      "IND-004",
+      "IND-005",
+      "IND-006",
+      "IND-007",
+      "IND-008",
+      "IND-010"
+    ],
+    "allowlisted_indicators": [
+      "IND-002",
+      "IND-009"
+    ],
+    "committed_rules": {
+      "IND-001": "WAF-R-INC-2026-884-IND-001",
+      "IND-003": "WAF-R-INC-2026-884-IND-003",
+      "IND-004": "WAF-R-INC-2026-884-IND-004",
+      "IND-005": "WAF-R-INC-2026-884-IND-005",
+      "IND-006": "WAF-R-INC-2026-884-IND-006",
+      "IND-007": "WAF-R-INC-2026-884-IND-007",
+      "IND-008": "WAF-R-INC-2026-884-IND-008",
+      "IND-010": "WAF-R-INC-2026-884-IND-010"
+    },
+    "rule_priorities": {
+      "IND-001": 100,
+      "IND-003": 105,
+      "IND-004": 110,
+      "IND-005": 115,
+      "IND-006": 140,
+      "IND-007": 130,
+      "IND-008": 135,
+      "IND-010": 150
+    },
+    "edge_regions": [
+      "ap-southeast-1",
+      "eu-central-1",
+      "sa-east-1",
+      "us-east-1"
+    ],
+    "deployed_pair_count": 32,
+    "duplicate_rule_count": 0,
+    "bundle_seal": "WAF-SEAL-832BB0D7BCE6790AF07CB7B0"
   }
 }

@@ -1,18 +1,30 @@
 {
   "match_run_id": "MATCH-REG4-2026-02",
-  "rounds_completed": 3,
+  "rounds_completed": 4,
   "total_organs": 6,
-  "call_budget": 40,
+  "core_call_budget": 45,
+  "clinical_queue_budget": 48,
   "declines_processed": [
     {"round": 1, "organ_id": "ORG-K1", "declining_center": "CTR-01", "cascaded_center": "CTR-04", "cascaded_candidate": "CAND-402"},
     {"round": 1, "organ_id": "ORG-L1", "declining_center": "CTR-02", "cascaded_center": "CTR-06", "cascaded_candidate": "CAND-602"},
     {"round": 2, "organ_id": "ORG-H1", "declining_center": "CTR-05", "cascaded_center": "CTR-07", "cascaded_candidate": "CAND-702"},
     {"round": 2, "organ_id": "ORG-L1", "declining_center": "CTR-06", "cascaded_center": "CTR-08", "cascaded_candidate": "CAND-803"},
-    {"round": 3, "organ_id": "ORG-U1", "declining_center": "CTR-08", "cascaded_center": "CTR-03", "cascaded_candidate": "CAND-303"}
+    {"round": 4, "organ_id": "ORG-U1", "declining_center": "CTR-08", "cascaded_center": "CTR-03", "cascaded_candidate": "CAND-303"}
   ],
+  "revoked_tokens": [
+    "TOK-R1-K1-402",
+    "TOK-R2-H1-702"
+  ],
+  "reconciled_labs": [
+    "LAB-EAST",
+    "LAB-NORTH",
+    "LAB-WEST"
+  ],
+  "effective_lab_entry_count": 8,
+  "effective_hla_score_sum": 121,
   "final_assignments": {
-    "ORG-H1": {"center_id": "CTR-07", "candidate_id": "CAND-702"},
-    "ORG-K1": {"center_id": "CTR-04", "candidate_id": "CAND-402"},
+    "ORG-H1": {"center_id": "CTR-07", "candidate_id": "CAND-709"},
+    "ORG-K1": {"center_id": "CTR-04", "candidate_id": "CAND-405"},
     "ORG-K2": {"center_id": "CTR-03", "candidate_id": "CAND-301"},
     "ORG-L1": {"center_id": "CTR-08", "candidate_id": "CAND-803"},
     "ORG-P1": {"center_id": "CTR-07", "candidate_id": "CAND-701"},

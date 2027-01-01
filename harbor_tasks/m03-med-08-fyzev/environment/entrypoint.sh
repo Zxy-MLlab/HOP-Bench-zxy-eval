@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
+
 python3 /opt/ehr_guard/ehr_daemon.py \
   --host 127.0.0.1 \
   --port 8971 \

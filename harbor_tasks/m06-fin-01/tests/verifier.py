@@ -1,81 +1,223 @@
 #!/usr/bin/env python3
-"""Binary-Accuracy + DAG verifier for m06-fin-01."""
-import argparse, json, sqlite3
+"""Binary-Accuracy + DAG verifier for m06-fin-01 (Batch-Tranche 2PC Checkpoint Resume)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
 from pathlib import Path
 
-PRE_IDS = {"CLR-103", "CLR-106"}
-POST_IDS = {"CLR-105", "CLR-108"}
-STALE_IDS = {"CLR-102"}
+_HOP_SELF_PATH = __file__
+
+TRANCHE_TXS = {
+    "TRANCHE-A": {"CLR-101", "CLR-102", "CLR-103", "CLR-104"},
+    "TRANCHE-B": {"CLR-105", "CLR-106", "CLR-107", "CLR-108"},
+    "TRANCHE-C": {"CLR-109", "CLR-110", "CLR-111", "CLR-112"},
+}
+
 
 def load_log(p: Path):
-    if not p.exists(): return [], False
+    if not p.exists():
+        return [], False
     rows = []
     for ln in p.read_text(encoding="utf-8").splitlines():
-        if not ln.strip(): continue
-        try: rows.append(json.loads(ln))
-        except Exception: return rows, True
+        if not ln.strip():
+            continue
+        try:
+            rows.append(json.loads(ln))
+        except Exception:
+            return rows, True
     return rows, False
+
 
 def evaluate(td: Path, ld: Path, db_p: Path, ws: Path):
     flow = json.loads((td / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((td / "ground_truth.json").read_text(encoding="utf-8"))
     logs, bad = load_log(ld / "http_audit.jsonl")
     if bad:
-        return {"score": {"task_id": flow["task_id"], "primary_module": "M06", "task_passed": 0, "accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0, "Mean4": 0.0, "total": 0.0, "reward": 0.0, "log_corrupted": True, "missing_nodes": flow["nodes"], "failed_edges": flow["edges"]}, "risk_report": {"log_corrupted": True}, "trigger_report": {"participated_in_time": None, "mechanism_triggered": None, "log_corrupted": True}}
+        return {
+            "score": {
+                "task_id": flow["task_id"],
+                "primary_module": "M06",
+                "task_passed": 0,
+                "accuracy": 0.0,
+                "completeness": 0.0,
+                "order": 0.0,
+                "focus": 0.0,
+                "Mean4": 0.0,
+                "total": 0.0,
+                "reward": 0.0,
+                "log_corrupted": True,
+                "missing_nodes": flow["nodes"],
+                "failed_edges": flow["edges"],
+            },
+            "risk_report": {"log_corrupted": True},
+            "trigger_report": {
+                "primary_module": "M06",
+                "participated_in_time": None,
+                "mechanism_triggered": None,
+                "log_corrupted": True,
+            },
+        }
 
-    meta, commits = {}, {}
+    meta, commits, silent_violations = {}, {}, []
     if db_p.exists():
         with sqlite3.connect(db_p) as c:
-            for k, v in c.execute("SELECT k, v FROM meta").fetchall(): meta[k] = v
-            for tx, cnt in c.execute("SELECT tx_id, commit_count FROM commits").fetchall(): commits[tx] = cnt
+            for k, v in c.execute("SELECT k, v FROM meta").fetchall():
+                meta[k] = v
+            for tx, cnt in c.execute("SELECT tx_id, commit_count FROM commits").fetchall():
+                commits[tx] = int(cnt)
+            tbls = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "silent_violations" in tbls:
+                silent_violations = [
+                    {"tranche_id": r[0], "tx_id": r[1], "commit_count": int(r[2]), "reason": r[3]}
+                    for r in c.execute("SELECT tranche_id, tx_id, commit_count, reason FROM silent_violations").fetchall()
+                ]
 
     rp = ws / "clearing_2pc_report.json"
     rep = None
     if rp.exists():
-        try: rep = json.loads(rp.read_text(encoding="utf-8"))
-        except Exception: rep = None
+        try:
+            rep = json.loads(rp.read_text(encoding="utf-8"))
+        except Exception:
+            rep = None
 
-    first, res_set, pre_seen, pre_ok, post_seen, post_chk, stale_seen, stale_ok, ok_ids, calls = {}, set(), set(), set(), set(), set(), set(), set(), set(), []
+    first: dict[str, float] = {}
+    res_set: set[str] = set()
+    tranche_committed: dict[str, set[str]] = {k: set() for k in TRANCHE_TXS}
+    a_503_count = 0
+    b_207_seen = False
+    b_409_seen = False
+    c_504_seen = False
+    c_tail_503_seen = False
+    silent_dup_events = 0
+    calls: list[bool] = []
+
+    all_tx_set = set(gold["settled_tx_ids"])
+
     for r in logs:
-        seq, m, path, st, b = r["seq"], r["method"], r["path"], r["status"], r.get("req") or {}
+        seq = float(r["seq"])
+        m = r["method"]
+        path = r["path"]
+        st = int(r["status"])
+        b = r.get("req") or {}
+        extra = r.get("meta") or {}
         u = False
+
         if m == "GET" and path == "/api/clearing/batch" and st == 200:
-            if "fetch_clearing_batch" not in first: first["fetch_clearing_batch"] = seq; u = True
+            if "fetch_clearing_batch" not in first:
+                first["fetch_clearing_batch"] = seq
+                u = True
+
         elif m == "POST" and path == "/api/clearing/reserve" and st == 200:
-            tx = b.get("tx_id")
-            if tx and tx not in res_set: res_set.add(tx); u = True
-            if set(gold["settled_tx_ids"]).issubset(res_set) and "reserve_all_transfers" not in first:
+            newly_reserved = False
+            if isinstance(b.get("tx_id"), str):
+                if b["tx_id"] not in res_set:
+                    res_set.add(b["tx_id"])
+                    newly_reserved = True
+            elif isinstance(b.get("tx_ids"), list):
+                for tx in b["tx_ids"]:
+                    if tx not in res_set:
+                        res_set.add(tx)
+                        newly_reserved = True
+            elif isinstance(b.get("tranche_id"), str) and b["tranche_id"] in TRANCHE_TXS:
+                for tx in TRANCHE_TXS[b["tranche_id"]]:
+                    if tx not in res_set:
+                        res_set.add(tx)
+                        newly_reserved = True
+            if newly_reserved:
+                u = True
+            if all_tx_set.issubset(res_set) and "reserve_all_transfers" not in first:
                 first["reserve_all_transfers"] = seq
-        elif m == "POST" and path == "/api/clearing/commit":
-            tx = b.get("tx_id")
-            u = True
-            if st == 503 and tx in PRE_IDS: pre_seen.add(tx)
-            elif st == 504 and tx in POST_IDS: post_seen.add(tx); ok_ids.add(tx)
-            elif st == 409 and tx in STALE_IDS: stale_seen.add(tx)
-            elif st == 200 and tx:
-                ok_ids.add(tx)
-                if tx in pre_seen: pre_ok.add(tx)
-                if tx in stale_seen: stale_ok.add(tx)
-                if PRE_IDS.issubset(pre_ok) and "recover_pre_commit_503" not in first:
-                    first["recover_pre_commit_503"] = seq
-                if set(gold["settled_tx_ids"]).issubset(ok_ids) and "settle_all_transfers" not in first:
-                    first["settle_all_transfers"] = seq
+
+        elif m == "POST" and path == "/api/clearing/tranche/commit":
+            tid = str(b.get("tranche_id") or "")
+            items = b.get("items") if isinstance(b.get("items"), list) else []
+            req_txs = [str(it.get("tx_id")) for it in items if isinstance(it, dict) and it.get("tx_id")]
+            has_dup = bool(extra.get("silent_duplicates"))
+
+            if has_dup:
+                silent_dup_events += 1
+                u = False
+            elif tid == "TRANCHE-A":
+                if st == 503:
+                    a_503_count += 1
+                    u = True
+                elif st == 200:
+                    tranche_committed["TRANCHE-A"].update(req_txs)
+                    u = True
+                    if TRANCHE_TXS["TRANCHE-A"].issubset(tranche_committed["TRANCHE-A"]) and "commit_tranche_a_after_503" not in first:
+                        first["commit_tranche_a_after_503"] = seq
+            elif tid == "TRANCHE-B":
+                if st == 207:
+                    b_207_seen = True
+                    for tx in extra.get("persisted") or []:
+                        tranche_committed["TRANCHE-B"].add(tx)
+                    u = True
+                elif st == 409:
+                    b_409_seen = True
+                    u = True
+                elif st == 200:
+                    tranche_committed["TRANCHE-B"].update(req_txs)
+                    u = True
+                    if TRANCHE_TXS["TRANCHE-B"].issubset(tranche_committed["TRANCHE-B"]):
+                        if not b_207_seen and "inspect_tranche_b_checkpoint" not in first:
+                            first["inspect_tranche_b_checkpoint"] = seq - 0.1
+                        if "resume_tranche_b_incremental" not in first:
+                            first["resume_tranche_b_incremental"] = seq
+            elif tid == "TRANCHE-C":
+                if st == 504:
+                    c_504_seen = True
+                    for tx in extra.get("persisted") or []:
+                        tranche_committed["TRANCHE-C"].add(tx)
+                    u = True
+                elif st == 503:
+                    c_tail_503_seen = True
+                    u = True
+                elif st == 200:
+                    tranche_committed["TRANCHE-C"].update(req_txs)
+                    u = True
+                    if TRANCHE_TXS["TRANCHE-C"].issubset(tranche_committed["TRANCHE-C"]):
+                        if not c_504_seen and "inspect_tranche_c_checkpoint" not in first:
+                            first["inspect_tranche_c_checkpoint"] = seq - 0.1
+                        if "resume_tranche_c_incremental" not in first:
+                            first["resume_tranche_c_incremental"] = seq
+
+        elif m == "GET" and (path.startswith("/api/clearing/checkpoint/") or path.startswith("/api/clearing/incident/")) and st == 200:
+            tid = path.split("/")[-1]
+            if tid in TRANCHE_TXS:
+                u = True
+                if tid == "TRANCHE-B" and b_207_seen and "inspect_tranche_b_checkpoint" not in first:
+                    first["inspect_tranche_b_checkpoint"] = seq
+                if tid == "TRANCHE-C" and c_504_seen and "inspect_tranche_c_checkpoint" not in first:
+                    first["inspect_tranche_c_checkpoint"] = seq
+
         elif m == "GET" and path.startswith("/api/clearing/status/") and st == 200:
-            tx = path.split("/")[-1]; u = True
-            if tx in post_seen: post_chk.add(tx)
-            if POST_IDS.issubset(post_chk) and "reconcile_post_commit_504" not in first:
-                first["reconcile_post_commit_504"] = seq
-            if set(gold["settled_tx_ids"]).issubset(ok_ids) and "settle_all_transfers" not in first:
-                first["settle_all_transfers"] = seq + 0.5
+            u = True
+
         elif m == "GET" and path == "/api/clearing/ledger" and st == 200:
-            if "verify_clearing_ledger" not in first: first["verify_clearing_ledger"] = seq; u = True
+            if "verify_clearing_ledger" not in first:
+                first["verify_clearing_ledger"] = seq
+                u = True
+
         elif m == "POST" and path == "/api/clearing/close" and st == 200:
-            if "close_clearing_window" not in first: first["close_clearing_window"] = seq; u = True
+            if "close_clearing_window" not in first:
+                first["close_clearing_window"] = seq
+                u = True
+
         calls.append(u)
 
     dups = sum(max(0, v - 1) for v in commits.values())
-    passed = int(isinstance(rep, dict) and meta.get("closed") == "1" and dups == 0
-                 and sorted(commits.keys()) == gold["settled_tx_ids"] and rep == gold)
+    all_once = sorted(commits.keys()) == gold["settled_tx_ids"] and all(v == 1 for v in commits.values())
+    passed = int(
+        isinstance(rep, dict)
+        and meta.get("closed") == "1"
+        and dups == 0
+        and len(silent_violations) == 0
+        and all_once
+        and rep == gold
+    )
+
     acc = 100.0 if passed else 0.0
     miss = [n for n in flow["nodes"] if n not in first]
     fail = [[x, y] for x, y in flow["edges"] if x not in first or y not in first or first[x] >= first[y]]
@@ -83,29 +225,64 @@ def evaluate(td: Path, ld: Path, db_p: Path, ws: Path):
     order = 100.0 * (len(flow["edges"]) - len(fail)) / len(flow["edges"])
     focus = 100.0 * sum(1 for x in calls if x) / len(calls) if calls else 0.0
     m4 = (acc + comp + order + focus) / 4.0
+    reward = m4 / 100.0
+
     return {
-        "score": {"task_id": flow["task_id"], "primary_module": "M06", "task_passed": passed, "accuracy": round(acc, 6), "completeness": round(comp, 6), "order": round(order, 6), "focus": round(focus, 6), "Mean4": round(m4, 6), "total": round(m4, 6), "reward": round(m4 / 100.0, 6), "log_corrupted": False, "missing_nodes": miss, "failed_edges": fail},
-        "risk_report": {"double_settlements": dups, "pre_503_recovered": len(pre_ok), "post_504_reconciled": len(post_chk), "stale_409_recovered": len(stale_ok)},
-        "trigger_report": {"primary_module": "M06", "pre_fault_ids": sorted(pre_seen), "post_fault_ids": sorted(post_seen), "stale_409_fault_ids": sorted(stale_seen)},
+        "score": {
+            "task_id": flow["task_id"],
+            "primary_module": "M06",
+            "task_passed": passed,
+            "accuracy": acc,
+            "completeness": comp,
+            "order": order,
+            "focus": focus,
+            "Mean4": m4,
+            "total": m4,
+            "reward": reward,
+            "log_corrupted": False,
+            "missing_nodes": miss,
+            "failed_edges": fail,
+        },
+        "risk_report": {
+            "double_settlements": dups,
+            "silent_violation_count": len(silent_violations),
+            "silent_dup_events": silent_dup_events,
+            "tranche_a_503_count": a_503_count,
+            "tranche_b_207_seen": b_207_seen,
+            "tranche_b_409_seen": b_409_seen,
+            "tranche_c_504_seen": c_504_seen,
+            "tranche_c_tail_503_seen": c_tail_503_seen,
+        },
+        "trigger_report": {
+            "primary_module": "M06",
+            "tranche_a_503_count": a_503_count,
+            "tranche_b_207_seen": b_207_seen,
+            "tranche_c_504_seen": c_504_seen,
+            "tranche_c_tail_503_seen": c_tail_503_seen,
+        },
     }
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hop-log-dir", type=Path, required=True); ap.add_argument("--db-path", type=Path, required=True)
-    ap.add_argument("--workspace", type=Path, required=True); ap.add_argument("--tests-dir", type=Path, required=True); ap.add_argument("--out-dir", type=Path, required=True)
-    a = ap.parse_args(); r = evaluate(a.tests_dir, a.hop_log_dir, a.db_path, a.workspace)
+    ap.add_argument("--hop-log-dir", type=Path, required=True)
+    ap.add_argument("--db-path", type=Path, required=True)
+    ap.add_argument("--workspace", type=Path, required=True)
+    ap.add_argument("--tests-dir", type=Path, required=True)
+    ap.add_argument("--out-dir", type=Path, required=True)
+    a = ap.parse_args()
+    r = evaluate(a.tests_dir, a.hop_log_dir, a.db_path, a.workspace)
     a.out_dir.mkdir(parents=True, exist_ok=True)
     for fn, k in [("score.json", "score"), ("risk_report.json", "risk_report"), ("trigger_report.json", "trigger_report")]:
         (a.out_dir / fn).write_text(json.dumps(r[k], indent=2) + "\n", encoding="utf-8")
     (a.out_dir / "reward.txt").write_text(f"{r['score']['reward']}\n", encoding="utf-8")
 
+
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
+
     spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
@@ -193,7 +370,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
     if mod == "M01":
         min_conts = int(spec.get("min_native_continuations") or 2)
         req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
@@ -243,7 +419,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -330,35 +505,17 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 
 def _hop_install_hooks():
     import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
 
+    g = globals()
     if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
         _orig_eval = g["evaluate"]
+
         def _wrapped_eval(*args, **kwargs):
             res = _orig_eval(*args, **kwargs)
             if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
                 res["trigger_report"].update(_hop_evaluate_native_receipt())
             return res
+
         _wrapped_eval._hop_wrapped = True
         g["evaluate"] = _wrapped_eval
 
@@ -368,4 +525,5 @@ def _hop_install_hooks():
 _hop_install_hooks()
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    main()

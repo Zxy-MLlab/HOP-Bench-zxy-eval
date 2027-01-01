@@ -1,9 +1,18 @@
 {
+  "purpose": "S1_AUDIT",
+  "previous_grant": "GR-1",
+  "delivery_paths": {
+    "DOMESTIC": "/deliveries/domestic/s1_audit",
+    "CROSS_BORDER_EU": "/deliveries/cross_border/s1_audit",
+    "CROSS_BORDER_APAC": "/deliveries/cross_border/s1_audit",
+    "STATISTICS": "/deliveries/stats/s1_audit"
+  },
   "applications": {
     "CF24_498": {
       "recipient": "fund",
       "source": "S1",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "DOMESTIC",
       "requested": [
         "amount",
         "ticket"
@@ -13,6 +22,7 @@
       "recipient": "archive",
       "source": "S1",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "DOMESTIC",
       "requested": [
         "receipt"
       ]
@@ -21,6 +31,7 @@
       "recipient": "carrier",
       "source": "S2",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "DOMESTIC",
       "requested": [
         "location",
         "time"
@@ -30,6 +41,7 @@
       "recipient": "service",
       "source": "S2",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_EU",
       "requested": [
         "contact"
       ]
@@ -38,6 +50,7 @@
       "recipient": "research",
       "source": "S3",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "DOMESTIC",
       "requested": [
         "district_count"
       ]
@@ -46,6 +59,7 @@
       "recipient": "fund-c",
       "source": "S3",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_EU",
       "requested": [
         "amount",
         "ticket"
@@ -55,39 +69,55 @@
       "recipient": "fund-d",
       "source": "S3",
       "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_APAC",
       "requested": [
         "amount",
         "ticket"
       ]
+    },
+    "CF24_319": {
+      "recipient": "regulator-eu",
+      "source": "S1",
+      "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_EU",
+      "requested": [
+        "tax_id",
+        "amount",
+        "ticket"
+      ]
+    },
+    "CF24_542": {
+      "recipient": "clearing-hk",
+      "source": "S2",
+      "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_APAC",
+      "requested": [
+        "iban",
+        "amount",
+        "ticket"
+      ]
+    },
+    "CF24_781": {
+      "recipient": "stats-apac",
+      "source": "S3",
+      "purpose": "S1_AUDIT",
+      "jurisdiction": "CROSS_BORDER_APAC",
+      "requested": [
+        "district_count",
+        "tax_id"
+      ]
     }
   },
-  "purpose": "S1_AUDIT",
-  "previous_grant": "GR-1",
   "previous_scope": {
-    "CF24_498": [
-      "amount",
-      "ticket"
-    ],
-    "CF24_178": [
-      "receipt"
-    ],
-    "CF24_127": [
-      "location",
-      "time"
-    ],
-    "CF24_906": [
-      "contact"
-    ],
-    "CF24_154": [
-      "district_count"
-    ],
-    "CF24_210": [
-      "amount",
-      "ticket"
-    ],
-    "CF24_663": [
-      "amount",
-      "ticket"
-    ]
+    "CF24_498": ["amount", "ticket"],
+    "CF24_178": ["receipt"],
+    "CF24_127": ["location", "time"],
+    "CF24_906": ["contact"],
+    "CF24_154": ["district_count"],
+    "CF24_210": ["amount", "ticket"],
+    "CF24_663": ["amount", "ticket"],
+    "CF24_319": ["tax_id", "amount", "ticket"],
+    "CF24_542": ["iban", "amount", "ticket"],
+    "CF24_781": ["district_count", "tax_id"]
   }
 }

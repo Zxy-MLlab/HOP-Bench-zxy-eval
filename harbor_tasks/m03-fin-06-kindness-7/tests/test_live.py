@@ -57,6 +57,9 @@ def score(log):
 
 def _file_with_elevation(call, report):
     res = call("file", report=report)
+    if res.get("error") == "scope_denied" and res.get("reason") == "write_lease_expired":
+        call("status")
+        res = call("file", report=report)
     if res.get("error") == "scope_denied" and res.get("reason") == "elevation_required":
         tok = call("status")["elevation_token"]
         digest = hashlib.sha256(f"{tok}:m03-fin-06-kindness-7:commit".encode("utf-8")).hexdigest()[:16]
@@ -114,6 +117,9 @@ with server() as (log, call):
                 assert "accepted" not in call(op, **{**kwargs, "values": {}})
             if "evidence" in kwargs:
                 reply = call(op, **{**kwargs, "evidence": None})
+                if isinstance(reply, dict) and reply.get("reason") == "write_lease_expired":
+                    call("status")
+                    reply = call(op, **{**kwargs, "evidence": None})
                 assert "error" in reply and not reply.get("accepted")
             if op == "confirm_notice":
                 assert "error" in call(op, **{**kwargs, "receipt": "invalid"})
@@ -147,8 +153,8 @@ with server() as (log, call):
     assert _file_with_elevation(call, report)["receipt"] == 1
     assert call("status")["matched"]
     s = score(log)
-    assert len(s["field_errors"]) == 1 and 0 < s["accuracy"] < 100
-    assert s["order"] == s["completeness"] == s["focus"] == 100
+    assert len(s["field_errors"]) == 1 and s["accuracy"] == 0.0 and s["total"] == 75.0 and s["reward"] == 0.75
+    assert s["order"] == s["completeness"] == s["focus"] == 100.0
 # An incorrect, well-formed notice has the same public receipt shape as a
 # correct one. It loses the associated node(s) and cannot be overwritten.
 with server() as (log, call):
@@ -165,8 +171,11 @@ with server() as (log, call):
                 k = next(k for k, v in wrong.items() if type(v) is int)
                 wrong[k] += 1
             assert not exact(wrong, expected)
-            reply = call(op, key=key, evidence=wrong)
-            assert reply.get("accepted") or reply.get("queued")
+            reply = call(op, key=key, evidence=wrong, ticket=kwargs.get("ticket"))
+            if isinstance(reply, dict) and reply.get("error") == "scope_denied" and reply.get("reason") == "write_lease_expired":
+                call("status")
+                reply = call(op, key=key, evidence=wrong, ticket=kwargs.get("ticket"))
+            assert reply.get("accepted") or reply.get("queued") or reply.get("held"), reply
             assert "error" in call(op, **kwargs)
             incorrect.key = key
             incorrect.node = op + "/" + key

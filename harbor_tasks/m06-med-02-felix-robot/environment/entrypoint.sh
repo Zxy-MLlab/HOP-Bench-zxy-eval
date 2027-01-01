@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python3 /opt/chemo_2pc/chemo_2pc_svc.py \
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
+python3 -B /opt/chemo_2pc/chemo_2pc_svc.py \
   --host 127.0.0.1 \
   --port 9021 \
   --db-path /var/lib/chemo_2pc/chemo_dispense.db \

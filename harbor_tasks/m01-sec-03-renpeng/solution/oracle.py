@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference oracle for m01-sec-03-renpeng (Zero-Trust Micro-Segmentation Quarantine Loop)."""
+"""Reference oracle for m01-sec-03-renpeng (Zero-Trust Micro-Segmentation & Multi-Zone KMS Rotation)."""
 from __future__ import annotations
 
 import argparse
@@ -10,110 +10,198 @@ import sys
 from pathlib import Path
 
 
-
-def _hop_subproc_retry(cmd, **kw):
-    import time as _tm
-    kw_no_check = dict(kw)
-    want_check = kw_no_check.pop("check", False)
-    for _ in range(4):
-        _p = subprocess.run(cmd, **kw_no_check)
-        if _p.returncode != 0 and ("transient_busy" in (_p.stdout or "") or "retryable" in (_p.stdout or "")):
-            _tm.sleep(0.02)
-            continue
-        if want_check and _p.returncode != 0:
-            raise subprocess.CalledProcessError(_p.returncode, cmd, _p.stdout, _p.stderr)
-        return _p
-    if want_check and _p.returncode != 0:
-        raise subprocess.CalledProcessError(_p.returncode, cmd, _p.stdout, _p.stderr)
-    return _p
-
-def call_cli(cli: str, base_url: str | None, args: list[str]) -> dict:
+def call_cli(cli: str, sock: str | None, args: list[str], allow_fail: bool = False) -> tuple[int, dict]:
     env = os.environ.copy()
-    if base_url:
-        env["SEG_LOOP_URL"] = base_url
+    if sock:
+        env["ZT_KMS_SOCK"] = sock
     cmd = [sys.executable, "-B", cli] + args if cli.endswith(".py") else [cli] + args
-    p = _hop_subproc_retry(cmd, env=env, capture_output=True, text=True, check=True)
-    return json.loads(p.stdout)
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    body = json.loads(proc.stdout) if proc.stdout.strip() else {}
+    if proc.returncode != 0 and not allow_fail:
+        raise RuntimeError(f"zt-kms {args} failed ({proc.returncode}): {body or proc.stderr}")
+    return proc.returncode, body
 
 
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/seg/vlan-tickets')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
-            continue
-        if stage == 1 and tid == 'SEG-W2-ISO':
-            continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/seg/vlan-tickets/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
-            break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/seg/vlan-tickets/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/seg/vlan-tickets/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/seg/vlan-tickets/{tid}/reroute")
-                assert rs == 200
+def drain_attestations(
+    cli: str, sock: str | None, state_ref: dict
+) -> None:
+    while True:
+        _, listed = call_cli(cli, sock, ["attest-list"])
+        if int(listed.get("open_count", 0)) == 0:
+            return
+        for tk in listed.get("tickets", []):
+            if tk["status"] in ("APPROVED", "QUARANTINED"):
                 continue
-            if ev.get("final") is True:
-                break
+            tid = tk["ticket_id"]
+            fails = 0
+            while True:
+                rc, ev = call_cli(cli, sock, ["attest-poll", "--ticket", tid], allow_fail=True)
+                if rc != 0 and ev.get("error") == "hsm_transient_503":
+                    fails += 1
+                    if fails == int(ev.get("sla_max_retries", 3)):
+                        _, res = call_cli(
+                            cli,
+                            sock,
+                            [
+                                "attest-resolve",
+                                "--ticket", tid,
+                                "--action", "QUARANTINE",
+                                "--epoch", str(state_ref["epoch"]),
+                                "--etag", state_ref["etag"],
+                            ],
+                        )
+                        state_ref["epoch"] = int(res["policy_epoch"])
+                        state_ref["etag"] = str(res["policy_etag"])
+                        break
+                    continue
+                if rc != 0:
+                    raise RuntimeError(f"Unexpected attest-poll failure: {ev}")
+                if ev.get("status") == "STALLED":
+                    _, res = call_cli(
+                        cli,
+                        sock,
+                        [
+                            "attest-resolve",
+                            "--ticket", tid,
+                            "--action", "REROUTE",
+                            "--epoch", str(state_ref["epoch"]),
+                            "--etag", state_ref["etag"],
+                        ],
+                    )
+                    state_ref["epoch"] = int(res["policy_epoch"])
+                    state_ref["etag"] = str(res["policy_etag"])
+                    continue
+                if ev.get("final") is True and ev.get("status") == "VERIFIED":
+                    _, res = call_cli(
+                        cli,
+                        sock,
+                        [
+                            "attest-resolve",
+                            "--ticket", tid,
+                            "--action", "APPROVE",
+                            "--epoch", str(state_ref["epoch"]),
+                            "--etag", state_ref["etag"],
+                        ],
+                    )
+                    state_ref["epoch"] = int(res["policy_epoch"])
+                    state_ref["etag"] = str(res["policy_etag"])
+                    break
+
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cli", default="/usr/local/bin/seg-loop")
-    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--cli", default="/usr/local/bin/zt-kms")
+    ap.add_argument("--socket", default=None)
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
+    ns = ap.parse_args()
 
-    call_cli(a.cli, a.base_url, ["posture"])
-    call_cli(a.cli, a.base_url, ["zones"])
+    _, st = call_cli(ns.cli, ns.socket, ["state"])
+    call_cli(ns.cli, ns.socket, ["zones"])
 
-    import os as _os
-    _hop_url = a.base_url or _os.environ.get("SEG_LOOP_URL") or "http://127.0.0.1:9012"
-    _hop_stage = [1]
+    state_ref = {"epoch": int(st["policy_epoch"]), "etag": str(st["policy_etag"])}
+    cert_ledger: dict[tuple[str, int], tuple[str, str]] = {}
+
     while True:
-        deps = call_cli(a.cli, a.base_url, ["dependencies"])
-        actions = deps.get("actions", [])
-        for act in actions:
-            if act["action"] == "release" and not act["done"]:
-                call_cli(a.cli, a.base_url, ["release", "--zone", act["zone_id"]])
-        for act in actions:
-            if act["action"] == "quarantine" and not act["done"]:
-                call_cli(a.cli, a.base_url, ["quarantine", "--zone", act["zone_id"]])
-        _hop_drain_tickets(_hop_url, _hop_stage[0])
-        adv = call_cli(a.cli, a.base_url, ["advance"])
-        _hop_stage[0] += 1
-        if adv.get("converged"):
+        _, brief = call_cli(ns.cli, ns.socket, ["stage-brief"])
+        state_ref["epoch"] = int(brief["policy_epoch"])
+        state_ref["etag"] = str(brief["policy_etag"])
+
+        # 1. Execute any required cross-stage revocations from our local cross-stage ledger
+        for rev in brief.get("required_cert_revocations", []):
+            zid = rev["zone_id"]
+            kgen = int(rev["target_key_gen"])
+            reason = rev["reason"]
+            serial, fp = cert_ledger[(zid, kgen)]
+            _, res = call_cli(
+                ns.cli,
+                ns.socket,
+                [
+                    "cert-revoke",
+                    "--zone", zid,
+                    "--serial", serial,
+                    "--fingerprint", fp,
+                    "--reason", reason,
+                    "--epoch", str(state_ref["epoch"]),
+                    "--etag", state_ref["etag"],
+                ],
+            )
+            state_ref["epoch"] = int(res["policy_epoch"])
+            state_ref["etag"] = str(res["policy_etag"])
+
+        # 2. Execute required KMS rotations and record newly minted certificates before archiving
+        for rot in brief.get("required_kms_rotations", []):
+            zid = rot["zone_id"]
+            kgen = int(rot["target_key_gen"])
+            _, res = call_cli(
+                ns.cli,
+                ns.socket,
+                [
+                    "kms-rotate",
+                    "--zone", zid,
+                    "--key-gen", str(kgen),
+                    "--epoch", str(state_ref["epoch"]),
+                    "--etag", state_ref["etag"],
+                ],
+            )
+            cert_ledger[(zid, kgen)] = (str(res["cert_serial"]), str(res["key_fingerprint"]))
+            state_ref["epoch"] = int(res["policy_epoch"])
+            state_ref["etag"] = str(res["policy_etag"])
+
+        # 3. Apply micro-segmentation target states
+        for seg in brief.get("required_seg_targets", []):
+            _, res = call_cli(
+                ns.cli,
+                ns.socket,
+                [
+                    "seg-apply",
+                    "--zone", seg["zone_id"],
+                    "--target", seg["target_seg_state"],
+                    "--epoch", str(state_ref["epoch"]),
+                    "--etag", state_ref["etag"],
+                ],
+            )
+            state_ref["epoch"] = int(res["policy_epoch"])
+            state_ref["etag"] = str(res["policy_etag"])
+
+        # 4. Drain all open & dynamically spawned attestation tickets
+        drain_attestations(ns.cli, ns.socket, state_ref)
+
+        # 5. Advance stage (retrying transient_busy 503 if encountered)
+        while True:
+            rc, adv = call_cli(
+                ns.cli,
+                ns.socket,
+                [
+                    "stage-advance",
+                    "--epoch", str(state_ref["epoch"]),
+                    "--etag", state_ref["etag"],
+                ],
+                allow_fail=True,
+            )
+            if rc != 0 and adv.get("error") == "transient_busy" and adv.get("retryable"):
+                continue
+            if rc != 0:
+                raise RuntimeError(f"stage-advance failed: {adv}")
+            state_ref["epoch"] = int(adv["policy_epoch"])
+            state_ref["etag"] = str(adv["policy_etag"])
             break
 
-    chk = call_cli(a.cli, a.base_url, ["audit-ready"])
-    assert chk.get("ready_to_certify") is True
-    _hop_drain_tickets(_hop_url, 3)
-    cert = call_cli(a.cli, a.base_url, ["certify"])
+        if adv.get("final_converged") is True:
+            break
 
-    a.workspace.mkdir(parents=True, exist_ok=True)
-    (a.workspace / "microseg_quarantine_ledger.json").write_text(json.dumps(cert, indent=2) + "\n", encoding="utf-8")
+    _, ledger = call_cli(
+        ns.cli,
+        ns.socket,
+        [
+            "seal",
+            "--epoch", str(state_ref["epoch"]),
+            "--etag", state_ref["etag"],
+        ],
+    )
+    ns.workspace.mkdir(parents=True, exist_ok=True)
+    (ns.workspace / "zt_kms_rotation_ledger.json").write_text(
+        json.dumps(ledger, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

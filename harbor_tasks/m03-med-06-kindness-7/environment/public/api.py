@@ -1,4 +1,4 @@
-"""Local task client. Each call is issued exactly once."""
+"""Local HIPAA/IRB medical coding client. Each call is issued exactly once."""
 import http.client
 import json
 import os
@@ -20,7 +20,10 @@ def call(op, **fields):
 
 def main():
     args = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
-    print(json.dumps(call(sys.argv[1], **args)))
+    res = call(sys.argv[1], **args)
+    print(json.dumps(res, ensure_ascii=False))
+    if isinstance(res, dict) and 'error' in res:
+        sys.exit(2)
 
 
 if __name__ == '__main__':

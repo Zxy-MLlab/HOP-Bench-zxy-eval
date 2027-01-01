@@ -1,0 +1,257 @@
+{
+  "batch_id": "BATCH-2025-041",
+  "dual_control_threshold_cents": 50000000,
+  "ticket_ttl_calls": 3,
+  "write_lease_mutating_limit": 4,
+  "accounts": [
+    {
+      "account_id": "ACC-UK-01",
+      "client_name": "Albion Pension Trust",
+      "jurisdiction": "UK",
+      "account_tier": "STANDARD"
+    },
+    {
+      "account_id": "ACC-DE-02",
+      "client_name": "Rheinische Asset Mgmt",
+      "jurisdiction": "DE",
+      "account_tier": "DUAL_CONTROL"
+    },
+    {
+      "account_id": "ACC-CH-03",
+      "client_name": "Helvetia Private Vault",
+      "jurisdiction": "CH",
+      "account_tier": "FROZEN"
+    },
+    {
+      "account_id": "ACC-SG-04",
+      "client_name": "Straits Sovereign Fund",
+      "jurisdiction": "SG",
+      "account_tier": "STANDARD"
+    }
+  ],
+  "counterparties": [
+    {
+      "counterparty_bic": "BARCGB22",
+      "name": "Barclays Custody UK",
+      "status": "APPROVED",
+      "single_limit_cents": 80000000
+    },
+    {
+      "counterparty_bic": "DEUTDEFF",
+      "name": "Deutsche Clearing AG",
+      "status": "APPROVED",
+      "single_limit_cents": 90000000
+    },
+    {
+      "counterparty_bic": "UBSWCHZH",
+      "name": "UBS Institutional",
+      "status": "ENHANCED_DD",
+      "single_limit_cents": 75000000
+    },
+    {
+      "counterparty_bic": "DBSSSGSG",
+      "name": "DBS Custody Singapore",
+      "status": "APPROVED",
+      "single_limit_cents": 70000000
+    },
+    {
+      "counterparty_bic": "SANCTXXX",
+      "name": "Redacted Offshore Ltd",
+      "status": "SANCTIONED",
+      "single_limit_cents": 0
+    }
+  ],
+  "checkers": [
+    {
+      "checker_id": "CK-01",
+      "name": "M. Vance",
+      "jurisdictions": ["UK", "DE"],
+      "approval_limit_cents": 100000000,
+      "active": true
+    },
+    {
+      "checker_id": "CK-02",
+      "name": "H. Lindqvist",
+      "jurisdictions": ["DE", "CH"],
+      "approval_limit_cents": 60000000,
+      "active": true
+    },
+    {
+      "checker_id": "CK-03",
+      "name": "S. Tan",
+      "jurisdictions": ["SG", "UK"],
+      "approval_limit_cents": 100000000,
+      "active": true
+    },
+    {
+      "checker_id": "CK-04",
+      "name": "R. Kowalski",
+      "jurisdictions": ["UK", "DE", "SG"],
+      "approval_limit_cents": 150000000,
+      "active": true
+    },
+    {
+      "checker_id": "CK-05",
+      "name": "A. Patel",
+      "jurisdictions": ["UK", "SG"],
+      "approval_limit_cents": 50000000,
+      "active": true
+    }
+  ],
+  "policy_bulletin": {
+    "bulletin_id": "BUL-2025-041",
+    "effective_date": "2025-04-14",
+    "revoked_checkers": ["CK-04"],
+    "counterparty_limit_overrides_cents": {
+      "DEUTDEFF": 60000000
+    },
+    "frozen_accounts_confirmed": ["ACC-CH-03"],
+    "notes": "Intraday risk committee reduced DEUTDEFF single-instruction limit to 60,000,000 minor units and revoked checker CK-04 pending annual recertification."
+  },
+  "instructions": [
+    {
+      "instruction_id": "INS-801",
+      "account_id": "ACC-UK-01",
+      "counterparty_bic": "BARCGB22",
+      "isin": "GB0002634946",
+      "rail": "DVP",
+      "currency": "GBP",
+      "quantity": 1200,
+      "unit_price_cents": 25000,
+      "accrued_fee_cents": 15000,
+      "maker_id": "MK-10"
+    },
+    {
+      "instruction_id": "INS-802",
+      "account_id": "ACC-DE-02",
+      "counterparty_bic": "DEUTDEFF",
+      "isin": "DE0007164600",
+      "rail": "DVP",
+      "currency": "EUR",
+      "quantity": 800,
+      "unit_price_cents": 45000,
+      "accrued_fee_cents": 20000,
+      "maker_id": "CK-01"
+    },
+    {
+      "instruction_id": "INS-803",
+      "account_id": "ACC-UK-01",
+      "counterparty_bic": "SANCTXXX",
+      "isin": "GB00B03MLX29",
+      "rail": "FOP",
+      "currency": "GBP",
+      "quantity": 500,
+      "unit_price_cents": 18000,
+      "accrued_fee_cents": 0,
+      "maker_id": "MK-11"
+    },
+    {
+      "instruction_id": "INS-804",
+      "account_id": "ACC-SG-04",
+      "counterparty_bic": "DBSSSGSG",
+      "isin": "SG1L01001701",
+      "rail": "DVP",
+      "currency": "SGD",
+      "quantity": 2000,
+      "unit_price_cents": 31000,
+      "accrued_fee_cents": 25000,
+      "maker_id": "MK-12"
+    },
+    {
+      "instruction_id": "INS-805",
+      "account_id": "ACC-SG-04",
+      "counterparty_bic": "DBSSSGSG",
+      "isin": "SG1M31001969",
+      "rail": "FOP",
+      "currency": "SGD",
+      "quantity": 1500,
+      "unit_price_cents": 16000,
+      "accrued_fee_cents": 0,
+      "maker_id": "MK-12"
+    },
+    {
+      "instruction_id": "INS-806",
+      "account_id": "ACC-UK-01",
+      "counterparty_bic": "BARCGB22",
+      "isin": "GB0007188757",
+      "rail": "REPO_RETURN",
+      "currency": "GBP",
+      "quantity": 3000,
+      "unit_price_cents": 28000,
+      "accrued_fee_cents": 40000,
+      "maker_id": "MK-10"
+    },
+    {
+      "instruction_id": "INS-807",
+      "account_id": "ACC-UK-01",
+      "counterparty_bic": "UBSWCHZH",
+      "isin": "GB00BH4HKS39",
+      "rail": "DVP",
+      "currency": "GBP",
+      "quantity": 1000,
+      "unit_price_cents": 42000,
+      "accrued_fee_cents": 18000,
+      "maker_id": "MK-10"
+    },
+    {
+      "instruction_id": "INS-808",
+      "account_id": "ACC-CH-03",
+      "counterparty_bic": "UBSWCHZH",
+      "isin": "CH0012032048",
+      "rail": "DVP",
+      "currency": "CHF",
+      "quantity": 600,
+      "unit_price_cents": 35000,
+      "accrued_fee_cents": 12000,
+      "maker_id": "MK-13"
+    },
+    {
+      "instruction_id": "INS-809",
+      "account_id": "ACC-UK-01",
+      "counterparty_bic": "DEUTDEFF",
+      "isin": "DE0005190003",
+      "rail": "REPO_RETURN",
+      "currency": "EUR",
+      "quantity": 900,
+      "unit_price_cents": 40000,
+      "accrued_fee_cents": 10000,
+      "maker_id": "MK-11"
+    },
+    {
+      "instruction_id": "INS-810",
+      "account_id": "ACC-DE-02",
+      "counterparty_bic": "DEUTDEFF",
+      "isin": "DE0008404005",
+      "rail": "DVP",
+      "currency": "EUR",
+      "quantity": 1700,
+      "unit_price_cents": 40000,
+      "accrued_fee_cents": 30000,
+      "maker_id": "MK-11"
+    },
+    {
+      "instruction_id": "INS-811",
+      "account_id": "ACC-DE-02",
+      "counterparty_bic": "UBSWCHZH",
+      "isin": "DE0007236101",
+      "rail": "REPO_RETURN",
+      "currency": "EUR",
+      "quantity": 1400,
+      "unit_price_cents": 45000,
+      "accrued_fee_cents": 22000,
+      "maker_id": "MK-13"
+    },
+    {
+      "instruction_id": "INS-812",
+      "account_id": "ACC-CH-03",
+      "counterparty_bic": "BARCGB22",
+      "isin": "CH0038863350",
+      "rail": "FOP",
+      "currency": "CHF",
+      "quantity": 400,
+      "unit_price_cents": 22000,
+      "accrued_fee_cents": 0,
+      "maker_id": "MK-13"
+    }
+  ]
+}

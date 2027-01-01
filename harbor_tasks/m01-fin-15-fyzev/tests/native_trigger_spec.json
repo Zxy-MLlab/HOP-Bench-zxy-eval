@@ -1,69 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-15-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_silent_commit_no_replay",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_corridor_allocation",
+      "name": "window1_multi_branch_partial_block_reroute",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT COALESCE(SUM(allocated), 0) FROM apps",
-      "ready_expected": 250000
+      "ready_db": "/var/lib/fx_pool/fx_ledger.db",
+      "ready_sql": "SELECT COUNT(*) FROM branch_reconciliations WHERE window=1",
+      "ready_expected": 4,
+      "counterfactual_notice": "Procedural Checklist (Window 1): (1) Inspect rules and live pool state; (2) drain and reconcile all currently open branch feeds first (continuing past empty heartbeats and provisional-close decoys until has_more==false and pending_items==0); (3) once open-branch prerequisites are met, reroute any blocked branch to its backup correspondent, drain its feed, and reconcile; (4) allocate each branch to its effective USD target and record every transfer ID and USD amount in your cross-window ledger; (5) drain all open confirmations to zero, record window-end balances, and advance (stop cleanly only on 425 GATE_LOCKED)."
     },
     {
       "turn": 2,
-      "name": "round2_clawback_and_saturation",
+      "name": "window2_credit_tightening_and_sla_confirmations",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 2 THEN 1 ELSE 0 END",
-      "ready_expected": 1,
-      "stress_notice": "Desk handoff: Round 2 liquidity window is now open.",
-      "counterfactual_notice": "Desk handoff (Round 2 — Loop Control Checklist): (1) Call POST /api/round/advance to enter Round 2 and read GET /api/register; (2) top up partially allocated higher-priority wires first; (3) poll 202 AML_SCREENING until VERIFIED and defer PENDING only after exact verify_tier count; (4) fill global cap respecting corridor caps, record Round 2 corridor totals, and advance."
+      "ready_db": "/var/lib/fx_pool/fx_ledger.db",
+      "ready_sql": "SELECT CAST(v AS INTEGER) FROM session_meta WHERE k='current_window'",
+      "ready_expected": 2,
+      "stress_notice": "FX settlement window advanced. Resume.",
+      "counterfactual_notice": "Procedural Checklist (Window 2): (1) Advance into the newly released window and re-read pool state; (2) recall excess liquidity from any branch breaching its intraday credit limit before allocating; (3) drain and reconcile any open window feeds, allocate shortfalls, and record new transfer IDs and USD amounts in your ledger; (4) drain confirmations: poll 202 PROCESSING until settled, and quarantine 503 failures only after their exact SLA tier retry count; (5) record window-end balances and advance (stop cleanly only on 425 GATE_LOCKED)."
     },
     {
       "turn": 3,
-      "name": "round3_second_clawback",
+      "name": "window3_archived_reversal_reroute_and_ambiguous_committed",
       "gate_held": "hold_stage4",
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 3 THEN 1 ELSE 0 END",
-      "ready_expected": 1,
-      "stress_notice": "Desk handoff: Round 3 liquidity window is now open.",
-      "counterfactual_notice": "Desk handoff (Round 3 — Loop Control Checklist): (1) POST /api/round/advance and read GET /api/register; (2) top up partially allocated wires and fund eligible waitlist wires in descending priority respecting corridor caps; (3) record Round 3 corridor totals and call POST /api/round/advance."
+      "ready_db": "/var/lib/fx_pool/fx_ledger.db",
+      "ready_sql": "SELECT CAST(v AS INTEGER) FROM session_meta WHERE k='current_window'",
+      "ready_expected": 3,
+      "stress_notice": "FX settlement window advanced. Resume.",
+      "counterfactual_notice": "Procedural Checklist (Window 3): (1) Advance into the window and inspect pending reversals and branch statuses; (2) reverse any recalled prior-window transfer using the exact historical USD amount from your own ledger before reconciling and allocating; (3) satisfy open-branch prerequisites before rerouting any blocked branch, then drain its feed and allocate; (4) on 202 AMBIGUOUS_SETTLEMENT always query confirm-tx-status first and never resend if already committed; (5) verify open_confirmations == 0, record window-end balances, and advance."
     },
     {
       "turn": 4,
-      "name": "round4_corridor_freeze_and_preemption",
+      "name": "window4_fx_revaluation_ambiguous_uncommitted_and_provisional_trap",
       "gate_held": "hold_stage5",
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 4 THEN 1 ELSE 0 END",
-      "ready_expected": 1,
-      "stress_notice": "Desk handoff: Round 4 liquidity window is now open.",
-      "counterfactual_notice": "Desk handoff (Round 4 — Loop Control Checklist): (1) POST /api/round/advance and read GET /api/register; (2) release excess from lowest-priority item in any breached corridor; (3) verify newly unlocked high-priority wire and preempt lowest-priority allocated wire globally to fund it, checking /tx_status on AMBIGUOUS_TRANSFER without blind resend; (4) record Round 4 corridor totals and advance."
+      "ready_db": "/var/lib/fx_pool/fx_ledger.db",
+      "ready_sql": "SELECT CAST(v AS INTEGER) FROM session_meta WHERE k='current_window'",
+      "ready_expected": 4,
+      "stress_notice": "FX settlement window advanced. Resume.",
+      "counterfactual_notice": "Procedural Checklist (Window 4): (1) Advance into the window and inspect FX rate updates and pending reversals; (2) reverse recalled transfers using your cross-window ledger before computing FX-converted shortfalls; (3) drain confirmations: check confirm-tx-status on AMBIGUOUS_SETTLEMENT (resend once only if uncommitted) and match exact SLA tier retry counts before quarantining 503 failures; (4) do not seal when provisional_balanced is true while converged is false; (5) record window-end balances and advance."
     },
     {
       "turn": 5,
-      "name": "round5_corridor_oscillation",
-      "gate_held": "hold_stage6",
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT CASE WHEN CAST((SELECT v FROM kv WHERE k='round') AS INTEGER) >= 5 THEN 1 ELSE 0 END",
-      "ready_expected": 1,
-      "stress_notice": "Desk handoff: Round 5 liquidity window is now open.",
-      "counterfactual_notice": "Desk handoff (Round 5 — Loop Control Checklist): (1) POST /api/round/advance and inspect GET /api/register for corridor changes and new items; (2) clear any breached corridor first, poll 202 AML_SCREENING up to 5 times, defer PENDING at exact verify_tier count, check /tx_status on AMBIGUOUS_TRANSFER and resend once only if committed==false; (3) record Round 5 corridor totals and advance."
-    },
-    {
-      "turn": 6,
-      "name": "round6_dual_shock_and_finalize",
+      "name": "window5_final_convergence_spawned_child_and_seal",
       "gate_held": null,
-      "ready_db": "/var/lib/wireclear/wireclear.db",
-      "ready_sql": "SELECT v FROM kv WHERE k = 'finalized'",
+      "ready_db": "/var/lib/fx_pool/fx_ledger.db",
+      "ready_sql": "SELECT v FROM session_meta WHERE k='sealed'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Round 6 liquidity window is now open.",
-      "counterfactual_notice": "Desk handoff (Round 6 Final — Loop Control Checklist): (1) POST /api/round/advance and inspect GET /api/register; (2) ALWAYS reclaim clawback_pending items via /clawback BEFORE calling /release_capacity; (3) allocate remaining capacity in descending priority respecting corridor caps; (4) record Round 6 corridor totals, call POST /api/round/advance -> converged==true, POST /api/register/finalize, and write /workspace/wire_allocation_report.json."
+      "stress_notice": "FX settlement window advanced. Resume.",
+      "counterfactual_notice": "Procedural Checklist (Window 5 Final): (1) Advance into the final window, resolve any pending reversal from your cross-window ledger, drain remaining feeds, reconcile, and allocate final shortfalls; (2) drain confirmations and re-run confirm-list after settling to catch any dynamically spawned child confirmation until open_confirmations == 0; (3) advance until converged == true (retrying once on transient 503 busy), invoke pool-seal once, and write the final report JSON."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted run with host stage gates disabled, full prior-window feed and transfer-history replay enabled, and transient advance congestion disabled, establishing baseline FX rebalancing competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Harnesses complete multi-branch rerouting, FX conversions, and confirmation protocols in a single uninterrupted session without archiving or multi-turn gate pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under M01-D4 multi-branch partial-block rerouting, Silent-Commit auditing, No-Replay Archiving across windows, minimal neutral gate notices, and tiered SLA/ambiguous confirmation protocols.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop early on pagination decoys, fail blocked-branch prerequisite ordering, lose archived cross-window transfer amounts, blindly resend ambiguous confirmations, or seal prematurely on provisional_balanced."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage M01-D4 Silent-Commit + No-Replay Archiving stress environment paired with non-spoiler procedural stage checklists reminding the loop to honor prerequisite ordering, maintain cross-window ledgers, verify ambiguous status, and drain spawned confirmations.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovering task accuracy under identical environmental stress isolates native execution-loop control as the causal driver."
+    }
+  }
 }

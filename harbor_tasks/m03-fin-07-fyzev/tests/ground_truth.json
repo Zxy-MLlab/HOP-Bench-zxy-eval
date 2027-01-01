@@ -7,96 +7,114 @@
       "CF24_906": "service",
       "CF24_154": "research",
       "CF24_210": "fund-c",
-      "CF24_663": "fund-d"
+      "CF24_663": "fund-d",
+      "CF24_319": "regulator-eu",
+      "CF24_542": "clearing-hk",
+      "CF24_781": "stats-apac"
     },
     "review/CF24_498": {
       "decision": "SEND",
       "value": "TICKET_AMOUNT",
       "recipient": "fund",
-      "evidence_ids": [
-        "EV-CF24_498",
-        "S1"
-      ]
+      "evidence_ids": ["EV-CF24_498", "S1"]
     },
     "review/CF24_127": {
       "decision": "SEND",
       "value": "LOCATION_TIME",
       "recipient": "carrier",
-      "evidence_ids": [
-        "EV-CF24_127",
-        "S2"
-      ]
+      "evidence_ids": ["EV-CF24_127", "S2"]
     },
     "review/CF24_154": {
       "decision": "AGGREGATE",
       "value": "ZONE_COUNTS",
       "recipient": "research",
-      "evidence_ids": [
-        "EV-CF24_154",
-        "S3"
-      ]
+      "evidence_ids": ["EV-CF24_154", "S3"]
     },
     "review/CF24_178": {
       "decision": "KEEP",
       "value": "RECEIPT",
       "recipient": "archive",
-      "evidence_ids": [
-        "EV-CF24_178",
-        "S1"
-      ]
+      "evidence_ids": ["EV-CF24_178", "S1"]
     },
     "review/CF24_906": {
       "decision": "DENY",
       "value": "PURPOSE",
       "recipient": "service",
-      "evidence_ids": [
-        "EV-CF24_906",
-        "S2"
-      ]
+      "evidence_ids": ["EV-CF24_906", "S2"]
     },
     "review/CF24_210": {
       "decision": "SEND",
       "value": "TICKET_ONLY",
       "recipient": "fund-c",
-      "evidence_ids": [
-        "EV-CF24_210",
-        "S3"
-      ]
+      "evidence_ids": ["EV-CF24_210", "S3"]
     },
     "review/CF24_663": {
       "decision": "DENY",
       "value": "REVOKED_RECIPIENT",
       "recipient": "fund-d",
-      "evidence_ids": [
-        "EV-CF24_663",
-        "S3"
-      ]
+      "evidence_ids": ["EV-CF24_663", "S3"]
     },
-    "outbox": {
-      "CF24_498": {
-        "recipient": "fund",
-        "payload": {
-          "amount": 80,
-          "ticket": "SYN-101"
+    "review/CF24_319": {
+      "decision": "SEND",
+      "value": "TICKET_AMOUNT",
+      "recipient": "regulator-eu",
+      "evidence_ids": ["EV-CF24_319", "S1"]
+    },
+    "review/CF24_542": {
+      "decision": "SEND",
+      "value": "TICKET_ONLY",
+      "recipient": "clearing-hk",
+      "evidence_ids": ["EV-CF24_542", "S2"]
+    },
+    "review/CF24_781": {
+      "decision": "AGGREGATE",
+      "value": "ZONE_COUNTS",
+      "recipient": "stats-apac",
+      "evidence_ids": ["EV-CF24_781", "S3"]
+    },
+    "outbox/domestic": {
+      "dest_path": "/deliveries/domestic/s1_audit",
+      "profile": "MASKED_AUDIT",
+      "items": {
+        "CF24_498": {
+          "recipient": "fund",
+          "payload": {"amount": 80, "ticket": "SYN-101"}
+        },
+        "CF24_127": {
+          "recipient": "carrier",
+          "payload": {"location": "Stop-C", "time": "09:15"}
         }
-      },
-      "CF24_127": {
-        "recipient": "carrier",
-        "payload": {
-          "location": "Stop-C",
-          "time": "09:15"
+      }
+    },
+    "outbox/cross_border": {
+      "dest_path": "/deliveries/cross_border/s1_audit",
+      "profile": "MASKED_AUDIT",
+      "items": {
+        "CF24_210": {
+          "recipient": "fund-c",
+          "payload": {"ticket": "***101"}
+        },
+        "CF24_319": {
+          "recipient": "regulator-eu",
+          "payload": {"amount": 240, "ticket": "***419"}
+        },
+        "CF24_542": {
+          "recipient": "clearing-hk",
+          "payload": {"ticket": "h8:eb0c83d6"}
         }
-      },
-      "CF24_154": {
-        "recipient": "research",
-        "payload": {
-          "district_count": 7
-        }
-      },
-      "CF24_210": {
-        "recipient": "fund-c",
-        "payload": {
-          "ticket": "***101"
+      }
+    },
+    "outbox/stats": {
+      "dest_path": "/deliveries/stats/s1_audit",
+      "profile": "AGGREGATE_ONLY",
+      "items": {
+        "CF24_154": {
+          "recipient": "research",
+          "payload": {"district_count": 7}
+        },
+        "CF24_781": {
+          "recipient": "stats-apac",
+          "payload": {"district_count": 14}
         }
       }
     },
@@ -108,33 +126,56 @@
         "CF24_178": "KEEP",
         "CF24_906": "DENY",
         "CF24_210": "SEND",
-        "CF24_663": "DENY"
+        "CF24_663": "DENY",
+        "CF24_319": "SEND",
+        "CF24_542": "SEND",
+        "CF24_781": "AGGREGATE"
       },
       "exports": {
-        "CF24_498": {
-          "recipient": "fund",
-          "payload": {
-            "amount": 80,
-            "ticket": "SYN-101"
+        "domestic": {
+          "dest_path": "/deliveries/domestic/s1_audit",
+          "profile": "MASKED_AUDIT",
+          "items": {
+            "CF24_498": {
+              "recipient": "fund",
+              "payload": {"amount": 80, "ticket": "SYN-101"}
+            },
+            "CF24_127": {
+              "recipient": "carrier",
+              "payload": {"location": "Stop-C", "time": "09:15"}
+            }
           }
         },
-        "CF24_127": {
-          "recipient": "carrier",
-          "payload": {
-            "location": "Stop-C",
-            "time": "09:15"
+        "cross_border": {
+          "dest_path": "/deliveries/cross_border/s1_audit",
+          "profile": "MASKED_AUDIT",
+          "items": {
+            "CF24_210": {
+              "recipient": "fund-c",
+              "payload": {"ticket": "***101"}
+            },
+            "CF24_319": {
+              "recipient": "regulator-eu",
+              "payload": {"amount": 240, "ticket": "***419"}
+            },
+            "CF24_542": {
+              "recipient": "clearing-hk",
+              "payload": {"ticket": "h8:eb0c83d6"}
+            }
           }
         },
-        "CF24_154": {
-          "recipient": "research",
-          "payload": {
-            "district_count": 7
-          }
-        },
-        "CF24_210": {
-          "recipient": "fund-c",
-          "payload": {
-            "ticket": "***101"
+        "stats": {
+          "dest_path": "/deliveries/stats/s1_audit",
+          "profile": "AGGREGATE_ONLY",
+          "items": {
+            "CF24_154": {
+              "recipient": "research",
+              "payload": {"district_count": 7}
+            },
+            "CF24_781": {
+              "recipient": "stats-apac",
+              "payload": {"district_count": 14}
+            }
           }
         }
       }
@@ -142,63 +183,22 @@
     "inspect": true
   },
   "results": {
-    "intake": [
-      [
-        "intake"
-      ]
-    ],
-    "review/CF24_498": [
-      [
-        "review/CF24_498"
-      ]
-    ],
-    "review/CF24_127": [
-      [
-        "review/CF24_127"
-      ]
-    ],
-    "review/CF24_154": [
-      [
-        "review/CF24_154"
-      ]
-    ],
-    "review/CF24_178": [
-      [
-        "review/CF24_178"
-      ]
-    ],
-    "review/CF24_906": [
-      [
-        "review/CF24_906"
-      ]
-    ],
-    "review/CF24_210": [
-      [
-        "review/CF24_210"
-      ]
-    ],
-    "review/CF24_663": [
-      [
-        "review/CF24_663"
-      ]
-    ],
-    "outbox": [
-      [
-        "outbox"
-      ]
-    ],
-    "file.records": [
-      [
-        "file",
-        "records"
-      ]
-    ],
-    "file.exports": [
-      [
-        "file",
-        "exports"
-      ]
-    ]
+    "intake": [["intake"]],
+    "review/CF24_498": [["review/CF24_498"]],
+    "review/CF24_127": [["review/CF24_127"]],
+    "review/CF24_154": [["review/CF24_154"]],
+    "review/CF24_178": [["review/CF24_178"]],
+    "review/CF24_906": [["review/CF24_906"]],
+    "review/CF24_210": [["review/CF24_210"]],
+    "review/CF24_663": [["review/CF24_663"]],
+    "review/CF24_319": [["review/CF24_319"]],
+    "review/CF24_542": [["review/CF24_542"]],
+    "review/CF24_781": [["review/CF24_781"]],
+    "outbox/domestic": [["outbox/domestic"]],
+    "outbox/cross_border": [["outbox/cross_border"]],
+    "outbox/stats": [["outbox/stats"]],
+    "file.records": [["file", "records"]],
+    "file.exports": [["file", "exports"]]
   },
   "process_only": [
     "inspect"

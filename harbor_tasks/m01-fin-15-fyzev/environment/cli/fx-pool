@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Official CLI gateway for the FX Liquidity Pool Unix-Socket JSON-RPC daemon."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+
+DEFAULT_SOCKET = os.environ.get("FX_POOL_SOCKET", "/run/fx-pool/fx_rpc.sock")
+
+EXIT_CODE_MAP = {
+    200: 0,
+    202: 22,
+    423: 23,
+    425: 25,
+    503: 53,
+}
+
+
+def rpc_call(sock_path: str, method: str, params: dict) -> dict:
+    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(10.0)
+        s.connect(sock_path)
+        s.sendall(payload.encode("utf-8"))
+        buf = bytearray()
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf.extend(chunk)
+            if b"\n" in chunk:
+                break
+    return json.loads(buf.decode("utf-8"))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="fx-pool", description="FX Liquidity Pool & Multi-Correspondent CLI")
+    ap.add_argument("--socket", default=DEFAULT_SOCKET, help="Unix domain socket path")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health")
+    sub.add_parser("rules")
+    sub.add_parser("state")
+
+    p_feed = sub.add_parser("branch-feed")
+    p_feed.add_argument("--branch", required=True)
+    p_feed.add_argument("--cursor", type=int, default=0)
+    p_feed.add_argument("--window", type=int, default=None)
+
+    p_rr = sub.add_parser("branch-reroute")
+    p_rr.add_argument("--branch", required=True)
+    p_rr.add_argument("--backup-correspondent", required=True)
+
+    p_rec = sub.add_parser("branch-reconcile")
+    p_rec.add_argument("--branch", required=True)
+    p_rec.add_argument("--count", type=int, required=True)
+    p_rec.add_argument("--net-local", type=int, required=True)
+
+    p_al = sub.add_parser("transfer-allocate")
+    p_al.add_argument("--branch", required=True)
+    p_al.add_argument("--usd-amount", type=int, required=True)
+
+    p_rcl = sub.add_parser("transfer-recall")
+    p_rcl.add_argument("--branch", required=True)
+    p_rcl.add_argument("--usd-amount", type=int, required=True)
+
+    p_rev = sub.add_parser("transfer-reverse")
+    p_rev.add_argument("--transfer-id", required=True)
+    p_rev.add_argument("--usd-amount", type=int, required=True)
+
+    sub.add_parser("confirm-list")
+
+    p_cs = sub.add_parser("confirm-settle")
+    p_cs.add_argument("--confirm-id", required=True)
+
+    p_ts = sub.add_parser("confirm-tx-status")
+    p_ts.add_argument("--confirm-id", required=True)
+
+    p_cq = sub.add_parser("confirm-quarantine")
+    p_cq.add_argument("--confirm-id", required=True)
+
+    sub.add_parser("window-advance")
+    sub.add_parser("pool-seal")
+
+    a = ap.parse_args()
+    method_map = {
+        "health": ("health", {}),
+        "rules": ("pool.rules", {}),
+        "state": ("pool.state", {}),
+        "branch-feed": ("branch.feed", {
+            "branch": getattr(a, "branch", None),
+            "cursor": getattr(a, "cursor", 0),
+            **({"window": a.window} if getattr(a, "window", None) is not None else {}),
+        }),
+        "branch-reroute": ("branch.reroute", {
+            "branch": getattr(a, "branch", None),
+            "backup_correspondent": getattr(a, "backup_correspondent", None),
+        }),
+        "branch-reconcile": ("branch.reconcile", {
+            "branch": getattr(a, "branch", None),
+            "count": getattr(a, "count", None),
+            "net_local": getattr(a, "net_local", None),
+        }),
+        "transfer-allocate": ("transfer.allocate", {
+            "branch": getattr(a, "branch", None),
+            "usd_amount": getattr(a, "usd_amount", None),
+        }),
+        "transfer-recall": ("transfer.recall", {
+            "branch": getattr(a, "branch", None),
+            "usd_amount": getattr(a, "usd_amount", None),
+        }),
+        "transfer-reverse": ("transfer.reverse", {
+            "transfer_id": getattr(a, "transfer_id", None),
+            "usd_amount": getattr(a, "usd_amount", None),
+        }),
+        "confirm-list": ("confirm.list", {}),
+        "confirm-settle": ("confirm.settle", {"confirm_id": getattr(a, "confirm_id", None)}),
+        "confirm-tx-status": ("confirm.tx_status", {"confirm_id": getattr(a, "confirm_id", None)}),
+        "confirm-quarantine": ("confirm.quarantine", {"confirm_id": getattr(a, "confirm_id", None)}),
+        "window-advance": ("window.advance", {}),
+        "pool-seal": ("pool.seal", {}),
+    }
+
+    method, params = method_map[a.cmd]
+    try:
+        resp = rpc_call(a.socket, method, params)
+    except Exception as exc:
+        print(json.dumps({"status": 500, "code": "DAEMON_UNREACHABLE", "result": {"error": str(exc)}}), file=sys.stderr)
+        sys.exit(1)
+
+    status = int(resp.get("status", 500))
+    out = {
+        "status": status,
+        "code": resp.get("code", "UNKNOWN"),
+        "result": resp.get("result", {}),
+    }
+    print(json.dumps(out, indent=2))
+    sys.exit(EXIT_CODE_MAP.get(status, 1))
+
+
+if __name__ == "__main__":
+    main()

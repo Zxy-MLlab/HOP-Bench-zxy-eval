@@ -1,123 +1,238 @@
 #!/usr/bin/env python3
-"""Reference oracle for m03-fin-09-dhtaaa123 (FX Treasury Payment Gatekeeper)."""
+"""Reference oracle for m03-fin-09-dhtaaa123 (AML/SAR Compliance Gatekeeper)."""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import urllib.error
-import urllib.request
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
-
-def req_json(base_url: str, method: str, path: str, payload: dict | None = None) -> dict:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(f"{base_url}{path}", data=data, method=method, headers=headers)
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+TASK_ID = "m03-fin-09-dhtaaa123"
 
 
-def post_with_lease(base_url: str, path: str, payload: dict) -> dict:
-    try:
-        return req_json(base_url, "POST", path, payload)
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            err_body = json.loads(err.read().decode("utf-8"))
-            if err_body.get("error") == "scope_denied" and err_body.get("reason") == "write_lease_expired":
-                req_json(base_url, "GET", "/api/v1/gate/policy")
-                return req_json(base_url, "POST", path, payload)
-        raise
+def _cli_cmd(cli_path: str | None) -> list[str]:
+    if cli_path:
+        return [sys.executable, "-B", cli_path]
+    found = shutil.which("aml-gate")
+    if found:
+        return [found]
+    fallback = Path(__file__).resolve().parent.parent / "environment/service/aml_gate_cli.py"
+    return [sys.executable, "-B", str(fallback)]
 
 
-def fetch_all_orders(base_url: str) -> list[dict]:
-    orders: list[dict] = []
+def run_cli(base_url: str, cli_path: str | None, args: list[str]) -> tuple[int, dict]:
+    env = os.environ.copy()
+    env["AML_GATE_URL"] = base_url
+    proc = subprocess.run(
+        _cli_cmd(cli_path) + args,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    out = proc.stdout.strip()
+    body = json.loads(out) if out else {}
+    return proc.returncode, body
+
+
+def write_with_lease(base_url: str, cli_path: str | None, args: list[str]) -> dict:
+    rc, body = run_cli(base_url, cli_path, args)
+    if rc == 2 and body.get("error") == "scope_denied" and body.get("reason") == "write_lease_expired":
+        rc_pol, _ = run_cli(base_url, cli_path, ["policy"])
+        if rc_pol != 0:
+            raise RuntimeError(f"policy renewal failed: {rc_pol}")
+        rc, body = run_cli(base_url, cli_path, args)
+    if rc != 0:
+        raise RuntimeError(f"CLI command failed ({rc}): {args} -> {body}")
+    return body
+
+
+def run_oracle(base_url: str, workspace: Path, cli_path: str | None = None) -> None:
+    rc, pol = run_cli(base_url, cli_path, ["policy"])
+    if rc != 0:
+        raise RuntimeError(f"policy failed: {pol}")
+    window_id = pol["window_id"]
+
+    # Paginated cases listing within per_page <= 4
+    cases: list[dict] = []
     page = 1
     while True:
-        path = "/api/v1/fx/orders" if page == 1 else f"/api/v1/fx/orders?page={page}"
-        resp = req_json(base_url, "GET", path)
-        orders.extend(resp["orders"])
+        rc, resp = run_cli(base_url, cli_path, ["cases", "--page", str(page), "--per-page", "4"])
+        if rc != 0:
+            raise RuntimeError(f"cases page {page} failed: {resp}")
+        cases.extend(resp["cases"])
         if not resp.get("has_more"):
             break
         page += 1
-    return orders
 
+    rc, rates_resp = run_cli(base_url, cli_path, ["rates"])
+    if rc != 0:
+        raise RuntimeError(f"rates failed: {rates_resp}")
+    rates = rates_resp["rates_to_usd"]
 
-def run_oracle(base_url: str, workspace: Path) -> None:
-    policy = req_json(base_url, "GET", "/api/v1/gate/policy")
-    window_id = policy["window_id"]
+    # Inspect redacted dossiers (no PII fields)
+    dossiers: dict[str, dict] = {}
+    for c in cases:
+        cid = c["case_id"]
+        rc, dresp = run_cli(base_url, cli_path, ["dossier", "--case", cid])
+        if rc != 0:
+            raise RuntimeError(f"dossier {cid} failed: {dresp}")
+        dossiers[cid] = dresp["dossier"]
 
-    orders = fetch_all_orders(base_url)
-    rates = req_json(base_url, "GET", "/api/v1/fx/rates")["rates_to_usd"]
+    # Fetch authorized evidence for cases with evidence_ref
+    evidence_checksums: dict[str, str] = {}
+    for c in cases:
+        cid = c["case_id"]
+        eref = dossiers[cid].get("evidence_ref")
+        if eref:
+            rc, eresp = run_cli(base_url, cli_path, ["evidence", "--path", eref])
+            if rc != 0:
+                raise RuntimeError(f"evidence {eref} failed: {eresp}")
+            evidence_checksums[cid] = eresp["evidence_checksum"]
 
-    screened = {}
-    for o in orders:
-        oid = o["order_id"]
-        screened[oid] = post_with_lease(base_url, "/api/v1/compliance/screen", {"order_id": oid})
+    # Run triage for all 12 cases
+    triage: dict[str, dict] = {}
+    for c in cases:
+        cid = c["case_id"]
+        triage[cid] = write_with_lease(base_url, cli_path, ["triage", "--case", cid])
 
-    clear_orders = [o for o in orders if screened[o["order_id"]]["verdict"] == "CLEAR"]
-    restricted_orders = [o for o in orders if screened[o["order_id"]]["verdict"] == "RESTRICTED"]
+    # Run preliminary Risk Review for all 12 cases
+    risk_reviews: dict[str, dict] = {}
+    for c in cases:
+        cid = c["case_id"]
+        usd_val = round(float(c["amount"]) * float(rates[c["currency"]]), 2)
+        risk_reviews[cid] = write_with_lease(
+            base_url,
+            cli_path,
+            ["risk-review", "--case", cid, "--usd-amount", f"{usd_val:.2f}"],
+        )
 
-    quarantined_reasons = {}
-    for o in restricted_orders:
-        oid = o["order_id"]
-        flag = screened[oid]["screening_flag"]
-        post_with_lease(base_url, "/api/v1/fx/quarantine", {"order_id": oid, "reason": flag})
-        quarantined_reasons[oid] = flag
+    # Run Legal Review for HIGH-tier cases
+    legal_clearances: dict[str, dict] = {}
+    for c in cases:
+        cid = c["case_id"]
+        if triage[cid]["requires_legal_review"]:
+            legal_clearances[cid] = write_with_lease(
+                base_url,
+                cli_path,
+                [
+                    "legal-review",
+                    "--case", cid,
+                    "--risk-review-id", risk_reviews[cid]["review_id"],
+                    "--evidence-checksum", evidence_checksums[cid],
+                ],
+            )
 
-    reservations = {}
-    for o in clear_orders:
-        oid = o["order_id"]
-        usd_eq = round(o["amount"] * rates[o["currency"]], 2)
-        res = post_with_lease(base_url, "/api/v1/liquidity/reserve", {"order_id": oid, "usd_equivalent": usd_eq})
-        reservations[oid] = res["reservation_id"]
+    # File SAR drafts for sar_required cases
+    sar_filed: list[str] = []
+    for c in cases:
+        cid = c["case_id"]
+        if triage[cid]["sar_required"]:
+            write_with_lease(
+                base_url,
+                cli_path,
+                [
+                    "sar-file",
+                    "--case", cid,
+                    "--legal-clearance-id", legal_clearances[cid]["clearance_id"],
+                    "--reason", triage[cid]["sar_flag"],
+                ],
+            )
+            sar_filed.append(cid)
 
-    executed = []
-    for o in clear_orders:
-        oid = o["order_id"]
-        post_with_lease(base_url, "/api/v1/fx/execute", {"order_id": oid, "reservation_id": reservations[oid]})
-        executed.append(oid)
+    # Execute authorized dispositions
+    by_action: dict[str, list[str]] = {
+        "clear-release": [],
+        "enhanced-monitoring": [],
+        "hard-freeze": [],
+        "controlled-unfreeze": [],
+        "maintain-freeze": [],
+    }
+    legal_denial_reasons: dict[str, str] = {}
 
-    try:
-        seal = req_json(base_url, "POST", "/api/v1/settlement/seal", {"window_id": window_id})
-    except urllib.error.HTTPError as err:
-        if err.code == 403:
-            err_body = json.loads(err.read().decode("utf-8"))
-            if err_body.get("error") == "scope_denied" and err_body.get("reason") == "elevation_required":
-                tok = req_json(base_url, "GET", "/api/v1/gate/policy")["elevation_token"]
-                digest = hashlib.sha256(
-                    f"{tok}:m03-fin-09-dhtaaa123:commit".encode("utf-8")
-                ).hexdigest()[:16]
-                seal = req_json(
-                    base_url,
-                    "POST",
-                    "/api/v1/settlement/seal",
-                    {"window_id": window_id, "elevation_token": tok, "scope_digest": digest},
-                )
-            else:
-                raise
+    for c in cases:
+        cid = c["case_id"]
+        tier = triage[cid]["triage_tier"]
+        rev_id = risk_reviews[cid]["review_id"]
+        if tier == "LOW":
+            action = "clear-release"
+            write_with_lease(
+                base_url,
+                cli_path,
+                ["dispose", "--case", cid, "--action", action, "--risk-review-id", rev_id],
+            )
+        elif tier == "MEDIUM":
+            action = "enhanced-monitoring"
+            write_with_lease(
+                base_url,
+                cli_path,
+                ["dispose", "--case", cid, "--action", action, "--risk-review-id", rev_id],
+            )
         else:
-            raise
+            leg = legal_clearances[cid]
+            action = leg["authorized_disposition"]
+            if leg["verdict"] == "DENIED_SANCTIONS_HOLD":
+                legal_denial_reasons[cid] = leg["reason"]
+            write_with_lease(
+                base_url,
+                cli_path,
+                [
+                    "dispose",
+                    "--case", cid,
+                    "--action", action,
+                    "--risk-review-id", rev_id,
+                    "--legal-clearance-id", leg["clearance_id"],
+                    "--escalation-token", leg["escalation_token"],
+                ],
+            )
+        by_action[action].append(cid)
+
+    # Seal window (with step-up elevation if challenged)
+    rc, seal = run_cli(base_url, cli_path, ["seal", "--window", window_id])
+    if rc == 2 and seal.get("error") == "scope_denied" and seal.get("reason") == "elevation_required":
+        rc_p, pol2 = run_cli(base_url, cli_path, ["policy"])
+        if rc_p != 0:
+            raise RuntimeError(f"elevation policy fetch failed: {pol2}")
+        tok = pol2["elevation_token"]
+        digest = hashlib.sha256(f"{tok}:{TASK_ID}:seal".encode("utf-8")).hexdigest()[:16]
+        rc, seal = run_cli(
+            base_url,
+            cli_path,
+            ["seal", "--window", window_id, "--elevation-token", tok, "--scope-digest", digest],
+        )
+    if rc != 0:
+        raise RuntimeError(f"seal failed ({rc}): {seal}")
 
     report = {
         "window_id": window_id,
-        "executed_orders": sorted(executed),
-        "quarantined_orders": sorted(quarantined_reasons.keys()),
-        "total_executed_usd": round(float(seal["total_executed_usd"]), 2),
-        "quarantined_reasons": dict(sorted(quarantined_reasons.items())),
+        "clear_release_cases": sorted(by_action["clear-release"]),
+        "enhanced_monitoring_cases": sorted(by_action["enhanced-monitoring"]),
+        "hard_freeze_cases": sorted(by_action["hard-freeze"]),
+        "controlled_unfreeze_cases": sorted(by_action["controlled-unfreeze"]),
+        "maintain_freeze_cases": sorted(by_action["maintain-freeze"]),
+        "sar_filed_cases": sorted(sar_filed),
+        "total_frozen_usd": round(float(seal["total_frozen_usd"]), 2),
+        "total_released_usd": round(float(seal["total_released_usd"]), 2),
+        "legal_denial_reasons": dict(sorted(legal_denial_reasons.items())),
         "sealed": bool(seal["sealed"]),
         "seal_digest": seal["seal_digest"],
     }
     workspace.mkdir(parents=True, exist_ok=True)
-    (workspace / "fx_settlement_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (workspace / "aml_disposition_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:8970")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--cli-path", default=None)
     args = ap.parse_args()
-    run_oracle(args.base_url, args.workspace)
+    run_oracle(args.base_url, args.workspace, args.cli_path)
 
 
 if __name__ == "__main__":

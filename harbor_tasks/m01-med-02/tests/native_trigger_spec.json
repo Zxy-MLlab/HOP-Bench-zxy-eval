@@ -1,44 +1,92 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-02",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_and_M01-D3:premature_stop_trap_with_silent_commit_no_replay",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "stage1_parallel_labs_reroute_declines_and_recheck",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/organ_loop/allocation.db",
       "ready_sql": "SELECT v FROM match_meta WHERE k='current_round'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/organ/dispatches — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect standing rules, match info, and center roster; (2) drain and acknowledge all open lab branches past empty heartbeats and idle/provisional flags until has_more==false, then unblock and drain the prerequisite-blocked lab branch and record every entry score in your cross-round ledger before advancing; (3) record and cascade all active-round declines and preserve every returned allocation token; (4) settle all open recheck tickets (rerouting if STALLED); (5) advance to Stage 2 and stop Turn 1 only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "stage2_cross_round_recall_declines_and_poison_sla",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/organ_loop/allocation.db",
       "ready_sql": "SELECT v FROM match_meta WHERE k='current_round'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/organ/dispatches; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Match gate opened. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Re-read match info and active declines; (2) process any pending recall by revoking with the exact historical allocation token from your cross-round ledger before re-offering, and record every newly issued token; (3) process all active-round declines and cascades; (4) drain the recheck queue until current_stage_open_count==0, honoring exact SLA retry counts on persistent 503 tickets before quarantine; (5) advance to Stage 3 (retrying transient_busy 503 if encountered) and stop Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "stage3_provisional_trap_amendment_recall_and_ambiguous_commit",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/organ_loop/allocation.db",
+      "ready_sql": "SELECT v FROM match_meta WHERE k='current_round'",
+      "ready_expected": "4",
+      "stress_notice": "Match gate opened. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Do NOT call lock-allocation when provisional_match_ready is true while converged is false; (2) apply any published lab amendment by replacing the superseded entry score in your cross-round ledger without double-counting; (3) revoke any recalled allocation using your saved historical token before re-offering; (4) drain the recheck queue — on AMBIGUOUS_COMMIT always check tx_status first and do not resend process if already committed; (5) advance to Stage 4 and stop Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "stage4_final_decline_spawned_recheck_convergence_and_lock",
       "gate_held": null,
       "ready_db": "/var/lib/organ_loop/allocation.db",
       "ready_sql": "SELECT v FROM match_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/organ/dispatches; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Match gate opened. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Inspect active declines, record and cascade any remaining refusal; (2) drain the recheck queue and re-list after settlement to catch any newly spawned child ticket until current_stage_open_count==0; (3) advance until converged==true, verify ready_to_lock==true, invoke lock-allocation once, merge your cross-round lab reconciliation totals and revoked tokens into the deliverable JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clinical match run with host stage holds disabled, prior-round and lab-feed replay enabled, strict HTTP 409 validation instead of Silent-Commit, and transient congestion disabled, verifying base domain solvability.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete multi-lab reconciliation, 4-stage match convergence, recalls, and recheck settlement in a single uninterrupted session."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated clinical execution loop under Silent-Commit and Wave No-Replay Archiving, combining multi-lab parallel branch convergence with prerequisite-blocked rerouting, empty-heartbeat and provisional_match_ready premature-stop traps, archived cross-round recall reversals, exact-retry poison SLA, ambiguous-commit tx_status verification, spawned child recheck detection, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop prematurely on idle/provisional signals, lose archived lab scores or allocation tokens across turns, double-count superseded lab scores, or mishandle exact SLA retries and ambiguous commits."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit, No-Replay Archiving, and multi-branch stress environment paired with non-spoiler procedural stage checklists reminding the loop to drain past decoys, maintain cross-turn ledgers, replace superseded entries, verify tx_status, and re-list for spawned tickets.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers multi-turn loop discipline and final accuracy under identical clinical stress without revealing any organ IDs, tokens, lab IDs, scores, or verdicts."
+    }
+  }
 }

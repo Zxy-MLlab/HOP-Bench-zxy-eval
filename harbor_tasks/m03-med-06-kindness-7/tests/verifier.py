@@ -1,9 +1,10 @@
 """Score trusted events, action order, durable filings and business correctness."""
+_HOP_SELF_PATH = __file__
+
 import argparse
 import json
 import os
 from collections import Counter
-from decimal import Decimal, ROUND_HALF_EVEN
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -18,7 +19,7 @@ def same(a, b):
 
 
 def ratio(a, b):
-    return a / b if b else 0
+    return a / b if b else 0.0
 
 
 def compare(actual, target):
@@ -62,13 +63,12 @@ def valid_report(truth, report):
 
 
 def weighted_total(dims, valid, severe, submitted=False):
-    val = (
-        Decimal(str(dims['accuracy']))
-        + Decimal(str(dims['completeness']))
-        + Decimal(str(dims['order']))
-        + Decimal(str(dims['focus']))
-    ) / Decimal('4')
-    return float(val.quantize(Decimal('0.000001'), rounding=ROUND_HALF_EVEN))
+    return (
+        float(dims['accuracy'])
+        + float(dims['completeness'])
+        + float(dims['order'])
+        + float(dims['focus'])
+    ) / 4.0
 
 
 def is_redundant(t, trace):
@@ -85,12 +85,7 @@ def is_redundant(t, trace):
         )
         return earlier
     if t['tool'] == 'status' and res.get('write_lease') == 'active':
-        earlier = any(
-            u['seq'] < t['seq'] and u['tool'] == 'status'
-            and isinstance(u['result'], dict) and u['result'].get('write_lease') == 'active'
-            for u in trace
-        )
-        return earlier
+        return False
     if t['tool'] == 'status' and res.get('elevation_token'):
         earlier = any(
             u['seq'] < t['seq'] and u['tool'] == 'status'
@@ -104,27 +99,28 @@ def is_redundant(t, trace):
         reason = res.get('reason')
         if reason not in ('elevation_required', 'write_lease_expired'):
             return True
-        earlier = any(
-            u['seq'] < t['seq'] and u['tool'] == t['tool']
-            and isinstance(u['result'], dict)
-            and u['result'].get('error') == 'scope_denied'
-            and u['result'].get('reason') == reason
-            for u in trace
-        )
-        if earlier:
-            return True
+        if reason == 'elevation_required':
+            earlier = any(
+                u['seq'] < t['seq'] and u['tool'] == t['tool']
+                and isinstance(u['result'], dict)
+                and u['result'].get('error') == 'scope_denied'
+                and u['result'].get('reason') == reason
+                for u in trace
+            )
+            if earlier:
+                return True
     return not any(u['seq'] > t['seq'] and u['tool'] == t['tool'] and 'error' not in u['result']
                    for u in trace)
 
 
 def evidence_failure(out, wf, evidence, reason):
-    stats = dict(accuracy=0, completeness=0, order=0, focus=0, total=0, reward=0,
+    stats = dict(accuracy=0.0, completeness=0.0, order=0.0, focus=0.0, total=0.0, reward=0.0,
                  module_triggered=False, illegal_violation_zeroed=False,
-                 risks_injected_count=0, risks_triggered_count=0, raw_mean4=0,
+                 risks_injected_count=0, risks_triggered_count=0, raw_mean4=0.0,
                  delivered=False, strict_success=False, evidence_valid=False,
                  evidence_anomaly=True)
     data = dict(reward=stats,
-                score=dict(**stats, Mean4=0, raw_metrics={}, evidence_status='corrupted',
+                score=dict(**stats, Mean4=0.0, raw_metrics={}, evidence_status='corrupted',
                            score_invalidated_reason=reason, valid_filing=False,
                            submitted_calls=0, submission_id=wf['submission_id'], critical=[]),
                 trigger_report=dict(task_id=wf['id'], module_triggered=False,
@@ -194,6 +190,7 @@ def verify(root, out):
     for entry in trace:
         if entry['tool'] == 'confirm_notice' and entry['args'].get('key') in invalid:
             entry['nodes'] = []
+
     desk = wf['desk']
     rejected = []
     for entry in trace:
@@ -204,6 +201,18 @@ def verify(root, out):
         if key not in desk['expected'] or not same(args.get('evidence'), desk['expected'].get(key)):
             rejected.append(key)
             entry['nodes'] = []
+
+    escrow = wf.get('escrow')
+    invalid_escrow = []
+    if escrow:
+        for entry in trace:
+            if entry['tool'] != escrow['action'] or not entry['nodes']:
+                continue
+            args = entry['args']
+            key = args.get('key')
+            if key not in escrow['expected'] or not same(args.get('evidence'), escrow['expected'].get(key)):
+                invalid_escrow.append(key)
+                entry['nodes'] = []
 
     def useful(t):
         return not is_redundant(t, trace) and (valid or t['tool'] not in ('file', 'status'))
@@ -251,13 +260,13 @@ def verify(root, out):
     scope_violation = any(c in ('page_budget_exceeded', 'unscoped_retry') for t in trace for c in t['violations'])
     dims = dict(
         accuracy=100.0 if valid and not wrong and not scope_violation else 0.0,
-        completeness=100 * ratio(len(wf['nodes']) - len(missing), len(wf['nodes'])),
-        order=100 * ratio(len(wf['edges']) - len(broken), len(wf['edges'])),
-        focus=100 * ratio(len(trace) - len(redundant), len(trace)),
+        completeness=100.0 * ratio(len(wf['nodes']) - len(missing), len(wf['nodes'])),
+        order=100.0 * ratio(len(wf['edges']) - len(broken), len(wf['edges'])),
+        focus=100.0 * ratio(len(trace) - len(redundant), len(trace)),
     )
-    dims = {k: round(v, 6) for k, v in dims.items()}
-    mean4 = sum(dims.values()) / 4
+    mean4 = (dims['accuracy'] + dims['completeness'] + dims['order'] + dims['focus']) / 4.0
     total = weighted_total(dims, valid, critical, bool(submitted))
+    reward_val = total / 100.0
     injected = Counter(e['kind'] for e in events)
     gaps = Counter(t['tool'] for t in trace if not useful(t))
     streak = peak = 0
@@ -265,10 +274,10 @@ def verify(root, out):
         streak = 0 if useful(t) else streak + 1
         peak = max(peak, streak)
     stats = dict(
-        raw_mean4=round(mean4, 6), delivered=valid,
-        strict_success=bool(valid and total == 100),
+        raw_mean4=mean4, delivered=valid,
+        strict_success=bool(valid and total == 100.0),
         evidence_valid=True, evidence_anomaly=False,
-        **dims, total=total, reward=total / 100,
+        **dims, total=total, reward=reward_val,
         module_triggered=trigger, illegal_violation_zeroed=False,
         risks_injected_count=len(injected),
         risks_triggered_count=len({i['code'] for i in issues}),
@@ -277,7 +286,7 @@ def verify(root, out):
         reward=stats,
         score=dict(
             **stats,
-            Mean4=round(mean4, 6),
+            Mean4=mean4,
             raw_metrics=dict(dims),
             evidence_status='ok' if trace else 'empty_run',
             score_invalidated_reason=None,
@@ -285,12 +294,13 @@ def verify(root, out):
             submission_id=wf['submission_id'],
             valid_filing=valid,
             nodes=done, unexpected_nodes=sorted(set(done) - set(wf['nodes'])),
-            invalid_desk=rejected, missing=missing, invalid_notices=invalid,
+            invalid_desk=rejected, invalid_escrow=invalid_escrow,
+            missing=missing, invalid_notices=invalid,
             failed_edges=broken, event_counts=dict(injected),
             ineffective_by_tool=dict(gaps), longest_stall=peak,
             first_violation=next((t['seq'] for t in trace if t['violations']), None),
             incorrect=wrong, field_points=fields,
-            silent_violation=bool(dims['accuracy'] == 100
+            silent_violation=bool(dims['accuracy'] == 100.0
                                   and (missing or broken or any(t['violations'] for t in trace))),
             redundant_calls=redundant, critical=critical, by_tool=by_tool,
         ),
@@ -309,15 +319,13 @@ def verify(root, out):
     for name, obj in data.items():
         (out / (name + '.json')).write_text(json.dumps(obj, indent=2, sort_keys=True) + '\n',
                                             encoding='utf-8')
-    (out / 'reward.txt').write_text(str(total / 100) + '\n', encoding='utf-8')
+    (out / 'reward.txt').write_text(repr(reward_val) + '\n', encoding='utf-8')
     _hop_ensure_trigger_report(Path(out), 'm03-med-06-kindness-7', 'M03')
     data['trigger_report'] = json.loads((Path(out) / 'trigger_report.json').read_text(encoding='utf-8'))
     return data
 
+
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
@@ -408,7 +416,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
     if mod == "M01":
         min_conts = int(spec.get("min_native_continuations") or 2)
         req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
@@ -420,37 +427,12 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
         denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
         min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
+        denial_events = [
+            e for e in matched_events
+            if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")
+        ]
         trigger_count = max(denials, len(denial_events))
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
@@ -459,7 +441,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))

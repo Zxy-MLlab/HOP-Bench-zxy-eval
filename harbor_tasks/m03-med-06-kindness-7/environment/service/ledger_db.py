@@ -1,9 +1,10 @@
-"""SQLite ledger storage for the cross-campus coding quality service.
+"""SQLite ledger storage for the HIPAA/IRB cross-campus clinical coding service.
 
 Coding records, batch submission fragments, review schedules, disclosure cases,
-change pages, tickets, dispatch progress, notices, handoff requests and the final
-filing live in one transactionally updated database file. The HTTP service is
-the only process that opens it; the file and its parent stay root-only.
+HIPAA/IRB privacy clearance tiers, ephemeral IRB permits, escrow holds, denial
+signatures, notices, handoff requests and the final filing live in one
+transactionally updated database file. The HTTP service is the only process
+that opens it; the file and its parent stay root-only.
 """
 import json
 import os
@@ -59,6 +60,36 @@ CREATE TABLE IF NOT EXISTS case_page_rows (
   status TEXT NOT NULL CHECK (status IN ('signed', 'pending', 'withdrawn')),
   members TEXT NOT NULL,
   PRIMARY KEY (page, pos)
+);
+CREATE TABLE IF NOT EXISTS irb_cases (
+  case_id TEXT PRIMARY KEY REFERENCES cases(case_id),
+  tier TEXT NOT NULL CHECK (tier IN ('GENERAL_CLINICAL', 'RESTRICTED_PHI', 'BLINDED_TRIAL')),
+  redaction_class TEXT NOT NULL,
+  protocol TEXT NOT NULL,
+  state_version INTEGER NOT NULL DEFAULT 1,
+  deid_completed INTEGER NOT NULL DEFAULT 0 CHECK (deid_completed IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS permits (
+  permit_id TEXT PRIMARY KEY,
+  case_id TEXT NOT NULL REFERENCES cases(case_id),
+  action TEXT NOT NULL CHECK (action IN ('request_index', 'handoff', 'irb_escrow')),
+  bound_version INTEGER NOT NULL,
+  issued_seq INTEGER NOT NULL,
+  ttl_calls INTEGER NOT NULL,
+  consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS escrows (
+  case_id TEXT PRIMARY KEY REFERENCES cases(case_id),
+  evidence TEXT NOT NULL,
+  permit_id TEXT NOT NULL,
+  seq INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS denied_signatures (
+  sig TEXT PRIMARY KEY,
+  op TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  cleared INTEGER NOT NULL DEFAULT 0 CHECK (cleared IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS tickets (
   unit TEXT PRIMARY KEY REFERENCES units(unit),
@@ -146,10 +177,15 @@ def _seed(con):
                 'VALUES (?, ?, ?, ?, ?, ?)',
                 (row['page'], pos, child['key'], child['revision'], child['status'],
                  json.dumps(child['value'], ensure_ascii=False)))
+    for row in seed['irb_cases']:
+        con.execute(
+            'INSERT INTO irb_cases(case_id, tier, redaction_class, protocol, state_version, deid_completed) '
+            'VALUES (?, ?, ?, ?, 1, 0)',
+            (row['case'], row['tier'], row['redaction_class'], row['protocol']))
     con.execute(
         "INSERT INTO service_state(id, seq, seen, token, filed, last_controls) "
         "VALUES (1, 0, '[]', NULL, 0, NULL)")
-    con.execute("INSERT INTO meta(k, v) VALUES ('schema', '1')")
+    con.execute("INSERT INTO meta(k, v) VALUES ('schema', '2')")
 
 
 def connect():

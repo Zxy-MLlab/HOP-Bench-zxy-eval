@@ -1,44 +1,106 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-02-renpeng",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D2:multi_branch_books_supersedes_no_replay_and_M01-D3:tiered_precision_termination",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 5,
+  "required_clean_turns": [1, 2, 3, 4, 5, 6],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "round1_parallel_books_reroute_and_slow_upstream",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/fut_rebal/margin_pool.db",
       "ready_sql": "SELECT v FROM pool_meta WHERE k='current_round'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/rebal/vouchers — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Query rules and pool state; (2) drain and reconcile the two open sector clearing books at /api/rebal/books (continuing past empty heartbeats and book_closed decoys until has_more==false AND pending_entries==0), then reroute, drain, and reconcile the blocked third book — record all entry IDs and deltas before advancing since Stage 1 books archive on advance; (3) submit Round 1 margin calls and record submitted receipt amounts in your cross-round ledger; (4) drain /api/rebal/vouchers (polling slow HTTP 202 until HTTP 200 final==true); (5) advance to Stage 2 and stop Turn 1 only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "round2_intraday_shock_and_tier3_poison",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/fut_rebal/margin_pool.db",
       "ready_sql": "SELECT v FROM pool_meta WHERE k='current_round'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/rebal/vouchers; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Re-read pool state and disqualify any stale active member before calling margin; (2) record all newly submitted receipt IDs and amounts in your cross-round ledger before advancing; (3) drain /api/rebal/vouchers — match each 503-failing voucher's exact SLA retry count before quarantine (TIER1=4, TIER2=3, TIER3=2) and re-list until current_stage_open_count == 0; (4) advance to Stage 3 (retrying transient_busy HTTP 503) and stop Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "round3_mid_flight_override_supersedes_1_and_ambiguous_committed",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/fut_rebal/margin_pool.db",
+      "ready_sql": "SELECT v FROM pool_meta WHERE k='current_round'",
+      "ready_expected": "4",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Re-read live pool state for updated sector ratios, pending_reversals, stale flags, and book_amendments; (2) apply any supersedes_ticket amendment by replacing the superseded entry in your sub-ledger without double-counting; (3) reverse recalled receipts using exact historical --amount-k from your ledger and disqualify stale members BEFORE computing margin calls; (4) drain /api/rebal/vouchers — on AMBIGUOUS_COMMIT ALWAYS query /tx_status first (if committed==true do NOT resend!), and re-list after settlement to catch spawned children until current_stage_open_count == 0; (5) advance to Stage 4 and stop Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "round4_mid_flight_override_ambiguous_uncommitted_and_tier1_poison",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/fut_rebal/margin_pool.db",
+      "ready_sql": "SELECT v FROM pool_meta WHERE k='current_round'",
+      "ready_expected": "5",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Re-read live pool state for updated sector ratios and pending_reversals; (2) reverse recalled receipts with your ledger's exact --amount-k before computing margin calls; (3) drain /api/rebal/vouchers — check /tx_status on AMBIGUOUS_COMMIT (if committed==false resend once and poll events), match exact SLA retry count before quarantine, and re-list until current_stage_open_count == 0; (4) advance to Stage 5 and stop Turn 4 only on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "round5_provisional_trap_supersedes_2_slow_and_tier2_poison",
+      "gate_held": "hold_stage6",
+      "ready_db": "/var/lib/fut_rebal/margin_pool.db",
+      "ready_sql": "SELECT v FROM pool_meta WHERE k='current_round'",
+      "ready_expected": "6",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Do NOT call close when provisional_balanced is true and converged is false; (2) check book_amendments and replace any superseded entry in your sub-ledger without double-counting; (3) submit Round 5 margin calls; (4) drain /api/rebal/vouchers — poll slow HTTP 202 until HTTP 200 final==true, match exact SLA retry count on 503 vouchers before quarantine, and re-list until current_stage_open_count == 0; (5) advance to Stage 6 and stop Turn 5 only on HTTP 425."
+    },
+    {
+      "turn": 6,
+      "name": "round6_late_override_archived_reversal_3_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/fut_rebal/margin_pool.db",
       "ready_sql": "SELECT v FROM pool_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/rebal/vouchers; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 6 — Procedural Loop Checklist): (1) Re-read live pool state for any late sector ratio override, recalled prior-round receipt, or exposure update; (2) reverse every recalled receipt with exact historical --amount-k from your cross-round ledger before computing and submitting the final margin call; (3) drain /api/rebal/vouchers (rerouting if STALLED) and re-list after settlement to catch spawned child vouchers until open_count == 0; (4) advance until converged == true and pending_confirmations == 0; (5) invoke close once, merge reconciled_books, superseded_vouchers, and effective_book_delta_k into the deliverable JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clearing run with host stage holds disabled, full prior-round receipt and book-feed replay enabled, transient congestion disabled, and upfront schedule preview surfaced, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 3 books, 6 rounds, supersedes chains, and precision async protocols without turn suspension or archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 6-stage host-gated execution loop under Silent-Commit and Wave No-Replay Archiving, featuring 3 parallel Stage 1 sector books (with empty heartbeats, book_closed decoy, and blocked-branch reroute), 2 cross-wave supersedes_ticket chains, 3 archived retroactive reversals, minimal neutral gate signals, and 3 precision async termination modes.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop early on multi-branch book decoys, lose archived cross-round state across 6 turns, double-count superseded entries, or fail precision async termination."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 6-stage Silent-Commit + No-Replay Archiving + Multi-Branch Book stress environment paired with non-spoiler procedural stage checklists reminding the loop to drain all books past decoys, preserve cross-turn ledgers, replace superseded entries, check tx_status, and honor tiered SLA retry counts.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical Silent-Commit, archiving, and multi-branch stress without revealing any numerical values, member IDs, or verdicts."
+    }
+  }
 }

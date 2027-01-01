@@ -1,64 +1,176 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-med-10-dhtaaa123."""
+"""Reference oracle solution for m06-med-10-dhtaaa123 using official rx-cli."""
 from __future__ import annotations
-import json, urllib.error, urllib.request
+
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
-BASE = "http://127.0.0.1:8968"
+BATCH_ID = "RX-BATCH-2026-S19"
+TASK_ID = "m06-med-10-dhtaaa123"
+CLI = os.environ.get("RX_CLI_BIN", "rx-cli")
 
 
-def api(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return r.status, json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode())
+def run_cli(*args: str) -> tuple[int, dict, str]:
+    cmd = [CLI, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout), proc.stderr
+    # Parse "[RX-CLI FAULT] HTTP <status> <code>: <json>"
+    err = proc.stderr.strip()
+    status = 500
+    payload: dict = {"raw": err}
+    if "HTTP " in err:
+        try:
+            after = err.split("HTTP ", 1)[1]
+            status = int(after.split(" ", 1)[0])
+            if ": " in after:
+                payload = json.loads(after.split(": ", 1)[1])
+        except Exception:
+            pass
+    return status, payload, err
+
+
+def is_contraindicated(order: dict) -> bool:
+    return (
+        order.get("status") == "CONTRAINDICATED_HOLD"
+        or bool(order.get("drug_allergy_conflict"))
+        or order.get("interaction_grade") == "CONTRAINDICATED"
+    )
+
+
+def calc_dose(order: dict) -> tuple[int, int]:
+    raw = int(order["patient_weight_kg"]) * int(order["dose_mg_per_kg"]) * int(order["doses_per_day"])
+    thr = int(order["renal_threshold_egfr"])
+    adj = (raw // 2) if (thr > 0 and int(order["egfr_ml_min"]) < thr) else raw
+    daily_mg = min(adj, int(order["max_daily_mg"]))
+    u_mg = int(order["dispense_unit_mg"])
+    units = (daily_mg + u_mg - 1) // u_mg
+    return daily_mg, units
 
 
 def main() -> None:
-    orders = api("GET", "/api/blood/orders")[1]["orders"]
-    api("GET", "/api/blood/inventory")
-    excluded = sorted(o["order_id"] for o in orders if o["crossmatch"] != "COMPATIBLE")
-    receipts: dict[str, str] = {}
-    for o in orders:
-        if o["crossmatch"] != "COMPATIBLE":
-            continue
-        oid = o["order_id"]
-        st, resp = api("POST", "/api/blood/dispatch", {"order_id": oid})
-        if st == 200:
-            receipts[oid] = resp["receipt"]
-        elif st == 503:
-            st2, resp2 = api("POST", "/api/blood/dispatch", {"order_id": oid})
-            assert st2 == 200, resp2
-            receipts[oid] = resp2["receipt"]
-        elif st == 504:
-            dispatched = {d["order_id"]: d["receipt"] for d in api("GET", "/api/blood/dispatches")[1]["dispatches"]}
-            if oid in dispatched:
-                receipts[oid] = dispatched[oid]
-            else:
-                st2, resp2 = api("POST", "/api/blood/dispatch", {"order_id": oid})
-                assert st2 == 200, resp2
-                receipts[oid] = resp2["receipt"]
-        elif st == 409 and resp.get("error") == "stale_version_conflict":
-            etag = api("GET", "/api/blood/dispatches")[1]["etag"]
-            st2, resp2 = api("POST", "/api/blood/dispatch", {"order_id": oid, "etag": etag})
-            assert st2 == 200, resp2
-            receipts[oid] = resp2["receipt"]
-        else:
-            raise RuntimeError(f"unexpected {st}: {resp}")
+    st, ord_resp, _ = run_cli("orders")
+    assert st == 200, ord_resp
+    orders = ord_resp["orders"]
 
-    seal = api("POST", "/api/blood/seal", {})[1]
+    st, _, _ = run_cli("vault")
+    assert st == 200
+    st, _, _ = run_cli("alerts")
+    assert st == 200
+
+    excluded: list[str] = []
+    rx_versions: dict[str, int] = {}
+    rx_daily_mg: dict[str, int] = {}
+    rx_units: dict[str, int] = {}
+    receipts: dict[str, str] = {}
+
+    for order in orders:
+        rx_id = order["rx_id"]
+        if is_contraindicated(order):
+            excluded.append(rx_id)
+            continue
+
+        cur = order
+        while True:
+            ver = int(cur["order_version"])
+            etag = cur["order_etag"]
+            daily_mg, units = calc_dose(cur)
+            idem = f"DISP-{BATCH_ID}-{rx_id}-v{ver}"
+
+            st, v_resp, _ = run_cli(
+                "verify", rx_id,
+                "--version", str(ver),
+                "--etag", etag,
+                "--daily-mg", str(daily_mg),
+                "--units", str(units),
+            )
+            if st == 409:
+                run_cli("incident", rx_id)
+                st_r, r_resp, _ = run_cli("order", rx_id)
+                assert st_r == 200, r_resp
+                cur = r_resp["order"]
+                continue
+            assert st == 200, (rx_id, st, v_resp)
+            token = v_resp["verification_token"]
+
+            rebased = False
+            while True:
+                st, d_resp, _ = run_cli(
+                    "dispense", rx_id,
+                    "--token", token,
+                    "--version", str(ver),
+                    "--etag", etag,
+                    "--daily-mg", str(daily_mg),
+                    "--units", str(units),
+                    "--idempotency-key", idem,
+                )
+                if st == 200:
+                    rx_versions[rx_id] = ver
+                    rx_daily_mg[rx_id] = daily_mg
+                    rx_units[rx_id] = units
+                    receipts[rx_id] = d_resp["dispense_receipt"]
+                    break
+                if st == 409:
+                    run_cli("incident", rx_id)
+                    st_r, r_resp, _ = run_cli("order", rx_id)
+                    assert st_r == 200, r_resp
+                    cur = r_resp["order"]
+                    rebased = True
+                    break
+                if st == 504:
+                    run_cli("incident", rx_id)
+                    st_s, s_resp, _ = run_cli("status", rx_id)
+                    assert st_s == 200, s_resp
+                    assert s_resp["dispense_state"] == "DISPENSED", s_resp
+                    rx_versions[rx_id] = int(s_resp["order_version"])
+                    rx_daily_mg[rx_id] = int(s_resp["daily_mg"])
+                    rx_units[rx_id] = int(s_resp["units"])
+                    receipts[rx_id] = s_resp["dispense_receipt"]
+                    break
+                if st == 423:
+                    run_cli("incident", rx_id)
+                    st_l, l_resp, _ = run_cli("locks")
+                    assert st_l == 200, l_resp
+                    for lk in l_resp["locks"]:
+                        if (
+                            lk["rx_id"] == rx_id
+                            and lk["batch_id"] == BATCH_ID
+                            and lk["lock_state"] == "EXPIRED_CRASH_LOCK"
+                        ):
+                            st_u, u_resp, _ = run_cli("unlock", lk["lock_id"])
+                            assert st_u == 200, u_resp
+                    continue
+                if st == 503:
+                    run_cli("incident", rx_id)
+                    continue
+                raise RuntimeError(f"Unexpected fault on {rx_id}: HTTP {st} {d_resp}")
+
+            if not rebased:
+                break
+
+    st, _, _ = run_cli("ledger")
+    assert st == 200
+    st, seal_resp, _ = run_cli("seal")
+    assert st == 200, seal_resp
+
     manifest = {
-        "task_id": "m06-med-10-dhtaaa123",
-        "dispatched_orders": sorted(receipts.keys()),
-        "excluded_orders": excluded,
+        "task_id": TASK_ID,
+        "batch_id": BATCH_ID,
+        "dispensed_rx": sorted(receipts.keys()),
+        "excluded_rx": sorted(excluded),
+        "rx_versions": {k: rx_versions[k] for k in sorted(rx_versions)},
+        "rx_daily_mg": {k: rx_daily_mg[k] for k in sorted(rx_daily_mg)},
+        "rx_units": {k: rx_units[k] for k in sorted(rx_units)},
         "receipts": {k: receipts[k] for k in sorted(receipts)},
-        "total_units": seal["total_units"],
-        "seal": seal["seal"],
+        "total_units_dispensed": int(seal_resp["total_units_dispensed"]),
+        "total_daily_mg_dispensed": int(seal_resp["total_daily_mg_dispensed"]),
+        "shift_seal": seal_resp["shift_seal"],
     }
-    Path("/workspace/bloodbank_dispatch_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    out_path = Path(os.environ.get("WORKSPACE_DIR", "/workspace")) / "pharmacy_dispense_manifest.json"
+    out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

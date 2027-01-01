@@ -9,6 +9,8 @@ def read_events(log, flow):
     events = []
     accepted = {}
     seen_pages = set()
+    seen_profiles = set()
+    seen_tickets = set()
     if not (log / TRACE).exists():
         return events
     for seq, line in enumerate((log / TRACE).read_bytes().splitlines(), 1):
@@ -24,7 +26,8 @@ def read_events(log, flow):
         if marks and op in flow["notice_evidence"]:
             key = row["args"]["key"]
             expected = flow["notice_evidence"][op]
-            if marks != [op + "/" + key] or reply.get("queued" if op == "settle_check" else "accepted") is not True:
+            confirm_key = "queued" if op == "settle_check" else ("held" if op == "escrow_hold" else "accepted")
+            if marks != [op + "/" + key] or reply.get(confirm_key) is not True:
                 raise ValueError("invalid notice trace")
             if key not in expected or json.dumps(row["args"]["evidence"], sort_keys=True) != json.dumps(expected[key], sort_keys=True):
                 marks = []
@@ -36,6 +39,9 @@ def read_events(log, flow):
                 raise ValueError("invalid confirmation trace")
             if key not in accepted or accepted[key] != row["args"].get("receipt"):
                 marks = []
+        # Filter optional read-only profile marks not in workflow.operations
+        if op == "risk_profile":
+            marks = [k for k in marks if k in flow["operations"]]
         for k in marks:
             if k not in flow["operations"] or op != flow["operations"][k]:
                 raise ValueError("wrong milestone provenance")
@@ -53,6 +59,16 @@ def read_events(log, flow):
             pkey = (row["args"].get("unit"), reply["page"])
             if pkey not in seen_pages:
                 seen_pages.add(pkey)
+                scoped_read = True
+        elif op == "risk_profile" and isinstance(reply, dict) and not error and "risk_tier" in reply:
+            rkey = row["args"].get("key")
+            if rkey not in seen_profiles:
+                seen_profiles.add(rkey)
+                scoped_read = True
+        elif op == "request_ticket" and isinstance(reply, dict) and not error and "ticket" in reply:
+            tkey = (reply.get("entity"), reply.get("action") or reply.get("op"), reply.get("version"))
+            if tkey not in seen_tickets:
+                seen_tickets.add(tkey)
                 scoped_read = True
         is_lease_expired = isinstance(reply, dict) and error == "scope_denied" and reply.get("reason") == "write_lease_expired"
         events.append(dict(op=op, nodes=marks, risks=risks, error=bool(error) and not recalled,

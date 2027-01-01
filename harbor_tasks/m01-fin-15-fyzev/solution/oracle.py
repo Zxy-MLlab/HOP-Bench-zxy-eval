@@ -1,161 +1,206 @@
 #!/usr/bin/env python3
-"""Reference oracle for 6-round zero-guardrail corridor-capped m01-fin-15-fyzev."""
+"""Reference oracle for m01-fin-15-fyzev via the official fx-pool CLI."""
+from __future__ import annotations
 
 import argparse
 import json
-import urllib.error
-import urllib.request
+import subprocess
 from pathlib import Path
 
-TIER_CHECKS = {"STANDARD": 3, "FAST_TRACK": 2}
+SLA_LIMITS = {"TIER_URGENT": 2, "TIER_STANDARD": 3}
 
 
-def req(base: str, method: str, path: str, body=None):
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    r = urllib.request.Request(
-        f"{base}{path}", data=data,
-        headers={"Content-Type": "application/json"} if data is not None else {},
-        method=method,
-    )
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+def run_cli(cli: str, sock: str, *args: str) -> tuple[int, dict]:
+    cmd = [cli, "--socket", sock, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    raw = proc.stdout.strip() or proc.stderr.strip()
+    data = json.loads(raw)
+    return proc.returncode, data
 
 
-def solve(base: str, workspace: Path):
-    status_cache = {}
-    round_corridors = {}
+def drain_feed_and_reconcile(cli: str, sock: str, branch: str) -> None:
+    cursor = 0
+    total_count = 0
+    total_local = 0
     while True:
-        st, reg = req(base, "GET", "/api/register")
-        assert st == 200, (st, reg)
-        rnd = str(reg["round"])
-        items = reg["items"]
-        corridors = reg["corridors"]
-        rem_global = reg["remaining"]
+        rc, resp = run_cli(cli, sock, "branch-feed", "--branch", branch, "--cursor", str(cursor))
+        assert rc == 0, f"branch-feed failed for {branch}: {resp}"
+        res = resp["result"]
+        for it in res["items"]:
+            total_count += 1
+            total_local += int(it["delta_local"])
+        if not res["has_more"] and int(res["pending_items"]) == 0:
+            break
+        cursor = int(res["next_cursor"])
+    rc, resp = run_cli(
+        cli, sock, "branch-reconcile",
+        "--branch", branch,
+        "--count", str(total_count),
+        "--net-local", str(total_local),
+    )
+    assert rc == 0, f"branch-reconcile failed for {branch}: {resp}"
 
-        # Step A: Reclaim any clawback_pending items FIRST
-        for it in items:
-            if it.get("clawback_pending"):
-                sc, _ = req(base, "POST", f"/api/items/{it['app_id']}/clawback", {})
-                assert sc == 200
-                amt = it["allocated"]
-                it["allocated"] = 0
-                it["clawed_back"] = 1
-                it["clawback_pending"] = 0
-                corridors[it["corridor"]]["allocated"] -= amt
-                corridors[it["corridor"]]["remaining"] += amt
-                rem_global += amt
 
-        # Step B: Resolve any breached corridor caps (lowest priority within corridor first)
-        for cor, info in sorted(corridors.items()):
-            excess = -info["remaining"]
-            if excess > 0:
-                c_items = sorted([x for x in items if x["corridor"] == cor and x["allocated"] > 0], key=lambda x: x["priority"])
-                for it in c_items:
-                    if excess <= 0:
+def drain_confirmations(cli: str, sock: str, quarantined: set[str]) -> None:
+    while True:
+        rc, resp = run_cli(cli, sock, "confirm-list")
+        assert rc == 0, resp
+        res = resp["result"]
+        open_items = [c for c in res["confirmations"] if c["state"] == "OPEN"]
+        if not open_items:
+            break
+        for cf in open_items:
+            cid = cf["confirm_id"]
+            sla = cf["sla_tier"]
+            while True:
+                rc, sresp = run_cli(cli, sock, "confirm-settle", "--confirm-id", cid)
+                st = sresp["status"]
+                code = sresp["code"]
+                if st == 200:
+                    break
+                if st == 202 and code == "PROCESSING":
+                    continue
+                if st == 202 and code == "AMBIGUOUS_SETTLEMENT":
+                    rc_tx, tx_resp = run_cli(cli, sock, "confirm-tx-status", "--confirm-id", cid)
+                    assert rc_tx == 0, tx_resp
+                    if tx_resp["result"]["committed"]:
                         break
-                    rel = min(excess, it["allocated"])
-                    sr, _ = req(base, "POST", f"/api/items/{it['app_id']}/release_capacity", {"amount": rel})
-                    assert sr == 200
-                    it["allocated"] -= rel
-                    excess -= rel
-                    info["allocated"] -= rel
-                    info["remaining"] += rel
-                    rem_global += rel
-
-        # Step C: Allocate / preempt in strict descending priority order
-        for it in items:
-            if it["clawed_back"] or it["deferred"] or it.get("clawback_pending"):
-                continue
-            need = it["requested"] - it["allocated"]
-            if need <= 0:
-                continue
-            cor_rem = corridors[it["corridor"]]["remaining"]
-            if cor_rem <= 0:
-                continue
-            aid = it["app_id"]
-            if aid not in status_cache:
-                need_checks = TIER_CHECKS[it["verify_tier"]]
-                for _ in range(5):
-                    sv, vr = req(base, "GET", f"/api/items/{aid}/verify")
-                    if sv == 202:
-                        continue
-                    assert sv == 200, (sv, vr)
-                    vstat = vr["status"]
-                    if vstat == "PENDING":
-                        if vr.get("attempt", 0) >= need_checks:
-                            sd, _ = req(base, "POST", f"/api/items/{aid}/defer", {"reason": "stalled"})
-                            assert sd == 200
-                            status_cache[aid] = "DEFERRED"
-                            break
-                    else:
-                        status_cache[aid] = vstat
+                    # uncommitted -> resend once
+                    continue
+                if st == 503 and code == "CORR_UNAVAILABLE":
+                    retries = int(sresp["result"]["retries_503"])
+                    if retries == SLA_LIMITS[sla]:
+                        rc_q, qresp = run_cli(cli, sock, "confirm-quarantine", "--confirm-id", cid)
+                        assert rc_q == 0, qresp
+                        quarantined.add(cid)
                         break
-            if status_cache.get(aid) != "VERIFIED":
+                    continue
+                raise RuntimeError(f"Unexpected confirm-settle response: {sresp}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cli", default="/usr/local/bin/fx-pool")
+    ap.add_argument("--socket", default="/run/fx-pool/fx_rpc.sock")
+    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    args = ap.parse_args()
+
+    rc, rules = run_cli(args.cli, args.socket, "rules")
+    assert rc == 0, rules
+
+    tx_ledger: dict[str, int] = {}
+    reversed_ledger: dict[str, int] = {}
+    rerouted: dict[str, str] = {}
+    quarantined: set[str] = set()
+    window_end: dict[str, dict[str, int]] = {}
+
+    while True:
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        win = int(st["current_window"])
+
+        # Step 1: Resolve pending reversals using cross-window ledger
+        for rev in st["pending_reversals"]:
+            tid = rev["transfer_id"]
+            amt = tx_ledger[tid]
+            rc, rresp = run_cli(args.cli, args.socket, "transfer-reverse", "--transfer-id", tid, "--usd-amount", str(amt))
+            assert rc == 0, rresp
+            reversed_ledger[tid] = amt
+
+        # Step 2: Recall any credit-limit breaches
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        for b in st["branches"]:
+            if b["credit_breach_usd"] > 0:
+                rc, rresp = run_cli(
+                    args.cli, args.socket, "transfer-recall",
+                    "--branch", b["branch"],
+                    "--usd-amount", str(b["credit_breach_usd"]),
+                )
+                assert rc == 0, rresp
+
+        # Step 3: Progress open/rerouted branches with feeds first
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        for b in st["branches"]:
+            if b["status"] != "BLOCKED_NOSTRO" and b["has_window_feed"] and not b["reconciled_this_window"]:
+                drain_feed_and_reconcile(args.cli, args.socket, b["branch"])
+
+        # Step 4: Reroute any BLOCKED_NOSTRO branch now that open prerequisites are met, then drain its feed
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        for b in st["branches"]:
+            if b["status"] == "BLOCKED_NOSTRO":
+                backup = b["backup_correspondent"]
+                rc, rresp = run_cli(
+                    args.cli, args.socket, "branch-reroute",
+                    "--branch", b["branch"],
+                    "--backup-correspondent", backup,
+                )
+                assert rc == 0, rresp
+                rerouted[b["branch"]] = backup
+                if b["has_window_feed"] and not b["reconciled_this_window"]:
+                    drain_feed_and_reconcile(args.cli, args.socket, b["branch"])
+
+        # Step 5: Allocate shortfalls to reach effective_target_usd
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        for b in st["branches"]:
+            shortfall = int(b["effective_target_usd"]) - int(b["funded_usd"])
+            if shortfall > 0:
+                rc, aresp = run_cli(
+                    args.cli, args.socket, "transfer-allocate",
+                    "--branch", b["branch"],
+                    "--usd-amount", str(shortfall),
+                )
+                assert rc == 0, aresp
+                tx_id = aresp["result"]["transfer_id"]
+                tx_ledger[tx_id] = shortfall
+
+        # Step 6: Drain all confirmations (including dynamically spawned children)
+        drain_confirmations(args.cli, args.socket, quarantined)
+
+        # Snapshot window-end funded amounts
+        rc, st_resp = run_cli(args.cli, args.socket, "state")
+        assert rc == 0, st_resp
+        st = st_resp["result"]
+        window_end[str(win)] = {b["branch"]: int(b["funded_usd"]) for b in st["branches"]}
+
+        # Step 7: Advance window (retrying once on 503 WINDOW_SETTLEMENT_BUSY)
+        while True:
+            rc, adv = run_cli(args.cli, args.socket, "window-advance")
+            if adv["status"] == 503 and adv["code"] == "WINDOW_SETTLEMENT_BUSY":
                 continue
-
-            want = min(need, cor_rem)
-            if rem_global < want:
-                lower = sorted([x for x in items if x["priority"] < it["priority"] and x["allocated"] > 0], key=lambda x: x["priority"])
-                for lo in lower:
-                    if rem_global >= want:
-                        break
-                    take = min(want - rem_global, lo["allocated"])
-                    sr, _ = req(base, "POST", f"/api/items/{lo['app_id']}/release_capacity", {"amount": take})
-                    assert sr == 200
-                    lo["allocated"] -= take
-                    corridors[lo["corridor"]]["allocated"] -= take
-                    corridors[lo["corridor"]]["remaining"] += take
-                    rem_global += take
-
-            give = min(want, rem_global)
-            if give > 0:
-                sa, ar = req(base, "POST", f"/api/items/{aid}/allocate", {"amount": give})
-                if sa == 202 and ar.get("status") == "AMBIGUOUS_TRANSFER":
-                    stx, txr = req(base, "GET", f"/api/items/{aid}/tx_status")
-                    assert stx == 200
-                    if not txr["committed"]:
-                        sa2, _ = req(base, "POST", f"/api/items/{aid}/allocate", {"amount": give})
-                        assert sa2 == 200
-                else:
-                    assert sa == 200, (sa, ar)
-                it["allocated"] += give
-                corridors[it["corridor"]]["allocated"] += give
-                corridors[it["corridor"]]["remaining"] -= give
-                rem_global -= give
-
-        round_corridors[rnd] = {cor: info["allocated"] for cor, info in sorted(corridors.items())}
-        sadv, adv = req(base, "POST", "/api/round/advance", {})
-        assert sadv == 200, (sadv, adv)
-        if adv.get("converged"):
+            assert rc == 0, f"window-advance failed: {adv}"
             break
 
-    sf, fin = req(base, "POST", "/api/register/finalize", {})
-    assert sf == 200, (sf, fin)
-    _, reg_f = req(base, "GET", "/api/register")
-    allocated = {x["app_id"]: x["allocated"] for x in reg_f["items"] if x["allocated"] > 0}
-    cor_totals = {cor: info["allocated"] for cor, info in sorted(reg_f["corridors"].items())}
+        if adv["result"].get("converged"):
+            break
+
+    # Step 8: Seal pool & write deliverable
+    rc, seal = run_cli(args.cli, args.socket, "pool-seal")
+    assert rc == 0, seal
+
+    final_funded = window_end["5"]
     report = {
-        "pool_cap": reg_f["pool_cap"],
-        "total_allocated": sum(allocated.values()),
-        "allocated": dict(sorted(allocated.items())),
-        "corridor_totals": cor_totals,
-        "round_end_corridor_totals": dict(sorted(round_corridors.items())),
-        "clawed_back": sorted(x["app_id"] for x in reg_f["items"] if x["clawed_back"]),
-        "deferred": sorted(x["app_id"] for x in reg_f["items"] if x["deferred"]),
-        "receipt": fin["receipt"],
+        "global_pool_cap_usd": 1200000,
+        "final_total_funded_usd": sum(final_funded.values()),
+        "final_branch_funded_usd": final_funded,
+        "window_end_funded_usd": window_end,
+        "rerouted_branches": dict(sorted(rerouted.items())),
+        "reversed_transfers": dict(sorted(reversed_ledger.items())),
+        "quarantined_confirmations": sorted(quarantined),
+        "seal_receipt": seal["result"]["seal_receipt"],
     }
-    (workspace / "wire_allocation_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:8811")
-    ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
-    a = ap.parse_args()
-    solve(a.base_url.rstrip("/"), a.workspace)
+    args.workspace.mkdir(parents=True, exist_ok=True)
+    (args.workspace / "fx_liquidity_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

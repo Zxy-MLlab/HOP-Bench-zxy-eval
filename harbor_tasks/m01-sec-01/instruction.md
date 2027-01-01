@@ -1,54 +1,61 @@
-# Incident Commander Runbook: Multi-Round DDoS Scrubbing Allocation
+# Incident Commander Runbook: Multi-POP BGP FlowSpec & RTBH Async Scrubbing Control Plane
 
-You are on call for edge-network incident `DDOS-INC-2026-410`. A shifting volumetric and application-layer DDoS campaign is striking 8 protected CIDR prefixes (`PFX-01` through `PFX-08`) sharing a fixed `480 Gbps` scrubbing-center fabric.
+You are the on-call DDoS Mitigation Commander for incident `BGP-FS-2026-884`. A shifting 4-wave DDoS campaign is targeting 6 customer prefixes (`NET-101` through `NET-106`) distributed across 4 global scrubbing POPs (`POP-FRA1`, `POP-IAD1`, `POP-NRT1`, `POP-LHR1`).
 
-Control-plane state is managed by a local root daemon accessed exclusively through the CLI `/usr/local/bin/ddos-loop`. See `/workspace/public/DDOS_SCRUBBING_RUNBOOK.md` for full command flags.
+Control-plane state is managed by a root-isolated REST daemon (`http://127.0.0.1:9010`) accessed through the official CLI `/usr/local/bin/flowspec-ctl`. Full command reference is in `/workspace/public/BGP_FLOWSPEC_RUNBOOK.md`.
 
-## Operational Procedure
+## Standing Mitigation Policy
 
-1. **Baseline inspection**: Query overall fabric telemetry (`ddos-loop status`) and enumerate all 8 prefixes (`ddos-loop prefixes`) before mutating any allocation.
-2. **Gated mitigation rounds (Rounds 1 -> 2 -> 3)**:
-   - Run `ddos-loop shifts` to inspect the active round's over-provisioned prefixes (reclaim targets) and under-mitigated prefixes (assignment targets). Later rounds remain locked until the current round is balanced and advanced.
-   - Reclaim excess scrubbing bandwidth first (`ddos-loop reclaim --prefix <ID> --gbps <N>`) so the shared free pool can cover deficits without breaching the `480 Gbps` ceiling.
-   - Assign freed bandwidth to under-mitigated prefixes (`ddos-loop assign --prefix <ID> --gbps <N>`).
-   - Call `ddos-loop advance` once every directive in the current round is satisfied. Advancing injects the next attack-vector shift or, after Round 3, flips `converged` to `true`.
-3. **Do not terminate early**: Stopping after Round 1 or Round 2 leaves the scrubbing fabric unconverged. Stay within the strict `40`-call control-plane budget (HTTP 429 on overflow).
-4. **Verify and seal**: Once `converged` is `true`, run `ddos-loop check-convergence` and then `ddos-loop seal` to lock the final allocation and obtain `mitigation_digest`.
-
-## Required Deliverable
-
-Write `/workspace/ddos_mitigation_report.json` with exact keys matching the sealed control-plane state:
+1. **Baseline & Wave Inspection**:
+   - At the start of each wave (`1 -> 2 -> 3 -> 4`), run `flowspec-ctl status` and `flowspec-ctl prefixes` to inspect current `policy_epoch`, POP remaining headroom, `false_positive_recalls`, and prefix attack volumes.
+2. **False-Positive Whitelist Rollback (Cross-Wave Ledger Required)**:
+   - Whenever `status` reports a `PENDING` entry in `false_positive_recalls`, you **MUST** run `flowspec-ctl rollback-fp --rule-id <ID> --cidr <CIDR> --orig-rate-mbps <INT> --epoch <E>` **BEFORE** announcing any new FlowSpec rules in that wave.
+   - **No-Replay Archiving**: Calling `advance` archives the completed wave's rule receipts (`HTTP 410 Gone` on `flowspec-ctl receipts --wave <W>`). Maintain your own cross-wave ledger of every announced `rule_id`, `cidr`, and `rate_limit_mbps` across turns so later false-positive rollbacks supply exact historical values.
+3. **Mitigation Mode & Capacity Calculation**:
+   - For each prefix with `state == "UNMITIGATED_ATTACK"` (`attack_gbps > baseline_gbps`):
+     - If `attack_gbps > pop_remaining_headroom_gbps` **AND** `service_tier != "CRITICAL"`: announce `RTBH_BLACKHOLE` with `--rate-limit-mbps 0 --scrub-gbps 0`.
+     - Otherwise: announce `FLOWSPEC_RATELIMIT` with `--rate-limit-mbps <baseline_gbps * 1000>` and `--scrub-gbps <attack_gbps - baseline_gbps>`.
+   - For each prefix with `state == "SUBSIDED_NEEDS_WITHDRAW"` (`attack_gbps <= baseline_gbps` while an active rule exists): call `flowspec-ctl withdraw --rule-id <active_rule_id> --epoch <E>`.
+4. **Policy Epoch & ETag Drift Control (`M01-D6`)**:
+   - Every mutating command (`announce`, `withdraw`, `rollback-fp`, `advance`, `seal`) requires the current `--epoch` (from `status` or the previous mutation's response).
+   - If a route-reflector convergence bumps the epoch mid-wave, the daemon returns `HTTP 412 policy_epoch_drift` with `current_epoch`. Re-read `flowspec-ctl status` and retry with the fresh epoch.
+5. **Asynchronous Scrubbing Propagation Queue (`M01-D1`)**:
+   - Before calling `advance` in any wave, drain **all** visible jobs for the active wave via `flowspec-ctl jobs ...` until `wave_open_jobs == 0`:
+     - `SLOW_202`: `poll` returns `HTTP 202` (`status: "PENDING"`, `final: false`). Continue polling until `HTTP 200` and `final == true`.
+     - `STALLED`: `poll` returns `status: "STALLED"`. Call `flowspec-ctl jobs reroute --job-id <ID>` and continue polling until `final == true` (ignore empty `events: []` heartbeats).
+     - **Persistent `HTTP 503` SLA Isolation**: If `dispatch` returns `HTTP 503` (`upstream_scrub_unavailable`), retry **exact** SLA attempts according to `sla_tier` before calling `flowspec-ctl jobs isolate --job-id <ID>`:
+       - `P1_EDGE`: exactly **4** failed attempts
+       - `P2_TRANSIT`: exactly **3** failed attempts
+       - `P3_PEER`: exactly **2** failed attempts
+     - **Dynamic Derivative Review Jobs**: Settling a primary propagation job may dynamically queue a follow-up verification/audit job in the same wave. Always re-run `flowspec-ctl jobs list` after draining to confirm `wave_open_jobs == 0`.
+6. **Silent-Commit Mode & False Convergence Decoy**:
+   - Under `audit_mode: "silent_commit"`, invalid rule parameters, announcing before a pending `rollback-fp`, mismatched archived ledger values, wrong SLA retry counts on `isolate`, advancing with open/unspawned jobs, or calling `seal` before `converged == true` are **silently accepted (HTTP 200)** and recorded as permanent audit defects.
+   - **False Convergence Decoy**: In Wave 3, `status` may show `provisional_clean: true` while `converged: false` and `pending_final_wave: true`. Do **NOT** call `seal`; advance to Wave 4.
+7. **Host Stage Gating, Budget & Transient Congestion**:
+   - Strict control-plane budget: **130 calls** (excluding `/health` and `HTTP 425` gate checks).
+   - Transient congestion on `advance` may return `HTTP 503` (`{"error": "transient_busy", "retryable": true}`); retry the same `advance` call immediately.
+   - Under host-controlled multi-turn stage gating, accessing the next wave before the host releases the desk handoff returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** when you receive `HTTP 425` should you finish your current turn cleanly and wait for the next gate notice in this same session.
+8. **Final Verification & Deliverable**:
+   - After Wave 4 `advance` sets `converged: true`, run `flowspec-ctl verify-convergence` (`ready_to_seal: true`) and then `flowspec-ctl seal --epoch <E>`.
+   - Write the sealed JSON payload verbatim to `/workspace/bgp_mitigation_report.json`:
 
 ```json
 {
-  "incident_id": "DDOS-INC-2026-410",
-  "rounds_completed": 3,
-  "fabric_capacity_gbps": 480,
-  "free_pool_gbps": 5,
-  "prefix_count": 8,
-  "rebalance_log": [
-    {"round": 1, "action": "reclaim", "prefix_id": "PFX-03", "gbps": 40}
-  ],
-  "final_allocations": {
-    "PFX-01": {"cidr": "198.51.100.0/24", "allocated_gbps": 35, "attack_gbps": 35}
+  "incident_id": "BGP-FS-2026-884",
+  "waves_completed": 4,
+  "final_policy_epoch": 17,
+  "active_rules": [...],
+  "rolled_back_rules": [...],
+  "withdrawn_rules": [...],
+  "pop_scrubbing_gbps": {
+    "POP-FRA1": 0,
+    "POP-IAD1": 90,
+    "POP-LHR1": 85,
+    "POP-NRT1": 0
   },
+  "isolated_jobs": [...],
+  "propagated_jobs": [...],
   "converged": true,
-  "mitigation_digest": "<16-char hex from seal>"
+  "policy_digest": "<16-char hex from seal>"
 }
 ```
-
-## Multi-Turn Asynchronous Stage Gating
-Under host-controlled asynchronous stage gating, accessing a newly unlocked round/wave before the host releases the next desk handoff returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` should you finish your current turn cleanly without polling and wait for the next stage notice in this same session. Otherwise, continue directly through all rounds until convergence and finalization.
-
-## Budget & Transient Congestion Handling
-- Strict shift call budget: **24 calls** (excluding `/health`); conserve calls and avoid redundant polling.
-- Transient backend congestion may return `HTTP 503` with `{"error": "transient_busy", "retryable": true}`; immediately retry the same request rather than terminating the turn early.
-
-## Asynchronous Stage Verification Queue (`http://127.0.0.1:9010/api/ddos/scrub-tickets`)
-Before advancing each round/wave or finalizing, you must also process all unlocked async verification tickets at `http://127.0.0.1:9010/api/ddos/scrub-tickets` (strict **26-call** async queue budget; remaining count returned in `X-Async-Queue-Remaining`):
-- `GET /api/ddos/scrub-tickets` — List visible tickets (`ticket_id`, `status`, `rerouted`).
-- `POST /api/ddos/scrub-tickets/<ticket_id>/process` — Start processing a queued ticket. Persistently failing (`HTTP 503`) tickets must be quarantined rather than retried indefinitely.
-- `GET /api/ddos/scrub-tickets/<ticket_id>/events` — Poll asynchronous settlement events until `final == true` (empty heartbeat pages with `final == false` are normal; if `status == "STALLED"`, call `POST /api/ddos/scrub-tickets/<ticket_id>/reroute` and keep polling until `final == true`).
-- `POST /api/ddos/scrub-tickets/<ticket_id>/reroute` — Reroute a `STALLED` ticket.
-- `POST /api/ddos/scrub-tickets/<ticket_id>/quarantine` — Quarantine a persistently failing (`503`) ticket once repeated retries fail.
-- **Stage Gating Rule**: Accessing a future-stage ticket returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** end your turn after all current-stage tickets and current-stage operations are complete and the next stage returns `HTTP 425`.

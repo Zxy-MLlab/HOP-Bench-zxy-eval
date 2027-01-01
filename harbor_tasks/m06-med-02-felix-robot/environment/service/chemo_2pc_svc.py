@@ -70,17 +70,33 @@ def route_request(
             return (200, repo.catalog_payload(), "")
         case ("GET", ("api", "chemo", "hood")):
             return (200, repo.hood_payload(), "")
+        case ("GET", ("api", "chemo", "worker-health")):
+            return repo.worker_health_payload()
+        case ("GET", ("api", "chemo", "incident", order_id)):
+            return repo.incident_payload(order_id)
         case ("GET", ("api", "chemo", "dispensed")):
             return (200, repo.dispensed_payload(), "")
         case ("POST", ("api", "chemo", "lock")):
             oid = str((body or {}).get("order_id", ""))
             return repo.try_lock_vial(oid)
+        case ("POST", ("api", "chemo", "rollback-draft")):
+            oid = str((body or {}).get("order_id", ""))
+            return repo.rollback_draft(oid)
+        case ("POST", ("api", "chemo", "release-chamber")):
+            oid = str((body or {}).get("order_id", ""))
+            return repo.release_chamber(oid)
         case ("POST", ("api", "chemo", "dispense")):
             oid = str((body or {}).get("order_id", ""))
             etag = (body or {}).get("etag")
             if etag is None and (body or {}).get("version") is not None:
                 etag = str((body or {}).get("version"))
-            return repo.try_dispense_bag(oid, str(etag) if etag is not None else None)
+            raw_dose = (body or {}).get("dose_mg")
+            dose_mg = int(raw_dose) if raw_dose is not None else None
+            return repo.try_dispense_bag(
+                oid,
+                str(etag) if etag is not None else None,
+                dose_mg,
+            )
         case ("POST", ("api", "chemo", "sign-shift")):
             return repo.sign_off_shift()
         case _:

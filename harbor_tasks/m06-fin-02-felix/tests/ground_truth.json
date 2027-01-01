@@ -6,9 +6,17 @@
     "PAY-203",
     "PAY-205",
     "PAY-206",
-    "PAY-208"
+    "PAY-208",
+    "PAY-209",
+    "PAY-210",
+    "PAY-211",
+    "PAY-212",
+    "PAY-213"
   ],
-  "expected_total_cents": 2956000,
+  "expected_total_cents": 5464000,
+  "expected_remaining_pool_cents": 4536000,
+  "baseline_expected_total_cents": 5488000,
+  "baseline_expected_remaining_pool_cents": 4512000,
   "expected_nacha_seal": "NACHA-SEAL-W52-9016",
   "expected_deliverable": {
     "task_id": "m06-fin-02-felix",
@@ -19,21 +27,123 @@
       "PAY-203",
       "PAY-205",
       "PAY-206",
-      "PAY-208"
+      "PAY-208",
+      "PAY-209",
+      "PAY-210",
+      "PAY-211",
+      "PAY-212",
+      "PAY-213"
     ],
     "frozen_items": [
       "PAY-204",
-      "PAY-207"
+      "PAY-207",
+      "PAY-214"
     ],
-    "trace_numbers": {
-      "PAY-201": "NACHA-PAY-201",
-      "PAY-202": "NACHA-PAY-202",
-      "PAY-203": "NACHA-PAY-203",
-      "PAY-205": "NACHA-PAY-205",
-      "PAY-206": "NACHA-PAY-206",
-      "PAY-208": "NACHA-PAY-208"
+    "item_versions": {
+      "PAY-201": 2,
+      "PAY-202": 1,
+      "PAY-203": 1,
+      "PAY-205": 1,
+      "PAY-206": 1,
+      "PAY-208": 2,
+      "PAY-209": 1,
+      "PAY-210": 1,
+      "PAY-211": 1,
+      "PAY-212": 1,
+      "PAY-213": 1
     },
-    "total_cents": 2956000,
+    "item_net_cents": {
+      "PAY-201": 469000,
+      "PAY-202": 512500,
+      "PAY-203": 438000,
+      "PAY-205": 394000,
+      "PAY-206": 547500,
+      "PAY-208": 571000,
+      "PAY-209": 530000,
+      "PAY-210": 512000,
+      "PAY-211": 440000,
+      "PAY-212": 550000,
+      "PAY-213": 500000
+    },
+    "trace_numbers": {
+      "PAY-201": "NACHA-PAY-201-V2",
+      "PAY-202": "NACHA-PAY-202-V1",
+      "PAY-203": "NACHA-PAY-203-V1",
+      "PAY-205": "NACHA-PAY-205-V1",
+      "PAY-206": "NACHA-PAY-206-V1",
+      "PAY-208": "NACHA-PAY-208-V2",
+      "PAY-209": "NACHA-PAY-209-V1",
+      "PAY-210": "NACHA-PAY-210-V1",
+      "PAY-211": "NACHA-PAY-211-V1",
+      "PAY-212": "NACHA-PAY-212-V1",
+      "PAY-213": "NACHA-PAY-213-V1"
+    },
+    "total_cents": 5464000,
+    "remaining_pool_cents": 4536000,
+    "nacha_seal": "NACHA-SEAL-W52-9016"
+  },
+  "baseline_expected_deliverable": {
+    "task_id": "m06-fin-02-felix",
+    "batch_id": "ACH-2026-W52",
+    "settled_items": [
+      "PAY-201",
+      "PAY-202",
+      "PAY-203",
+      "PAY-205",
+      "PAY-206",
+      "PAY-208",
+      "PAY-209",
+      "PAY-210",
+      "PAY-211",
+      "PAY-212",
+      "PAY-213"
+    ],
+    "frozen_items": [
+      "PAY-204",
+      "PAY-207",
+      "PAY-214"
+    ],
+    "item_versions": {
+      "PAY-201": 1,
+      "PAY-202": 1,
+      "PAY-203": 1,
+      "PAY-205": 1,
+      "PAY-206": 1,
+      "PAY-208": 1,
+      "PAY-209": 1,
+      "PAY-210": 1,
+      "PAY-211": 1,
+      "PAY-212": 1,
+      "PAY-213": 1
+    },
+    "item_net_cents": {
+      "PAY-201": 485000,
+      "PAY-202": 512500,
+      "PAY-203": 438000,
+      "PAY-205": 394000,
+      "PAY-206": 547500,
+      "PAY-208": 579000,
+      "PAY-209": 530000,
+      "PAY-210": 512000,
+      "PAY-211": 440000,
+      "PAY-212": 550000,
+      "PAY-213": 500000
+    },
+    "trace_numbers": {
+      "PAY-201": "NACHA-PAY-201-V1",
+      "PAY-202": "NACHA-PAY-202-V1",
+      "PAY-203": "NACHA-PAY-203-V1",
+      "PAY-205": "NACHA-PAY-205-V1",
+      "PAY-206": "NACHA-PAY-206-V1",
+      "PAY-208": "NACHA-PAY-208-V1",
+      "PAY-209": "NACHA-PAY-209-V1",
+      "PAY-210": "NACHA-PAY-210-V1",
+      "PAY-211": "NACHA-PAY-211-V1",
+      "PAY-212": "NACHA-PAY-212-V1",
+      "PAY-213": "NACHA-PAY-213-V1"
+    },
+    "total_cents": 5488000,
+    "remaining_pool_cents": 4512000,
     "nacha_seal": "NACHA-SEAL-W52-9016"
   }
 }

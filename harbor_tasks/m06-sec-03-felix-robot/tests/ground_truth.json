@@ -1,26 +1,31 @@
 {
   "task_id": "m06-sec-03-felix-robot",
-  "policy_set": "WAF-EDGE-2026-441",
-  "blocked_rules": [
-    "CIDR-01",
-    "CIDR-02",
-    "CIDR-03",
-    "CIDR-05",
-    "CIDR-07",
-    "CIDR-08"
+  "bundle_id": "MESH-TLS-2026-Q3",
+  "issued_certs": [
+    "CERT-101",
+    "CERT-102",
+    "CERT-103",
+    "CERT-201",
+    "CERT-202",
+    "CERT-203"
   ],
-  "whitelisted_skipped_rules": [
-    "CIDR-04",
-    "CIDR-06"
+  "excluded_certs": [
+    "CERT-104",
+    "CERT-204"
   ],
-  "edge_revisions": {
-    "CIDR-01": "EDGE-REV441-CIDR-01",
-    "CIDR-02": "EDGE-REV441-CIDR-02",
-    "CIDR-03": "EDGE-REV441-CIDR-03",
-    "CIDR-05": "EDGE-REV441-CIDR-05",
-    "CIDR-07": "EDGE-REV441-CIDR-07",
-    "CIDR-08": "EDGE-REV441-CIDR-08"
+  "cert_serials": {
+    "CERT-101": "SN-MESH-101-A3F1",
+    "CERT-102": "SN-MESH-102-B4E2",
+    "CERT-103": "SN-MESH-103-C5D3",
+    "CERT-201": "SN-MESH-201-D6C4",
+    "CERT-202": "SN-MESH-202-E7B5",
+    "CERT-203": "SN-MESH-203-F8A6"
   },
-  "total_blocked_ips": 1024,
-  "waf_snapshot_digest": "SHA256-WAF-SNAP-9026"
+  "reclaimed_leases": [
+    "LEASE-ALPHA-904"
+  ],
+  "rolled_back_drafts": [
+    "DRAFT-202-BAD"
+  ],
+  "bundle_sha256": "ef154ab891b69424e13f9a99217a7a7da14b3d1dccdaa1414b74e7b617d906db"
 }

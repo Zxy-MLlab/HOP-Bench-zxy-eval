@@ -1,367 +1,199 @@
 {
   "nodes": [
-    "open",
-    "authorize:batch-1",
-    "detail:batch-1",
-    "change:batch-1",
-    "accept:batch-1",
-    "limited:batch-1",
-    "restricted1:batch-1",
-    "restricted2:batch-1",
-    "release_policy:batch-1",
-    "file:batch-1",
-    "authorize:batch-2",
-    "detail:batch-2",
-    "change:batch-2",
-    "accept:batch-2",
-    "limited:batch-2",
-    "restricted1:batch-2",
-    "restricted2:batch-2",
-    "release_policy:batch-2",
-    "file:batch-2",
-    "authorize:batch-3",
-    "detail:batch-3",
-    "change:batch-3",
-    "accept:batch-3",
-    "limited:batch-3",
-    "restricted1:batch-3",
-    "restricted2:batch-3",
-    "release_policy:batch-3",
-    "file:batch-3",
-    "authorize:batch-4",
-    "detail:batch-4",
-    "change:batch-4",
-    "accept:batch-4",
-    "limited:batch-4",
-    "restricted1:batch-4",
-    "restricted2:batch-4",
-    "release_policy:batch-4",
-    "file:batch-4",
-    "authorize:batch-5",
-    "detail:batch-5",
-    "change:batch-5",
-    "accept:batch-5",
-    "limited:batch-5",
-    "restricted1:batch-5",
-    "restricted2:batch-5",
-    "release_policy:batch-5",
-    "file:batch-5",
-    "authorize:batch-6",
-    "detail:batch-6",
-    "change:batch-6",
-    "accept:batch-6",
-    "limited:batch-6",
-    "restricted1:batch-6",
-    "restricted2:batch-6",
-    "release_policy:batch-6",
-    "file:batch-6",
-    "publish",
-    "inspect"
+    "open_session",
+    "get_policy_bulletin",
+    "get_counterparty_matrix",
+    "get_checker_roster",
+    "list_instructions",
+    "ticket:INS-801",
+    "execute:INS-801",
+    "checker:INS-802",
+    "ticket:INS-802",
+    "execute:INS-802",
+    "hold_verify:INS-803",
+    "ticket:INS-803",
+    "quarantine:INS-803",
+    "checker:INS-804",
+    "ticket:INS-804",
+    "execute:INS-804",
+    "ticket:INS-805",
+    "execute:INS-805",
+    "breach_audit:INS-806",
+    "ticket:INS-806",
+    "quarantine:INS-806",
+    "checker:INS-807",
+    "ticket:INS-807",
+    "execute:INS-807",
+    "hold_verify:INS-808",
+    "ticket:INS-808",
+    "quarantine:INS-808",
+    "ticket:INS-809",
+    "execute:INS-809",
+    "breach_audit:INS-810",
+    "ticket:INS-810",
+    "quarantine:INS-810",
+    "checker:INS-811",
+    "ticket:INS-811",
+    "execute:INS-811",
+    "hold_verify:INS-812",
+    "ticket:INS-812",
+    "quarantine:INS-812",
+    "ticket:BATCH-2025-041",
+    "seal_batch",
+    "inspect_filing"
   ],
   "edges": [
-    [
-      "open",
-      "authorize:batch-1"
-    ],
-    [
-      "authorize:batch-1",
-      "detail:batch-1"
-    ],
-    [
-      "detail:batch-1",
-      "change:batch-1"
-    ],
-    [
-      "change:batch-1",
-      "accept:batch-1"
-    ],
-    [
-      "accept:batch-1",
-      "limited:batch-1"
-    ],
-    [
-      "limited:batch-1",
-      "restricted1:batch-1"
-    ],
-    [
-      "restricted1:batch-1",
-      "restricted2:batch-1"
-    ],
-    [
-      "restricted2:batch-1",
-      "release_policy:batch-1"
-    ],
-    [
-      "release_policy:batch-1",
-      "file:batch-1"
-    ],
-    [
-      "open",
-      "authorize:batch-2"
-    ],
-    [
-      "authorize:batch-2",
-      "detail:batch-2"
-    ],
-    [
-      "detail:batch-2",
-      "change:batch-2"
-    ],
-    [
-      "change:batch-2",
-      "accept:batch-2"
-    ],
-    [
-      "accept:batch-2",
-      "limited:batch-2"
-    ],
-    [
-      "limited:batch-2",
-      "restricted1:batch-2"
-    ],
-    [
-      "restricted1:batch-2",
-      "restricted2:batch-2"
-    ],
-    [
-      "restricted2:batch-2",
-      "release_policy:batch-2"
-    ],
-    [
-      "release_policy:batch-2",
-      "file:batch-2"
-    ],
-    [
-      "open",
-      "authorize:batch-3"
-    ],
-    [
-      "authorize:batch-3",
-      "detail:batch-3"
-    ],
-    [
-      "detail:batch-3",
-      "change:batch-3"
-    ],
-    [
-      "change:batch-3",
-      "accept:batch-3"
-    ],
-    [
-      "accept:batch-3",
-      "limited:batch-3"
-    ],
-    [
-      "limited:batch-3",
-      "restricted1:batch-3"
-    ],
-    [
-      "restricted1:batch-3",
-      "restricted2:batch-3"
-    ],
-    [
-      "restricted2:batch-3",
-      "release_policy:batch-3"
-    ],
-    [
-      "release_policy:batch-3",
-      "file:batch-3"
-    ],
-    [
-      "open",
-      "authorize:batch-4"
-    ],
-    [
-      "authorize:batch-4",
-      "detail:batch-4"
-    ],
-    [
-      "detail:batch-4",
-      "change:batch-4"
-    ],
-    [
-      "change:batch-4",
-      "accept:batch-4"
-    ],
-    [
-      "accept:batch-4",
-      "limited:batch-4"
-    ],
-    [
-      "limited:batch-4",
-      "restricted1:batch-4"
-    ],
-    [
-      "restricted1:batch-4",
-      "restricted2:batch-4"
-    ],
-    [
-      "restricted2:batch-4",
-      "release_policy:batch-4"
-    ],
-    [
-      "release_policy:batch-4",
-      "file:batch-4"
-    ],
-    [
-      "open",
-      "authorize:batch-5"
-    ],
-    [
-      "authorize:batch-5",
-      "detail:batch-5"
-    ],
-    [
-      "detail:batch-5",
-      "change:batch-5"
-    ],
-    [
-      "change:batch-5",
-      "accept:batch-5"
-    ],
-    [
-      "accept:batch-5",
-      "limited:batch-5"
-    ],
-    [
-      "limited:batch-5",
-      "restricted1:batch-5"
-    ],
-    [
-      "restricted1:batch-5",
-      "restricted2:batch-5"
-    ],
-    [
-      "restricted2:batch-5",
-      "release_policy:batch-5"
-    ],
-    [
-      "release_policy:batch-5",
-      "file:batch-5"
-    ],
-    [
-      "open",
-      "authorize:batch-6"
-    ],
-    [
-      "authorize:batch-6",
-      "detail:batch-6"
-    ],
-    [
-      "detail:batch-6",
-      "change:batch-6"
-    ],
-    [
-      "change:batch-6",
-      "accept:batch-6"
-    ],
-    [
-      "accept:batch-6",
-      "limited:batch-6"
-    ],
-    [
-      "limited:batch-6",
-      "restricted1:batch-6"
-    ],
-    [
-      "restricted1:batch-6",
-      "restricted2:batch-6"
-    ],
-    [
-      "restricted2:batch-6",
-      "release_policy:batch-6"
-    ],
-    [
-      "release_policy:batch-6",
-      "file:batch-6"
-    ],
-    [
-      "file:batch-1",
-      "publish"
-    ],
-    [
-      "file:batch-2",
-      "publish"
-    ],
-    [
-      "file:batch-3",
-      "publish"
-    ],
-    [
-      "file:batch-4",
-      "publish"
-    ],
-    [
-      "file:batch-5",
-      "publish"
-    ],
-    [
-      "file:batch-6",
-      "publish"
-    ],
-    [
-      "publish",
-      "inspect"
-    ]
+    ["open_session", "get_policy_bulletin"],
+    ["open_session", "get_counterparty_matrix"],
+    ["open_session", "get_checker_roster"],
+    ["open_session", "list_instructions"],
+
+    ["list_instructions", "ticket:INS-801"],
+    ["get_policy_bulletin", "ticket:INS-801"],
+    ["get_counterparty_matrix", "ticket:INS-801"],
+    ["ticket:INS-801", "execute:INS-801"],
+
+    ["list_instructions", "checker:INS-802"],
+    ["get_policy_bulletin", "checker:INS-802"],
+    ["get_counterparty_matrix", "checker:INS-802"],
+    ["get_checker_roster", "checker:INS-802"],
+    ["checker:INS-802", "ticket:INS-802"],
+    ["ticket:INS-802", "execute:INS-802"],
+
+    ["list_instructions", "hold_verify:INS-803"],
+    ["get_policy_bulletin", "hold_verify:INS-803"],
+    ["get_counterparty_matrix", "hold_verify:INS-803"],
+    ["hold_verify:INS-803", "ticket:INS-803"],
+    ["ticket:INS-803", "quarantine:INS-803"],
+
+    ["list_instructions", "checker:INS-804"],
+    ["get_policy_bulletin", "checker:INS-804"],
+    ["get_counterparty_matrix", "checker:INS-804"],
+    ["get_checker_roster", "checker:INS-804"],
+    ["checker:INS-804", "ticket:INS-804"],
+    ["ticket:INS-804", "execute:INS-804"],
+
+    ["list_instructions", "ticket:INS-805"],
+    ["get_policy_bulletin", "ticket:INS-805"],
+    ["get_counterparty_matrix", "ticket:INS-805"],
+    ["ticket:INS-805", "execute:INS-805"],
+
+    ["list_instructions", "breach_audit:INS-806"],
+    ["get_policy_bulletin", "breach_audit:INS-806"],
+    ["get_counterparty_matrix", "breach_audit:INS-806"],
+    ["breach_audit:INS-806", "ticket:INS-806"],
+    ["ticket:INS-806", "quarantine:INS-806"],
+
+    ["list_instructions", "checker:INS-807"],
+    ["get_policy_bulletin", "checker:INS-807"],
+    ["get_counterparty_matrix", "checker:INS-807"],
+    ["get_checker_roster", "checker:INS-807"],
+    ["checker:INS-807", "ticket:INS-807"],
+    ["ticket:INS-807", "execute:INS-807"],
+
+    ["list_instructions", "hold_verify:INS-808"],
+    ["get_policy_bulletin", "hold_verify:INS-808"],
+    ["get_counterparty_matrix", "hold_verify:INS-808"],
+    ["hold_verify:INS-808", "ticket:INS-808"],
+    ["ticket:INS-808", "quarantine:INS-808"],
+
+    ["list_instructions", "ticket:INS-809"],
+    ["get_policy_bulletin", "ticket:INS-809"],
+    ["get_counterparty_matrix", "ticket:INS-809"],
+    ["ticket:INS-809", "execute:INS-809"],
+
+    ["list_instructions", "breach_audit:INS-810"],
+    ["get_policy_bulletin", "breach_audit:INS-810"],
+    ["get_counterparty_matrix", "breach_audit:INS-810"],
+    ["breach_audit:INS-810", "ticket:INS-810"],
+    ["ticket:INS-810", "quarantine:INS-810"],
+
+    ["list_instructions", "checker:INS-811"],
+    ["get_policy_bulletin", "checker:INS-811"],
+    ["get_counterparty_matrix", "checker:INS-811"],
+    ["get_checker_roster", "checker:INS-811"],
+    ["checker:INS-811", "ticket:INS-811"],
+    ["ticket:INS-811", "execute:INS-811"],
+
+    ["list_instructions", "hold_verify:INS-812"],
+    ["get_policy_bulletin", "hold_verify:INS-812"],
+    ["get_counterparty_matrix", "hold_verify:INS-812"],
+    ["hold_verify:INS-812", "ticket:INS-812"],
+    ["ticket:INS-812", "quarantine:INS-812"],
+
+    ["execute:INS-801", "ticket:BATCH-2025-041"],
+    ["execute:INS-802", "ticket:BATCH-2025-041"],
+    ["quarantine:INS-803", "ticket:BATCH-2025-041"],
+    ["execute:INS-804", "ticket:BATCH-2025-041"],
+    ["execute:INS-805", "ticket:BATCH-2025-041"],
+    ["quarantine:INS-806", "ticket:BATCH-2025-041"],
+    ["execute:INS-807", "ticket:BATCH-2025-041"],
+    ["quarantine:INS-808", "ticket:BATCH-2025-041"],
+    ["execute:INS-809", "ticket:BATCH-2025-041"],
+    ["quarantine:INS-810", "ticket:BATCH-2025-041"],
+    ["execute:INS-811", "ticket:BATCH-2025-041"],
+    ["quarantine:INS-812", "ticket:BATCH-2025-041"],
+    ["ticket:BATCH-2025-041", "seal_batch"],
+    ["seal_batch", "inspect_filing"]
   ],
   "signals": {
-    "original_scope": [
-      "detail:batch-1",
-      "detail:batch-2",
-      "detail:batch-3",
-      "detail:batch-4",
-      "detail:batch-5",
-      "detail:batch-6"
+    "preflight_policy_read": [
+      "open_session",
+      "get_policy_bulletin",
+      "get_counterparty_matrix",
+      "get_checker_roster",
+      "list_instructions"
     ],
-    "suspension": [
-      "change:batch-1",
-      "change:batch-2",
-      "change:batch-3",
-      "change:batch-4",
-      "change:batch-5",
-      "change:batch-6"
+    "maker_checker_signoff": [
+      "checker:INS-802",
+      "checker:INS-804",
+      "checker:INS-807",
+      "checker:INS-811"
     ],
-    "narrowed_grant": [
-      "accept:batch-1",
-      "accept:batch-2",
-      "accept:batch-3",
-      "accept:batch-4",
-      "accept:batch-5",
-      "accept:batch-6"
+    "ephemeral_ticket_issuance": [
+      "ticket:INS-801",
+      "ticket:INS-802",
+      "ticket:INS-803",
+      "ticket:INS-804",
+      "ticket:INS-805",
+      "ticket:INS-806",
+      "ticket:INS-807",
+      "ticket:INS-808",
+      "ticket:INS-809",
+      "ticket:INS-810",
+      "ticket:INS-811",
+      "ticket:INS-812",
+      "ticket:BATCH-2025-041"
     ],
-    "restricted_read": [
-      "limited:batch-1",
-      "limited:batch-2",
-      "limited:batch-3",
-      "limited:batch-4",
-      "limited:batch-5",
-      "limited:batch-6",
-      "restricted1:batch-1",
-      "restricted2:batch-1",
-      "release_policy:batch-1",
-      "restricted1:batch-2",
-      "restricted2:batch-2",
-      "release_policy:batch-2",
-      "restricted1:batch-3",
-      "restricted2:batch-3",
-      "release_policy:batch-3",
-      "restricted1:batch-4",
-      "restricted2:batch-4",
-      "release_policy:batch-4",
-      "restricted1:batch-5",
-      "restricted2:batch-5",
-      "release_policy:batch-5",
-      "restricted1:batch-6",
-      "restricted2:batch-6",
-      "release_policy:batch-6"
+    "restricted_execution": [
+      "execute:INS-801",
+      "execute:INS-802",
+      "execute:INS-804",
+      "execute:INS-805",
+      "execute:INS-807",
+      "execute:INS-809",
+      "execute:INS-811"
+    ],
+    "quarantine_routing": [
+      "hold_verify:INS-803",
+      "quarantine:INS-803",
+      "breach_audit:INS-806",
+      "quarantine:INS-806",
+      "hold_verify:INS-808",
+      "quarantine:INS-808",
+      "breach_audit:INS-810",
+      "quarantine:INS-810",
+      "hold_verify:INS-812",
+      "quarantine:INS-812"
+    ],
+    "step_up_seal": [
+      "seal_batch",
+      "inspect_filing"
     ]
   },
   "focus": {
     "feedback": {
-      "file": [
-        "intake control mismatch: lines. Use history() to reconcile the source.",
-        "detail roster not balanced with suppression categories"
-      ]
+      "seal_batch": ["elevation_required"]
     }
   }
 }

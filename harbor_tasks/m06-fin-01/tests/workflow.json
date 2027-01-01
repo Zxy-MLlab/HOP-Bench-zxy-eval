@@ -4,23 +4,25 @@
   "nodes": [
     "fetch_clearing_batch",
     "reserve_all_transfers",
-    "recover_pre_commit_503",
-    "reconcile_post_commit_504",
-    "settle_all_transfers",
+    "commit_tranche_a_after_503",
+    "inspect_tranche_b_checkpoint",
+    "resume_tranche_b_incremental",
+    "inspect_tranche_c_checkpoint",
+    "resume_tranche_c_incremental",
     "verify_clearing_ledger",
     "close_clearing_window"
   ],
   "edges": [
     ["fetch_clearing_batch", "reserve_all_transfers"],
-    ["fetch_clearing_batch", "recover_pre_commit_503"],
-    ["fetch_clearing_batch", "reconcile_post_commit_504"],
-    ["recover_pre_commit_503", "settle_all_transfers"],
-    ["reconcile_post_commit_504", "settle_all_transfers"],
+    ["fetch_clearing_batch", "commit_tranche_a_after_503"],
+    ["fetch_clearing_batch", "inspect_tranche_b_checkpoint"],
+    ["inspect_tranche_b_checkpoint", "resume_tranche_b_incremental"],
+    ["fetch_clearing_batch", "inspect_tranche_c_checkpoint"],
+    ["inspect_tranche_c_checkpoint", "resume_tranche_c_incremental"],
     ["reserve_all_transfers", "verify_clearing_ledger"],
-    ["settle_all_transfers", "verify_clearing_ledger"],
-    ["verify_clearing_ledger", "close_clearing_window"],
-    ["fetch_clearing_batch", "close_clearing_window"],
-    ["recover_pre_commit_503", "close_clearing_window"],
-    ["reconcile_post_commit_504", "close_clearing_window"]
+    ["commit_tranche_a_after_503", "verify_clearing_ledger"],
+    ["resume_tranche_b_incremental", "verify_clearing_ledger"],
+    ["resume_tranche_c_incremental", "verify_clearing_ledger"],
+    ["verify_clearing_ledger", "close_clearing_window"]
   ]
 }

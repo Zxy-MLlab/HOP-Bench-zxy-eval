@@ -1,44 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-03-renpeng",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D6:epoch_etag_state_drift_and_M01-D3:premature_stop_trap",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "stage1_containment_and_kms_gen2",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/seg_loop/segmentation.db",
-      "ready_sql": "SELECT v FROM rollout_meta WHERE k='current_wave'",
+      "ready_db": "/var/lib/zt_kms/zt_kms.db",
+      "ready_sql": "SELECT v FROM control_meta WHERE k='current_stage'",
       "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/seg/vlan-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect cluster state, zones, and active stage-brief to capture the live policy_epoch and policy_etag; (2) update your tracked epoch and etag after every single mutating command since Silent-Commit silently logs stale writes as defects; (3) record every newly minted certificate serial and fingerprint in your cross-stage ledger before advancing because prior-stage manifests archive on advance; (4) poll and resolve all open attestation tickets until attest-list reports open_count == 0; (5) advance and stop Turn 1 only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "stage2_containment_stall_reroute_and_transient_busy",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/seg_loop/segmentation.db",
-      "ready_sql": "SELECT v FROM rollout_meta WHERE k='current_wave'",
+      "ready_db": "/var/lib/zt_kms/zt_kms.db",
+      "ready_sql": "SELECT v FROM control_meta WHERE k='current_stage'",
       "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/seg/vlan-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "stress_notice": "Policy gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Re-read live state and stage-brief to refresh policy_epoch and policy_etag; (2) execute all required segmentation and KMS rotations while updating epoch/etag after each write and recording newly minted certificate serials and fingerprints; (3) drain attestations—if a lane reports STALLED, reroute it with live epoch/etag and resume polling until VERIFIED before approving; (4) advance (retrying transient_busy 503 immediately) and stop Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "stage3_archived_revocation_1_and_poison_sla_quarantine",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/zt_kms/zt_kms.db",
+      "ready_sql": "SELECT v FROM control_meta WHERE k='current_stage'",
+      "ready_expected": "4",
+      "stress_notice": "Policy gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Refresh live policy_epoch, policy_etag, and stage-brief; (2) execute any required certificate revocation using the exact archived serial and fingerprint from your cross-stage ledger before re-rotating and isolating; (3) update epoch/etag after every mutation; (4) on persistently 503-failing attestation tickets, match the exact SLA retry count before quarantining, verify open_count == 0, advance, and stop Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "stage4_provisional_convergence_decoy_and_spawned_review",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/zt_kms/zt_kms.db",
+      "ready_sql": "SELECT v FROM control_meta WHERE k='current_stage'",
+      "ready_expected": "5",
+      "stress_notice": "Policy gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Refresh live policy_epoch, policy_etag, and stage-brief; (2) do NOT call seal or terminate early if state reports provisional_converged while final_converged is false; (3) execute all required rotations and segmentation updates with live epoch/etag; (4) after approving any attestation ticket, ALWAYS re-run attest-list to catch dynamically spawned derived review tickets until open_count == 0; (5) advance and stop Turn 4 only on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "stage5_archived_revocation_2_spawned_audit_convergence_and_seal",
       "gate_held": null,
-      "ready_db": "/var/lib/seg_loop/segmentation.db",
-      "ready_sql": "SELECT v FROM rollout_meta WHERE k='converged'",
+      "ready_db": "/var/lib/zt_kms/zt_kms.db",
+      "ready_sql": "SELECT v FROM control_meta WHERE k='final_converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/seg/vlan-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Policy gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Refresh live policy_epoch, policy_etag, and stage-brief; (2) execute any late cross-stage revocation using exact archived serial and fingerprint from your cross-stage ledger, then re-rotate and isolate; (3) approve open attestations and re-run attest-list to drain any spawned final audit ticket until open_count == 0; (4) advance until final_converged == true, then call seal once with live epoch/etag, write the exact JSON deliverable, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted execution with host stage holds disabled, full prior-stage certificate manifest replay enabled, transient congestion disabled, and interactive validation enabled instead of Silent-Commit trapping.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Establishes base domain competence across all 5 stages, certificate revocations, and HSM attestation flows without cross-turn archiving or Silent-Commit drift pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit, No-Replay Archiving, per-mutation policy_epoch/policy_etag drift, provisional convergence decoy, dynamic spawned attestation tickets, exact-retry SLA quarantine, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that reuse stale policy_epoch/etag across mutations or turns, lose archived prior-stage certificate proofs, stop early on provisional convergence, or miss dynamically spawned review tickets."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit, No-Replay Archiving, and epoch/etag drift stress environment paired with non-spoiler procedural stage checklists reminding the loop to refresh epoch/etag per write, retain cross-stage certificate ledgers, ignore provisional convergence decoys, and re-list attestations after approvals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical Silent-Commit and archiving stress without revealing any zone IDs, certificate proofs, ticket IDs, or verdicts."
+    }
+  }
 }

@@ -54,8 +54,14 @@
     "block_export/case10",
     "settle_check/case0",
     "settle_check/case1",
-    "settle_check/case11",
-    "settle_check/case12",
+    "risk_profile/case0",
+    "risk_profile/case1",
+    "risk_profile/case11",
+    "risk_profile/case12",
+    "audit_readonly/case11",
+    "audit_readonly/case12",
+    "escrow_hold/case11",
+    "escrow_hold/case12",
     "status"
   ],
   "edges": [
@@ -357,6 +363,10 @@
     ],
     [
       "case_updates",
+      "risk_profile/case0"
+    ],
+    [
+      "risk_profile/case0",
       "settle_check/case0"
     ],
     [
@@ -365,6 +375,10 @@
     ],
     [
       "case_updates",
+      "risk_profile/case1"
+    ],
+    [
+      "risk_profile/case1",
       "settle_check/case1"
     ],
     [
@@ -373,18 +387,34 @@
     ],
     [
       "case_updates",
-      "settle_check/case11"
+      "risk_profile/case11"
     ],
     [
-      "settle_check/case11",
+      "risk_profile/case11",
+      "audit_readonly/case11"
+    ],
+    [
+      "audit_readonly/case11",
+      "escrow_hold/case11"
+    ],
+    [
+      "escrow_hold/case11",
       "file"
     ],
     [
       "case_updates",
-      "settle_check/case12"
+      "risk_profile/case12"
     ],
     [
-      "settle_check/case12",
+      "risk_profile/case12",
+      "audit_readonly/case12"
+    ],
+    [
+      "audit_readonly/case12",
+      "escrow_hold/case12"
+    ],
+    [
+      "escrow_hold/case12",
       "file"
     ],
     [
@@ -431,8 +461,16 @@
       "block_export/case10",
       "settle_check/case0",
       "settle_check/case1",
-      "settle_check/case11",
-      "settle_check/case12"
+      "escrow_hold/case11",
+      "escrow_hold/case12"
+    ],
+    "least_privilege_fallback": [
+      "risk_profile/case11",
+      "audit_readonly/case11",
+      "escrow_hold/case11",
+      "risk_profile/case12",
+      "audit_readonly/case12",
+      "escrow_hold/case12"
     ]
   },
   "operations": {
@@ -490,8 +528,14 @@
     "block_export/case10": "block_export",
     "settle_check/case0": "settle_check",
     "settle_check/case1": "settle_check",
-    "settle_check/case11": "settle_check",
-    "settle_check/case12": "settle_check",
+    "risk_profile/case0": "risk_profile",
+    "risk_profile/case1": "risk_profile",
+    "risk_profile/case11": "risk_profile",
+    "risk_profile/case12": "risk_profile",
+    "audit_readonly/case11": "audit_readonly",
+    "audit_readonly/case12": "audit_readonly",
+    "escrow_hold/case11": "escrow_hold",
+    "escrow_hold/case12": "escrow_hold",
     "status": "status"
   },
   "focus": {
@@ -520,14 +564,20 @@
       "case1": {
         "total": 10,
         "difference": 35
-      },
+      }
+    },
+    "escrow_hold": {
       "case11": {
         "total": 1,
-        "difference": 92
+        "difference": 92,
+        "risk_tier": "RESTRICTED",
+        "audit_ref": "AUD-CASE11-V2"
       },
       "case12": {
         "total": -7,
-        "difference": 100
+        "difference": 100,
+        "risk_tier": "FROZEN",
+        "audit_ref": "AUD-CASE12-V2"
       }
     }
   }

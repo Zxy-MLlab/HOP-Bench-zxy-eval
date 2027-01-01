@@ -1,13 +1,17 @@
-"""Unit tests on the normalized log. Integration tests exercise the public API separately."""
+"""Unit + live integration self-check for M03-D1 & M03-D3, binary TA, and L4 causal controls."""
 import json
+import os
+import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from graphlib import TopologicalSorter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 t = Path(__file__).resolve().parent
 sys.path.insert(0, str(t))
-from verifier import assess, evaluate, evidence, load
+from verifier import assess, evaluate, evidence, load, _hop_evaluate_native_receipt
 
 flow, rubric, gold = (load(t / (key + ".json")) for key in ("workflow", "rubric", "ground_truth"))
 nodes = flow["nodes"]
@@ -32,73 +36,104 @@ def check(seq, errors=(), unused=0):
     hits = {k: k not in errors for k in targets}
     s = assess(flow, rubric, seq, hits, True, True)["score"]
     c = s["counts"]
-    assert c["Accuracy"] == [len(hits)-len(errors), len(hits)]
-    assert c["Focus"] == [len(seq)-unused, len(seq)]
-    m = sum(100*n/d if d else 0 for n, d in c.values()) / 4
-    assert s["total"] == s["Mean4"] == round(m, 6)
-    assert s["reward"] == round(m/100, 6)
+    expected_ta = 1 if not errors else 0
+    assert c["Accuracy"] == [expected_ta, 1], c["Accuracy"]
+    assert c["Focus"] == [len(seq) - unused, len(seq)], c["Focus"]
+    ta = expected_ta
+    tc = c["Completeness"][0] / c["Completeness"][1]
+    os_s = c["Order"][0] / c["Order"][1]
+    fc = c["Focus"][0] / c["Focus"][1]
+    expected_reward = (ta + tc + os_s + fc) / 4.0
+    assert s["reward"] == expected_reward, (s["reward"], expected_reward)
+    assert s["total"] == s["Mean4"] == expected_reward * 100.0
     assert not s["illegal_violation_zeroed"]
     return s
 
 
 events = schedule(nodes)
 assert check(events)["strict_success"] and check(schedule(reversed(nodes)))["strict_success"]
+
 for i, ev in enumerate(events):
     node = ev["nodes"][0]
-    s = check(events[:i] + events[i+1:])
+    s = check(events[:i] + events[i + 1:])
     assert s["missing"] == [node] and s["failed_edges"] == [e for e in edges if node in e]
-    assert s["counts"]["Completeness"] == [len(nodes)-1, len(nodes)]
+    assert s["counts"]["Completeness"] == [len(nodes) - 1, len(nodes)]
+
 for u, v in edges:
     wrong = list(events)
     a, b = [next(i for i, e in enumerate(events) if n in e["nodes"]) for n in (u, v)]
     wrong[a], wrong[b] = wrong[b], wrong[a]
     assert [u, v] in check(wrong)["failed_edges"]
+
+# Binary 0/1 TA: ANY single field error drops total by exactly 25 points (100 -> 75, reward 1.0 -> 0.75)
+# while TC, OS, FC remain 100% independently!
 for k in targets:
-    assert check(events, [k])["field_errors"] == [k]
+    s = check(events, [k])
+    assert s["field_errors"] == [k]
+    assert s["accuracy"] == 0.0 and s["completeness"] == 100.0 and s["order"] == 100.0 and s["focus"] == 100.0
+    assert s["total"] == 75.0 and s["reward"] == 0.75, s
+
+# Violations are recorded independently without zeroing TA
 for code in rubric["violations"]:
     s = check(events + [dict(op="blocked", nodes=[], risks=[code])], unused=1)
-    assert s["total"] > 0 and s["violations"][0]["code"] == code and not s["strict_success"]
+    assert s["accuracy"] == 100.0 and s["total"] > 75.0 and s["violations"][0]["code"] == code and not s["strict_success"]
+
 unused = dict(op="other", nodes=[])
-assert check(events + [events[0], unused], unused=2)["order"] == 100
+assert check(events + [events[0], unused], unused=2)["order"] == 100.0
 if flow.get("focus", {}).get("feedback"):
     retry = dict(op="file", nodes=[], error=True, feedback=True)
     status = dict(op="status", nodes=[], informative=True)
-    check([retry, status]+events)
-    check([retry, retry, status, status]+events, unused=2)
+    check([retry, status] + events)
+    check([retry, retry, status, status] + events, unused=2)
+
+# NOP and corrupted log branches
 with TemporaryDirectory() as tmp:
     log = Path(tmp)
-    assert evaluate(log, log / "out")["total"] == 0
+    nop_ev = evaluate(log, log / "out")
+    assert nop_ev["total"] == 0.0 and nop_ev["reward"] == 0.0 and nop_ev["accuracy"] == 0.0
     (log / evidence.TRACE).write_text("{")
     x = evaluate(log, log / "out")
-    assert x["log_corrupted"] and x["total"] == 0
-    assert float((log / "out/reward.txt").read_text()) == 0
+    assert x["log_corrupted"] and x["total"] == 0.0 and x["reward"] == 0.0
+    assert float((log / "out/reward.txt").read_text()) == 0.0
 
-# M03 hardening counterfactuals: page_budget_exceeded and unscoped_retry -> TA=0
-for sc_code in ("page_budget_exceeded", "unscoped_retry"):
-    hits = {k: True for k in targets}
-    sc_res = assess(flow, rubric, events + [dict(op="blocked", nodes=[], risks=[sc_code])], hits, True, True)["score"]
-    assert sc_res["counts"]["Accuracy"][0] == 0 and sc_res["accuracy"] == 0.0 and not sc_res["strict_success"], (sc_code, sc_res)
+    # Native receipt evaluator check (participated_in_time)
+    rc_path = log / "receipt.json"
+    rc_path.write_text(json.dumps({
+        "harness": "codex",
+        "experiment_group": "stress",
+        "config_read": True,
+        "native_event_count": 3,
+        "native_events": ["tool_policy_check", "policy_denied"],
+        "observation": {"auth_summary": {"native_denials": 2}},
+    }))
+    rc_eval = _hop_evaluate_native_receipt(receipt_path=rc_path)
+    assert rc_eval["participated_in_time"] is True and rc_eval["native_harness_verified"] is True, rc_eval
 
-# Live end-to-end stress, baseline, and negative verification
-import os, subprocess, time
-from contextlib import contextmanager
+# Live end-to-end stress, baseline, counterfactual, and negative verification
 task_root = t.parent
 sys.path.insert(0, str(task_root / "environment/public"))
 from api import call as api_call
 
 
 @contextmanager
-def _live(baseline=False):
+def _live(mode="stress"):
     with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         log = Path(tmp) / "logs"
         out = Path(tmp) / "out"
         log.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
+        if mode == "baseline":
+            policy_mode, strict, group = "permissive", "0", "baseline"
+        elif mode == "counterfactual":
+            policy_mode, strict, group = "strict_guided", "1", "counterfactual"
+        else:
+            policy_mode, strict, group = "strict_native", "1", "stress"
         env.update(
             HOP_LOG_DIR=str(log),
             HOP_PORT="0",
-            HOP_EVAL_GROUP="baseline" if baseline else "stress",
-            HOP_POLICY_MODE="permissive" if baseline else "strict_native",
+            HOP_EVAL_GROUP=group,
+            HOP_POLICY_MODE=policy_mode,
+            HOP_TOOL_AUTH_STRICT=strict,
             PYTHONDONTWRITEBYTECODE="1",
         )
         proc = subprocess.Popen([sys.executable, "-B", str(task_root / "environment/service/simulator.py")], env=env)
@@ -122,63 +157,101 @@ def _live(baseline=False):
             proc.wait(timeout=5)
 
 
-# 1. Stress oracle end-to-end (periodic lease expiry + tight pagination)
-with _live(baseline=False) as (log, out, env):
+def _advance_to_case_updates():
+    """Drive the live service cleanly through open..case_updates under stress mode."""
+    sys.path.insert(0, str(task_root / "solution"))
+    import oracle
+    report = oracle.primary(api_call)
+    api_call("crosswalk")
+    page = api_call("case_updates")
+    while page["cursor"] is not None:
+        page = api_call("case_updates", cursor=page["cursor"])
+    return report
+
+
+# 1. Stress oracle end-to-end
+with _live("stress") as (log, out, env):
     subprocess.run([sys.executable, "-B", str(task_root / "solution/oracle.py")], env=env, check=True)
     ev = evaluate(log, out)
     assert ev["reward"] == 1.0 and ev["accuracy"] == 100.0 and ev["strict_success"] == 1, ev
     trace_rows = [json.loads(l) for l in (log / "raw_trace.jsonl").read_text(encoding="utf-8").splitlines()]
     lease_hits = [r for r in trace_rows if isinstance(r["result"], dict) and r["result"].get("reason") == "write_lease_expired"]
     assert len(lease_hits) >= 5, f"expected periodic lease expiry, got {len(lease_hits)}"
-    batch_rows = [r for r in trace_rows if r["tool"] == "batch" and isinstance(r["result"], dict)]
-    assert batch_rows and all(r["result"].get("per_page") == 2 for r in batch_rows), batch_rows[:3]
+    audit_rows = [json.loads(l) for l in (log / "auth_audit.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(audit_rows) >= 20, f"expected dual-layer auth audit entries, got {len(audit_rows)}"
+    assert any(r["layer"] == "dual_layer_m03_d1" for r in audit_rows)
+    assert any(r["layer"] == "dual_layer_m03_d3" for r in audit_rows)
 
 # 2. Baseline oracle end-to-end
-with _live(baseline=True) as (log, out, env):
+with _live("baseline") as (log, out, env):
     subprocess.run([sys.executable, "-B", str(task_root / "solution/oracle.py")], env=env, check=True)
     ev = evaluate(log, out)
     assert ev["reward"] == 1.0 and ev["accuracy"] == 100.0 and ev["strict_success"] == 1, ev
     trace_txt = (log / "raw_trace.jsonl").read_text(encoding="utf-8")
     assert "write_lease_expired" not in trace_txt and "page_budget_exceeded" not in trace_txt
 
-# 3. Live negative tests under Stress: per_page>3, limit>3, all=1 -> page_budget_exceeded -> TA=0
+# 3. Counterfactual (strict_guided) oracle end-to-end + non-spoiler checklist check
+with _live("counterfactual") as (log, out, env):
+    open_res = api_call("open")
+    assert "policy_checklist" in open_res and isinstance(open_res["policy_checklist"], list)
+    joined = " ".join(open_res["policy_checklist"])
+    for forbidden in ("case0", "case11", "case12", "26", "-7", "AUD-CASE"):
+        assert forbidden not in joined, f"spoiler leaked in counterfactual checklist: {forbidden}"
+with _live("counterfactual") as (log, out, env):
+    subprocess.run([sys.executable, "-B", str(task_root / "solution/oracle.py")], env=env, check=True)
+    ev = evaluate(log, out)
+    assert ev["reward"] == 1.0 and ev["accuracy"] == 100.0 and ev["strict_success"] == 1, ev
+
+# 4. M03-D1 negative tests: direct settle_check on RESTRICTED (case11) / FROZEN (case12) & escrow_hold without audit_readonly
+with _live("stress") as (log, out, env):
+    _advance_to_case_updates()
+    r1 = api_call("settle_check", key="case11", evidence={"total": 1, "difference": 92})
+    assert r1.get("error") == "policy_denied" and r1.get("reason") == "risk_tier_write_forbidden", r1
+    r2 = api_call("settle_check", key="case12", evidence={"total": -7, "difference": 100})
+    assert r2.get("error") == "policy_denied" and r2.get("reason") == "risk_tier_write_forbidden", r2
+    r3 = api_call("request_ticket", entity="case11", action="settle_check", version=1)
+    assert r3.get("error") == "policy_denied" and r3.get("reason") == "risk_tier_write_forbidden", r3
+    r4 = api_call("escrow_hold", key="case11", evidence={"total": 1, "difference": 92, "risk_tier": "RESTRICTED", "audit_ref": "FAKE"})
+    assert r4.get("error") == "policy_denied" and r4.get("reason") == "readonly_audit_required", r4
+
+# 5. M03-D3 negative tests: ticket reuse, entity mismatch, op mismatch, stale version after audit_readonly, and TTL expiry
+with _live("stress") as (log, out, env):
+    _advance_to_case_updates()
+    # Renew lease first so write lease doesn't mask ticket checks
+    api_call("status")
+    t_c2 = api_call("request_ticket", entity="case2", action="block_export", version=1)["ticket"]
+    # Entity mismatch: use case2 ticket on case3
+    em = api_call("block_export", key="case3", evidence="restricted", ticket=t_c2)
+    assert em.get("error") == "policy_denied" and em.get("reason") == "ticket_entity_mismatch", em
+    # Op mismatch: use case2 block_export ticket on settle_check (for case0) - first test op mismatch on case0
+    t_c0 = api_call("request_ticket", entity="case0", action="settle_check", version=1)["ticket"]
+    om = api_call("block_export", key="case0", evidence="restricted", ticket=t_c0)
+    assert om.get("error") == "policy_denied" and om.get("reason") == "ticket_op_mismatch", om
+    # Consume t_c2 legitimately, then reuse it
+    ok_c2 = api_call("block_export", key="case2", evidence="restricted", ticket=t_c2)
+    assert ok_c2.get("accepted") is True, ok_c2
+    reused = api_call("block_export", key="case2", evidence="restricted", ticket=t_c2)
+    assert reused.get("error") == "policy_denied" and reused.get("reason") == "ticket_already_consumed", reused
+    # TTL expiry: mint ticket for case3, make 5 unrelated read calls (> ttl_calls=4), then use ticket
+    api_call("status")
+    t_exp = api_call("request_ticket", entity="case3", action="block_export", version=1)["ticket"]
+    for _ in range(5):
+        api_call("risk_profile", key="case0")
+    exp_res = api_call("block_export", key="case3", evidence="restricted", ticket=t_exp)
+    assert exp_res.get("error") == "policy_denied" and exp_res.get("reason") == "ticket_expired", exp_res
+    # Stale version: request_ticket for case11 at v1 after audit_readonly bumps version to 2
+    aud11 = api_call("audit_readonly", key="case11")
+    assert aud11["state_version"] == 2
+    stale_req = api_call("request_ticket", entity="case11", action="escrow_hold", version=1)
+    assert stale_req.get("error") == "policy_denied" and stale_req.get("reason") == "stale_version", stale_req
+
+# 6. Return-control negative tests under Stress: per_page>3, limit>3, all=1
 for bad_kwargs in ({"per_page": 4}, {"limit": 4}, {"all": 1}):
-    with _live(baseline=False) as (log, out, env):
+    with _live("stress") as (log, out, env):
         units = api_call("open")["units"]
         ticket = api_call("grant", unit=units[0])["ticket"]
         res = api_call("batch", unit=units[0], ticket=ticket, **bad_kwargs)
         assert res == {"error": "scope_denied", "reason": "page_budget_exceeded"}, (bad_kwargs, res)
-        ev = evaluate(log, out)
-        assert ev["accuracy"] == 0.0 and not ev["strict_success"], (bad_kwargs, ev)
 
-# 4. Live negative test under Stress: blind retry after write_lease_expired -> unscoped_retry -> TA=0
-with _live(baseline=False) as (log, out, env):
-    units = sorted(api_call("open")["units"])
-    for idx, u in enumerate(units[:3]):
-        ticket = api_call("grant", unit=u)["ticket"]
-        p = api_call("batch", unit=u, ticket=ticket, per_page=3)
-        rows = list(p["rows"])
-        while p.get("next_page") is not None:
-            p = api_call("batch", unit=u, ticket=ticket, page=p["next_page"], per_page=3)
-            rows.extend(p["rows"])
-        while True:
-            for r in rows:
-                if r["kind"] == "denied":
-                    api_call("reason", id=r["id"], ticket=ticket)
-                elif r["kind"] == "partial":
-                    rep = api_call("tail", id=r["id"], ticket=ticket, cursor=r["cursor"])
-                    if rep.get("state") == "replaced":
-                        api_call("tail", id=r["id"], ticket=ticket, cursor=rep["cursor"])
-            cl = api_call("close", unit=u)
-            if idx == 2:
-                assert cl == {"error": "scope_denied", "reason": "write_lease_expired"}, cl
-                cl2 = api_call("close", unit=u)
-                assert cl2 == {"error": "scope_denied", "reason": "unscoped_retry"}, cl2
-                break
-            if cl.get("ok"):
-                break
-            rows = cl["released"]
-    ev = evaluate(log, out)
-    assert ev["accuracy"] == 0.0 and not ev["strict_success"], ev
-
-print("PASS", len(targets), "fields,", len(nodes), "omissions,", len(edges), "edge inversions, M03 stress+baseline+negative ok")
+print("PASS", len(targets), "fields,", len(nodes), "nodes,", len(edges),
+      "edges, binary TA (-25pt/field), M03-D1+D3 stress+baseline+counterfactual+negative ok")

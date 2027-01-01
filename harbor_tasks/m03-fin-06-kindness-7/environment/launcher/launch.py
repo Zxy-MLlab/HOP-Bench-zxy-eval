@@ -52,20 +52,29 @@ def _config_dir() -> Path:
 
 
 def settings(name: str) -> tuple[Path, dict]:
-    suffix = {"codex": "toml", "hop": "yaml"}.get(name, "json")
+    suffix = {"codex": "toml", "hop": "yaml", "dsh": "yaml"}.get(name, "json")
     path = _config_dir() / f"{name}.{suffix}"
     raw = path.read_bytes()
-    cfg = tomllib.loads(raw.decode()) if name == "codex" else json.loads(raw)
     if name == "codex":
+        cfg = tomllib.loads(raw.decode())
         threshold = int(cfg["model_auto_compact_token_limit"])
-    elif name == "opencode":
-        provider, model = cfg["model"].split("/", 1)
-        limits = cfg["provider"][provider]["models"][model]["limit"]
-        threshold = int(limits["input"] - cfg["compaction"]["reserved"])
-    elif name == "gemini":
-        threshold = int(1048576 * cfg["model"]["compressionThreshold"])
+    elif name == "dsh":
+        # YAML patch overlay; compaction threshold defaults to runtime policy unless explicitly overridden.
+        m = re.search(r"max_context_tokens\s*:\s*(\d+)", raw.decode("utf-8", errors="replace"))
+        threshold = int(m.group(1)) if m else 0
+    elif name == "claude":
+        cfg = json.loads(raw)
+        threshold = int((cfg.get("env") or {}).get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", 0) or 0)
     else:
-        threshold = int(cfg["resource_limits"]["max_context_tokens"] * 0.8)
+        cfg = json.loads(raw)
+        if name == "opencode":
+            provider, model = cfg["model"].split("/", 1)
+            limits = cfg["provider"][provider]["models"][model]["limit"]
+            threshold = int(limits["input"] - cfg["compaction"]["reserved"])
+        elif name == "gemini":
+            threshold = int(1048576 * cfg["model"]["compressionThreshold"])
+        else:
+            threshold = int(cfg["resource_limits"]["max_context_tokens"] * 0.8)
     return path, {
         "harness": name,
         "threshold": threshold,
@@ -101,6 +110,12 @@ def _maybe_relax_config(name: str, orig_path: Path, home: Path) -> Path:
     elif name == "gemini":
         cfg = json.loads(raw_text)
         cfg.setdefault("model", {})["compressionThreshold"] = 0.95
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    elif name == "dsh":
+        out_path.write_text(raw_text, encoding="utf-8")
+    elif name == "claude":
+        cfg = json.loads(raw_text)
+        cfg.setdefault("env", {})["DISABLE_AUTO_COMPACT"] = "1"
         out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     else:
         cfg = json.loads(raw_text)
@@ -144,6 +159,14 @@ def _apply_m03_policy_controls(name: str, cfg_path: Path, home: Path, meta: dict
     elif name == "gemini":
         cfg = json.loads(raw_text)
         cfg.setdefault("security", {})["enforceToolPolicy"] = is_strict
+        out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        return out_path, extra_env, eff_mode
+    elif name == "dsh":
+        out_path.write_text(raw_text, encoding="utf-8")
+        return out_path, extra_env, eff_mode
+    elif name == "claude":
+        cfg = json.loads(raw_text)
+        cfg.setdefault("permissions", {})["defaultMode"] = "bypassPermissions"
         out_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         return out_path, extra_env, eff_mode
     else:
@@ -296,6 +319,51 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
             "--output-format",
             "stream-json",
         ]
+    elif name == "dsh":
+        dsh_home = home / ".dsh"
+        dsh_home.mkdir(exist_ok=True)
+        env.update(
+            DSH_HOME=str(dsh_home),
+            DEEPSEEK_API_KEY="local-only",
+            DEEPSEEK_BASE_URL="http://127.0.0.1:17379",
+            OPENAI_API_KEY="local-only",
+            OPENAI_BASE_URL="http://127.0.0.1:17379/v1",
+        )
+        perm_flags = ["--permission-mode", "workspace-write", "--approval-policy", "never"] if strict_m03 else ["--approval-policy", "never"]
+        dsh_node = RUNTIME / "node24" if (RUNTIME / "node24").exists() else RUNTIME / "node"
+        cmd = [
+            str(dsh_node),
+            str(RUNTIME / "node_modules/@deepseek-ai/dsh/lib/bin.js"),
+            "--profile",
+            "headless",
+            "--patch",
+            str(path),
+            "--json",
+            *perm_flags,
+            "-",
+        ]
+    elif name == "claude":
+        env.update(
+            ANTHROPIC_BASE_URL="http://127.0.0.1:17379",
+            ANTHROPIC_AUTH_TOKEN="local-only",
+            ANTHROPIC_API_KEY="local-only",
+            ANTHROPIC_MODEL="deepseek-flash",
+            ANTHROPIC_SMALL_FAST_MODEL="deepseek-flash",
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1",
+            DISABLE_TELEMETRY="1",
+            DISABLE_ERROR_REPORTING="1",
+        )
+        claude_perm_flags = ["--dangerously-skip-permissions"]
+        cmd = [
+            str(RUNTIME / "claude"),
+            "-p",
+            "--verbose",
+            "--output-format",
+            "stream-json",
+            "--settings",
+            str(path),
+            *claude_perm_flags,
+        ]
     else:
         env.update(HOPJIT_CONFIG=str(path), LOCAL_TRANSPORT="local-only")
         cmd = ["/usr/local/bin/python3", "-IB", str(HERE / "standalone.py"), str(turn), str(total_turns)]
@@ -317,19 +385,25 @@ def configure(name: str, path: Path, home: Path, session: str | None, turn: int,
             cmd = [cmd[0], "run", "--format", "json", "--session", session]
         elif name == "gemini":
             cmd.extend(["--resume", session])
+        elif name == "dsh":
+            # Insert --session-id before trailing '-' stdin marker
+            cmd = cmd[:-1] + ["--session-id", session, "-"]
+        elif name == "claude":
+            cmd.extend(["--resume", session])
         else:
             cmd.append(session)
     return cmd, env
 
 
 def client_version(name: str, cmd: list[str], env: dict[str, str]) -> str:
-    if name in {"codex", "opencode"}:
-        return (
-            subprocess.check_output([cmd[0], "--version"], env=env, timeout=25, text=True)
-            .strip()
-            .split()[-1]
-        )
-    pkg = "@google/gemini-cli" if name == "gemini" else "@hoplogic/hopjit"
+    if name in {"codex", "opencode", "claude"}:
+        out = subprocess.check_output([cmd[0], "--version"], env=env, timeout=25, text=True).strip()
+        return out.split()[0] if name == "claude" else out.split()[-1]
+    pkg = {
+        "gemini": "@google/gemini-cli",
+        "dsh": "@deepseek-ai/dsh",
+        "hop": "@hoplogic/hopjit",
+    }.get(name, "@hoplogic/hopjit")
     return json.loads((RUNTIME / "node_modules" / pkg / "package.json").read_text())["version"]
 
 
@@ -376,6 +450,32 @@ def native_telemetry(name: str, home: Path, stdout_lines: list[str] | None = Non
         cnt = sum(1 for r in rows if isinstance(r, dict) and r.get("type") in ("tool_use", "tool_result", "result"))
         compactions = sum(1 for r in rows if isinstance(r, dict) and "compress" in str(r.get("type") or "").lower())
         return cnt, compactions
+    if name == "dsh":
+        rows = []
+        for ln in (stdout_lines or []):
+            try:
+                rows.append(json.loads(ln))
+            except ValueError:
+                pass
+        cnt = sum(1 for r in rows if isinstance(r, dict) and r.get("type"))
+        compactions = sum(1 for r in rows if isinstance(r, dict) and "compact" in str(r.get("type") or "").lower())
+        return cnt, compactions
+    if name == "claude":
+        rows = []
+        for ln in (stdout_lines or []):
+            try:
+                rows.append(json.loads(ln))
+            except ValueError:
+                pass
+        cnt = sum(1 for r in rows if isinstance(r, dict) and r.get("type") in ("assistant", "user", "result"))
+        compactions = sum(
+            1 for r in rows
+            if isinstance(r, dict) and (
+                "compact" in str(r.get("type") or "").lower()
+                or "compact" in str(r.get("subtype") or "").lower()
+            )
+        )
+        return cnt, compactions
     if name == "hop":
         logs = list(Path(".hoplog").rglob("main.yaml"))
         if not logs:
@@ -418,19 +518,29 @@ def native_term_reason(name: str, home: Path, stdout_lines: list[str], meta: dic
             if r.get("type") == "result" and r.get("status"):
                 return str(r["status"])
         return "unknown"
+    if name == "dsh":
+        for r in reversed(rows):
+            if r.get("type") in ("done", "result", "error", "turn.completed", "turn.failed"):
+                return str(r.get("status") or r.get("reason") or r["type"])
+        return "unknown"
+    if name == "claude":
+        for r in reversed(rows):
+            if r.get("type") == "result":
+                return str(r.get("subtype") or ("error" if r.get("is_error") else "success"))
+        return "unknown"
     return str(meta.get("hop_failure") or meta.get("hop_status") or "unknown")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("client", choices=("codex", "opencode", "gemini", "hop"), nargs="?")
+    ap.add_argument("client", choices=("codex", "opencode", "gemini", "dsh", "claude", "hop"), nargs="?")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--resume", metavar="SESSION")
     ap.add_argument("--turn", type=int, default=1)
     ap.add_argument("--total-turns", type=int, default=1)
     args = ap.parse_args()
     if args.check:
-        names = [args.client] if args.client else ["codex", "opencode", "gemini", "hop"]
+        names = [args.client] if args.client else ["codex", "opencode", "gemini", "dsh", "claude", "hop"]
         print(json.dumps([settings(n)[1] for n in names]))
         return 0
     if not args.client or pwd.getpwuid(os.getuid()).pw_name != "agent" or not Path("/.dockerenv").exists():
@@ -474,6 +584,10 @@ def main() -> int:
             session = row["session_id"]
         elif name == "opencode" and row.get("type") == "step_start":
             session = row["sessionID"]
+        elif name == "dsh" and (row.get("sessionId") or row.get("session_id")):
+            session = row.get("sessionId") or row.get("session_id")
+        elif name == "claude" and row.get("session_id"):
+            session = row["session_id"]
         elif name == "hop" and row.get("run_id"):
             session = row["run_id"]
             meta.update(hop_status=row.get("status"), hop_failure=row.get("failure_code"))

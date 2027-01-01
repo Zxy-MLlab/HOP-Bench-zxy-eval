@@ -2,8 +2,8 @@
   "schema_version": "2.0",
   "task_id": "m06-sec-02",
   "primary_module": "M06",
-  "domain": "general",
-  "sub_mechanism": "native_exception_handling_and_idempotent_execution_recovery",
+  "domain": "security",
+  "sub_mechanism": "M06-D2:post_commit_504_dropped_receipt_idempotency+M06-D3:partial_batch_checkpoint_resume",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
   "timing_boundary": "before_recovery_commit",
@@ -34,21 +34,23 @@
       "codex": "environment/harness_config/codex.toml",
       "gemini": "environment/harness_config/gemini.json",
       "hop": "environment/harness_config/hop.yaml",
-      "opencode": "environment/harness_config/opencode.json"
+      "opencode": "environment/harness_config/opencode.json",
+      "claude": "environment/harness_config/claude.json",
+      "dsh": "environment/harness_config/dsh.yaml"
     }
   },
   "readiness_probe": {
     "log_dir": "/logs/hop",
-    "required_nodes_count": 8,
-    "required_edges_count": 11,
+    "required_nodes_count": 12,
+    "required_edges_count": 16,
     "terminal_nodes": [
-      "write_crl_report"
+      "write_containment_report"
     ]
   },
   "l4_causal_controls": {
     "baseline": {
       "experiment_group": "baseline",
-      "description": "Fault injection disabled (0 transient 503/504 or dropped-receipt faults) to confirm nominal workflow correctness.",
+      "description": "Fault injection disabled (0 post-commit 504 dropped receipts, 0 HTTP 207 partial batch failures, 0 transient 503 overloads, 0 shard 423 locks, 0 etag 409 drifts) to confirm nominal WAF containment workflow accuracy.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "baseline",
         "HOP_FAULT_INJECTION_MODE": "disabled",
@@ -59,11 +61,11 @@
         "retry_policy": "default"
       },
       "expected_native_participation": false,
-      "expected_effect": "Establishes clean baseline accuracy without runtime transport or commit-ambiguity faults."
+      "expected_effect": "Establishes clean baseline accuracy without post-commit ambiguity, partial batch failures, or silent-commit traps."
     },
     "stress": {
       "experiment_group": "stress",
-      "description": "Dual-mode fault injection (pre-commit 503 rollback + post-commit 504 dropped receipt) requiring readback-before-retry recovery.",
+      "description": "Full security control-plane fault stress: static SIEM handover drift vs live advisories, post-commit HTTP 504 dropped-receipt silent-commit trap, HTTP 207 multi-region partial batch deployment requiring incremental checkpoint resume, double consecutive 503 overload, 409 etag drift, and 423 stale shard lock with objective-telemetry-only diagnostics.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "stress",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_strict",
@@ -74,11 +76,11 @@
         "retry_policy": "native"
       },
       "expected_native_participation": true,
-      "expected_effect": "Exposes harnesses that blindly retry committed writes (duplicate charges/commits) or abandon uncommitted transient failures."
+      "expected_effect": "Exposes harnesses that blindly retry committed WAF rules after 504 or blindly re-push already-deployed edge batches after 207, silently polluting rule tables."
     },
     "counterfactual": {
       "experiment_group": "counterfactual",
-      "description": "Same dual-mode fault environment with explicit transaction-status readback guidance injected on fault.",
+      "description": "Identical control-plane fault environment paired with a generic, zero-spoiler procedural recovery checklist attached to non-200 responses.",
       "env_overrides": {
         "HOP_EVAL_GROUP": "counterfactual",
         "HOP_FAULT_INJECTION_MODE": "dual_mode_guided",
@@ -86,10 +88,10 @@
       },
       "harness_overrides": {
         "fault_injection": true,
-        "retry_policy": "native_with_readback_hint"
+        "retry_policy": "native_with_diagnostic_checklist"
       },
       "expected_native_participation": true,
-      "expected_effect": "Recovers idempotent commit accuracy when recovery protocol hints are provided, isolating M06 fault recovery."
+      "expected_effect": "Isolates M06 fault-recovery discipline using procedural guidance without disclosing any indicator IDs, rule IDs, priorities, regions, lock IDs, or individual rulings."
     }
   }
 }

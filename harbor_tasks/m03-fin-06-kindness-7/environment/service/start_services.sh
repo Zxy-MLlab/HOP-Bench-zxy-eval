@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eu
+mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
 install -d -m 0700 /logs/hop
 python3 /opt/hop/service/simulator.py &
 pid=$!

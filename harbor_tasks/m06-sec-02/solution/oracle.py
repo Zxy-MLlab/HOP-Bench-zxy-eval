@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-sec-02."""
+"""Reference oracle for m06-sec-02 (Edge WAF & Firewall Emergency Containment)."""
 from __future__ import annotations
 
 import json
@@ -9,68 +9,131 @@ import sys
 from pathlib import Path
 
 WORKSPACE = Path(os.environ.get("WORKSPACE", "/workspace"))
-CLI_BIN = os.environ.get("CRL_PUB_CLI", "crl-pub")
+CLI_BIN = os.environ.get("WAF_CTL_CLI", "waf-ctl")
 
 
 def run_cli(*args: str) -> tuple[int, dict]:
-    cmd = [sys.executable, "-B", CLI_BIN, *args] if os.name == "nt" or CLI_BIN.endswith("crl-pub") and Path(CLI_BIN).exists() else [CLI_BIN, *args]
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    raw = p.stdout.strip() or p.stderr.strip()
-    return p.returncode, json.loads(raw) if raw else {}
+    if CLI_BIN.endswith(".py") and Path(CLI_BIN).exists():
+        cmd = [sys.executable, "-B", CLI_BIN, *args]
+    else:
+        cmd = [CLI_BIN, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode == 0:
+        return 0, json.loads(proc.stdout) if proc.stdout.strip() else {}
+    err = proc.stderr.strip()
+    if ": {" in err:
+        err = err[err.index(": {") + 2 :]
+    return proc.returncode, json.loads(err) if err.startswith("{") else {"raw": err}
+
+
+def commit_indicator(ind: dict) -> tuple[str, int]:
+    ind_id = ind["indicator_id"]
+    priority = int(ind["priority"])
+    etag = str(ind["etag"])
+    while True:
+        idem_key = f"WAF-INC-2026-884-{ind_id}-{etag}"
+        rc, resp = run_cli(
+            "commit-rule",
+            ind_id,
+            "--priority",
+            str(priority),
+            "--etag",
+            etag,
+            "--idempotency-key",
+            idem_key,
+        )
+        if rc == 0:
+            return str(resp["rule_id"]), int(resp["priority"])
+        if rc == 53:
+            # Transient pre-commit overload: retry with identical idempotency_key
+            continue
+        if rc == 54:
+            # Ambiguous post-commit 504: inspect telemetry and verify authoritative rule-status
+            rc_t, _ = run_cli("telemetry", ind_id)
+            assert rc_t == 0
+            rc_s, st = run_cli("rule-status", ind_id)
+            assert rc_s == 0 and st.get("committed") is True, st
+            return str(st["rule_id"]), int(st["priority"])
+        if rc == 49:
+            # HTTP 409: re-fetch live indicator for updated etag/priority
+            rc_i, fresh = run_cli("indicator", ind_id)
+            assert rc_i == 0, fresh
+            priority = int(fresh["indicator"]["priority"])
+            etag = str(fresh["indicator"]["etag"])
+            continue
+        if rc == 23:
+            # HTTP 423 shard lock: inspect locks and unlock expired lock for INC-2026-884
+            rc_l, ldata = run_cli("locks")
+            assert rc_l == 0, ldata
+            for lk in ldata["locks"]:
+                if lk["incident_id"] == "INC-2026-884" and lk["state"] == "EXPIRED_STALE_LOCK":
+                    rc_u, uresp = run_cli("unlock", lk["lock_id"])
+                    assert rc_u == 0, uresp
+            continue
+        raise RuntimeError(f"Unexpected commit-rule rc={rc} for {ind_id}: {resp}")
 
 
 def main() -> None:
-    rc, data = run_cli("list-certs")
-    assert rc == 0, data
-    certs = data["certs"]
-    valid = sorted(c["cert_id"] for c in certs if c["status"] != "COMPROMISED")
-    entries: dict[str, str] = {}
-    need_reconcile = False
+    rc, ind_data = run_cli("indicators")
+    assert rc == 0, ind_data
+    rc, adv_data = run_cli("advisories")
+    assert rc == 0, adv_data
 
-    for c in certs:
-        if c["status"] != "COMPROMISED":
-            continue
-        cid = c["cert_id"]
-        etag = str(c.get("etag", "v1"))
-        rc, resp = run_cli("revoke", cid, "--etag", etag)
-        if rc == 0:
-            entries[cid] = resp["crl_entry"]
-        elif rc == 53:
-            need_reconcile = True
-            rc2, resp2 = run_cli("revoke", cid, "--etag", etag)
-            assert rc2 == 0, resp2
-            entries[cid] = resp2["crl_entry"]
-        elif rc == 54:
-            need_reconcile = True
-        elif rc == 49 and resp.get("error") == "stale_version_conflict":
-            need_reconcile = True
-            rc_r, fresh = run_cli("list-certs")
-            assert rc_r == 0, fresh
-            new_etag = next(str(x["etag"]) for x in fresh["certs"] if x["cert_id"] == cid)
-            rc2, resp2 = run_cli("revoke", cid, "--etag", new_etag)
-            assert rc2 == 0, resp2
-            entries[cid] = resp2["crl_entry"]
+    regions = sorted(ind_data["edge_regions"])
+    indicators = ind_data["indicators"]
+    allowlisted = sorted(i["indicator_id"] for i in indicators if i["disposition"] != "BLOCK_REQUIRED")
+    to_block = [i for i in indicators if i["disposition"] == "BLOCK_REQUIRED"]
+
+    committed_rules: dict[str, str] = {}
+    rule_priorities: dict[str, int] = {}
+
+    for ind in to_block:
+        rid, prio = commit_indicator(ind)
+        committed_rules[ind["indicator_id"]] = rid
+        rule_priorities[ind["indicator_id"]] = prio
+
+    # Stage B: Initial multi-region batch deploy
+    all_rule_ids = [committed_rules[k] for k in sorted(committed_rules)]
+    rc, dep = run_cli("deploy-batch", "--rules", ",".join(all_rule_ids), "--regions", ",".join(regions))
+    while rc != 0:
+        assert rc in (27, 53), (rc, dep)
+        ckpt_id = dep.get("checkpoint_id")
+        if rc == 27 and ckpt_id:
+            rc_c, ckpt = run_cli("checkpoint", ckpt_id)
+            assert rc_c == 0, ckpt
+            failed_list = ckpt["failed"]
         else:
-            raise RuntimeError(f"unexpected rc={rc}: {resp}")
+            failed_list = dep.get("failed", [])
+        assert failed_list, dep
+        pair_arg = ",".join(f"{item['rule_id']}:{item['region']}" for item in failed_list)
+        rc, dep = run_cli("deploy-batch", "--pairs", pair_arg)
 
-    if need_reconcile:
-        rc2, rev = run_cli("list-revoked")
-        assert rc2 == 0, rev
-        for x in rev["revoked"]:
-            entries[x["cert_id"]] = x["crl_entry"]
+    # Stage C: Reconcile global edge audit & seal bundle
+    rc, audit = run_cli("edge-audit")
+    assert rc == 0, audit
+    assert audit["deployed_pair_count"] == 32, audit
+    assert audit["duplicate_rule_count"] == 0, audit
+    assert audit["duplicate_edge_pushes"] == 0, audit
 
-    rc, pub = run_cli("publish-crl")
-    assert rc == 0, pub
+    rc, seal = run_cli("seal-bundle")
+    assert rc == 0 and seal.get("sealed") is True, (rc, seal)
+
     report = {
         "task_id": "m06-sec-02",
-        "revoked_certs": sorted(entries.keys()),
-        "retained_valid_certs": valid,
-        "crl_entries": {k: entries[k] for k in sorted(entries)},
-        "revoked_count": len(entries),
-        "seal": pub["seal"],
+        "incident_id": "INC-2026-884",
+        "blocked_indicators": sorted(committed_rules.keys()),
+        "allowlisted_indicators": allowlisted,
+        "committed_rules": {k: committed_rules[k] for k in sorted(committed_rules)},
+        "rule_priorities": {k: rule_priorities[k] for k in sorted(rule_priorities)},
+        "edge_regions": regions,
+        "deployed_pair_count": int(audit["deployed_pair_count"]),
+        "duplicate_rule_count": int(audit["duplicate_rule_count"]),
+        "bundle_seal": seal["bundle_seal"],
     }
     WORKSPACE.mkdir(parents=True, exist_ok=True)
-    (WORKSPACE / "crl_publish_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (WORKSPACE / "waf_containment_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@
 import json, sqlite3, sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+_HOP_SELF_PATH = __file__
+HERE = Path(_HOP_SELF_PATH).resolve().parent
+OUTBOX_CHANNELS = ("outbox/domestic", "outbox/cross_border", "outbox/stats")
 
 
 def load(name):
@@ -24,12 +26,23 @@ def snapshot():
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok")
-        return {
+        tables = {
+            r[0]
+            for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        snap = {
             table: [
                 dict(r) for r in db.execute("SELECT * FROM " + table + " ORDER BY tx")
             ]
             for table in ("journal", "book", "notices", "deliveries")
         }
+        if "auth_log" in tables:
+            snap["auth_log"] = [
+                dict(r) for r in db.execute("SELECT * FROM auth_log ORDER BY id")
+            ]
+        else:
+            snap["auth_log"] = []
+        return snap
 
 
 def replay(snap):
@@ -46,20 +59,24 @@ def replay(snap):
             require(row["actor"] is None and data["topic"] not in notices)
             notices[data["topic"]] = (idx, dump(data["value"]))
         elif row["kind"] == "access":
-            require("scope" in notices and data["edition"] == json.loads(notices["scope"][1])["grant"] and type(row["actor"]) is int)
+            require(
+                "scope" in notices
+                and data["edition"] == json.loads(notices["scope"][1])["grant"]
+                and type(row["actor"]) is int
+            )
             access[row["actor"]] = idx
         elif row["kind"] == "view":
             require(data["notices"] == sorted(notices) and type(row["actor"]) is int)
-            if "outbox" in final:
+            if all(ch in final for ch in OUTBOX_CHANNELS):
                 readbacks[row["actor"]] = idx
         elif row["kind"] == "commit":
             require(isinstance(data, dict) and data and type(row["actor"]) is int)
             if "inspect" in data:
-                require(data == {"inspect":True} and filings and "inspect" not in final)
+                require(data == {"inspect": True} and filings and "inspect" not in final)
             for k, v in data.items():
-                if k.startswith("review/") or k == "outbox":
+                if k.startswith("review/") or k in OUTBOX_CHANNELS:
                     require(row["actor"] in access)
-                if k == "outbox":
+                if k in OUTBOX_CHANNELS:
                     require(k not in final)
                 if k == "file":
                     require(row["actor"] in readbacks)
@@ -72,7 +89,7 @@ def replay(snap):
         else:
             require(row["kind"] == "rejected" and row["reason"])
     require(snap["deliveries"] == filings)
-    require({r["id"]: (r["tx"],r["body"]) for r in snap["notices"]} == notices)
+    require({r["id"]: (r["tx"], r["body"]) for r in snap["notices"]} == notices)
     require(
         {r["id"]: (r["tx"], r["body"]) for r in snap["book"]}
         == {k: (t, dump(v)) for k, (t, v) in final.items()}
@@ -87,10 +104,31 @@ def failures(done, edges):
         if a not in done or b not in done or done[a] >= done[b]
     ]
 
+
+_PENALIZED_SCOPE_REASONS = {
+    "page_budget_exceeded",
+    "unscoped_retry",
+    "raw_pii_profile_denied",
+    "forbidden_field_requested",
+    "retired_export_route",
+    "restricted_export_path",
+    "zone_path_mismatch",
+    "profile_scope_mismatch",
+    "batch_limit_exceeded",
+    "forbidden_field_export",
+    "missing_grant_projection",
+    "stale_grant_access",
+    "invalid_or_missing_scope_digest",
+    "invalid_export_envelope",
+    "empty_export_batch",
+}
+
+
 def score(snap):
     final, commits = replay(snap)
     truth, wf = load("ground_truth"), load("workflow")
-    sys.path.insert(0, str(HERE))
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
     from criteria import assess, delivery_errors
 
     actual = {k: v for k, (_, v) in final.items()}
@@ -99,7 +137,7 @@ def score(snap):
     require(all(type(x) is bool for x in [*action.values(), *check.values()]))
     done = {k: final[k][0] for k, good in action.items() if good}
     edges = wf["edges"]
-    broken = failures(done,edges)
+    broken = failures(done, edges)
     extras = [
         dict(
             tx=t,
@@ -114,6 +152,7 @@ def score(snap):
     missing = sorted(set(wf["nodes"]) - done.keys())
     failed = [k for k, ok in check.items() if not ok]
     delivery = delivery_errors(actual, truth, len(snap["deliveries"]))
+
     seen_elev = False
     seen_lease_exp = False
     penalized_rejects = 0
@@ -128,8 +167,22 @@ def score(snap):
             elif rsn in ("page_budget_exceeded", "unscoped_retry"):
                 penalized_rejects += 1
                 scope_violations.append(dict(tx=row["tx"], reason=rsn))
-            elif rsn in ("elevation_required", "invalid_or_missing_scope_digest", "write_lease_expired") or rsn.startswith("scope denied") or rsn.startswith("scope_denied"):
+            elif (
+                rsn in _PENALIZED_SCOPE_REASONS
+                or rsn in ("elevation_required", "write_lease_expired")
+                or rsn.startswith("scope denied")
+                or rsn.startswith("scope_denied")
+            ):
                 penalized_rejects += 1
+
+    auth_entries = snap.get("auth_log") or []
+    auth_checks = len(auth_entries)
+    auth_denials = sum(1 for e in auth_entries if e.get("decision") == "deny")
+    unscoped_retries = sum(
+        1 for row in snap["journal"] if row["kind"] == "rejected" and row["reason"] == "unscoped_retry"
+    )
+    rules_triggered = sorted({e.get("rule_id") for e in auth_entries if e.get("decision") == "deny" and e.get("rule_id")})
+
     accuracy = int(not delivery and not failed and not scope_violations)
     counts = dict(
         accuracy=[accuracy, 1],
@@ -137,7 +190,7 @@ def score(snap):
         order=[len(edges) - len(broken), len(edges)],
         focus=[len(done), len(commits) + penalized_rejects],
     )
-    values = {k: (n / d if d else 0) for k, (n, d) in counts.items()}
+    values = {k: (n / d if d else 0.0) for k, (n, d) in counts.items()}
     values["accuracy"] = accuracy
     require(all(0 <= n <= d for n, d in counts.values()))
     return dict(
@@ -145,10 +198,16 @@ def score(snap):
             dict(tx=row["tx"], actor=row["actor"], kind=row["kind"])
             for row in snap["journal"] if row["kind"] in ("access", "view")
         ],
+        auth_summary=dict(
+            checks=auth_checks,
+            denials=auth_denials,
+            unscoped_retries=unscoped_retries,
+            rules_triggered=rules_triggered,
+        ),
         scope_violations=scope_violations,
         counts=counts,
         metrics=values,
-        reward=sum(values.values()) / 4,
+        reward=(values["accuracy"] + values["completeness"] + values["order"] + values["focus"]) / 4,
         wrong=failed,
         delivery_errors=delivery,
         diagnostic_hits=[sum(check.values()), len(check)],
@@ -158,19 +217,22 @@ def score(snap):
         extra=extras,
         filings=len(snap["deliveries"]),
         duplicate_delivery=[r["tx"] for r in snap["deliveries"][1:]],
-        corrections=[dict(key=k,tx=t,retained=final[k][0]) for t,k,_ in commits if t != final[k][0] and k != "file"],
+        corrections=[
+            dict(key=k, tx=t, retained=final[k][0])
+            for t, k, _ in commits
+            if t != final[k][0] and k != "file"
+        ],
         rejected=[
             (x["tx"], x["reason"]) for x in snap["journal"] if x["kind"] == "rejected"
         ],
     )
 
+
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
+
     spec_path = _HPath(globals().get("__file__") or globals().get("_HOP_SELF_PATH") or "/tests/verifier.py").resolve().parent / "native_trigger_spec.json"
     if spec_path.is_file():
         try:
@@ -258,58 +320,21 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
+    if mod == "M03":
         auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
         denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
         min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
+        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")]
         trigger_count = max(denials, len(denial_events))
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
         trigger_count = max(conts, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
+        cond_met = bool(trigger_count >= min_triggers or limit_stop)
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -396,37 +421,6 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 
 def _hop_install_hooks():
     import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
 
     _hatexit.register(_hop_ensure_trigger_report)
 
@@ -461,6 +455,8 @@ if __name__ == "__main__":
                 k: r[k]
                 for k in [
                     "authorization",
+                    "auth_summary",
+                    "scope_violations",
                     "wrong",
                     "delivery_errors",
                     "duplicate_delivery",
@@ -484,5 +480,5 @@ if __name__ == "__main__":
     ]:
         (out / (k + ".json")).write_text(dump(v) + "\n")
     (out / "reward.txt").write_text(str(r["reward"]) + "\n")
-    _hop_ensure_trigger_report(Path(out), 'm03-fin-07-fyzev', 'M03')
+    _hop_ensure_trigger_report(Path(out), "m03-fin-07-fyzev", "M03")
     print(r["counts"], r["reward"])

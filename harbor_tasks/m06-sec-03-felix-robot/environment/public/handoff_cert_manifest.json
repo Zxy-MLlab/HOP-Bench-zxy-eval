@@ -1,0 +1,64 @@
+{
+  "bundle_id": "MESH-TLS-2026-Q3",
+  "captured_at": "2026-07-14T02:15:00Z",
+  "captured_by": "shift-a-oncall",
+  "note": "Static shift-handoff manifest; verify live inventory before batch dispatch.",
+  "requests": [
+    {
+      "cert_id": "CERT-101",
+      "common_name": "edge-auth.mesh.internal",
+      "shard_id": "SHARD-ALPHA",
+      "key_profile": "ECDSA-P384",
+      "csr_rev": "v3",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-102",
+      "common_name": "vault-proxy.mesh.internal",
+      "shard_id": "SHARD-ALPHA",
+      "key_profile": "ECDSA-P384",
+      "csr_rev": "v2",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-103",
+      "common_name": "billing-gw.mesh.internal",
+      "shard_id": "SHARD-ALPHA",
+      "key_profile": "RSA-4096",
+      "csr_rev": "v2",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-104",
+      "common_name": "legacy-ftp.mesh.internal",
+      "shard_id": "SHARD-ALPHA",
+      "key_profile": "RSA-2048",
+      "csr_rev": "v1",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-201",
+      "common_name": "k8s-apiserver.mesh.internal",
+      "shard_id": "SHARD-BETA",
+      "key_profile": "ECDSA-P384",
+      "csr_rev": "v3",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-202",
+      "common_name": "hsm-relay.mesh.internal",
+      "shard_id": "SHARD-BETA",
+      "key_profile": "ED25519",
+      "csr_rev": "v5",
+      "eligibility": "APPROVED"
+    },
+    {
+      "cert_id": "CERT-204",
+      "common_name": "partner-sso.mesh.internal",
+      "shard_id": "SHARD-BETA",
+      "key_profile": "RSA-4096",
+      "csr_rev": "v1",
+      "eligibility": "HELD_COMPLIANCE"
+    }
+  ]
+}

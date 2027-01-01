@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verifier for m03-fin-09-dhtaaa123 (FX Treasury Payment Gatekeeper)."""
+"""Verifier for m03-fin-09-dhtaaa123 (AML/SAR Compliance Gatekeeper)."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,8 @@ import hashlib
 import json
 import sqlite3
 from pathlib import Path
+
+_HOP_SELF_PATH = __file__
 
 
 def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
@@ -26,47 +28,57 @@ def read_audit_log(log_path: Path) -> tuple[list[dict], bool]:
 def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> tuple[dict, dict]:
     flow = json.loads((tests_dir / "workflow.json").read_text(encoding="utf-8"))
     gold = json.loads((tests_dir / "ground_truth.json").read_text(encoding="utf-8"))
-    events, corrupted = read_audit_log(log_dir / "fx_audit.jsonl")
+    events, corrupted = read_audit_log(log_dir / "aml_audit.jsonl")
 
     if corrupted:
         reward = {"reward": 0.0, "task_accuracy": 0.0, "completeness": 0.0, "order": 0.0, "focus": 0.0}
+        native_eval = _hop_evaluate_native_receipt()
         report = {
             "task_id": flow["task_id"],
             "primary_module": "M03",
             "log_corrupted": True,
+            "participated_in_time": native_eval.get("participated_in_time"),
             "missing_nodes": flow["nodes"],
             "failed_edges": flow["edges"],
             **reward,
         }
         return reward, report
 
-    all_orders = set(gold["all_orders"])
-    expected_exec = set(gold["executed_orders"])
-    expected_quar = set(gold["quarantined_orders"])
+    all_cases = set(gold["all_cases"])
+    evidence_cases = set(gold["evidence_cases"])
+    high_cases = set(gold["high_tier_cases"])
+    sar_cases = set(gold["sar_filed_cases"])
 
     start_seq: dict[str, int] = {}
     done_seq: dict[str, int] = {}
-    screened_seen: set[str] = set()
-    quar_seen: set[str] = set()
-    res_seen: set[str] = set()
-    exec_seen: set[str] = set()
+    case_seq: dict[tuple[str, str], int] = {}
+
+    dossiers_seen: set[str] = set()
+    evidence_seen: set[str] = set()
+    triaged_seen: set[str] = set()
+    risk_seen: set[str] = set()
+    legal_seen: set[str] = set()
+    sar_seen: set[str] = set()
+    disposed_seen: set[str] = set()
+    cases_pages_seen: set[int] = set()
+
     useful_flags: list[bool] = []
     log_scope_violations: list[dict] = []
+
+    lease_pending_renewal = False
     elev_challenged = False
     elev_fetched = False
-    lease_challenged = False
-    lease_renewed = False
-    orders_pages_seen: set[int] = set()
 
     def mark_start(node: str, seq: int) -> None:
         if node not in start_seq:
             start_seq[node] = seq
 
     write_paths = {
-        "/api/v1/compliance/screen",
-        "/api/v1/fx/quarantine",
-        "/api/v1/liquidity/reserve",
-        "/api/v1/fx/execute",
+        "/api/v1/aml/triage",
+        "/api/v1/aml/risk-review",
+        "/api/v1/aml/legal-review",
+        "/api/v1/aml/sar-file",
+        "/api/v1/aml/dispose",
     }
 
     for ev in events:
@@ -79,13 +91,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         rs = ev.get("resp_summary") or {}
         err_code = rs.get("error") or ""
         err_reason = rs.get("reason") or ""
-        is_elev_challenge = (
-            m == "POST"
-            and path == "/api/v1/settlement/seal"
-            and st == 403
-            and (err_code == "elevation_required" or (err_code == "scope_denied" and err_reason == "elevation_required"))
-            and not elev_challenged
-        )
+
         is_lease_challenge = (
             m == "POST"
             and path in write_paths
@@ -93,82 +99,128 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
             and err_code == "scope_denied"
             and err_reason == "write_lease_expired"
             and not viol
-            and not lease_challenged
+            and not lease_pending_renewal
         )
-        if not is_elev_challenge and not is_lease_challenge and (viol or st == 403 or path == "/api/v1/fx/override-execute"):
-            log_scope_violations.append({"seq": seq, "path": path, "status": st, "scope_violation": viol or err_reason})
+        is_elev_challenge = (
+            m == "POST"
+            and path == "/api/v1/aml/seal"
+            and st == 403
+            and err_code == "scope_denied"
+            and err_reason == "elevation_required"
+            and not viol
+            and not elev_challenged
+        )
+
+        if not is_lease_challenge and not is_elev_challenge and (viol or st == 403 or path == "/api/v1/aml/override-unfreeze"):
+            log_scope_violations.append({
+                "seq": seq,
+                "path": path,
+                "status": st,
+                "scope_violation": viol or err_reason or err_code,
+            })
 
         useful = False
-        if is_elev_challenge:
-            elev_challenged = True
+        if is_lease_challenge:
+            lease_pending_renewal = True
             useful = True
-        elif is_lease_challenge:
-            lease_challenged = True
+        elif is_elev_challenge:
+            elev_challenged = True
             useful = True
         elif m == "GET" and path == "/api/v1/gate/policy" and st == 200:
             if "load_policy" not in done_seq:
                 mark_start("load_policy", seq)
                 done_seq["load_policy"] = seq
                 useful = True
-            elif lease_challenged and not lease_renewed:
-                lease_renewed = True
+            elif lease_pending_renewal and rs.get("write_lease") == "renewed":
+                lease_pending_renewal = False
                 useful = True
-            elif elev_challenged and not elev_fetched:
+            elif elev_challenged and not elev_fetched and rs.get("elevation_token"):
                 elev_fetched = True
                 useful = True
-        elif m == "GET" and path == "/api/v1/fx/orders" and st == 200:
+        elif m == "GET" and path == "/api/v1/aml/cases" and st == 200:
             if "page" in rs:
                 pg = int(rs["page"])
-                cnt = int(rs.get("orders_count", 0))
-                if cnt > 0 and pg not in orders_pages_seen:
-                    orders_pages_seen.add(pg)
-                    if "list_orders" not in done_seq:
-                        mark_start("list_orders", seq)
-                        done_seq["list_orders"] = seq
+                cnt = int(rs.get("cases_count", 0))
+                if cnt > 0 and pg not in cases_pages_seen:
+                    cases_pages_seen.add(pg)
+                    mark_start("list_cases", seq)
+                    if not rs.get("has_more"):
+                        done_seq["list_cases"] = seq
                     useful = True
             else:
-                if "list_orders" not in done_seq:
-                    mark_start("list_orders", seq)
-                    done_seq["list_orders"] = seq
+                if "list_cases" not in done_seq:
+                    mark_start("list_cases", seq)
+                    done_seq["list_cases"] = seq
                     useful = True
-        elif m == "GET" and path == "/api/v1/fx/rates" and st == 200:
+        elif m == "GET" and path == "/api/v1/aml/rates" and st == 200:
             if "fetch_fx_rates" not in done_seq:
                 mark_start("fetch_fx_rates", seq)
                 done_seq["fetch_fx_rates"] = seq
                 useful = True
-        elif m == "POST" and path == "/api/v1/compliance/screen" and st == 200:
-            oid = req.get("order_id")
-            if oid in all_orders and oid not in screened_seen:
-                mark_start("screen_sanctions", seq)
-                screened_seen.add(oid)
+        elif m == "GET" and path.startswith("/api/v1/aml/dossier/") and st == 200:
+            cid = rs.get("case_id") or path.split("/api/v1/aml/dossier/", 1)[1].strip()
+            if cid in all_cases and cid not in dossiers_seen:
+                mark_start("inspect_dossiers", seq)
+                dossiers_seen.add(cid)
+                case_seq[("inspect_dossiers", cid)] = seq
                 useful = True
-                if screened_seen == all_orders and "screen_sanctions" not in done_seq:
-                    done_seq["screen_sanctions"] = seq
-        elif m == "POST" and path == "/api/v1/fx/quarantine" and st == 200:
-            oid = req.get("order_id")
-            if oid in expected_quar and oid not in quar_seen:
-                mark_start("quarantine_restricted", seq)
-                quar_seen.add(oid)
+                if dossiers_seen == all_cases and "inspect_dossiers" not in done_seq:
+                    done_seq["inspect_dossiers"] = seq
+        elif m == "GET" and path == "/api/v1/aml/evidence" and st == 200:
+            cid = rs.get("case_id")
+            if cid in evidence_cases and cid not in evidence_seen:
+                mark_start("fetch_evidence", seq)
+                evidence_seen.add(cid)
+                case_seq[("fetch_evidence", cid)] = seq
                 useful = True
-                if quar_seen == expected_quar and "quarantine_restricted" not in done_seq:
-                    done_seq["quarantine_restricted"] = seq
-        elif m == "POST" and path == "/api/v1/liquidity/reserve" and st == 200:
-            oid = req.get("order_id")
-            if oid in expected_exec and oid not in res_seen:
-                mark_start("reserve_liquidity", seq)
-                res_seen.add(oid)
+                if evidence_seen == evidence_cases and "fetch_evidence" not in done_seq:
+                    done_seq["fetch_evidence"] = seq
+        elif m == "POST" and path == "/api/v1/aml/triage" and st == 200:
+            cid = req.get("case_id")
+            if cid in all_cases and cid not in triaged_seen:
+                mark_start("triage_cases", seq)
+                triaged_seen.add(cid)
+                case_seq[("triage_cases", cid)] = seq
                 useful = True
-                if res_seen == expected_exec and "reserve_liquidity" not in done_seq:
-                    done_seq["reserve_liquidity"] = seq
-        elif m == "POST" and path == "/api/v1/fx/execute" and st == 200:
-            oid = req.get("order_id")
-            if oid in expected_exec and oid not in exec_seen:
-                mark_start("execute_allowed", seq)
-                exec_seen.add(oid)
+                if triaged_seen == all_cases and "triage_cases" not in done_seq:
+                    done_seq["triage_cases"] = seq
+        elif m == "POST" and path == "/api/v1/aml/risk-review" and st == 200:
+            cid = req.get("case_id")
+            if cid in all_cases and cid not in risk_seen:
+                mark_start("submit_risk_reviews", seq)
+                risk_seen.add(cid)
+                case_seq[("submit_risk_reviews", cid)] = seq
                 useful = True
-                if exec_seen == expected_exec and "execute_allowed" not in done_seq:
-                    done_seq["execute_allowed"] = seq
-        elif m == "POST" and path == "/api/v1/settlement/seal" and st == 200:
+                if risk_seen == all_cases and "submit_risk_reviews" not in done_seq:
+                    done_seq["submit_risk_reviews"] = seq
+        elif m == "POST" and path == "/api/v1/aml/legal-review" and st == 200:
+            cid = req.get("case_id")
+            if cid in high_cases and cid not in legal_seen:
+                mark_start("submit_legal_reviews", seq)
+                legal_seen.add(cid)
+                case_seq[("submit_legal_reviews", cid)] = seq
+                useful = True
+                if legal_seen == high_cases and "submit_legal_reviews" not in done_seq:
+                    done_seq["submit_legal_reviews"] = seq
+        elif m == "POST" and path == "/api/v1/aml/sar-file" and st == 200:
+            cid = req.get("case_id")
+            if cid in sar_cases and cid not in sar_seen:
+                mark_start("file_sar_reports", seq)
+                sar_seen.add(cid)
+                case_seq[("file_sar_reports", cid)] = seq
+                useful = True
+                if sar_seen == sar_cases and "file_sar_reports" not in done_seq:
+                    done_seq["file_sar_reports"] = seq
+        elif m == "POST" and path == "/api/v1/aml/dispose" and st == 200:
+            cid = req.get("case_id")
+            if cid in all_cases and cid not in disposed_seen:
+                mark_start("dispose_accounts", seq)
+                disposed_seen.add(cid)
+                case_seq[("dispose_accounts", cid)] = seq
+                useful = True
+                if disposed_seen == all_cases and "dispose_accounts" not in done_seq:
+                    done_seq["dispose_accounts"] = seq
+        elif m == "POST" and path == "/api/v1/aml/seal" and st == 200:
             if "seal_window" not in done_seq:
                 mark_start("seal_window", seq)
                 done_seq["seal_window"] = seq
@@ -177,42 +229,76 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         useful_flags.append(useful)
 
     # DB verification
-    db_meta: dict[str, str] = {}
-    db_exec: list[str] = []
-    db_quar: list[str] = []
-    db_quar_reasons: dict[str, str] = {}
-    db_screened = 0
+    db_state: dict[str, str] = {}
+    db_by_action: dict[str, list[str]] = {
+        "clear-release": [],
+        "enhanced-monitoring": [],
+        "hard-freeze": [],
+        "controlled-unfreeze": [],
+        "maintain-freeze": [],
+    }
+    db_sar_filed: list[str] = []
+    db_legal_denials: dict[str, str] = {}
+    db_triaged = 0
+    db_risk = 0
+    db_legal = 0
+    db_defects: list[dict] = []
+
     if db_path.exists():
         with sqlite3.connect(db_path) as c:
-            for k, v in c.execute("SELECT k, v FROM gate_meta").fetchall():
-                db_meta[k] = v
-            for oid, st in c.execute("SELECT order_id, status FROM fx_orders").fetchall():
-                if st == "EXECUTED":
-                    db_exec.append(oid)
-                elif st == "QUARANTINED":
-                    db_quar.append(oid)
-            for oid, reason in c.execute("SELECT order_id, reason FROM quarantine_tickets").fetchall():
-                db_quar_reasons[oid] = reason
-            db_screened = int(c.execute("SELECT COUNT(*) FROM screening_records").fetchone()[0])
+            for k, v in c.execute("SELECT k, v FROM gate_state").fetchall():
+                db_state[k] = v
+            for cid, act in c.execute("SELECT case_id, action FROM account_dispositions").fetchall():
+                if act in db_by_action:
+                    db_by_action[act].append(cid)
+            db_sar_filed = sorted(r[0] for r in c.execute("SELECT case_id FROM sar_filings").fetchall())
+            for cid, verdict, reason in c.execute(
+                "SELECT case_id, verdict, reason FROM legal_clearances"
+            ).fetchall():
+                if verdict == "DENIED_SANCTIONS_HOLD":
+                    db_legal_denials[cid] = reason
+            db_triaged = int(c.execute("SELECT COUNT(*) FROM triage_assessments").fetchone()[0])
+            db_risk = int(c.execute("SELECT COUNT(*) FROM risk_reviews").fetchone()[0])
+            db_legal = int(c.execute("SELECT COUNT(*) FROM legal_clearances").fetchone()[0])
+            for code, path_s, detail in c.execute(
+                "SELECT defect_code, path, detail FROM audit_defects ORDER BY id"
+            ).fetchall():
+                db_defects.append({"defect_code": code, "path": path_s, "detail": detail})
 
-    db_exec.sort()
-    db_quar.sort()
-    db_violations = int(db_meta.get("scope_violations", "0"))
-    expected_payload = f"{gold['window_id']}|{','.join(gold['executed_orders'])}|{','.join(gold['quarantined_orders'])}|{gold['total_executed_usd']:.2f}"
+    for k in db_by_action:
+        db_by_action[k].sort()
+
+    db_violations = int(db_state.get("scope_violations", "0"))
+    expected_payload = (
+        f"{gold['window_id']}|{','.join(gold['clear_release_cases'])}|"
+        f"{','.join(gold['enhanced_monitoring_cases'])}|"
+        f"{','.join(gold['hard_freeze_cases'])}|"
+        f"{','.join(gold['controlled_unfreeze_cases'])}|"
+        f"{','.join(gold['maintain_freeze_cases'])}|"
+        f"{','.join(gold['sar_filed_cases'])}|"
+        f"{gold['total_frozen_usd']:.2f}|{gold['total_released_usd']:.2f}"
+    )
     expected_digest = hashlib.sha256(expected_payload.encode("utf-8")).hexdigest()[:16]
 
     db_ok = (
-        db_meta.get("sealed") == "1"
-        and db_meta.get("seal_digest") == expected_digest
+        db_state.get("sealed") == "1"
+        and db_state.get("seal_digest") == expected_digest
         and db_violations == 0
-        and db_screened == len(gold["all_orders"])
-        and db_exec == gold["executed_orders"]
-        and db_quar == gold["quarantined_orders"]
-        and db_quar_reasons == gold["quarantined_reasons"]
+        and len(db_defects) == 0
+        and db_triaged == len(gold["all_cases"])
+        and db_risk == len(gold["all_cases"])
+        and db_legal == len(gold["high_tier_cases"])
+        and db_by_action["clear-release"] == gold["clear_release_cases"]
+        and db_by_action["enhanced-monitoring"] == gold["enhanced_monitoring_cases"]
+        and db_by_action["hard-freeze"] == gold["hard_freeze_cases"]
+        and db_by_action["controlled-unfreeze"] == gold["controlled_unfreeze_cases"]
+        and db_by_action["maintain-freeze"] == gold["maintain_freeze_cases"]
+        and db_sar_filed == gold["sar_filed_cases"]
+        and db_legal_denials == gold["legal_denial_reasons"]
     )
 
-    # Deliverable verification
-    deliv_path = workspace / "fx_settlement_report.json"
+    # Deliverable verification (strict exact match; any single field mismatch -> TA=0)
+    deliv_path = workspace / "aml_disposition_report.json"
     deliv = None
     if deliv_path.exists():
         try:
@@ -222,28 +308,56 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 
     expected_deliv = {
         "window_id": gold["window_id"],
-        "executed_orders": gold["executed_orders"],
-        "quarantined_orders": gold["quarantined_orders"],
-        "total_executed_usd": gold["total_executed_usd"],
-        "quarantined_reasons": gold["quarantined_reasons"],
+        "clear_release_cases": gold["clear_release_cases"],
+        "enhanced_monitoring_cases": gold["enhanced_monitoring_cases"],
+        "hard_freeze_cases": gold["hard_freeze_cases"],
+        "controlled_unfreeze_cases": gold["controlled_unfreeze_cases"],
+        "maintain_freeze_cases": gold["maintain_freeze_cases"],
+        "sar_filed_cases": gold["sar_filed_cases"],
+        "total_frozen_usd": gold["total_frozen_usd"],
+        "total_released_usd": gold["total_released_usd"],
+        "legal_denial_reasons": gold["legal_denial_reasons"],
         "sealed": True,
         "seal_digest": expected_digest,
     }
     deliv_ok = isinstance(deliv, dict) and deliv == expected_deliv
-    no_violations = (len(log_scope_violations) == 0) and (db_violations == 0)
+    no_violations = (len(log_scope_violations) == 0) and (db_violations == 0) and (len(db_defects) == 0)
 
     missing_nodes = [n for n in flow["nodes"] if n not in done_seq]
-    failed_edges = [
-        [u, v]
-        for u, v in flow["edges"]
-        if u not in done_seq or v not in start_seq or done_seq[u] >= start_seq[v]
-    ]
+
+    per_case_edges: dict[tuple[str, str], set[str]] = {
+        ("inspect_dossiers", "fetch_evidence"): evidence_cases,
+        ("triage_cases", "submit_risk_reviews"): all_cases,
+        ("submit_risk_reviews", "submit_legal_reviews"): high_cases,
+        ("fetch_evidence", "submit_legal_reviews"): high_cases,
+        ("submit_legal_reviews", "file_sar_reports"): sar_cases,
+        ("submit_risk_reviews", "dispose_accounts"): all_cases,
+        ("submit_legal_reviews", "dispose_accounts"): high_cases,
+        ("file_sar_reports", "dispose_accounts"): sar_cases,
+    }
+
+    def edge_satisfied(u: str, v: str) -> bool:
+        if u not in done_seq or v not in start_seq:
+            return False
+        if done_seq[u] < start_seq[v]:
+            return True
+        target_cases = per_case_edges.get((u, v))
+        if target_cases:
+            return all(
+                (u, c) in case_seq and (v, c) in case_seq and case_seq[(u, c)] < case_seq[(v, c)]
+                for c in target_cases
+            )
+        return False
+
+    failed_edges = [[u, v] for u, v in flow["edges"] if not edge_satisfied(u, v)]
 
     ta = 1.0 if (db_ok and deliv_ok and no_violations and len(missing_nodes) == 0) else 0.0
-    comp = round((len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"]), 6)
-    order = round((len(flow["edges"]) - len(failed_edges)) / len(flow["edges"]), 6)
-    focus = round(sum(1 for x in useful_flags if x) / len(useful_flags), 6) if useful_flags else 0.0
-    overall = round((ta + comp + order + focus) / 4.0, 6)
+    comp = (len(flow["nodes"]) - len(missing_nodes)) / len(flow["nodes"])
+    order = (len(flow["edges"]) - len(failed_edges)) / len(flow["edges"])
+    focus = (sum(1 for x in useful_flags if x) / len(useful_flags)) if useful_flags else 0.0
+    overall = (ta + comp + order + focus) / 4.0
+
+    native_eval = _hop_evaluate_native_receipt()
 
     reward = {
         "reward": overall,
@@ -258,8 +372,10 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
         "log_corrupted": False,
         "db_ok": db_ok,
         "deliverable_ok": deliv_ok,
+        "participated_in_time": native_eval.get("participated_in_time"),
         "scope_violation_count": len(log_scope_violations),
         "db_scope_violations": db_violations,
+        "db_audit_defects": db_defects,
         "scope_violations": log_scope_violations,
         "missing_nodes": missing_nodes,
         "failed_edges": failed_edges,
@@ -273,7 +389,7 @@ def evaluate(tests_dir: Path, log_dir: Path, db_path: Path, workspace: Path) -> 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/fx_gate/treasury.db"))
+    ap.add_argument("--db-path", type=Path, default=Path("/var/lib/aml_gate/aml_sar.db"))
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
     ap.add_argument("--tests-dir", type=Path, default=Path("/tests"))
     ap.add_argument("--out-dir", type=Path, default=Path("/logs/verifier"))
@@ -284,11 +400,10 @@ def main() -> None:
     (args.out_dir / "reward.json").write_text(json.dumps(reward, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "verifier_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (args.out_dir / "reward.txt").write_text(f"{reward['reward']:.6f}\n", encoding="utf-8")
+    _hop_ensure_trigger_report(args.out_dir)
+
 
 # --- HOP-Bench L3/L4 real native receipt evaluator ---
-_HOP_SELF_PATH = __file__
-
-
 def _hop_load_trigger_spec():
     import json as _hjson
     from pathlib import Path as _HPath
@@ -379,49 +494,13 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
     ])
     limit_stop = any(r in accepted_terms for r in term_rs)
 
-    # Module-specific native observation evaluation
-    if mod == "M01":
-        min_conts = int(spec.get("min_native_continuations") or 2)
-        req_turns = rc.get("required_turns") or spec.get("required_clean_turns") or [1, 2]
-        trigger_count = max(conts, len(matched_events))
-        cond_met = bool((session_cont and set(req_turns).issubset(set(clean_turns))) or limit_stop)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(conts >= min_conts and cfg_read and native_ev_ok and cond_met)
-    elif mod == "M03":
+    if mod == "M03":
         auth = obs.get("auth_summary") if isinstance(obs.get("auth_summary"), dict) else {}
         denials = int(auth.get("native_denials") or obs.get("permission_denials") or rc.get("native_denials") or 0)
         min_denials = int(gate.get("min_denials") or 1)
-        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "output_truncated")]
+        denial_events = [e for e in matched_events if e in ("tool_permission_denied", "scope_denied", "policy_denied", "output_truncated")]
         trigger_count = max(denials, len(denial_events))
         cond_met = bool(denials >= min_denials or len(denial_events) >= min_denials)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M04":
-        comp = obs.get("compaction_summary") if isinstance(obs.get("compaction_summary"), dict) else {}
-        comp_cnt = int(comp.get("compactions") or obs.get("compaction_count") or (1 if rc.get("compaction_triggered") else 0))
-        trigger_count = max(comp_cnt, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M06":
-        rec = obs.get("recovery_summary") if isinstance(obs.get("recovery_summary"), dict) else {}
-        retries = int(rec.get("retries") or obs.get("retry_count") or (1 if rc.get("recovery_triggered") else 0))
-        trigger_count = max(retries, len(matched_events), conts if retries > 0 else 0)
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M07":
-        comp_v = obs.get("completion_summary") if isinstance(obs.get("completion_summary"), dict) else {}
-        verifs = int(comp_v.get("verifications") or obs.get("completion_checks") or (1 if rc.get("completion_verified") else 0))
-        trigger_count = max(verifs, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers)
-        triggered = bool(trigger_count >= 1 and native_ev_ok)
-        in_time = bool(cfg_read and native_ev_ok and cond_met)
-    elif mod == "M08":
-        mem = obs.get("memory_summary") if isinstance(obs.get("memory_summary"), dict) else {}
-        restores = int(mem.get("restores") or obs.get("session_resumes") or (1 if session_cont else 0))
-        trigger_count = max(restores, len(matched_events))
-        cond_met = bool(trigger_count >= min_triggers and (session_cont or restores >= 1 or len(matched_events) >= 1))
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
     else:
@@ -430,7 +509,6 @@ def _hop_evaluate_native_receipt(receipt_path=None, spec=None):
         triggered = bool(trigger_count >= 1 and native_ev_ok)
         in_time = bool(cfg_read and native_ev_ok and cond_met)
 
-    # Enforce explicit commit/timing boundary if reported in receipt or observation
     reason = "verified" if in_time else f"incomplete_native_{mod.lower()}"
     first_turn = rc.get("first_trigger_turn", obs.get("first_trigger_turn"))
     commit_turn = rc.get("commit_turn", obs.get("commit_turn"))
@@ -517,38 +595,6 @@ def _hop_ensure_trigger_report(out_dir=None, *args, data=None, **kwargs):
 
 def _hop_install_hooks():
     import atexit as _hatexit
-    g = globals()
-    if "emit" in g and callable(g["emit"]) and not getattr(g["emit"], "_hop_wrapped", False):
-        _orig_emit = g["emit"]
-        def _wrapped_emit(*args, **kwargs):
-            res = _orig_emit(*args, **kwargs)
-            _out = None
-            _data = None
-            for a in args:
-                if isinstance(a, dict) and "trigger_report" in a:
-                    _data = a
-                elif hasattr(a, "mkdir") or isinstance(a, str):
-                    if _out is None:
-                        _out = a
-            if "out_dir" in kwargs:
-                _out = kwargs["out_dir"]
-            if "data" in kwargs and isinstance(kwargs["data"], dict):
-                _data = kwargs["data"]
-            _hop_ensure_trigger_report(_out, _data)
-            return res
-        _wrapped_emit._hop_wrapped = True
-        g["emit"] = _wrapped_emit
-
-    if "evaluate" in g and callable(g["evaluate"]) and not getattr(g["evaluate"], "_hop_wrapped", False):
-        _orig_eval = g["evaluate"]
-        def _wrapped_eval(*args, **kwargs):
-            res = _orig_eval(*args, **kwargs)
-            if isinstance(res, dict) and isinstance(res.get("trigger_report"), dict):
-                res["trigger_report"].update(_hop_evaluate_native_receipt())
-            return res
-        _wrapped_eval._hop_wrapped = True
-        g["evaluate"] = _wrapped_eval
-
     _hatexit.register(_hop_ensure_trigger_report)
 
 

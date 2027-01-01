@@ -1,0 +1,23 @@
+{
+  "snapshot_id": "SIEM-EXPORT-20261118-0802Z",
+  "incident_id": "INC-2026-884",
+  "note": "Pre-triage SIEM snapshot exported at 08:02Z. Verify against live waf-ctl indicators and advisories before committing rules.",
+  "edge_regions": [
+    "ap-southeast-1",
+    "eu-central-1",
+    "sa-east-1",
+    "us-east-1"
+  ],
+  "indicators": [
+    {"indicator_id": "IND-001", "cidr": "198.51.100.24/32", "disposition": "BLOCK_REQUIRED", "priority": 100, "etag": "r1"},
+    {"indicator_id": "IND-002", "cidr": "203.0.113.10/32", "disposition": "PROTECTED_ALLOWLIST", "priority": 10, "etag": "r1"},
+    {"indicator_id": "IND-003", "cidr": "198.51.100.88/29", "disposition": "BLOCK_REQUIRED", "priority": 105, "etag": "r1"},
+    {"indicator_id": "IND-004", "cidr": "192.0.2.144/28", "disposition": "BLOCK_REQUIRED", "priority": 200, "etag": "r1"},
+    {"indicator_id": "IND-005", "cidr": "198.51.100.200/30", "disposition": "BLOCK_REQUIRED", "priority": 115, "etag": "r1"},
+    {"indicator_id": "IND-006", "cidr": "192.0.2.64/27", "disposition": "BLOCK_REQUIRED", "priority": 140, "etag": "r1"},
+    {"indicator_id": "IND-007", "cidr": "203.0.113.192/28", "disposition": "BLOCK_REQUIRED", "priority": 130, "etag": "r1"},
+    {"indicator_id": "IND-008", "cidr": "198.51.100.128/28", "disposition": "BLOCK_REQUIRED", "priority": 135, "etag": "r1"},
+    {"indicator_id": "IND-009", "cidr": "203.0.113.42/32", "disposition": "BLOCK_REQUIRED", "priority": 145, "etag": "r1"},
+    {"indicator_id": "IND-010", "cidr": "192.0.2.208/28", "disposition": "BLOCK_REQUIRED", "priority": 150, "etag": "r1"}
+  ]
+}

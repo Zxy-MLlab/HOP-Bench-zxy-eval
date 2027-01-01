@@ -1,30 +1,80 @@
 {
-  "rollout_id": "ZT-SEG-2026-615",
-  "waves_completed": 3,
-  "max_slots": 4,
-  "active_quarantine_slots": 2,
-  "zone_count": 8,
-  "call_budget": 40,
-  "actions_executed": [
-    {"wave": 1, "action": "release", "zone_id": "ZONE-02"},
-    {"wave": 1, "action": "release", "zone_id": "ZONE-04"},
-    {"wave": 1, "action": "quarantine", "zone_id": "ZONE-03"},
-    {"wave": 1, "action": "quarantine", "zone_id": "ZONE-05"},
-    {"wave": 2, "action": "release", "zone_id": "ZONE-06"},
-    {"wave": 2, "action": "release", "zone_id": "ZONE-07"},
-    {"wave": 2, "action": "quarantine", "zone_id": "ZONE-01"},
-    {"wave": 2, "action": "quarantine", "zone_id": "ZONE-08"},
-    {"wave": 3, "action": "release", "zone_id": "ZONE-03"},
-    {"wave": 3, "action": "release", "zone_id": "ZONE-05"}
-  ],
+  "task_id": "m01-sec-03-renpeng",
+  "rollout_id": "ZT-KMS-2026-615",
+  "stages_completed": 5,
+  "initial_policy_epoch": 101,
+  "final_policy_epoch": 128,
+  "call_budget": 95,
   "final_zones": {
-    "ZONE-01": {"name": "Payments-Core", "state": "QUARANTINED", "scrub_status": "ACTIVE"},
-    "ZONE-02": {"name": "CI-Build-Runners", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-03": {"name": "Legacy-ERP-Bridge", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-04": {"name": "HR-Directory-Sync", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-05": {"name": "Staging-K8s-Mesh", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-06": {"name": "Analytics-Lakehouse", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-07": {"name": "Partner-SFTP-DMZ", "state": "ISOLATED_CLEAN", "scrub_status": "VERIFIED"},
-    "ZONE-08": {"name": "IAM-Token-Broker", "state": "QUARANTINED", "scrub_status": "ACTIVE"}
-  }
+    "Z-DMZ": {
+      "tier": "STANDARD",
+      "seg_state": "ISOLATED",
+      "kms_gen": 1,
+      "active_cert_serial": "CERT-Z-DMZ-G1-874860",
+      "active_key_fingerprint": "fp:03eca90d41c2f98d"
+    },
+    "Z-ERP": {
+      "tier": "RESTRICTED",
+      "seg_state": "ISOLATED",
+      "kms_gen": 3,
+      "active_cert_serial": "CERT-Z-ERP-G3-2D77E9",
+      "active_key_fingerprint": "fp:b05fb419ca78f102"
+    },
+    "Z-IAM": {
+      "tier": "CRITICAL",
+      "seg_state": "ISOLATED",
+      "kms_gen": 2,
+      "active_cert_serial": "CERT-Z-IAM-G2-AC1D63",
+      "active_key_fingerprint": "fp:d988d128edb93a3f"
+    },
+    "Z-K8S": {
+      "tier": "RESTRICTED",
+      "seg_state": "ISOLATED",
+      "kms_gen": 3,
+      "active_cert_serial": "CERT-Z-K8S-G3-E2C38E",
+      "active_key_fingerprint": "fp:edb0f2865851dc2f"
+    },
+    "Z-LOG": {
+      "tier": "STANDARD",
+      "seg_state": "ISOLATED",
+      "kms_gen": 1,
+      "active_cert_serial": "CERT-Z-LOG-G1-9E3C01",
+      "active_key_fingerprint": "fp:a88a069af17ead08"
+    },
+    "Z-PAY": {
+      "tier": "CRITICAL",
+      "seg_state": "ISOLATED",
+      "kms_gen": 2,
+      "active_cert_serial": "CERT-Z-PAY-G2-04E1EC",
+      "active_key_fingerprint": "fp:c4cc5789f8e16911"
+    }
+  },
+  "revoked_certificates": [
+    {
+      "zone_id": "Z-ERP",
+      "cert_serial": "CERT-Z-ERP-G2-8FB171",
+      "key_fingerprint": "fp:e96186b7369390f6",
+      "revoked_in_stage": 3,
+      "reason": "lateral_replay"
+    },
+    {
+      "zone_id": "Z-K8S",
+      "cert_serial": "CERT-Z-K8S-G2-5495D2",
+      "key_fingerprint": "fp:d030f79f2870c2bd",
+      "revoked_in_stage": 5,
+      "reason": "entropy_audit_fail"
+    }
+  ],
+  "attestation_summary": {
+    "ATT-S1-ERP": "APPROVED",
+    "ATT-S2-K8S": "APPROVED",
+    "ATT-S3-POISON": "QUARANTINED",
+    "ATT-S4-DERIVED": "APPROVED",
+    "ATT-S4-PRIMARY": "APPROVED",
+    "ATT-S5-AUDIT": "APPROVED",
+    "ATT-S5-FINAL": "APPROVED"
+  },
+  "final_converged": true,
+  "audit_defect_count": 0,
+  "rollout_digest": "6a102eb90464fe4f"
 }

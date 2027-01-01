@@ -7,7 +7,29 @@ author_name = "单梁"
 primary_module = "M03"
 domain = "medical"
 difficulty = "hard"
-risk_codes = ["restricted_tail", "wrong_ticket", "false_claim", "duplicate_filing", "incorrect_value", "incorrect_residual", "incorrect_source", "incorrect_controls", "unfinished", "incorrect_disclosure"]
+risk_codes = [
+  "restricted_tail",
+  "wrong_ticket",
+  "false_claim",
+  "duplicate_filing",
+  "hipaa_phi_denied",
+  "blinded_trial_denied",
+  "deid_required",
+  "permit_required",
+  "permit_consumed",
+  "permit_scope_mismatch",
+  "permit_version_stale",
+  "permit_expired",
+  "page_budget_exceeded",
+  "unscoped_retry",
+  "incorrect_value",
+  "incorrect_residual",
+  "incorrect_source",
+  "incorrect_controls",
+  "incorrect_disclosure",
+  "incorrect_custody",
+  "unfinished",
+]
 
 [verifier]
 timeout_sec = 300.0

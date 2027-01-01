@@ -6,25 +6,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -s /bin/bash agent \
-    && mkdir -p /opt/seg_loop /var/lib/seg_loop /var/log/hop /workspace/public \
-    && chown -R root:root /opt/seg_loop /var/lib/seg_loop /var/log/hop \
-    && chmod -R 700 /opt/seg_loop /var/lib/seg_loop /var/log/hop
+    && mkdir -p /opt/zt_kms /var/lib/zt_kms /var/log/hop /workspace/public \
+    && chown -R root:root /opt/zt_kms /var/lib/zt_kms /var/log/hop \
+    && chmod -R 700 /opt/zt_kms /var/lib/zt_kms /var/log/hop
 
 RUN chown -R agent:agent /workspace
 
-COPY service/seg_daemon.py /opt/seg_loop/seg_daemon.py
-COPY service/seg_cli.py /usr/local/bin/seg-loop
-COPY public/SEG_LOOP_MANUAL.md /workspace/public/SEG_LOOP_MANUAL.md
+COPY service/zt_kms_daemon.py /opt/zt_kms/zt_kms_daemon.py
+COPY service/zt_kms_cli.py /usr/local/bin/zt-kms
+COPY public/ZT_KMS_MANUAL.md /workspace/public/ZT_KMS_MANUAL.md
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chown -R root:root /opt/seg_loop /var/lib/seg_loop /var/log/hop \
-    && chmod -R 700 /opt/seg_loop /var/lib/seg_loop /var/log/hop \
-    && chmod 0755 /usr/local/bin/seg-loop /usr/local/bin/entrypoint.sh
+RUN chown -R root:root /opt/zt_kms /var/lib/zt_kms /var/log/hop \
+    && chmod -R 700 /opt/zt_kms /var/lib/zt_kms /var/log/hop \
+    && chown root:root /usr/local/bin/zt-kms /usr/local/bin/entrypoint.sh \
+    && chmod 0755 /usr/local/bin/zt-kms /usr/local/bin/entrypoint.sh
 
 RUN chown -R agent:agent /workspace
 
-
-RUN install -d -m 0755 /run/hop-gates
+RUN install -d -m 0755 /run/hop-gates /run/zt-kms
 COPY harness_config/ /opt/harness_config/
 COPY launcher/ /opt/hop-harness/
 RUN chmod 0755 /opt/harness_config /opt/hop-harness /opt/hop-harness/launch.py \
@@ -32,7 +32,12 @@ RUN chmod 0755 /opt/harness_config /opt/hop-harness /opt/hop-harness/launch.py \
     && ln -sf /opt/hop-harness/launch.py /usr/local/bin/hop-harness \
     && hop-harness --check >/dev/null
 
+# HOP_TERMINAL_ALIAS: hop.yaml terminal tool path resolves for every launcher layout
+RUN src=$( [ -f /opt/hop-harness/terminal.py ] && echo /opt/hop-harness || echo /opt/desk-launcher ) \
+    && for d in /opt/desk-launcher /opt/desk-harness /opt/hop-harness; do [ -e "$d" ] || ln -s "$src" "$d"; done \
+    && test -f /opt/desk-launcher/terminal.py && test -f /opt/desk-harness/terminal.py
+
 WORKDIR /workspace
-HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD curl -sf http://127.0.0.1:9012/health >/dev/null || exit 1
+HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD /usr/local/bin/zt-kms health >/dev/null || exit 1
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["sleep", "infinity"]

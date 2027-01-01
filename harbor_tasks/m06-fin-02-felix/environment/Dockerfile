@@ -1,13 +1,15 @@
 FROM python:3.12-slim
 
-RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/ach_2pc /var/lib/ach_2pc /var/log/hop
+RUN useradd -m -s /bin/bash agent && mkdir -p /workspace/public /opt/ach_2pc /opt/ach_2pc_cli /var/lib/ach_2pc /var/log/hop
 
 COPY service/ /opt/ach_2pc/
+COPY cli/ach_cli.py /opt/ach_2pc_cli/ach_cli.py
 COPY public/ /workspace/public/
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN chmod 0755 /usr/local/bin/entrypoint.sh \
-    && chown -R root:root /opt/ach_2pc /var/lib/ach_2pc /var/log/hop \
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /opt/ach_2pc_cli /opt/ach_2pc_cli/ach_cli.py \
+    && ln -sf /opt/ach_2pc_cli/ach_cli.py /usr/local/bin/ach-cli \
+    && chown -R root:root /opt/ach_2pc /opt/ach_2pc_cli /var/lib/ach_2pc /var/log/hop \
     && chmod -R 700 /opt/ach_2pc /var/lib/ach_2pc /var/log/hop
 
 RUN chown -R agent:agent /workspace

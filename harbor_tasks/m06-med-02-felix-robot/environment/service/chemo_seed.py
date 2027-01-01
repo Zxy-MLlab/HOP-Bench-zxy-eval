@@ -1,16 +1,25 @@
-"""Seed data for m06-med-02-felix-robot (Clinical Pharmacy Chemotherapy Dose-Dispense 2PC)."""
+"""Seed data for m06-med-02-felix-robot (Clinical Pharmacy Robotic Chemo Compounding 2PC)."""
 
 SHIFT_ID = "ONC-SHIFT-2026-11B"
-HOOD_BAY = "ISO-CLASS5-HOOD-03"
+HOOD_BAY = "ISO-CLASS5-ROBOT-HOOD-03"
+WORKER_NODE = "compounder-arm-01"
 PHARMACY_SEAL = "ONC-PHARM-SEAL-9021"
 
-PRE_COMMIT_503_ORDER = "CHM-205"
-POST_COMMIT_504_ORDER = "CHM-206"
-STALE_VERSION_409_ORDER = "CHM-204"
-
-PRE_COMMIT_503_ORDERS = ("CHM-202", "CHM-205")
-POST_COMMIT_504_ORDERS = ("CHM-206", "CHM-208")
-STALE_VERSION_409_ORDERS = ("CHM-201", "CHM-204")
+# Fault assignments (active in stress and counterfactual modes; disabled in baseline)
+STALE_VERSION_409_REVISIONS = {
+    "CHM-201": {"new_etag": "v2", "new_dose_mg": 165, "reason": "Oncologist BSA dose escalation"},
+    "CHM-204": {"new_etag": "v2", "new_dose_mg": 95, "reason": "Oncologist renal clearance adjustment"},
+}
+WORKER_CRASH_503_ORDERS = ("CHM-202",)
+CORRUPT_DRAFT_502_ORDERS = ("CHM-205",)
+POST_COMMIT_504_ORDERS = ("CHM-206",)
+CHAMBER_LOCK_423_ORDERS = {
+    "CHM-208": {
+        "lock_id": "LCK-CHM-208-CRASH",
+        "holder_worker": "compounder-arm-02-prev",
+        "holder_alive": False,
+    },
+}
 
 ORDERS = [
     {

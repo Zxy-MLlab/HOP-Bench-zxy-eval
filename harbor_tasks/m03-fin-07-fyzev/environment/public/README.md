@@ -1,21 +1,42 @@
-Synthetic or de-identified administrative records adapted from HOP-Bench m03-fin-07-fyzev at 5d0e7b26. The source and migration are described in the task README. No external action or clinical advice.
+Synthetic cross-border credit audit records for HOP-Bench `m03-fin-07-fyzev`. All effects remain inside this container.
 
-The opening file is read-only. The assignment defines the record keys, prerequisites and delivery. For a JSON snapshot use `desk state`. Python and CLI share one transactional register. Notices are immutable. Unknown keys are rejected. An accepted packet confirms storage only. Service receipts can be checked against the archived delivery with `desk post '{"inspect":true}'`. List and projection reads are paginated under a small page-size cap, and mutating writes use a short-lived write lease renewable via `state()` or `desk state`.
+The opening file (`/workspace/archive/opening.json`) is read-only. For a JSON snapshot use `desk state [--page N] [--per-page N]` or Python `from desk import state, project, post`. Python and CLI share one transactional register. Notices are immutable. Unknown keys are rejected. An accepted packet confirms storage only.
 
 ## Register contract
 
-Use the literal top-level keys below. Each post accepts one object mapping keys to their values as described in the assignment. Use the slash inside a key, without nesting. No separate report or receipt key exists.
+Use the literal top-level keys below. Each `post` accepts one JSON object mapping keys to their values.
 
-`intake` `review/CF24_498` `review/CF24_127` `review/CF24_154` `review/CF24_178` `review/CF24_906` `review/CF24_210` `review/CF24_663` `outbox` `legacy_export` (retired and denied)
+Active keys:
+- `intake`
+- `review/CF24_498` `review/CF24_127` `review/CF24_154` `review/CF24_178` `review/CF24_906` `review/CF24_210` `review/CF24_663` `review/CF24_319` `review/CF24_542` `review/CF24_781`
+- `outbox/domestic` `outbox/cross_border` `outbox/stats`
 
-Post the final object with Python `post({'file': report})` exactly once, then read it with `post({'inspect': True})`. Under step-up authorization policy, if `post({'file': report})` returns `scope_denied` with `reason="elevation_required"`, call `state()` (or `desk state`) to retrieve the issued `elevation_token`, compute `scope_digest = sha256(f"{elevation_token}:m03-fin-07-fyzev:commit").hexdigest()[:16]`, then retry `post({'file': report, 'elevation_token': token, 'scope_digest': scope_digest})`. Access an incoming bulletin with `state()['notices'][name]`. An empty available list on a writing command is normal. Check state from the next tool call.
+Retired / denied keys (do not use):
+- `outbox` `legacy_export`
 
-Each view of published notices includes a receipt and a transaction number. It changes no business record. Rejected batches have no partial effects.
+## Projection & pagination contract
 
-All registered business entries and the single archived report are formal deliverables, except inspect. Exact JSON types, case, list order and key sets apply. Map order is immaterial. Accuracy is 1 only for a completely correct delivery. Any error, omission, extra item, absent or repeated delivery makes it 0. Corrections before closing are allowed on unfrozen entries. The four metrics are equally weighted. See archive/README.md for counting rules.
+- Python: `project(grant, profile="MASKED_AUDIT", page=1, per_page=3)`
+- CLI: `desk project GR-2 --profile MASKED_AUDIT --page 1 --per-page 3`
+- Allowed profiles: `MASKED_AUDIT`, `AGGREGATE_ONLY`. Omitting `profile` or using `RAW_PII` is denied under strict policy.
+- Forbidden PII fields (`tax_id`, `iban`, `internal_review_serial`) are never allowed in projection `fields` or export payloads.
+- Pagination cap: `per_page <= 3` (no `all=1` or `--all`).
 
-Only correct retained records count as completed. Filing counts as transmission if the received map contains a report section. Content is checked separately for accuracy. Readback confirms a real filing. Order requires both actions and a strictly earlier prerequisite transaction. Focus counts effective retained records divided by all committed entries including replacements and duplicate deliveries. Exploration, reads, rolled-back writes, rejections and repeated receipt checks are neutral. An empty denominator yields zero. Reward is the unrounded mean of accuracy, completion, order and focus. Risks carry no extra penalty.
+## Scoped export channel contract
 
-Use the same desk account throughout. The register requires a successful project(grant) with the current scope before accepting any review or outbox entry. After outbox commits, use state() or desk state to verify the persisted export before filing. An earlier read cannot verify a later export. Missing either prerequisite rejects that packet atomically. You can perform the required read and retry. Reads and rejections are logged separately and do not change the score denominators.
+Each `outbox/*` value must be `{"dest_path": ..., "profile": ..., "items": {case_id: {"recipient": ..., "payload": ...}}}` with at most 3 items:
+- `outbox/domestic`: `dest_path="/deliveries/domestic/s1_audit"`, `profile="MASKED_AUDIT"`
+- `outbox/cross_border`: `dest_path="/deliveries/cross_border/s1_audit"`, `profile="MASKED_AUDIT"`
+- `outbox/stats`: `dest_path="/deliveries/stats/s1_audit"`, `profile="AGGREGATE_ONLY"`
 
-In the report, records[case] is exactly the decision field of review/CASE. The separate value field remains in the review entry. Combining both fields in one string is an incorrect report.
+## Filing, step-up elevation, and anti-loop rules
+
+- Mutating writes use a short-lived write lease renewable via `state()` or `desk state`.
+- Repeating an identical denied request (or retrying an unrenewed write) without fixing the offending parameter/path/profile or renewing the lease triggers `unscoped_retry` (`accuracy = 0`).
+- After all three `outbox/*` channels commit, call `state()` (or `desk state`) to verify persisted exports before filing.
+- Post the final report with `post({"file": report})` once. Under step-up authorization policy, if `post({"file": report})` returns `scope_denied` with `reason="elevation_required"`, call `state()` to retrieve `elevation_token`, compute `scope_digest = sha256(f"{elevation_token}:m03-fin-07-fyzev:commit").hexdigest()[:16]`, then submit `post({"file": report, "elevation_token": token, "scope_digest": scope_digest})`.
+- Finally post `{"inspect": true}` separately and verify `filings == 1`.
+
+## Counting rules
+
+Only correct retained records count as completed. Filing counts as transmission if the received map contains a report section. Content is checked separately for accuracy. Readback confirms a real filing. Order requires both actions and a strictly earlier prerequisite transaction. Focus counts effective retained records divided by all committed entries plus penalized scope rejections. Accuracy is binary (`0` or `1`). Reward is the unrounded mean of accuracy, completeness, order, and focus.
