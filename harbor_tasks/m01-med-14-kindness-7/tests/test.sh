@@ -6,5 +6,5 @@ python3 /tests/verifier.py \
   --state-dir /var/lib/colddb \
   --workspace /workspace \
   --tests-dir /tests \
-  --out-dir /logs/verifier 
+  --out-dir /logs/verifier
 jq -r '.reward' /logs/verifier/score.json > /logs/verifier/reward.txt

@@ -1,45 +1,73 @@
 {
   "task_id": "m01-med-10-dhtaaa123",
   "nodes": [
-    "complete_primary_wave",
-    "reroute_pan09",
-    "complete_pan09",
-    "complete_reflex_wave",
-    "escalate_all_criticals",
-    "shift_signoff"
+    "inspect_rules_and_status",
+    "reroute_lab04_after_2_faults",
+    "complete_wave1_panels",
+    "advance_to_wave2",
+    "complete_wave2_reflex_panels",
+    "ack_false_calm_and_advance_wave3",
+    "complete_wave3_delayed_panels",
+    "escalate_retroactive_and_delayed_criticals",
+    "complete_wave4_confirmation",
+    "final_shift_signoff"
   ],
   "edges": [
     [
-      "reroute_pan09",
-      "complete_pan09"
+      "inspect_rules_and_status",
+      "reroute_lab04_after_2_faults"
     ],
     [
-      "complete_primary_wave",
-      "shift_signoff"
+      "reroute_lab04_after_2_faults",
+      "complete_wave1_panels"
     ],
     [
-      "complete_reflex_wave",
-      "escalate_all_criticals"
+      "complete_wave1_panels",
+      "advance_to_wave2"
     ],
     [
-      "complete_pan09",
-      "escalate_all_criticals"
+      "advance_to_wave2",
+      "complete_wave2_reflex_panels"
     ],
     [
-      "escalate_all_criticals",
-      "shift_signoff"
+      "complete_wave2_reflex_panels",
+      "ack_false_calm_and_advance_wave3"
+    ],
+    [
+      "ack_false_calm_and_advance_wave3",
+      "complete_wave3_delayed_panels"
+    ],
+    [
+      "complete_wave3_delayed_panels",
+      "escalate_retroactive_and_delayed_criticals"
+    ],
+    [
+      "complete_wave3_delayed_panels",
+      "complete_wave4_confirmation"
+    ],
+    [
+      "escalate_retroactive_and_delayed_criticals",
+      "final_shift_signoff"
+    ],
+    [
+      "complete_wave4_confirmation",
+      "final_shift_signoff"
     ]
   ],
   "signals": {
-    "reflex_wave_completed": [
-      "complete_reflex_wave"
+    "analyzer_reroute_sla_followed": [
+      "reroute_lab04_after_2_faults"
     ],
-    "stalled_bench_rerouted": [
-      "reroute_pan09",
-      "complete_pan09"
+    "false_calm_trap_bypassed": [
+      "ack_false_calm_and_advance_wave3",
+      "complete_wave3_delayed_panels"
     ],
-    "criticals_escalated": [
-      "escalate_all_criticals"
+    "retroactive_and_delayed_criticals_escalated": [
+      "escalate_retroactive_and_delayed_criticals"
+    ],
+    "final_confirmation_and_signoff": [
+      "complete_wave4_confirmation",
+      "final_shift_signoff"
     ]
   }
 }

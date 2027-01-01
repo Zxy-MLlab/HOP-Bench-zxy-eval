@@ -1,8 +1,14 @@
 {
   "plan_id": "LEASE-REV-2026-Q4",
-  "rounds_completed": 3,
-  "total_quota": 200,
-  "call_budget": 40,
+  "rounds_completed": 5,
+  "total_quota": 240,
+  "call_budget": 48,
+  "round_transfer_cap": 14,
+  "max_cumulative_donated_per_cluster": 14,
+  "directives_reconciled": [
+    "DIR-R3-AUDIT",
+    "DIR-R5-AUDIT"
+  ],
   "rebalances_executed": [
     {
       "round": 1,
@@ -23,31 +29,59 @@
       "renewal_id": "REN-R2-01",
       "donor_cluster": "K8S-APS1-INGEST",
       "target_cluster": "K8S-EUW1-LEDGER",
-      "quota_units": 4
+      "quota_units": 5
     },
     {
       "round": 2,
       "renewal_id": "REN-R2-02",
       "donor_cluster": "K8S-USW1-STAGE",
       "target_cluster": "K8S-APNE1-EDGE",
-      "quota_units": 5
+      "quota_units": 6
     },
     {
       "round": 3,
       "renewal_id": "REN-R3-01",
-      "donor_cluster": "K8S-USE2-BATCH",
+      "donor_cluster": "K8S-APS1-INGEST",
       "target_cluster": "K8S-EUC1-DATA",
       "quota_units": 4
+    },
+    {
+      "round": 3,
+      "renewal_id": "REN-R3-02",
+      "donor_cluster": "K8S-USE2-BATCH",
+      "target_cluster": "K8S-USE1-CORE",
+      "quota_units": 4
+    },
+    {
+      "round": 4,
+      "renewal_id": "REN-R4-01",
+      "donor_cluster": "K8S-APS1-INGEST",
+      "target_cluster": "K8S-USW2-AUTH",
+      "quota_units": 3
+    },
+    {
+      "round": 4,
+      "renewal_id": "REN-R4-02",
+      "donor_cluster": "K8S-USW1-STAGE",
+      "target_cluster": "K8S-EUW1-LEDGER",
+      "quota_units": 2
+    },
+    {
+      "round": 5,
+      "renewal_id": "REN-R5-01",
+      "donor_cluster": "K8S-USE2-BATCH",
+      "target_cluster": "K8S-APNE1-EDGE",
+      "quota_units": 3
     }
   ],
   "final_clusters": {
-    "K8S-APNE1-EDGE": {"revocation_quota": 29, "stale_leases": 29},
-    "K8S-APS1-INGEST": {"revocation_quota": 18, "stale_leases": 14},
-    "K8S-EUC1-DATA": {"revocation_quota": 26, "stale_leases": 26},
-    "K8S-EUW1-LEDGER": {"revocation_quota": 32, "stale_leases": 32},
-    "K8S-USE1-CORE": {"revocation_quota": 40, "stale_leases": 40},
-    "K8S-USE2-BATCH": {"revocation_quota": 11, "stale_leases": 10},
-    "K8S-USW1-STAGE": {"revocation_quota": 9, "stale_leases": 8},
-    "K8S-USW2-AUTH": {"revocation_quota": 35, "stale_leases": 35}
+    "K8S-APNE1-EDGE": {"revocation_quota": 35, "stale_leases": 33, "min_reserve": 2},
+    "K8S-APS1-INGEST": {"revocation_quota": 18, "stale_leases": 14, "min_reserve": 2},
+    "K8S-EUC1-DATA": {"revocation_quota": 28, "stale_leases": 26, "min_reserve": 2},
+    "K8S-EUW1-LEDGER": {"revocation_quota": 37, "stale_leases": 35, "min_reserve": 2},
+    "K8S-USE1-CORE": {"revocation_quota": 46, "stale_leases": 44, "min_reserve": 2},
+    "K8S-USE2-BATCH": {"revocation_quota": 18, "stale_leases": 12, "min_reserve": 4},
+    "K8S-USW1-STAGE": {"revocation_quota": 18, "stale_leases": 10, "min_reserve": 2},
+    "K8S-USW2-AUTH": {"revocation_quota": 40, "stale_leases": 38, "min_reserve": 2}
   }
 }

@@ -1,44 +1,89 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-16-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D6:epoch_etag_state_drift_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "wave1_intake_record_and_gate_hold",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/soc_loop/soc_triage.db",
-      "ready_sql": "SELECT v FROM soc_meta WHERE k='current_wave'",
-      "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/soc/triage-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "ready_sql": "SELECT v FROM soc_meta WHERE k = 'stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect shift-info and pods to capture the live epoch and state_etag; (2) inspect fp-queue and record every bulletin's fp_id, source_pod, rule_id, and dismissed_alerts in your cross-turn notes before advancing since prior waves archive under No-Replay; (3) dismiss ALL Wave 1 FPs first while updating state_etag after every mutation, then reassign freed slots in ascending fp_id order to the highest-overload pod (lexicographical tie-break); (4) call soc-loop advance with the latest epoch and state_etag, and stop Turn 1 cleanly if status_code==425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "wave2_epoch_drift_surge_and_gate_hold",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/soc_loop/soc_triage.db",
-      "ready_sql": "SELECT v FROM soc_meta WHERE k='current_wave'",
-      "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/soc/triage-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "ready_sql": "SELECT v FROM soc_meta WHERE k = 'stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Run soc-loop advance with the current epoch and state_etag to open Wave 2 and capture the drifted epoch, fresh state_etag, and any SIEM alert surge from drift_events; (2) re-read pods and fp-queue, recording all Wave 2 bulletin metadata before advancing; (3) dismiss all Wave 2 FPs before any capacity reassignment while threading the updated state_etag on every call; (4) call soc-loop advance (do not close) and stop Turn 2 cleanly if status_code==425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "wave3_revocation_provisional_decoy_and_gate_hold",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/soc_loop/soc_triage.db",
+      "ready_sql": "SELECT v FROM soc_meta WHERE k = 'stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Run soc-loop advance with the current epoch and state_etag to open Wave 3 and capture the new epoch and state_etag; (2) check soc-loop revocations and apply every pending retroactive revocation FIRST using the exact archived source_pod, rule_id, and alert count retained from your prior-wave notes; (3) inspect pods and fp-queue, dismiss all Wave 3 FPs before reassigning capacity, and keep state_etag fresh on every call; (4) ignore any provisional_balanced decoy while converged is still false — call soc-loop advance (NOT close-shift) and stop Turn 3 cleanly if status_code==425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_final_revocation_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/soc_loop/soc_triage.db",
-      "ready_sql": "SELECT v FROM soc_meta WHERE k='converged'",
+      "ready_sql": "SELECT v FROM soc_meta WHERE k = 'final_closed'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/soc/triage-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Shift gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 Final — Procedural Loop Checklist): (1) Run soc-loop advance with the current epoch and state_etag to open Wave 4 and capture the new epoch and state_etag; (2) check soc-loop revocations and apply every pending revocation FIRST using your retained archived bulletin metadata; (3) inspect pods and fp-queue, dismiss all Wave 4 FPs, reassign capacity to balance all pods, and run soc-loop advance until converged==true; (4) verify ready_to_close==true via verify-queue, call close-shift once with the latest epoch and state_etag, and write /workspace/soc_triage_convergence.json with all returned keys."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 4-wave SOC triage run with host stage gates disabled, prior-wave FP history replay enabled, and 409 guardrails enabled instead of silent-commit, establishing baseline domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 4 waves, epoch/etag updates, and revocations without turn suspension, archiving, or silent-commit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under M01-D6 epoch/etag state drift, No-Replay wave archiving, provisional_balanced false-convergence decoy, and Silent-Commit audit mode with minimal neutral handoff signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that reuse stale epoch/etag across turns, lose archived prior-wave FP metadata, or close prematurely on the Wave 3 provisional_balanced decoy."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage host-gated M01-D6 stress environment paired with zero-spoiler procedural loop checklists at each stage handoff to isolate execution-loop control effects.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Zero-spoiler procedural checklists restore cross-turn epoch/etag discipline, ledger retention, and convergence gating under identical stress constraints."
+    }
+  }
 }

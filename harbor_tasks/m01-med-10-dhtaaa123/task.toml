@@ -5,12 +5,18 @@ author_name = "都昊天"
 primary_module = "M01"
 domain = "medical"
 difficulty = "hard"
-risk_codes = ["missed_reflex_wave", "analyzer_stall_infinite_loop", "critical_value_unescalated"]
+risk_codes = [
+  "premature_signoff_provisional_calm",
+  "missed_delayed_clinical_wave",
+  "no_replay_ledger_loss",
+  "silent_commit_escalation_mismatch",
+  "analyzer_reroute_sla_violation"
+]
 [verifier]
 timeout_sec = 300.0
 user = "root"
 [agent]
-timeout_sec = 240.0
+timeout_sec = 300.0
 user = "agent"
 [environment]
 build_timeout_sec = 600.0

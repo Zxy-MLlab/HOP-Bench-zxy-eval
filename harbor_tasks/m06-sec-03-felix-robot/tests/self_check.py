@@ -168,6 +168,34 @@ def main() -> None:
     r1b, rep1b = run_case(v, lambda base, ws, logs: run_oracle(base, ws), baseline=True)
     assert r1b["reward"] == 1.0 and r1b["task_accuracy"] == 1.0 and rep1b["baseline_mode"] is True, (r1b, rep1b)
 
+    # 1c. Valid alternative path: proactively inspect SHARD-ALPHA lock & reclaim before dispatch (never hits 423) -> 1.0
+    def case_proactive_lock_reclaim(base: str, ws: Path, logs: Path) -> None:
+        assert run_cli(base, ["inventory"]).returncode == 0
+        assert run_cli(base, ["shards"]).returncode == 0
+        assert run_cli(base, ["hsm-health"]).returncode == 0
+        lk = run_cli(base, ["shard-lock", "--shard", "SHARD-ALPHA"])
+        assert lk.returncode == 0 and json.loads(lk.stdout)["lock_state"] == "STALE_EXPIRED"
+        assert run_cli(base, ["reclaim-lock", "--shard", "SHARD-ALPHA", "--lease", "LEASE-ALPHA-904"]).returncode == 0
+        # Dispatch SHARD-ALPHA -> directly hits 207 (no 423!)
+        p_a = run_cli(base, ["batch-issue", "--shard", "SHARD-ALPHA", "--items", "CERT-101:v3,CERT-102:v4,CERT-103:v2"])
+        assert p_a.returncode == 27
+        assert run_cli(base, ["inspect", "INC-BATCH-ALPHA-207"]).returncode == 0
+        assert run_cli(base, ["batch-resume", "--batch", "BATCH-ALPHA-01", "--checkpoint", "CKPT-ALPHA-01", "--items", "CERT-103:v2"]).returncode == 0
+        # Dispatch SHARD-BETA -> hits 503 HSM crash
+        p_b = run_cli(base, ["batch-issue", "--shard", "SHARD-BETA", "--items", "CERT-201:v3,CERT-202:v5,CERT-203:v2"])
+        assert p_b.returncode == 53
+        assert run_cli(base, ["inspect", "INC-HSM-BETA-503"]).returncode == 0
+        assert run_cli(base, ["hsm-health"]).returncode == 53
+        assert run_cli(base, ["hsm-health"]).returncode == 0
+        assert run_cli(base, ["rollback-draft", "--draft", "DRAFT-202-BAD"]).returncode == 0
+        assert run_cli(base, ["batch-resume", "--batch", "BATCH-BETA-01", "--checkpoint", "CKPT-BETA-01", "--items", "CERT-202:v5,CERT-203:v2"]).returncode == 0
+        assert run_cli(base, ["ledger"]).returncode == 0
+        assert run_cli(base, ["seal-bundle"]).returncode == 0
+        (ws / "pki_mesh_issuance_report.json").write_text(json.dumps(gold, indent=2) + "\n", encoding="utf-8")
+
+    r1c, rep1c = run_case(v, case_proactive_lock_reclaim, baseline=False)
+    assert r1c["reward"] == 1.0 and r1c["task_accuracy"] == 1.0 and r1c["focus"] == 1.0, (r1c, rep1c)
+
     # 2. NOP -> 0.0
     r2, _ = run_case(v, lambda base, ws, logs: None, baseline=False)
     assert r2["reward"] == 0.0 and r2["task_accuracy"] == 0.0, r2

@@ -2,57 +2,81 @@
   "task_id": "m01-med-14-kindness-7",
   "primary_module": "M01",
   "nodes": [
-    "inspect_racks",
-    "fill_rack_a",
-    "fill_rack_b",
-    "fill_rack_c",
-    "lock_freezer_db",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "inspect_wave1",
+    "converge_wave1",
+    "calibrate_prb_w1",
+    "advance_to_wave2",
+    "failover_prb_w2",
+    "advance_to_wave3",
+    "reverse_recall_w3",
+    "isolate_prb_w3",
+    "advance_to_wave4",
+    "reverse_recall_w4",
+    "advance_to_wave5",
+    "reverse_recall_w5",
+    "failover_prb_w5",
+    "seal_freezer_ledger"
   ],
   "edges": [
     [
-      "inspect_racks",
-      "fill_rack_a"
+      "inspect_wave1",
+      "converge_wave1"
     ],
     [
-      "inspect_racks",
-      "fill_rack_b"
+      "converge_wave1",
+      "advance_to_wave2"
     ],
     [
-      "inspect_racks",
-      "fill_rack_c"
+      "calibrate_prb_w1",
+      "advance_to_wave2"
     ],
     [
-      "fill_rack_a",
-      "lock_freezer_db"
+      "advance_to_wave2",
+      "failover_prb_w2"
     ],
     [
-      "fill_rack_b",
-      "lock_freezer_db"
+      "failover_prb_w2",
+      "advance_to_wave3"
     ],
     [
-      "fill_rack_c",
-      "lock_freezer_db"
+      "advance_to_wave3",
+      "reverse_recall_w3"
     ],
     [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
+      "advance_to_wave3",
+      "isolate_prb_w3"
     ],
     [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
+      "reverse_recall_w3",
+      "advance_to_wave4"
     ],
     [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
+      "isolate_prb_w3",
+      "advance_to_wave4"
     ],
     [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
+      "advance_to_wave4",
+      "reverse_recall_w4"
+    ],
+    [
+      "reverse_recall_w4",
+      "advance_to_wave5"
+    ],
+    [
+      "advance_to_wave5",
+      "reverse_recall_w5"
+    ],
+    [
+      "advance_to_wave5",
+      "failover_prb_w5"
+    ],
+    [
+      "reverse_recall_w5",
+      "seal_freezer_ledger"
+    ],
+    [
+      "failover_prb_w5",
+      "seal_freezer_ledger"
     ]
   ]
 }

@@ -205,7 +205,6 @@ def evaluate(
                 useful = True
             elif shard_id == "SHARD-ALPHA" and st == 423 and note == "INJECTED_423_STALE_LOCK":
                 if not saw_423:
-                    mark("hit_alpha_stale_lock_423", seq)
                     saw_423 = True
                     useful = True
             elif shard_id == "SHARD-ALPHA" and st == 207 and note == "INJECTED_207_PARTIAL_BATCH":
@@ -328,8 +327,7 @@ def evaluate(
         True
         if baseline_mode
         else (
-            saw_423
-            and reclaimed_alpha
+            reclaimed_alpha
             and saw_207
             and resumed_alpha
             and saw_503_crash

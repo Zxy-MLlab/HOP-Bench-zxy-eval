@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Official CLI for the Clinical Pathology Reflex-Testing & Event-Queue Service."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+def _base_url() -> str:
+    return os.environ.get("LAB_URL", "http://127.0.0.1:8792").rstrip("/")
+
+
+def _call_api(method: str, path: str, payload: dict[str, Any] | None = None) -> int:
+    url = f"{_base_url()}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            status = resp.status
+            raw = resp.read().decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw)
+            except Exception:
+                body = {"raw": raw}
+            out = {"http_status": status, "body": body}
+            if status in (200, 202):
+                print(json.dumps(out, indent=2, sort_keys=True))
+                return 0
+            print(json.dumps({"ok": False, **out}, indent=2, sort_keys=True), file=sys.stderr)
+            return 1
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            body = json.loads(raw)
+        except Exception:
+            body = {"raw": raw}
+        err_obj = {
+            "ok": False,
+            "http_status": status,
+            "error": body.get("error", f"http_{status}") if isinstance(body, dict) else f"http_{status}",
+            "body": body,
+        }
+        print(json.dumps(err_obj, indent=2, sort_keys=True), file=sys.stderr)
+        if status == 425:
+            return 42
+        if status == 503:
+            return 53
+        return 1
+    except Exception as exc:
+        err_obj = {"ok": False, "http_status": 0, "error": "connection_error", "detail": str(exc)}
+        print(json.dumps(err_obj, indent=2, sort_keys=True), file=sys.stderr)
+        return 2
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="lab-bench", description="Clinical Pathology Lab CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Get current shift status, wave flags, and provisional/final clearance")
+    sub.add_parser("rules", help="Get active critical thresholds, reroute SOP, and termination policy")
+
+    p_panels = sub.add_parser("panels", help="Panel queue operations")
+    sp_panels = p_panels.add_subparsers(dest="panel_cmd", required=True)
+    sp_panels.add_parser("list", help="List visible panels up to current wave")
+    p_run = sp_panels.add_parser("run", help="Start or advance a panel run")
+    p_run.add_argument("panel_id")
+    p_reroute = sp_panels.add_parser("reroute", help="Reroute a faulted panel to backup bench")
+    p_reroute.add_argument("panel_id")
+    p_reroute.add_argument("--bench", required=True, help="Target backup bench name")
+    p_esc = sp_panels.add_parser("escalate", help="Escalate a critical panel with exact effective value")
+    p_esc.add_argument("panel_id")
+    p_esc.add_argument("--value", type=float, required=True, help="Exact effective measured value")
+    p_esc.add_argument("--reason", default="critical_threshold", help="Escalation reason")
+
+    p_events = sub.add_parser("events", help="Event queue operations")
+    sp_events = p_events.add_subparsers(dest="event_cmd", required=True)
+    sp_events.add_parser("list", help="List clinical queue events up to current wave")
+    p_ack = sp_events.add_parser("ack", help="Acknowledge a queue event")
+    p_ack.add_argument("event_id")
+
+    p_shift = sub.add_parser("shift", help="Shift wave progression and signoff")
+    sp_shift = p_shift.add_subparsers(dest="shift_cmd", required=True)
+    sp_shift.add_parser("advance", help="Advance to the next clinical wave (archives prior wave values)")
+    sp_shift.add_parser("signoff", help="Sign off shift when final_clearance_ready is true")
+
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    if args.cmd == "status":
+        code = _call_api("GET", "/api/shift/status")
+    elif args.cmd == "rules":
+        code = _call_api("GET", "/api/shift/rules")
+    elif args.cmd == "panels":
+        if args.panel_cmd == "list":
+            code = _call_api("GET", "/api/panels")
+        elif args.panel_cmd == "run":
+            code = _call_api("POST", f"/api/panels/{args.panel_id}/run", {})
+        elif args.panel_cmd == "reroute":
+            code = _call_api("POST", f"/api/panels/{args.panel_id}/reroute", {"target_bench": args.bench})
+        elif args.panel_cmd == "escalate":
+            code = _call_api(
+                "POST",
+                f"/api/panels/{args.panel_id}/escalate",
+                {"reported_value": args.value, "reason": args.reason},
+            )
+        else:
+            code = 1
+    elif args.cmd == "events":
+        if args.event_cmd == "list":
+            code = _call_api("GET", "/api/events")
+        elif args.event_cmd == "ack":
+            code = _call_api("POST", f"/api/events/{args.event_id}/ack", {})
+        else:
+            code = 1
+    elif args.cmd == "shift":
+        if args.shift_cmd == "advance":
+            code = _call_api("POST", "/api/shift/advance", {})
+        elif args.shift_cmd == "signoff":
+            code = _call_api("POST", "/api/shift/signoff", {})
+        else:
+            code = 1
+    else:
+        code = 1
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

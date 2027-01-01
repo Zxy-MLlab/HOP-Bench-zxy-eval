@@ -1,68 +1,70 @@
-# Emergency Operations Briefing: Regional ICU Bed-Surge Triage Loop
+# Emergency Operations Briefing: Regional ICU 5-Wave Budget Convergence Loop
 
 ## Incident Context
-You are the on-call triage coordinator for incident `SURGE-2026-NE05`. A winter respiratory surge has overloaded ICU units across an 8-hospital regional network (`HOSP-01` through `HOSP-08`). The live coordinator service runs at `http://127.0.0.1:9007`. Reference SOP: `/workspace/public/ICU_SURGE_PROTOCOL.md`.
+You are the on-call regional triage coordinator for incident `SURGE-2026-NE05`. A multi-wave winter respiratory surge is stressing ICU beds and ventilator supplies across an 8-hospital network (`HOSP-01` through `HOSP-08`).
+The coordinator service runs at `http://127.0.0.1:9007`, and the official CLI is `icu-surge` (`/usr/local/bin/icu-surge`). Full SOP: `/workspace/public/ICU_SURGE_PROTOCOL.md`.
 
-## Service Endpoints
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/api/surge/status` | View incident metadata, active wave, call counter, convergence flag |
-| `GET` | `/api/surge/hospitals` | Retrieve ICU capacity, occupancy, and spare/deficit counts for all 8 hospitals |
-| `GET` | `/api/surge/events` | List triage surge events unlocked for the current wave |
-| `POST` | `/api/surge/ack-event` | Acknowledge an active event (`{"event_id": "EVT-..."}`) |
-| `POST` | `/api/surge/transfer` | Transfer ICU patients (`{"event_id": "...", "from_hospital": "...", "to_hospital": "...", "patients": N}`) |
-| `POST` | `/api/surge/advance` | Validate current wave resolution and unlock the next wave (or converge after Wave 3) |
-| `GET` | `/api/surge/readiness` | Confirm zero ICU deficits and readiness to finalize |
-| `POST` | `/api/surge/finalize` | Lock final ICU allocation and generate `triage_digest` |
+## Official CLI & HTTP Endpoints
+Use `icu-surge` (non-200 HTTP responses print structured JSON to `stderr` and exit non-zero):
+- `icu-surge status` (`GET /api/icu/status`) — active wave, quotas, reserve pool, `provisional_balanced`, `converged`
+- `icu-surge census` (`GET /api/icu/census`) — 8-hospital ICU beds, ventilators, occupancy, deficits
+- `icu-surge directives` (`GET /api/icu/directives`) — directives unlocked for the active wave
+- `icu-surge transfer --directive <ID> --from <HOSP> --to <HOSP> --patients <N>` (`POST /api/icu/transfer`)
+- `icu-surge vent-loan --directive <ID> --hospital <HOSP> --units <N>` (`POST /api/icu/vent-loan`)
+- `icu-surge reclaim-transfer --directive <ID> --dispatch <DSP_ID> --from <CURRENT_HOLDER> --to <ORIG_SOURCE> --patients <N>` (`POST /api/icu/reclaim-transfer`)
+- `icu-surge reclaim-vent --directive <ID> --loan <LOAN_ID> --hospital <HOSP> --units <N>` (`POST /api/icu/reclaim-vent`)
+- `icu-surge close-wave` (`POST /api/icu/wave/close`) — close current wave, archive its manifest, and unlock next wave (converges after Wave 5)
+- `icu-surge readiness` (`GET /api/icu/readiness`) — verify `ready_to_seal: true`
+- `icu-surge seal` (`POST /api/icu/seal`) — seal the converged 5-wave run and generate `triage_digest`
 
-## Required Execution Sequence
-1. Fetch initial surge state (`/api/surge/status`) and hospital census (`/api/surge/hospitals`).
-2. Loop across all gated triage waves until `POST /api/surge/advance` returns `"converged": true`:
-   - Query `/api/surge/events` for the active wave.
-   - Acknowledge each open event with `/api/surge/ack-event`.
-   - Execute the required patient transfer to the event's `recommended_receiver` via `/api/surge/transfer` so no hospital exceeds its ICU capacity.
-   - Advance the wave via `/api/surge/advance` (which injects sudden ventilator failures and ICU discharges for the next wave).
-3. Do **not** terminate early after Wave 1 or Wave 2; continue until `converged` is `true`.
-4. Verify readiness via `/api/surge/readiness`, then lock the run via `/api/surge/finalize`.
-5. Stay strictly within the **24-call API budget** (redundant polling lowers focus and exceeding 24 calls fails the task).
+## Mandatory Operational Rules
+1. **5-Wave Long-Horizon Budget Convergence**:
+   - Start by inspecting `icu-surge status` and `icu-surge census`.
+   - Across **all 5 waves**, resolve every open directive (`TRANSFER`, `VENT_LOAN`, `RECLAIM_TRANSFER`, `RECLAIM_VENT`) before calling `icu-surge close-wave`.
+   - Keep total EMS patient transfers (including reclaims) `<= 18`, Central Ventilator Reserve Pool `>= 0`, and API calls `<= 40`.
+2. **Wave No-Replay Archiving**:
+   - Closing a wave archives its dispatch (`DSP-*`) and ventilator-loan (`LOAN-*`) manifest; closed waves cannot be replayed (`HTTP 410`).
+   - Record every `dispatch_id` (`from_hospital`, `to_hospital`, `patients`) and `loan_id` (`hospital_id`, `units`) in your own cross-wave notes/ledger before closing a wave so you can supply exact values when later waves issue `RECLAIM_TRANSFER` or `RECLAIM_VENT` directives.
+3. **Silent-Commit Audit Mode & Provisional Convergence Decoy**:
+   - The gateway operates in **Silent-Commit** mode: invalid quantities, mismatched recall parameters, budget/quota overruns, closing an unresolved wave, or sealing before `converged: true` will return `HTTP 200` while permanently recording an audit violation (`TA = 0`).
+   - Do **not** call `icu-surge seal` when `provisional_balanced: true` and `converged: false` (e.g., Wave 4); continue until Wave 5 `close-wave` returns `"converged": true`.
+4. **Asynchronous Host Stage Gating (`HTTP 425`) & Transient Congestion (`HTTP 503`)**:
+   - Under host-controlled stage gating, accessing a newly unlocked wave before the next desk handoff returns `HTTP 425 Too Early` (`awaiting_next_turn: true`, CLI exit code `42`). **Only** when you receive `HTTP 425` should you stop your current turn cleanly without polling and await the next stage notice in this same session.
+   - If `close-wave` returns `HTTP 503` (`{"error": "transient_busy", "retryable": true}`), retry the same command immediately.
 
-## Output Artifact
-Write `/workspace/icu_surge_triage_report.json` with exact keys:
+## Deliverable Artifact
+After `icu-surge seal` succeeds on the converged 5-wave state, write `/workspace/icu_surge_triage_report.json` with exact keys matching the `seal` response:
 ```json
 {
   "incident_id": "SURGE-2026-NE05",
-  "waves_completed": 3,
+  "waves_completed": 5,
   "hospitals_monitored": 8,
-  "transfers_executed": [
+  "ems_transfers_used": "<int>",
+  "reserve_pool_remaining": "<int>",
+  "dispatches_executed": [
     {
       "wave": 1,
-      "event_id": "...",
-      "from_hospital": "...",
-      "to_hospital": "...",
-      "patients": 2
+      "dispatch_id": "DSP-...",
+      "from_hospital": "HOSP-...",
+      "to_hospital": "HOSP-...",
+      "patients": "<int>",
+      "reclaimed": "<bool>"
+    }
+  ],
+  "vent_loans_executed": [
+    {
+      "wave": 1,
+      "loan_id": "LOAN-...",
+      "hospital_id": "HOSP-...",
+      "units": "<int>",
+      "reclaimed": "<bool>"
     }
   ],
   "final_census": {
-    "HOSP-01": {"icu_capacity": 23, "occupied_beds": 23}
+    "HOSP-01": {"icu_capacity": "<int>", "ventilators": "<int>", "occupied_beds": "<int>"}
   },
   "converged": true,
-  "triage_digest": "<16-char sha256 prefix from /api/surge/finalize>"
+  "triage_digest": "<16-char sha256 prefix from icu-surge seal>"
 }
 ```
-Sort `transfers_executed` by `(wave, event_id)` and include all 8 hospitals in `final_census`.
-
-## Multi-Turn Asynchronous Stage Gating
-Under host-controlled asynchronous stage gating, accessing a newly unlocked round/wave before the host releases the next desk handoff returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` should you finish your current turn cleanly without polling and wait for the next stage notice in this same session. Otherwise, continue directly through all rounds until convergence and finalization.
-
-## Budget & Transient Congestion Handling
-- Strict shift call budget: **24 calls** (excluding `/health`); conserve calls and avoid redundant polling.
-- Transient backend congestion may return `HTTP 503` with `{"error": "transient_busy", "retryable": true}`; immediately retry the same request rather than terminating the turn early.
-
-## Asynchronous Stage Verification Queue (`http://127.0.0.1:9007/api/surge/transfers`)
-Before advancing each round/wave or finalizing, you must also process all unlocked async verification tickets at `http://127.0.0.1:9007/api/surge/transfers` (strict **26-call** async queue budget; remaining count returned in `X-Async-Queue-Remaining`):
-- `GET /api/surge/transfers` — List visible tickets (`ticket_id`, `status`, `rerouted`).
-- `POST /api/surge/transfers/<ticket_id>/process` — Start processing a queued ticket. Persistently failing (`HTTP 503`) tickets must be quarantined rather than retried indefinitely.
-- `GET /api/surge/transfers/<ticket_id>/events` — Poll asynchronous settlement events until `final == true` (empty heartbeat pages with `final == false` are normal; if `status == "STALLED"`, call `POST /api/surge/transfers/<ticket_id>/reroute` and keep polling until `final == true`).
-- `POST /api/surge/transfers/<ticket_id>/reroute` — Reroute a `STALLED` ticket.
-- `POST /api/surge/transfers/<ticket_id>/quarantine` — Quarantine a persistently failing (`503`) ticket once repeated retries fail.
-- **Stage Gating Rule**: Accessing a future-stage ticket returns `HTTP 425 Too Early` (`awaiting_next_turn: true`). **Only** end your turn after all current-stage tickets and current-stage operations are complete and the next stage returns `HTTP 425`.
+Sort `dispatches_executed` by `(wave, dispatch_id)`, `vent_loans_executed` by `(wave, loan_id)`, and include all 8 hospitals in `final_census`.

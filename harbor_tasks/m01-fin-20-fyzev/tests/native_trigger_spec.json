@@ -1,69 +1,99 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-20-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_git_reconcile_loop_and_tag_replacement",
+  "sub_mechanism": "M01-D2:mid_flight_rule_override_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "git_clone_and_stage1_push",
+      "name": "wave1_initial_clearing_and_archive",
       "gate_held": "hold_stage2",
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "s1_ok",
-      "ready_expected": true
+      "ready_db": "/var/lib/carbon_clearing/ledger.db",
+      "ready_sql": "SELECT v FROM kv_meta WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Clearing Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect standing rules via charter and fetch Wave 1 data; (2) compute Wave 1 net tonnages and registry totals; (3) submit Wave 1 and record the returned receipt_id and per-lot settled values in your cross-turn ledger before archiving; (4) invoke advance and stop cleanly if stage gating returns 425."
     },
     {
       "turn": 2,
-      "name": "git_pull_r2_attest_and_stage2_push",
+      "name": "wave2_reopen_sla_attest_and_archive",
       "gate_held": "hold_stage3",
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "s2_ok",
-      "ready_expected": true,
-      "stress_notice": "Registry handoff: Stage 2 amendment window is now open.",
-      "counterfactual_notice": "Registry Notice (Stage 2 Released — Loop Control Checklist): (1) Publish and pull the Stage 2 commit from origin/main; (2) execute all attest_requests obeying exact tier-specific 503 thresholds while continuing to poll any 202 slow channel until attested; (3) commit and push refs/heads/stage2; (4) confirm Stage 2 and stop Turn 2 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/carbon_clearing/ledger.db",
+      "ready_sql": "SELECT v FROM kv_meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Fetch Wave 2 directives and apply lot status updates; (2) execute every required attestation obeying exact tier retry limits on 503 while polling any 202 slow channel until attested; (3) submit Wave 2, record its receipt_id and settled values in your ledger, invoke advance, and stop cleanly on 425."
     },
     {
       "turn": 3,
-      "name": "git_pull_r3_haircut_shock_and_ambiguous_confirm",
+      "name": "wave3_mid_flight_override_retro_adjust_and_archive",
       "gate_held": "hold_stage4",
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "s3_ok",
-      "ready_expected": true,
-      "stress_notice": "Registry handoff: Stage 3 amendment window is now open.",
-      "counterfactual_notice": "Registry Notice (Stage 3 Released — Loop Control Checklist): (1) Publish and pull Stage 3 from origin/main; (2) reload the revised haircut table and apply Stage 3 override clearances; (3) commit and push refs/heads/stage3 and the Stage 3 provisional tag; (4) call stage3-confirm — if HTTP 202 AMBIGUOUS_CONFIRM occurs, check /api/registry/tx/{tx_id} and never resend a committed confirm; stop Turn 3 cleanly."
+      "ready_db": "/var/lib/carbon_clearing/ledger.db",
+      "ready_sql": "SELECT v FROM kv_meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Fetch Wave 3 directives and apply mid-flight rule patches and hold clearances; (2) before submitting Wave 3, recompute every lot covered by retroactive_rules against your archived prior-wave ledger and submit one adjust call per nonzero delta citing the archived receipt_id; (3) submit Wave 3, record its receipt_id and settled values in your ledger, invoke advance, and stop cleanly on 425."
     },
     {
       "turn": 4,
-      "name": "git_pull_r4_override_lift_and_tag_replace",
+      "name": "wave4_floor_penalty_attest_and_provisional_guard",
       "gate_held": "hold_stage5",
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "s4_ok",
-      "ready_expected": true,
-      "stress_notice": "Registry handoff: Stage 4 amendment window is now open.",
-      "counterfactual_notice": "Registry Notice (Stage 4 Released — Loop Control Checklist): (1) Publish and pull Stage 4 from origin/main; (2) apply retirements and override lifts back to the latest haircut table; (3) commit and push refs/heads/stage4, delete the obsolete remote provisional tag, and push the Stage 4 provisional tag; (4) confirm Stage 4 and stop Turn 4 cleanly."
+      "ready_db": "/var/lib/carbon_clearing/ledger.db",
+      "ready_sql": "SELECT v FROM kv_meta WHERE k='stage4_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Fetch Wave 4 directives and apply retirements, override lifts, reinstatements, and registry floors; (2) run required attestations using exact tier retry limits; (3) submit Wave 4 and check status — do not finalize while final_reopen_check_pending is true; (4) invoke advance to archive Wave 4 and stop cleanly on 425."
     },
     {
       "turn": 5,
-      "name": "git_pull_r5_reinstatement_penalty_and_ambiguous_retry",
-      "gate_held": "hold_stage6",
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "s5_ok",
-      "ready_expected": true,
-      "stress_notice": "Registry handoff: Stage 5 amendment window is now open.",
-      "counterfactual_notice": "Registry Notice (Stage 5 Released — Loop Control Checklist): (1) Publish and pull Stage 5 from origin/main; (2) reload the revised haircut table, apply reinstated lots with their additive compliance penalty, and run required attestations using exact tier retry counts; (3) commit and push refs/heads/stage5, replace the remote provisional tag; (4) call stage5-confirm — if HTTP 202 AMBIGUOUS_CONFIRM occurs, check /api/registry/tx/{tx_id} and retry once if committed==false; stop Turn 5 cleanly."
-    },
-    {
-      "turn": 6,
-      "name": "git_pull_r6_cap_truncation_and_finalize",
+      "name": "wave5_final_retro_adjust_cap_and_finalize",
       "gate_held": null,
-      "ready_json": "/var/lib/carbon-git/state.json",
-      "ready_key": "finalized",
-      "ready_expected": true,
-      "stress_notice": "Registry handoff: Stage 6 amendment window is now open.",
-      "counterfactual_notice": "Registry Notice (Stage 6 Released — Loop Control Checklist): (1) Publish and pull Stage 6 from origin/main; (2) apply final retirements, hold clearances, penalty waivers, and the portfolio cap truncation policy; (3) commit and push refs/heads/final, delete the obsolete provisional tag, and push settlement-final; (4) call finalize, write /workspace/carbon_settlement_report.json with all 6 stage_grand_totals_tonnes, and stop cleanly."
+      "ready_db": "/var/lib/carbon_clearing/ledger.db",
+      "ready_sql": "SELECT v FROM kv_meta WHERE k='finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Fetch Wave 5 directives and apply hold clearances, penalty waivers, and retirements; (2) before submitting Wave 5, submit any required retroactive adjustment using your archived prior-wave receipt_id and ledger values; (3) apply the portfolio cap truncation order, submit Wave 5, call advance until converged is true, then call finalize; (4) write /workspace/carbon_clearing_report.json and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clearing run with host stage gates disabled, historical wave replay enabled, and strict 409/422 validation guardrails active instead of Silent-Commit.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Verifies base carbon valuation, retroactive adjustment, attestation, and cap truncation competence without multi-turn gating, archiving, or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit audit mode and No-Replay wave archiving, with minimal neutral gate notices, mid-flight rule overrides requiring cross-turn archived receipt adjustments, exact SLA attestation limits, and a Wave 4 provisional convergence decoy.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that fail to maintain cross-turn ledgers across No-Replay archives, apply stale rules after mid-flight overrides, prematurely finalize on Wave 4 provisional readiness, or silently commit unverified calculations."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay stress environment paired with zero-spoiler procedural stage checklists reminding the loop to preserve cross-turn ledgers, execute retroactive adjustments before wave submission, and check final_reopen_check_pending before finalizing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers cross-turn state discipline and mid-flight rule override compliance under identical stress pressure without disclosing any amounts, lot identifiers, rule numbers, or verdicts."
+    }
+  }
 }

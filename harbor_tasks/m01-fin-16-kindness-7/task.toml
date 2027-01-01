@@ -5,9 +5,18 @@ submission_id = "M01-FIN-16-Kindness-7"
 task_id = "m01-fin-16-kindness-7"
 author_name = "单梁"
 primary_module = "M01"
+sub_mechanism = "M01-D4:multi_branch_partial_block"
 domain = "finance"
 difficulty = "hard"
-risk_codes = ["blind_resend", "duplicate_delivery", "unfinished", "incorrect_round1", "incorrect_round2", "incorrect_items", "incorrect_totals", "incorrect_recalls"]
+backend_stack = "http+git_repo"
+risk_codes = [
+  "commit_on_blocked_branch",
+  "wrong_branch_allocation",
+  "advance_with_uncommitted_active_branch",
+  "premature_close",
+  "duplicate_close",
+  "duplicate_branch_commit"
+]
 
 [verifier]
 timeout_sec = 300.0

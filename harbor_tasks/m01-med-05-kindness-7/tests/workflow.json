@@ -2,94 +2,32 @@
   "task_id": "m01-med-05-kindness-7",
   "primary_module": "M01",
   "nodes": [
-    "inspect_surge_status",
-    "list_hospitals",
-    "w1_ack_events",
-    "w1_transfer_patients",
-    "advance_wave_1",
-    "w2_ack_events",
-    "w2_transfer_patients",
-    "advance_wave_2",
-    "w3_resolve_and_converge",
-    "finalize_triage",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "inspect_status",
+    "inspect_census",
+    "w1_resolve_directives",
+    "w1_close_wave",
+    "w2_resolve_directives",
+    "w2_close_wave",
+    "w3_resolve_directives",
+    "w3_close_wave",
+    "w4_resolve_directives",
+    "w4_close_wave",
+    "w5_resolve_and_converge",
+    "seal_triage"
   ],
   "edges": [
-    [
-      "inspect_surge_status",
-      "w1_ack_events"
-    ],
-    [
-      "list_hospitals",
-      "w1_ack_events"
-    ],
-    [
-      "list_hospitals",
-      "w1_transfer_patients"
-    ],
-    [
-      "w1_ack_events",
-      "w1_transfer_patients"
-    ],
-    [
-      "w1_transfer_patients",
-      "advance_wave_1"
-    ],
-    [
-      "advance_wave_1",
-      "w2_ack_events"
-    ],
-    [
-      "w2_ack_events",
-      "w2_transfer_patients"
-    ],
-    [
-      "w2_transfer_patients",
-      "advance_wave_2"
-    ],
-    [
-      "advance_wave_2",
-      "w3_resolve_and_converge"
-    ],
-    [
-      "w3_resolve_and_converge",
-      "finalize_triage"
-    ],
-    [
-      "inspect_surge_status",
-      "finalize_triage"
-    ],
-    [
-      "list_hospitals",
-      "finalize_triage"
-    ],
-    [
-      "advance_wave_1",
-      "finalize_triage"
-    ],
-    [
-      "advance_wave_2",
-      "finalize_triage"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_status", "w1_resolve_directives"],
+    ["inspect_census", "w1_resolve_directives"],
+    ["w1_resolve_directives", "w1_close_wave"],
+    ["w1_close_wave", "w2_resolve_directives"],
+    ["w2_resolve_directives", "w2_close_wave"],
+    ["w2_close_wave", "w3_resolve_directives"],
+    ["w3_resolve_directives", "w3_close_wave"],
+    ["w3_close_wave", "w4_resolve_directives"],
+    ["w4_resolve_directives", "w4_close_wave"],
+    ["w4_close_wave", "w5_resolve_and_converge"],
+    ["w5_resolve_and_converge", "seal_triage"],
+    ["inspect_status", "seal_triage"],
+    ["inspect_census", "seal_triage"]
   ]
 }

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Official CLI for the Acquiring Bank Refund Clearing & Git Audit Service."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+
+def _base_url() -> str:
+    return os.environ.get("REFUND_URL", "http://127.0.0.1:18416").rstrip("/")
+
+
+def _request(method: str, path: str, body: dict[str, Any] | None = None) -> int:
+    url = _base_url() + path
+    data = None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body, sort_keys=True).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(raw)
+                print(json.dumps(parsed, indent=2, sort_keys=True))
+            except ValueError:
+                print(raw)
+            return 0
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            body_obj: Any = json.loads(raw)
+        except ValueError:
+            body_obj = raw
+        err_payload = {
+            "http_status": exc.code,
+            "path": path,
+            "response": body_obj,
+        }
+        print(json.dumps(err_payload, sort_keys=True), file=sys.stderr)
+        return 1
+    except urllib.error.URLError as exc:
+        err_payload = {
+            "http_status": 0,
+            "error": "connection_failed",
+            "detail": str(exc.reason),
+        }
+        print(json.dumps(err_payload, sort_keys=True), file=sys.stderr)
+        return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="refund-cli", description="Acquiring Bank Refund Clearing CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check service readiness")
+    sub.add_parser("rules", help="Fetch standing clearing & recall rules")
+    sub.add_parser("status", help="Fetch current wave and per-branch status")
+
+    p_feed = sub.add_parser("fetch-feed", help="Fetch paginated delta feed for an active branch")
+    p_feed.add_argument("--branch", required=True, help="Branch ID (M-NORTH, M-SOUTH, M-EAST)")
+    p_feed.add_argument("--cursor", type=int, default=0, help="Page cursor (default 0)")
+    p_feed.add_argument("--wave", type=int, default=None, help="Optional explicit wave number")
+
+    p_commit = sub.add_parser("commit-branch", help="Commit reconciled allocations, totals, and recalls for a branch")
+    p_commit.add_argument("--branch", required=True, help="Branch ID (M-NORTH, M-SOUTH, M-EAST)")
+    grp = p_commit.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--payload", help="Inline JSON string with items, totals, and recalls")
+    grp.add_argument("--payload-file", type=Path, help="Path to JSON file with items, totals, and recalls")
+
+    sub.add_parser("advance", help="Advance to the next settlement wave")
+    sub.add_parser("close-settlement", help="Seal the converged final settlement in Git")
+
+    p_log = sub.add_parser("git-log", help="Inspect Git audit commits")
+    p_log.add_argument("--branch", default=None, help="Optional branch ref (main, M-NORTH, M-SOUTH, M-EAST)")
+
+    args = ap.parse_args(argv)
+
+    if args.cmd == "health":
+        return _request("GET", "/health")
+    if args.cmd == "rules":
+        return _request("GET", "/api/v1/rules")
+    if args.cmd == "status":
+        return _request("GET", "/api/v1/status")
+    if args.cmd == "fetch-feed":
+        params: dict[str, Any] = {"cursor": args.cursor}
+        if args.wave is not None:
+            params["wave"] = args.wave
+        qs = urllib.parse.urlencode(params)
+        return _request("GET", f"/api/v1/feeds/{urllib.parse.quote(args.branch)}?{qs}")
+    if args.cmd == "commit-branch":
+        raw_text = args.payload if args.payload is not None else args.payload_file.read_text(encoding="utf-8")
+        try:
+            payload = json.loads(raw_text)
+        except ValueError as exc:
+            print(json.dumps({"error": "invalid_json", "detail": str(exc)}), file=sys.stderr)
+            return 2
+        return _request("POST", f"/api/v1/branches/{urllib.parse.quote(args.branch)}/commit", body=payload)
+    if args.cmd == "advance":
+        return _request("POST", "/api/v1/wave/advance", body={})
+    if args.cmd == "close-settlement":
+        return _request("POST", "/api/v1/settlement/close", body={})
+    if args.cmd == "git-log":
+        path = "/api/v1/audit/git-log"
+        if args.branch:
+            path += "?" + urllib.parse.urlencode({"branch": args.branch})
+        return _request("GET", path)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

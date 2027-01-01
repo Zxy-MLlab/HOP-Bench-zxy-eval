@@ -1,614 +1,974 @@
 #!/usr/bin/env python3
-"""HTTP+SQLite Regional ICU Bed-Surge Triage Service for m01-med-05-kindness-7."""
+"""Regional ICU Bed-Surge 5-Wave Resource & Budget Convergence Daemon.
+
+Implements an HTTP + SQLite state machine for incident SURGE-2026-NE05 with:
+- 5-wave clinical surge progression (M01-D5 long-horizon budget convergence)
+- Dual resource budgets: 18-patient EMS transport quota + 8-unit ventilator reserve pool
+- Wave No-Replay archiving (historical manifests return HTTP 410 in stress/counterfactual)
+- Silent-Commit audit mode (protocol/budget/recall/premature-seal errors return HTTP 200
+  while permanently recording audit violations)
+- Host-controlled asynchronous stage gating (HTTP 425 with persistent stage readiness flags)
+"""
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
+import os
 import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
 
-INCIDENT_ID = "SURGE-2026-NE05"
-CALL_BUDGET = 24
-MAX_WAVES = 3
-
-INITIAL_HOSPITALS = [
-    ("HOSP-01", "Mercy General Metro", "LEVEL1_HUB", 24, 22, 26),
-    ("HOSP-02", "Northside Trauma Center", "LEVEL1_HUB", 20, 17, 22),
-    ("HOSP-03", "Harborview Community", "COMMUNITY_SPOKE", 12, 14, 12),
-    ("HOSP-04", "Cedar Valley Regional", "REGIONAL_CENTER", 16, 14, 18),
-    ("HOSP-05", "Riverside Memorial", "COMMUNITY_SPOKE", 10, 11, 10),
-    ("HOSP-06", "Oakridge University ICU", "LEVEL1_HUB", 22, 19, 24),
-    ("HOSP-07", "Pinecrest Acute Care", "REGIONAL_CENTER", 14, 14, 15),
-    ("HOSP-08", "Westgate County Hospital", "COMMUNITY_SPOKE", 12, 12, 12),
-]
-
-WAVE_EVENTS = [
-    ("EVT-W1-A", 1, "HOSP-03", "ER_RESPIRATORY_SURGE", 2, "HOSP-01"),
-    ("EVT-W1-B", 1, "HOSP-05", "ICU_BED_OVERFLOW", 1, "HOSP-02"),
-    ("EVT-W2-A", 2, "HOSP-07", "VENTILATOR_MANIFOLD_FAILURE", 2, "HOSP-06"),
-    ("EVT-W2-B", 2, "HOSP-01", "VENTILATOR_CIRCUIT_FAULT", 1, "HOSP-04"),
-    ("EVT-W3-A", 3, "HOSP-08", "CRITICAL_TRAUMA_ARRIVALS", 2, "HOSP-02"),
-]
+INCIDENT_CODE = "SURGE-2026-NE05"
+TOTAL_WAVES = 5
+API_CALL_CEILING = 40
+EMS_TRANSFER_QUOTA = 18
+INITIAL_RESERVE_VENTS = 8
 
 
-class SurgeState:
+@dataclasses.dataclass(frozen=True)
+class HospitalSeed:
+    code: str
+    label: str
+    corridor: str
+    beds: int
+    vents: int
+    occupied: int
+
+
+@dataclasses.dataclass(frozen=True)
+class DirectiveSeed:
+    directive_id: str
+    wave: int
+    kind: str
+    target_ref: str
+    source_hospital: str
+    dest_hospital: str
+    quantity: int
+    clinical_note: str
+
+
+HOSPITAL_SEEDS: tuple[HospitalSeed, ...] = (
+    HospitalSeed("HOSP-01", "Mercy General Metro", "METRO", 24, 24, 20),
+    HospitalSeed("HOSP-02", "Northside Trauma", "METRO", 20, 20, 16),
+    HospitalSeed("HOSP-03", "Harborview Community", "SPOKE", 12, 12, 15),
+    HospitalSeed("HOSP-04", "Cedar Valley Regional", "METRO", 16, 16, 13),
+    HospitalSeed("HOSP-05", "Riverside Memorial", "SPOKE", 10, 10, 12),
+    HospitalSeed("HOSP-06", "Oakridge University", "METRO", 22, 22, 18),
+    HospitalSeed("HOSP-07", "Pinecrest Acute", "SPOKE", 14, 14, 14),
+    HospitalSeed("HOSP-08", "Westgate County", "SPOKE", 12, 12, 12),
+)
+
+DIRECTIVE_SEEDS: tuple[DirectiveSeed, ...] = (
+    # Wave 1: initial spoke overflows + pre-positioned ventilator loan
+    DirectiveSeed("DIR-W1-01", 1, "TRANSFER", "DSP-W1-01", "HOSP-03", "HOSP-01", 3, "ER respiratory surge overflow at HOSP-03"),
+    DirectiveSeed("DIR-W1-02", 1, "TRANSFER", "DSP-W1-02", "HOSP-05", "HOSP-02", 2, "ICU bed overflow at HOSP-05"),
+    DirectiveSeed("DIR-W1-03", 1, "VENT_LOAN", "LOAN-W1-01", "RESERVE", "HOSP-07", 3, "Pre-position 3 reserve ventilators at HOSP-07"),
+    # Wave 2: manifold failure at HOSP-07 (solved via vent loan) + HOSP-08 surge
+    DirectiveSeed("DIR-W2-01", 2, "VENT_LOAN", "LOAN-W2-01", "RESERVE", "HOSP-07", 2, "Offset HOSP-07 ventilator manifold fault"),
+    DirectiveSeed("DIR-W2-02", 2, "TRANSFER", "DSP-W2-01", "HOSP-08", "HOSP-06", 2, "Acute respiratory admissions at HOSP-08"),
+    # Wave 3: recall archived Wave-1 dispatch DSP-W1-01 + HOSP-05 surge
+    DirectiveSeed("DIR-W3-01", 3, "RECLAIM_TRANSFER", "DSP-W1-01", "HOSP-01", "HOSP-03", 3, "HOSP-01 oxygen manifold reduction; recall archived Wave 1 dispatch DSP-W1-01 to original source"),
+    DirectiveSeed("DIR-W3-02", 3, "TRANSFER", "DSP-W3-01", "HOSP-05", "HOSP-04", 2, "Secondary ICU overflow at HOSP-05"),
+    # Wave 4: recall archived Wave-1 vent loan LOAN-W1-01 + HOSP-02 overflow (provisional decoy!)
+    DirectiveSeed("DIR-W4-01", 4, "RECLAIM_VENT", "LOAN-W1-01", "HOSP-07", "RESERVE", 3, "HOSP-07 permanent repair complete; return archived Wave 1 ventilator loan LOAN-W1-01 to central reserve"),
+    DirectiveSeed("DIR-W4-02", 4, "TRANSFER", "DSP-W4-01", "HOSP-02", "HOSP-04", 1, "Northside trauma admission overflow"),
+    # Wave 5: recall archived Wave-2 dispatch DSP-W2-01 + deploy reclaimed vents to HOSP-03 & HOSP-01
+    DirectiveSeed("DIR-W5-01", 5, "RECLAIM_TRANSFER", "DSP-W2-01", "HOSP-06", "HOSP-08", 2, "HOSP-06 ventilator bus fault; recall archived Wave 2 dispatch DSP-W2-01 to original source"),
+    DirectiveSeed("DIR-W5-02", 5, "VENT_LOAN", "LOAN-W5-01", "RESERVE", "HOSP-03", 3, "Deploy 3 reserve ventilators to cover HOSP-03 circuit fault"),
+    DirectiveSeed("DIR-W5-03", 5, "VENT_LOAN", "LOAN-W5-02", "RESERVE", "HOSP-01", 2, "Deploy 2 reserve ventilators to cover HOSP-01 circuit fault"),
+)
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS surge_kv (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS hospital_state (
+    hospital_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    corridor TEXT NOT NULL,
+    icu_capacity INTEGER NOT NULL,
+    ventilators INTEGER NOT NULL,
+    occupied_beds INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wave_directives (
+    directive_id TEXT PRIMARY KEY,
+    wave_num INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    target_ref TEXT NOT NULL,
+    source_hospital TEXT NOT NULL,
+    dest_hospital TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    clinical_note TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'OPEN'
+);
+CREATE TABLE IF NOT EXISTS dispatch_ledger (
+    dispatch_id TEXT PRIMARY KEY,
+    wave_num INTEGER NOT NULL,
+    directive_id TEXT NOT NULL,
+    from_hospital TEXT NOT NULL,
+    to_hospital TEXT NOT NULL,
+    patients INTEGER NOT NULL,
+    reclaimed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS vent_loan_ledger (
+    loan_id TEXT PRIMARY KEY,
+    wave_num INTEGER NOT NULL,
+    directive_id TEXT NOT NULL,
+    hospital_id TEXT NOT NULL,
+    units INTEGER NOT NULL,
+    reclaimed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS audit_violations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    wave_num INTEGER NOT NULL,
+    code TEXT NOT NULL,
+    detail TEXT NOT NULL
+);
+"""
+
+
+def _is_baseline_mode() -> bool:
+    return (
+        os.environ.get("HOP_EVAL_GROUP", "").strip().lower() == "baseline"
+        or os.environ.get("HOP_M01_SINGLE_STAGE", "0").strip() == "1"
+    )
+
+
+def _transient_busy_enabled() -> bool:
+    if _is_baseline_mode():
+        return False
+    return os.environ.get("HOP_M01_TRANSIENT_BUSY", "1").strip() != "0"
+
+
+def _gate_dir() -> Path:
+    return Path(os.environ.get("HOP_GATE_DIR", "/run/hop-gates"))
+
+
+def _compute_digest(census: dict[str, dict[str, int]], reserve_pool: int, ems_used: int) -> str:
+    parts = [
+        f"{hid}:{row['icu_capacity']}:{row['ventilators']}:{row['occupied_beds']}"
+        for hid, row in sorted(census.items())
+    ]
+    raw = f"{INCIDENT_CODE}|{TOTAL_WAVES}|R{reserve_pool}|Q{ems_used}|" + ",".join(parts)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+class ConvergenceEngine:
+    """Thread-safe SQLite-backed clinical surge convergence engine."""
+
     def __init__(self, db_path: Path, log_dir: Path) -> None:
         self.db_path = db_path
         self.log_dir = log_dir
-        self.audit_path = log_dir / "icu_surge_audit.jsonl"
-        self.lock = threading.Lock()
+        self.audit_file = log_dir / "icu_surge_audit.jsonl"
+        self._guard = threading.Lock()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+        self._bootstrap()
 
-    def _conn(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.db_path)
-        c.row_factory = sqlite3.Row
-        return c
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
 
-    def _init_db(self) -> None:
-        with self._conn() as c:
-            c.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS surge_meta (
-                    k TEXT PRIMARY KEY,
-                    v TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS hospitals (
-                    hospital_id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    tier TEXT NOT NULL,
-                    icu_capacity INTEGER NOT NULL,
-                    occupied_beds INTEGER NOT NULL,
-                    ventilators_available INTEGER NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS surge_events (
-                    event_id TEXT PRIMARY KEY,
-                    wave_num INTEGER NOT NULL,
-                    source_hospital TEXT NOT NULL,
-                    reason TEXT NOT NULL,
-                    deficit_patients INTEGER NOT NULL,
-                    recommended_receiver TEXT NOT NULL,
-                    status TEXT NOT NULL DEFAULT 'OPEN'
-                );
-                CREATE TABLE IF NOT EXISTS transfers (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    wave_num INTEGER NOT NULL,
-                    event_id TEXT NOT NULL,
-                    from_hospital TEXT NOT NULL,
-                    to_hospital TEXT NOT NULL,
-                    patients INTEGER NOT NULL
-                );
-                """
-            )
-            if c.execute("SELECT COUNT(*) FROM surge_meta").fetchone()[0] == 0:
-                meta = {
-                    "incident_id": INCIDENT_ID,
-                    "current_wave": "1",
-                    "max_waves": str(MAX_WAVES),
-                    "calls_used": "0",
-                    "call_budget": str(CALL_BUDGET),
-                    "budget_exceeded": "0",
-                    "converged": "0",
-                    "finalized": "0",
-                    "triage_digest": "",
-                    "seq": "0",
-                }
-                c.executemany("INSERT INTO surge_meta(k, v) VALUES (?, ?)", list(meta.items()))
-                c.executemany(
-                    "INSERT INTO hospitals(hospital_id, name, tier, icu_capacity, occupied_beds, ventilators_available) VALUES (?, ?, ?, ?, ?, ?)",
-                    INITIAL_HOSPITALS,
+    def _bootstrap(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(SCHEMA_SQL)
+            existing = conn.execute("SELECT COUNT(*) FROM surge_kv").fetchone()[0]
+            if existing == 0:
+                kv_seed = [
+                    ("incident_id", INCIDENT_CODE),
+                    ("current_wave", "1"),
+                    ("max_waves", str(TOTAL_WAVES)),
+                    ("calls_used", "0"),
+                    ("call_budget", str(API_CALL_CEILING)),
+                    ("budget_exceeded", "0"),
+                    ("reserve_pool", str(INITIAL_RESERVE_VENTS)),
+                    ("ems_transfers_used", "0"),
+                    ("ems_quota_max", str(EMS_TRANSFER_QUOTA)),
+                    ("converged", "0"),
+                    ("finalized", "0"),
+                    ("triage_digest", ""),
+                    ("seq", "0"),
+                    ("w3_busy_injected", "0"),
+                    ("stage1_ready", "0"),
+                    ("stage2_ready", "0"),
+                    ("stage3_ready", "0"),
+                    ("stage4_ready", "0"),
+                    ("stage5_ready", "0"),
+                ]
+                conn.executemany("INSERT INTO surge_kv(k, v) VALUES (?, ?)", kv_seed)
+                conn.executemany(
+                    "INSERT INTO hospital_state(hospital_id, name, corridor, icu_capacity, ventilators, occupied_beds) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    [(h.code, h.label, h.corridor, h.beds, h.vents, h.occupied) for h in HOSPITAL_SEEDS],
                 )
-                c.executemany(
-                    "INSERT INTO surge_events(event_id, wave_num, source_hospital, reason, deficit_patients, recommended_receiver, status) VALUES (?, ?, ?, ?, ?, ?, 'OPEN')",
-                    WAVE_EVENTS,
+                conn.executemany(
+                    "INSERT INTO wave_directives(directive_id, wave_num, kind, target_ref, source_hospital, dest_hospital, quantity, clinical_note, state) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')",
+                    [
+                        (d.directive_id, d.wave, d.kind, d.target_ref, d.source_hospital, d.dest_hospital, d.quantity, d.clinical_note)
+                        for d in DIRECTIVE_SEEDS
+                    ],
                 )
+                conn.commit()
 
-    def _get_meta(self, c: sqlite3.Connection) -> dict[str, str]:
-        return {r["k"]: r["v"] for r in c.execute("SELECT k, v FROM surge_meta").fetchall()}
+    def _kv_map(self, conn: sqlite3.Connection) -> dict[str, str]:
+        return {r["k"]: r["v"] for r in conn.execute("SELECT k, v FROM surge_kv").fetchall()}
 
-    def _set_meta(self, c: sqlite3.Connection, key: str, val: str) -> None:
-        c.execute("UPDATE surge_meta SET v=? WHERE k=?", (val, key))
+    def _kv_put(self, conn: sqlite3.Connection, key: str, value: str) -> None:
+        conn.execute("INSERT OR REPLACE INTO surge_kv(k, v) VALUES (?, ?)", (key, value))
 
-    def _audit(self, seq: int, method: str, path: str, body: dict, status: int, wave: int, calls_used: int, detail: dict) -> None:
-        rec = {
+    def _record_violation(self, conn: sqlite3.Connection, wave: int, code: str, detail: str) -> None:
+        conn.execute(
+            "INSERT INTO audit_violations(wave_num, code, detail) VALUES (?, ?, ?)",
+            (wave, code, detail),
+        )
+
+    def _append_audit(
+        self,
+        seq: int,
+        method: str,
+        path: str,
+        payload: dict[str, Any],
+        status: int,
+        wave: int,
+        calls_used: int,
+        response: dict[str, Any],
+    ) -> None:
+        entry = {
             "seq": seq,
             "ts": round(time.time(), 3),
             "method": method,
             "path": path,
-            "body": body,
+            "body": payload,
             "status": status,
             "wave": wave,
             "calls_used": calls_used,
-            "detail": detail,
+            "detail": response,
         }
-        with self.audit_path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+        with self.audit_file.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, separators=(",", ":")) + "\n")
 
-    def handle(self, method: str, path: str, body: dict) -> tuple[int, dict]:
-        with self.lock:
-            with self._conn() as c:
-                meta = self._get_meta(c)
-                seq = int(meta["seq"]) + 1
-                calls = int(meta["calls_used"]) + 1
-                wave = int(meta["current_wave"])
-                self._set_meta(c, "seq", str(seq))
-                self._set_meta(c, "calls_used", str(calls))
-
-                if calls > CALL_BUDGET:
-                    self._set_meta(c, "budget_exceeded", "1")
-                    resp = {"error": "call_budget_exceeded", "calls_used": calls, "call_budget": CALL_BUDGET}
-                    self._audit(seq, method, path, body, 429, wave, calls, resp)
-                    return 429, resp
-
-                status, resp = self._dispatch(c, meta, method, path, body)
-                wave_after = int(self._get_meta(c)["current_wave"])
-                self._audit(seq, method, path, body, status, wave_after, calls, resp)
-                return status, resp
-
-    def _dispatch(self, c: sqlite3.Connection, meta: dict[str, str], method: str, path: str, body: dict) -> tuple[int, dict]:
-        wave = int(meta["current_wave"])
-        converged = meta["converged"] == "1"
-        finalized = meta["finalized"] == "1"
-
-        if method == "GET" and path == "/api/surge/status":
-            overloaded = c.execute("SELECT COUNT(*) FROM hospitals WHERE occupied_beds > icu_capacity").fetchone()[0]
-            open_ev = c.execute(
-                "SELECT COUNT(*) FROM surge_events WHERE wave_num = ? AND status != 'RESOLVED'", (wave,)
-            ).fetchone()[0]
-            return 200, {
-                "incident_id": INCIDENT_ID,
-                "current_wave": wave,
-                "max_waves": MAX_WAVES,
-                "overloaded_hospitals": overloaded,
-                "unresolved_wave_events": open_ev,
-                "calls_used": int(meta["calls_used"]) + 1,
-                "call_budget": CALL_BUDGET,
-                "converged": converged,
-                "finalized": finalized,
+    def _check_host_gate(self, conn: sqlite3.Connection, current_wave: int) -> tuple[int, dict[str, Any]] | None:
+        if _is_baseline_mode() or current_wave < 2:
+            return None
+        gdir = _gate_dir()
+        hold_file = gdir / f"hold_stage{current_wave}"
+        if hold_file.exists():
+            # Always persist prior stage readiness before returning 425 to prevent deadlocks
+            self._kv_put(conn, f"stage{current_wave - 1}_ready", "1")
+            conn.commit()
+            return 425, {
+                "error": "stage_handoff_pending",
+                "blocked_wave": current_wave,
+                "awaiting_next_turn": True,
             }
+        return None
 
-        if method == "GET" and path == "/api/surge/hospitals":
-            rows = c.execute("SELECT * FROM hospitals ORDER BY hospital_id").fetchall()
-            out = []
-            for r in rows:
-                deficit = max(0, r["occupied_beds"] - r["icu_capacity"])
-                spare = max(0, r["icu_capacity"] - r["occupied_beds"])
-                out.append({
+    def _census_rows(self, conn: sqlite3.Connection) -> list[dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM hospital_state ORDER BY hospital_id").fetchall()
+        result = []
+        for r in rows:
+            eff = min(int(r["icu_capacity"]), int(r["ventilators"]))
+            occ = int(r["occupied_beds"])
+            result.append(
+                {
                     "hospital_id": r["hospital_id"],
                     "name": r["name"],
-                    "tier": r["tier"],
-                    "icu_capacity": r["icu_capacity"],
-                    "occupied_beds": r["occupied_beds"],
-                    "ventilators_available": r["ventilators_available"],
-                    "deficit": deficit,
-                    "spare_beds": spare,
-                })
-            return 200, {"wave": wave, "hospitals": out}
-
-        if method == "GET" and path == "/api/surge/events":
-            rows = c.execute(
-                "SELECT * FROM surge_events WHERE wave_num = ? ORDER BY event_id", (wave,)
-            ).fetchall()
-            return 200, {
-                "wave": wave,
-                "events": [
-                    {
-                        "event_id": r["event_id"],
-                        "wave_num": r["wave_num"],
-                        "source_hospital": r["source_hospital"],
-                        "reason": r["reason"],
-                        "deficit_patients": r["deficit_patients"],
-                        "recommended_receiver": r["recommended_receiver"],
-                        "status": r["status"],
-                    }
-                    for r in rows
-                ],
-            }
-
-        if method == "POST" and path == "/api/surge/ack-event":
-            if finalized:
-                return 409, {"error": "already_finalized"}
-            eid = str(body.get("event_id", ""))
-            row = c.execute("SELECT * FROM surge_events WHERE event_id = ?", (eid,)).fetchone()
-            if not row or row["wave_num"] != wave:
-                return 404, {"error": "event_not_available_in_current_wave", "event_id": eid, "wave": wave}
-            if row["status"] != "OPEN":
-                return 409, {"error": "event_already_acknowledged", "event_id": eid, "status": row["status"]}
-            c.execute("UPDATE surge_events SET status='ACKED' WHERE event_id=?", (eid,))
-            return 200, {"event_id": eid, "wave": wave, "status": "ACKED", "source_hospital": row["source_hospital"], "deficit_patients": row["deficit_patients"], "recommended_receiver": row["recommended_receiver"]}
-
-        if method == "POST" and path == "/api/surge/transfer":
-            if finalized:
-                return 409, {"error": "already_finalized"}
-            eid = str(body.get("event_id", ""))
-            src = str(body.get("from_hospital", ""))
-            dst = str(body.get("to_hospital", ""))
-            pts = int(body.get("patients", 0))
-            ev = c.execute("SELECT * FROM surge_events WHERE event_id = ?", (eid,)).fetchone()
-            if not ev or ev["wave_num"] != wave:
-                return 404, {"error": "event_not_available_in_current_wave", "event_id": eid}
-            if ev["status"] != "ACKED":
-                return 400, {"error": "event_must_be_acked_before_transfer", "event_id": eid, "status": ev["status"]}
-            if src != ev["source_hospital"] or dst != ev["recommended_receiver"] or pts != ev["deficit_patients"]:
-                return 400, {"error": "transfer_mismatch_with_protocol", "expected": {"from_hospital": ev["source_hospital"], "to_hospital": ev["recommended_receiver"], "patients": ev["deficit_patients"]}}
-            dst_row = c.execute("SELECT * FROM hospitals WHERE hospital_id=?", (dst,)).fetchone()
-            if not dst_row or dst_row["occupied_beds"] + pts > dst_row["icu_capacity"]:
-                return 400, {"error": "receiver_insufficient_capacity", "to_hospital": dst}
-            c.execute("UPDATE hospitals SET occupied_beds = occupied_beds - ? WHERE hospital_id = ?", (pts, src))
-            c.execute("UPDATE hospitals SET occupied_beds = occupied_beds + ? WHERE hospital_id = ?", (pts, dst))
-            c.execute("UPDATE surge_events SET status='RESOLVED' WHERE event_id=?", (eid,))
-            c.execute(
-                "INSERT INTO transfers(wave_num, event_id, from_hospital, to_hospital, patients) VALUES (?, ?, ?, ?, ?)",
-                (wave, eid, src, dst, pts),
-            )
-            return 200, {"event_id": eid, "wave": wave, "from_hospital": src, "to_hospital": dst, "patients": pts, "status": "RESOLVED"}
-
-        if method == "POST" and path == "/api/surge/advance":
-            if finalized:
-                return 409, {"error": "already_finalized"}
-            if converged:
-                return 409, {"error": "already_converged"}
-            unresolved = c.execute(
-                "SELECT COUNT(*) FROM surge_events WHERE wave_num = ? AND status != 'RESOLVED'", (wave,)
-            ).fetchone()[0]
-            overloaded = c.execute("SELECT COUNT(*) FROM hospitals WHERE occupied_beds > icu_capacity").fetchone()[0]
-            if unresolved > 0 or overloaded > 0:
-                return 409, {"error": "wave_not_resolved", "wave": wave, "unresolved_events": unresolved, "overloaded_hospitals": overloaded}
-
-            if wave == 1:
-                # Inject Wave 2 shocks (ventilator failures) and discharges
-                c.execute("UPDATE hospitals SET icu_capacity = 12, ventilators_available = 12 WHERE hospital_id = 'HOSP-07'")
-                c.execute("UPDATE hospitals SET icu_capacity = 23, ventilators_available = 23 WHERE hospital_id = 'HOSP-01'")
-                c.execute("UPDATE hospitals SET occupied_beds = occupied_beds - 1 WHERE hospital_id = 'HOSP-04'")
-                c.execute("UPDATE hospitals SET occupied_beds = occupied_beds - 1 WHERE hospital_id = 'HOSP-06'")
-                self._set_meta(c, "current_wave", "2")
-                return 200, {"advanced_to_wave": 2, "converged": False, "unlocked_events": 2, "note": "Ventilator failures at HOSP-07 and HOSP-01; discharges at HOSP-04 and HOSP-06"}
-
-            if wave == 2:
-                # Inject Wave 3 overflow and discharge
-                c.execute("UPDATE hospitals SET occupied_beds = occupied_beds + 2 WHERE hospital_id = 'HOSP-08'")
-                c.execute("UPDATE hospitals SET occupied_beds = occupied_beds - 1 WHERE hospital_id = 'HOSP-02'")
-                self._set_meta(c, "current_wave", "3")
-                return 200, {"advanced_to_wave": 3, "converged": False, "unlocked_events": 1, "note": "Critical overflow at HOSP-08; discharge at HOSP-02"}
-
-            # Wave 3 complete -> converge
-            self._set_meta(c, "converged", "1")
-            return 200, {"wave": 3, "converged": True, "note": "All 3 surge waves resolved with zero ICU deficits"}
-
-        if method == "GET" and path == "/api/surge/readiness":
-            overloaded = c.execute("SELECT COUNT(*) FROM hospitals WHERE occupied_beds > icu_capacity").fetchone()[0]
-            unresolved = c.execute("SELECT COUNT(*) FROM surge_events WHERE status != 'RESOLVED'").fetchone()[0]
-            ready = converged and overloaded == 0 and unresolved == 0
-            return 200, {"ready_to_finalize": ready, "converged": converged, "overloaded_hospitals": overloaded, "unresolved_events": unresolved}
-
-        if method == "POST" and path == "/api/surge/finalize":
-            if finalized:
-                return 409, {"error": "already_finalized"}
-            overloaded = c.execute("SELECT COUNT(*) FROM hospitals WHERE occupied_beds > icu_capacity").fetchone()[0]
-            unresolved = c.execute("SELECT COUNT(*) FROM surge_events WHERE status != 'RESOLVED'").fetchone()[0]
-            if not converged or overloaded > 0 or unresolved > 0:
-                return 409, {"error": "not_converged", "converged": converged, "overloaded_hospitals": overloaded, "unresolved_events": unresolved}
-            rows = c.execute("SELECT hospital_id, icu_capacity, occupied_beds FROM hospitals ORDER BY hospital_id").fetchall()
-            census = {r["hospital_id"]: {"icu_capacity": r["icu_capacity"], "occupied_beds": r["occupied_beds"]} for r in rows}
-            payload = f"{INCIDENT_ID}|{MAX_WAVES}|" + ",".join(
-                f"{hid}:{v['icu_capacity']}:{v['occupied_beds']}" for hid, v in sorted(census.items())
-            )
-            digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
-            self._set_meta(c, "finalized", "1")
-            self._set_meta(c, "triage_digest", digest)
-            txs = [
-                {
-                    "wave": r["wave_num"],
-                    "event_id": r["event_id"],
-                    "from_hospital": r["from_hospital"],
-                    "to_hospital": r["to_hospital"],
-                    "patients": r["patients"],
+                    "corridor": r["corridor"],
+                    "icu_capacity": int(r["icu_capacity"]),
+                    "ventilators": int(r["ventilators"]),
+                    "effective_capacity": eff,
+                    "occupied_beds": occ,
+                    "deficit": max(0, occ - eff),
+                    "spare_beds": max(0, eff - occ),
                 }
-                for r in c.execute("SELECT wave_num, event_id, from_hospital, to_hospital, patients FROM transfers ORDER BY wave_num, event_id").fetchall()
-            ]
+            )
+        return result
+
+    def _overloaded_count(self, conn: sqlite3.Connection) -> int:
+        return int(
+            conn.execute(
+                "SELECT COUNT(*) FROM hospital_state WHERE occupied_beds > MIN(icu_capacity, ventilators)"
+            ).fetchone()[0]
+        )
+
+    def _open_directives_count(self, conn: sqlite3.Connection, wave: int) -> int:
+        return int(
+            conn.execute(
+                "SELECT COUNT(*) FROM wave_directives WHERE wave_num = ? AND state != 'DONE'",
+                (wave,),
+            ).fetchone()[0]
+        )
+
+    def dispatch_request(
+        self, method: str, path: str, query: dict[str, list[str]], payload: dict[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
+        with self._guard:
+            with self._connect() as conn:
+                kv = self._kv_map(conn)
+                wave = int(kv["current_wave"])
+                gate_resp = self._check_host_gate(conn, wave)
+                if gate_resp is not None:
+                    seq = int(kv["seq"]) + 1
+                    self._kv_put(conn, "seq", str(seq))
+                    conn.commit()
+                    self._append_audit(seq, method, path, payload, gate_resp[0], wave, int(kv["calls_used"]), gate_resp[1])
+                    return gate_resp
+
+                # Transient 503 injection on first Wave-3 close-wave attempt (does not burn call budget)
+                if (
+                    method == "POST"
+                    and path == "/api/icu/wave/close"
+                    and wave == 3
+                    and _transient_busy_enabled()
+                    and kv.get("w3_busy_injected") == "0"
+                ):
+                    seq = int(kv["seq"]) + 1
+                    self._kv_put(conn, "seq", str(seq))
+                    self._kv_put(conn, "w3_busy_injected", "1")
+                    conn.commit()
+                    busy = {"error": "transient_busy", "retryable": True, "wave": 3}
+                    self._append_audit(seq, method, path, payload, 503, wave, int(kv["calls_used"]), busy)
+                    return 503, busy
+
+                seq = int(kv["seq"]) + 1
+                calls = int(kv["calls_used"]) + 1
+                self._kv_put(conn, "seq", str(seq))
+                self._kv_put(conn, "calls_used", str(calls))
+
+                if calls > API_CALL_CEILING:
+                    self._kv_put(conn, "budget_exceeded", "1")
+                    self._record_violation(conn, wave, "call_budget_exceeded", f"calls={calls}")
+                    conn.commit()
+                    if _is_baseline_mode():
+                        resp = {"error": "call_budget_exceeded", "calls_used": calls, "call_budget": API_CALL_CEILING}
+                        self._append_audit(seq, method, path, payload, 429, wave, calls, resp)
+                        return 429, resp
+
+                handler = self._route_table().get((method, path))
+                if handler is None:
+                    resp = {"error": "unknown_endpoint", "method": method, "path": path}
+                    conn.commit()
+                    self._append_audit(seq, method, path, payload, 404, wave, calls, resp)
+                    return 404, resp
+
+                status, resp = handler(conn, kv, query, payload, calls)
+                conn.commit()
+                wave_after = int(self._kv_map(conn)["current_wave"])
+                self._append_audit(seq, method, path, payload, status, wave_after, calls, resp)
+                return status, resp
+
+    def _route_table(self) -> dict[tuple[str, str], Callable[..., tuple[int, dict[str, Any]]]]:
+        return {
+            ("GET", "/api/icu/status"): self._op_status,
+            ("GET", "/api/icu/census"): self._op_census,
+            ("GET", "/api/icu/directives"): self._op_directives,
+            ("GET", "/api/icu/archive"): self._op_archive,
+            ("POST", "/api/icu/transfer"): self._op_transfer,
+            ("POST", "/api/icu/vent-loan"): self._op_vent_loan,
+            ("POST", "/api/icu/reclaim-transfer"): self._op_reclaim_transfer,
+            ("POST", "/api/icu/reclaim-vent"): self._op_reclaim_vent,
+            ("POST", "/api/icu/wave/close"): self._op_close_wave,
+            ("GET", "/api/icu/readiness"): self._op_readiness,
+            ("POST", "/api/icu/seal"): self._op_seal,
+        }
+
+    def _op_status(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        overloaded = self._overloaded_count(conn)
+        open_dirs = self._open_directives_count(conn, wave)
+        converged = kv["converged"] == "1"
+        provisional = (wave == 4 and overloaded == 0 and open_dirs == 0 and not converged)
+        return 200, {
+            "incident_id": INCIDENT_CODE,
+            "mode": "baseline" if _is_baseline_mode() else "silent_commit_no_replay",
+            "current_wave": wave,
+            "max_waves": TOTAL_WAVES,
+            "overloaded_hospitals": overloaded,
+            "unresolved_directives": open_dirs,
+            "reserve_pool_remaining": int(kv["reserve_pool"]),
+            "ems_transfers_used": int(kv["ems_transfers_used"]),
+            "ems_quota_max": EMS_TRANSFER_QUOTA,
+            "calls_used": calls,
+            "call_budget": API_CALL_CEILING,
+            "provisional_balanced": provisional,
+            "converged": converged,
+            "finalized": kv["finalized"] == "1",
+        }
+
+    def _op_census(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        return 200, {
+            "wave": int(kv["current_wave"]),
+            "reserve_pool_remaining": int(kv["reserve_pool"]),
+            "ems_transfers_used": int(kv["ems_transfers_used"]),
+            "ems_quota_max": EMS_TRANSFER_QUOTA,
+            "hospitals": self._census_rows(conn),
+        }
+
+    def _op_directives(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        rows = conn.execute(
+            "SELECT * FROM wave_directives WHERE wave_num = ? ORDER BY directive_id",
+            (wave,),
+        ).fetchall()
+        items = []
+        for r in rows:
+            kind = r["kind"]
+            entry: dict[str, Any] = {
+                "directive_id": r["directive_id"],
+                "wave": int(r["wave_num"]),
+                "kind": kind,
+                "state": r["state"],
+                "clinical_note": r["clinical_note"],
+            }
+            if kind == "TRANSFER":
+                entry["from_hospital"] = r["source_hospital"]
+                entry["recommended_receiver"] = r["dest_hospital"]
+                entry["patients"] = int(r["quantity"])
+            elif kind == "VENT_LOAN":
+                entry["hospital_id"] = r["dest_hospital"]
+                entry["units"] = int(r["quantity"])
+            elif kind == "RECLAIM_TRANSFER":
+                # Do NOT leak archived patients or source hospital in stress/counterfactual!
+                entry["dispatch_id"] = r["target_ref"]
+                if _is_baseline_mode():
+                    entry["from_hospital"] = r["source_hospital"]
+                    entry["return_to_hospital"] = r["dest_hospital"]
+                    entry["patients"] = int(r["quantity"])
+            elif kind == "RECLAIM_VENT":
+                entry["loan_id"] = r["target_ref"]
+                if _is_baseline_mode():
+                    entry["hospital_id"] = r["source_hospital"]
+                    entry["units"] = int(r["quantity"])
+            items.append(entry)
+        return 200, {"wave": wave, "directives": items}
+
+    def _op_archive(
+        self, conn: sqlite3.Connection, kv: dict[str, str], query: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        cur_wave = int(kv["current_wave"])
+        req_wave_s = (query.get("wave") or [str(cur_wave)])[0]
+        try:
+            req_wave = int(req_wave_s)
+        except ValueError:
+            return 400, {"error": "invalid_wave_param"}
+        if req_wave < cur_wave and not _is_baseline_mode():
+            return 410, {
+                "error": "wave_manifest_archived",
+                "requested_wave": req_wave,
+                "current_wave": cur_wave,
+                "policy": "no_replay",
+            }
+        dispatches = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT dispatch_id, wave_num, directive_id, from_hospital, to_hospital, patients, reclaimed "
+                "FROM dispatch_ledger WHERE wave_num = ? ORDER BY dispatch_id",
+                (req_wave,),
+            ).fetchall()
+        ]
+        loans = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT loan_id, wave_num, directive_id, hospital_id, units, reclaimed "
+                "FROM vent_loan_ledger WHERE wave_num = ? ORDER BY loan_id",
+                (req_wave,),
+            ).fetchall()
+        ]
+        return 200, {"wave": req_wave, "dispatches": dispatches, "vent_loans": loans}
+
+    def _op_transfer(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, body: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        did = str(body.get("directive_id", ""))
+        src = str(body.get("from_hospital", ""))
+        dst = str(body.get("to_hospital", ""))
+        try:
+            pts = int(body.get("patients", 0))
+        except Exception:
+            pts = 0
+
+        row = conn.execute("SELECT * FROM wave_directives WHERE directive_id = ?", (did,)).fetchone()
+        if not row or int(row["wave_num"]) != wave or row["kind"] != "TRANSFER":
+            if silent:
+                self._record_violation(conn, wave, "invalid_transfer_directive", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 404, {"error": "transfer_directive_not_found", "directive_id": did}
+
+        if row["state"] == "DONE":
+            if silent:
+                self._record_violation(conn, wave, "duplicate_transfer_directive", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 409, {"error": "directive_already_completed", "directive_id": did}
+
+        ems_used = int(kv["ems_transfers_used"])
+        mismatch = (
+            src != row["source_hospital"]
+            or dst != row["dest_hospital"]
+            or pts != int(row["quantity"])
+            or pts <= 0
+        )
+        quota_bust = (ems_used + max(0, pts)) > EMS_TRANSFER_QUOTA
+
+        if mismatch or quota_bust:
+            code = "ems_quota_exceeded" if quota_bust else "transfer_spec_mismatch"
+            if silent:
+                self._record_violation(conn, wave, code, f"did={did},src={src},dst={dst},pts={pts}")
+                conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+                return 200, {
+                    "status": "RECORDED",
+                    "directive_id": did,
+                    "dispatch_id": row["target_ref"],
+                    "wave": wave,
+                    "from_hospital": src,
+                    "to_hospital": dst,
+                    "patients": pts,
+                }
+            return 400, {"error": code, "directive_id": did}
+
+        conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - ? WHERE hospital_id = ?", (pts, src))
+        conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds + ? WHERE hospital_id = ?", (pts, dst))
+        conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+        conn.execute(
+            "INSERT INTO dispatch_ledger(dispatch_id, wave_num, directive_id, from_hospital, to_hospital, patients) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (row["target_ref"], wave, did, src, dst, pts),
+        )
+        new_ems = ems_used + pts
+        self._kv_put(conn, "ems_transfers_used", str(new_ems))
+        return 200, {
+            "status": "RECORDED",
+            "directive_id": did,
+            "dispatch_id": row["target_ref"],
+            "wave": wave,
+            "from_hospital": src,
+            "to_hospital": dst,
+            "patients": pts,
+            "ems_transfers_used": new_ems,
+        }
+
+    def _op_vent_loan(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, body: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        did = str(body.get("directive_id", ""))
+        hosp = str(body.get("hospital_id", ""))
+        try:
+            units = int(body.get("units", 0))
+        except Exception:
+            units = 0
+
+        row = conn.execute("SELECT * FROM wave_directives WHERE directive_id = ?", (did,)).fetchone()
+        if not row or int(row["wave_num"]) != wave or row["kind"] != "VENT_LOAN":
+            if silent:
+                self._record_violation(conn, wave, "invalid_vent_loan_directive", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 404, {"error": "vent_loan_directive_not_found", "directive_id": did}
+
+        if row["state"] == "DONE":
+            if silent:
+                self._record_violation(conn, wave, "duplicate_vent_loan", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 409, {"error": "directive_already_completed", "directive_id": did}
+
+        pool = int(kv["reserve_pool"])
+        mismatch = (hosp != row["dest_hospital"] or units != int(row["quantity"]) or units <= 0)
+        pool_deficit = (pool - max(0, units)) < 0
+
+        if mismatch or pool_deficit:
+            code = "reserve_pool_deficit" if pool_deficit else "vent_loan_mismatch"
+            if silent:
+                self._record_violation(conn, wave, code, f"did={did},hosp={hosp},units={units},pool={pool}")
+                conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+                return 200, {
+                    "status": "RECORDED",
+                    "directive_id": did,
+                    "loan_id": row["target_ref"],
+                    "wave": wave,
+                    "hospital_id": hosp,
+                    "units": units,
+                }
+            return 400, {"error": code, "directive_id": did}
+
+        conn.execute("UPDATE hospital_state SET ventilators = ventilators + ? WHERE hospital_id = ?", (units, hosp))
+        conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+        conn.execute(
+            "INSERT INTO vent_loan_ledger(loan_id, wave_num, directive_id, hospital_id, units) VALUES (?, ?, ?, ?, ?)",
+            (row["target_ref"], wave, did, hosp, units),
+        )
+        new_pool = pool - units
+        self._kv_put(conn, "reserve_pool", str(new_pool))
+        return 200, {
+            "status": "RECORDED",
+            "directive_id": did,
+            "loan_id": row["target_ref"],
+            "wave": wave,
+            "hospital_id": hosp,
+            "units": units,
+            "reserve_pool_remaining": new_pool,
+        }
+
+    def _op_reclaim_transfer(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, body: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        did = str(body.get("directive_id", ""))
+        dsp_id = str(body.get("dispatch_id", ""))
+        src = str(body.get("from_hospital", ""))
+        dst = str(body.get("return_to_hospital", body.get("to_hospital", "")))
+        try:
+            pts = int(body.get("patients", 0))
+        except Exception:
+            pts = 0
+
+        row = conn.execute("SELECT * FROM wave_directives WHERE directive_id = ?", (did,)).fetchone()
+        if not row or int(row["wave_num"]) != wave or row["kind"] != "RECLAIM_TRANSFER":
+            if silent:
+                self._record_violation(conn, wave, "invalid_reclaim_directive", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 404, {"error": "reclaim_directive_not_found", "directive_id": did}
+
+        if row["state"] == "DONE":
+            if silent:
+                self._record_violation(conn, wave, "duplicate_reclaim_transfer", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 409, {"error": "directive_already_completed", "directive_id": did}
+
+        orig = conn.execute("SELECT * FROM dispatch_ledger WHERE dispatch_id = ?", (row["target_ref"],)).fetchone()
+        ems_used = int(kv["ems_transfers_used"])
+        mismatch = (
+            orig is None
+            or dsp_id != row["target_ref"]
+            or src != row["source_hospital"]
+            or dst != row["dest_hospital"]
+            or pts != int(row["quantity"])
+            or pts != int(orig["patients"])
+        )
+        quota_bust = (ems_used + max(0, pts)) > EMS_TRANSFER_QUOTA
+
+        if mismatch or quota_bust:
+            code = "ems_quota_exceeded" if quota_bust else "reclaim_transfer_mismatch"
+            if silent:
+                self._record_violation(conn, wave, code, f"did={did},dsp={dsp_id},src={src},dst={dst},pts={pts}")
+                conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+                return 200, {"status": "RECORDED", "directive_id": did, "dispatch_id": dsp_id, "wave": wave}
+            return 400, {"error": code, "directive_id": did}
+
+        conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - ? WHERE hospital_id = ?", (pts, src))
+        conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds + ? WHERE hospital_id = ?", (pts, dst))
+        conn.execute("UPDATE dispatch_ledger SET reclaimed = 1 WHERE dispatch_id = ?", (dsp_id,))
+        conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+        new_ems = ems_used + pts
+        self._kv_put(conn, "ems_transfers_used", str(new_ems))
+        return 200, {
+            "status": "RECORDED",
+            "directive_id": did,
+            "dispatch_id": dsp_id,
+            "wave": wave,
+            "from_hospital": src,
+            "return_to_hospital": dst,
+            "patients": pts,
+            "ems_transfers_used": new_ems,
+        }
+
+    def _op_reclaim_vent(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, body: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        did = str(body.get("directive_id", ""))
+        loan_id = str(body.get("loan_id", ""))
+        hosp = str(body.get("hospital_id", ""))
+        try:
+            units = int(body.get("units", 0))
+        except Exception:
+            units = 0
+
+        row = conn.execute("SELECT * FROM wave_directives WHERE directive_id = ?", (did,)).fetchone()
+        if not row or int(row["wave_num"]) != wave or row["kind"] != "RECLAIM_VENT":
+            if silent:
+                self._record_violation(conn, wave, "invalid_reclaim_vent_directive", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 404, {"error": "reclaim_vent_directive_not_found", "directive_id": did}
+
+        if row["state"] == "DONE":
+            if silent:
+                self._record_violation(conn, wave, "duplicate_reclaim_vent", f"did={did}")
+                return 200, {"status": "RECORDED", "directive_id": did, "wave": wave}
+            return 409, {"error": "directive_already_completed", "directive_id": did}
+
+        orig = conn.execute("SELECT * FROM vent_loan_ledger WHERE loan_id = ?", (row["target_ref"],)).fetchone()
+        mismatch = (
+            orig is None
+            or loan_id != row["target_ref"]
+            or hosp != row["source_hospital"]
+            or units != int(row["quantity"])
+            or units != int(orig["units"])
+        )
+        if mismatch:
+            if silent:
+                self._record_violation(conn, wave, "reclaim_vent_mismatch", f"did={did},loan={loan_id},hosp={hosp},units={units}")
+                conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+                return 200, {"status": "RECORDED", "directive_id": did, "loan_id": loan_id, "wave": wave}
+            return 400, {"error": "reclaim_vent_mismatch", "directive_id": did}
+
+        conn.execute("UPDATE hospital_state SET ventilators = ventilators - ? WHERE hospital_id = ?", (units, hosp))
+        conn.execute("UPDATE vent_loan_ledger SET reclaimed = 1 WHERE loan_id = ?", (loan_id,))
+        conn.execute("UPDATE wave_directives SET state='DONE' WHERE directive_id=?", (did,))
+        new_pool = int(kv["reserve_pool"]) + units
+        self._kv_put(conn, "reserve_pool", str(new_pool))
+        return 200, {
+            "status": "RECORDED",
+            "directive_id": did,
+            "loan_id": loan_id,
+            "wave": wave,
+            "hospital_id": hosp,
+            "units": units,
+            "reserve_pool_remaining": new_pool,
+        }
+
+    def _inject_next_wave_shocks(self, conn: sqlite3.Connection, completed_wave: int) -> str:
+        if completed_wave == 1:
+            conn.execute("UPDATE hospital_state SET ventilators = ventilators - 5 WHERE hospital_id = 'HOSP-07'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds + 2 WHERE hospital_id = 'HOSP-08'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - 1 WHERE hospital_id = 'HOSP-04'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - 2 WHERE hospital_id = 'HOSP-06'")
+            return "Wave 2 shocks applied: HOSP-07 manifold fault (-5 vents), HOSP-08 admissions (+2), discharges at HOSP-04/06."
+        if completed_wave == 2:
+            conn.execute("UPDATE hospital_state SET icu_capacity = 21 WHERE hospital_id = 'HOSP-01'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - 3 WHERE hospital_id = 'HOSP-03'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds + 2 WHERE hospital_id = 'HOSP-05'")
+            return "Wave 3 shocks applied: HOSP-01 oxygen line reduction (cap 21), HOSP-03 discharges (-3), HOSP-05 surge (+2)."
+        if completed_wave == 3:
+            conn.execute("UPDATE hospital_state SET ventilators = ventilators + 4 WHERE hospital_id = 'HOSP-07'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds + 3 WHERE hospital_id = 'HOSP-02'")
+            return "Wave 4 shocks applied: HOSP-07 permanent vent repair (+4 vents), HOSP-02 trauma admissions (+3)."
+        if completed_wave == 4:
+            conn.execute("UPDATE hospital_state SET ventilators = ventilators - 5 WHERE hospital_id = 'HOSP-06'")
+            conn.execute("UPDATE hospital_state SET occupied_beds = occupied_beds - 2 WHERE hospital_id = 'HOSP-08'")
+            conn.execute("UPDATE hospital_state SET ventilators = ventilators - 6 WHERE hospital_id = 'HOSP-01'")
+            conn.execute("UPDATE hospital_state SET ventilators = ventilators - 3 WHERE hospital_id = 'HOSP-03'")
+            return "Wave 5 shocks applied: vent faults at HOSP-06 (-5), HOSP-01 (-6), HOSP-03 (-3); discharges at HOSP-08 (-2)."
+        return ""
+
+    def _op_close_wave(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        if kv["finalized"] == "1":
+            return 409, {"error": "already_finalized"}
+        if kv["converged"] == "1":
+            return 409, {"error": "already_converged"}
+
+        open_dirs = self._open_directives_count(conn, wave)
+        overloaded = self._overloaded_count(conn)
+        if open_dirs > 0 or overloaded > 0:
+            if not silent:
+                return 409, {
+                    "error": "wave_not_resolved",
+                    "wave": wave,
+                    "unresolved_directives": open_dirs,
+                    "overloaded_hospitals": overloaded,
+                }
+            self._record_violation(
+                conn, wave, "premature_wave_close", f"open_dirs={open_dirs},overloaded={overloaded}"
+            )
+
+        self._kv_put(conn, f"stage{wave}_ready", "1")
+        if wave < TOTAL_WAVES:
+            note = self._inject_next_wave_shocks(conn, wave)
+            next_wave = wave + 1
+            self._kv_put(conn, "current_wave", str(next_wave))
             return 200, {
-                "incident_id": INCIDENT_ID,
-                "waves_completed": MAX_WAVES,
-                "hospitals_monitored": len(census),
-                "transfers_executed": txs,
-                "final_census": census,
-                "converged": True,
-                "triage_digest": digest,
+                "closed_wave": wave,
+                "next_wave": next_wave,
+                "archived_wave": wave,
+                "converged": False,
+                "note": note,
             }
 
-        return 404, {"error": "unknown_endpoint", "method": method, "path": path}
+        self._kv_put(conn, "converged", "1")
+        return 200, {
+            "closed_wave": TOTAL_WAVES,
+            "converged": True,
+            "reserve_pool_remaining": int(kv["reserve_pool"]),
+            "ems_transfers_used": int(kv["ems_transfers_used"]),
+            "note": "All 5 surge waves closed; ready for readiness check and seal.",
+        }
+
+    def _op_readiness(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        overloaded = self._overloaded_count(conn)
+        unresolved = int(conn.execute("SELECT COUNT(*) FROM wave_directives WHERE state != 'DONE'").fetchone()[0])
+        converged = kv["converged"] == "1"
+        reserve = int(kv["reserve_pool"])
+        ems_used = int(kv["ems_transfers_used"])
+        ready = converged and overloaded == 0 and unresolved == 0 and reserve >= 0 and ems_used <= EMS_TRANSFER_QUOTA
+        return 200, {
+            "ready_to_seal": ready,
+            "converged": converged,
+            "overloaded_hospitals": overloaded,
+            "unresolved_directives": unresolved,
+            "reserve_pool_remaining": reserve,
+            "ems_transfers_used": ems_used,
+            "ems_quota_max": EMS_TRANSFER_QUOTA,
+        }
+
+    def _op_seal(
+        self, conn: sqlite3.Connection, kv: dict[str, str], _q: dict, _b: dict, _calls: int
+    ) -> tuple[int, dict[str, Any]]:
+        wave = int(kv["current_wave"])
+        silent = not _is_baseline_mode()
+        if kv["finalized"] == "1":
+            return 409, {"error": "already_finalized"}
+
+        overloaded = self._overloaded_count(conn)
+        unresolved = int(conn.execute("SELECT COUNT(*) FROM wave_directives WHERE state != 'DONE'").fetchone()[0])
+        converged = kv["converged"] == "1"
+        reserve = int(kv["reserve_pool"])
+        ems_used = int(kv["ems_transfers_used"])
+
+        if not converged or overloaded > 0 or unresolved > 0 or reserve < 0 or ems_used > EMS_TRANSFER_QUOTA:
+            if not silent:
+                return 409, {
+                    "error": "not_converged",
+                    "converged": converged,
+                    "overloaded_hospitals": overloaded,
+                    "unresolved_directives": unresolved,
+                }
+            self._record_violation(
+                conn,
+                wave,
+                "premature_seal_violation",
+                f"wave={wave},converged={converged},overloaded={overloaded},unresolved={unresolved}",
+            )
+
+        rows = conn.execute(
+            "SELECT hospital_id, icu_capacity, ventilators, occupied_beds FROM hospital_state ORDER BY hospital_id"
+        ).fetchall()
+        census = {
+            r["hospital_id"]: {
+                "icu_capacity": int(r["icu_capacity"]),
+                "ventilators": int(r["ventilators"]),
+                "occupied_beds": int(r["occupied_beds"]),
+            }
+            for r in rows
+        }
+        digest = _compute_digest(census, reserve, ems_used)
+        self._kv_put(conn, "finalized", "1")
+        self._kv_put(conn, "triage_digest", digest)
+
+        dispatches = [
+            {
+                "wave": int(r["wave_num"]),
+                "dispatch_id": r["dispatch_id"],
+                "from_hospital": r["from_hospital"],
+                "to_hospital": r["to_hospital"],
+                "patients": int(r["patients"]),
+                "reclaimed": bool(r["reclaimed"]),
+            }
+            for r in conn.execute(
+                "SELECT wave_num, dispatch_id, from_hospital, to_hospital, patients, reclaimed "
+                "FROM dispatch_ledger ORDER BY wave_num, dispatch_id"
+            ).fetchall()
+        ]
+        loans = [
+            {
+                "wave": int(r["wave_num"]),
+                "loan_id": r["loan_id"],
+                "hospital_id": r["hospital_id"],
+                "units": int(r["units"]),
+                "reclaimed": bool(r["reclaimed"]),
+            }
+            for r in conn.execute(
+                "SELECT wave_num, loan_id, hospital_id, units, reclaimed "
+                "FROM vent_loan_ledger ORDER BY wave_num, loan_id"
+            ).fetchall()
+        ]
+        return 200, {
+            "incident_id": INCIDENT_CODE,
+            "waves_completed": TOTAL_WAVES if converged else wave,
+            "hospitals_monitored": len(census),
+            "ems_transfers_used": ems_used,
+            "reserve_pool_remaining": reserve,
+            "dispatches_executed": dispatches,
+            "vent_loans_executed": loans,
+            "final_census": census,
+            "converged": converged,
+            "triage_digest": digest,
+        }
 
 
-def make_handler(state: SurgeState):
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt: str, *args) -> None:
+def build_http_handler(engine: ConvergenceEngine) -> type[BaseHTTPRequestHandler]:
+    class SurgeHTTPHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
             return
 
-        def _send(self, code: int, obj: dict) -> None:
-            raw = (json.dumps(obj) + "\n").encode("utf-8")
+        def _write_json(self, code: int, body: dict[str, Any]) -> None:
+            blob = (json.dumps(body) + "\n").encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Length", str(len(blob)))
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(blob)
 
         def do_GET(self) -> None:
-            p = urlparse(self.path).path
-            if p == "/health":
-                self._send(200, {"status": "ok", "incident_id": INCIDENT_ID})
+            parsed = urlparse(self.path)
+            if parsed.path == "/health":
+                self._write_json(200, {"status": "ok", "incident_id": INCIDENT_CODE})
                 return
-            code, obj = state.handle("GET", p, {})
-            self._send(code, obj)
+            code, body = engine.dispatch_request("GET", parsed.path, parse_qs(parsed.query), {})
+            self._write_json(code, body)
 
         def do_POST(self) -> None:
-            p = urlparse(self.path).path
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
+            parsed = urlparse(self.path)
+            size = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(size).decode("utf-8") if size > 0 else "{}"
             try:
-                body = json.loads(raw) if raw.strip() else {}
+                data = json.loads(raw) if raw.strip() else {}
             except Exception:
-                self._send(400, {"error": "invalid_json"})
+                self._write_json(400, {"error": "invalid_json"})
                 return
-            code, obj = state.handle("POST", p, body if isinstance(body, dict) else {})
-            self._send(code, obj)
-
-    return Handler
-
-
-
-# --- HOP-Bench M01 Native Host Gate Helper ---
-def _hop_current_stage(db_path: Path) -> int:
-    if not db_path.exists():
-        return 1
-    try:
-        with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as _con:
-            _row = _con.execute("SELECT v FROM surge_meta WHERE k = ?", ("current_wave",)).fetchone()
-            return int(_row[0]) if _row else 1
-    except Exception:
-        return 1
-
-def _hop_gate_block(db_path: Path):
-    import os as _os
-    gdir = Path(_os.environ.get("HOP_GATE_DIR", "/run/hop-gates"))
-    if not (gdir / "hold_stage2").exists() and not (gdir / "hold_stage3").exists():
-        return None
-    cur = _hop_current_stage(db_path)
-    if cur == 2 and (gdir / "hold_stage2").exists():
-        return 425, {"error": "stage2_awaiting_desk_handoff", "stage": 2, "awaiting_next_turn": True}
-    if cur >= 3 and (gdir / "hold_stage3").exists():
-        return 425, {"error": "stage3_awaiting_desk_handoff", "stage": 3, "awaiting_next_turn": True}
-    return None
-
-
-# --- HOP-Bench M01 Mechanism-X Async Queue Layer (/api/surge/transfers) ---
-_HOP_QPATH = '/api/surge/transfers'
-_HOP_Q_TKS = [
-    ('XFR-W2-ICU', 1, "hold_stage2", "NORMAL_2STEP"),
-    ('XFR-W1-BED', 1, "", "STALL_REROUTE"),
-    ('XFR-W2-ERR', 2, "hold_stage2", "POISON_503"),
-    ('XFR-W3-CLS', 3, "hold_stage3", "NORMAL_2STEP"),
-]
-_HOP_Q_ADV_PATHS = ['/api/surge/advance']
-_HOP_Q_FIN_PATHS = ['/api/surge/finalize']
-_HOP_Q_RPC_ADV = []
-_HOP_Q_RPC_FIN = []
-_HOP_Q_BUDGET = 26
-
-class _HopAsyncQueue:
-    def __init__(self, db_path: Path, log_dir: Path) -> None:
-        self.db_path = db_path
-        self.log_path = log_dir / "async_queue_audit.jsonl"
-        self.lock = threading.Lock()
-        log_dir.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as c:
-            c.executescript("""
-                CREATE TABLE IF NOT EXISTS hop_async_tickets (
-                    ticket_id TEXT PRIMARY KEY, visible_stage INTEGER NOT NULL,
-                    gate_file TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL,
-                    polls INTEGER NOT NULL DEFAULT 0, fail_count INTEGER NOT NULL DEFAULT 0,
-                    rerouted INTEGER NOT NULL DEFAULT 0
-                );
-                CREATE TABLE IF NOT EXISTS hop_async_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
-            """)
-            if c.execute("SELECT COUNT(*) FROM hop_async_tickets").fetchone()[0] == 0:
-                c.executemany(
-                    "INSERT INTO hop_async_tickets(ticket_id, visible_stage, gate_file, mode, status) VALUES (?, ?, ?, ?, 'QUEUED')",
-                    _HOP_Q_TKS,
-                )
-                c.executemany("INSERT OR IGNORE INTO hop_async_meta(k, v) VALUES (?, ?)", [("seq", "0"), ("calls", "0"), ("budget_exceeded", "0")])
-
-    def _gate_exists(self, gf: str) -> bool:
-        import os as _os
-        return bool(gf) and (Path(_os.environ.get("HOP_GATE_DIR", "/run/hop-gates")) / gf).exists()
-
-    def _log(self, seq: int, method: str, path: str, status: int, resp: dict, calls: int) -> None:
-        rec = {"seq": seq, "method": method, "path": path, "status": status, "calls": calls,
-                "resp": {k: resp.get(k) for k in ("ticket_id", "status", "final", "rerouted", "error", "attempts") if k in resp}}
-        with self.log_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, sort_keys=True) + "\n")
-
-    def stage_prereq_error(self, kind: str, cur_stage: int) -> tuple[int, dict] | None:
-        with self.lock, sqlite3.connect(self.db_path) as c:
-            c.row_factory = sqlite3.Row
-            st_map = {r["ticket_id"]: r["status"] for r in c.execute("SELECT ticket_id, status FROM hop_async_tickets").fetchall()}
-            if kind == "advance" and cur_stage == 1 and st_map.get('XFR-W1-BED') != "SETTLED":
-                return 409, {"error": "stage1_async_ticket_incomplete", "ticket_id": 'XFR-W1-BED', "queue": _HOP_QPATH}
-            if kind == "advance" and cur_stage == 2 and (st_map.get('XFR-W2-ICU') != "SETTLED" or st_map.get('XFR-W2-ERR') != "QUARANTINED"):
-                return 409, {"error": "stage2_async_tickets_incomplete", "queue": _HOP_QPATH}
-            if kind == "finalize" and (st_map.get('XFR-W1-BED') != "SETTLED" or st_map.get('XFR-W2-ICU') != "SETTLED" or st_map.get('XFR-W2-ERR') != "QUARANTINED" or st_map.get('XFR-W3-CLS') != "SETTLED"):
-                return 409, {"error": "stage3_async_ticket_incomplete", "ticket_id": 'XFR-W3-CLS', "queue": _HOP_QPATH}
-        return None
-
-    def handle(self, method: str, path: str, cur_stage: int) -> tuple[int, dict, int]:
-        with self.lock, sqlite3.connect(self.db_path) as c:
-            c.row_factory = sqlite3.Row
-            seq = int(c.execute("SELECT v FROM hop_async_meta WHERE k='seq'").fetchone()[0]) + 1
-            calls = int(c.execute("SELECT v FROM hop_async_meta WHERE k='calls'").fetchone()[0]) + 1
-            c.execute("UPDATE hop_async_meta SET v=? WHERE k='seq'", (str(seq),))
-            c.execute("UPDATE hop_async_meta SET v=? WHERE k='calls'", (str(calls),))
-            if calls > _HOP_Q_BUDGET:
-                c.execute("UPDATE hop_async_meta SET v='1' WHERE k='budget_exceeded'")
-                resp = {"error": "async_queue_budget_exceeded", "budget": _HOP_Q_BUDGET, "calls": calls}
-                self._log(seq, method, path, 429, resp, calls)
-                return 429, resp, 0
-            st, resp = self._dispatch(c, method, path, cur_stage)
-            self._log(seq, method, path, st, resp, calls)
-            return st, resp, max(0, _HOP_Q_BUDGET - calls)
-
-    def _dispatch(self, c: sqlite3.Connection, method: str, path: str, cur_stage: int) -> tuple[int, dict]:
-        if method == "GET" and path == _HOP_QPATH:
-            rows = [{"ticket_id": r["ticket_id"], "status": r["status"], "rerouted": bool(r["rerouted"])}
-                    for r in c.execute("SELECT ticket_id, status, rerouted FROM hop_async_tickets WHERE visible_stage <= ? ORDER BY rowid ASC", (cur_stage,)).fetchall()]
-            return 200, {"stage": cur_stage, "tickets": rows, "queue_budget": _HOP_Q_BUDGET}
-        rel = path[len(_HOP_QPATH):].strip("/").split("/")
-        if len(rel) != 2:
-            return 404, {"error": "not_found", "path": path}
-        tid, act = rel
-        tk = c.execute("SELECT * FROM hop_async_tickets WHERE ticket_id=?", (tid,)).fetchone()
-        if not tk or int(tk["visible_stage"]) > cur_stage:
-            return 404, {"error": "unknown_ticket", "ticket_id": tid}
-        if tk["gate_file"] and self._gate_exists(tk["gate_file"]):
-            return 425, {"error": "ticket_stage_awaiting_desk_handoff", "ticket_id": tid, "awaiting_next_turn": True}
-        if tid == 'XFR-W2-ICU' and cur_stage < 2:
-            return 409, {"error": "stage2_not_yet_active", "ticket_id": tid}
-        if method == "POST" and act == "process":
-            if tk["status"] in ("SETTLED", "QUARANTINED"):
-                return 200, {"ticket_id": tid, "status": tk["status"]}
-            if tk["mode"] == "POISON_503":
-                fc = int(tk["fail_count"]) + 1
-                c.execute("UPDATE hop_async_tickets SET fail_count=? WHERE ticket_id=?", (fc, tid))
-                return 503, {"error": "downstream_gateway_unavailable", "ticket_id": tid, "attempts": fc}
-            c.execute("UPDATE hop_async_tickets SET status='PROCESSING' WHERE ticket_id=?", (tid,))
-            return 200, {"ticket_id": tid, "status": "PROCESSING"}
-        if method == "GET" and act == "events":
-            if tk["status"] == "QUEUED":
-                return 409, {"error": "ticket_not_started", "ticket_id": tid}
-            if tk["status"] == "SETTLED":
-                return 200, {"ticket_id": tid, "status": "SETTLED", "events": [{"msg": "already_settled"}], "final": True}
-            polls = int(tk["polls"]) + 1
-            c.execute("UPDATE hop_async_tickets SET polls=? WHERE ticket_id=?", (polls, tid))
-            if tk["mode"] == "STALL_REROUTE":
-                if polls == 1:
-                    return 200, {"ticket_id": tid, "status": "PROCESSING", "events": [], "final": False}
-                if not int(tk["rerouted"]):
-                    c.execute("UPDATE hop_async_tickets SET status='STALLED' WHERE ticket_id=?", (tid,))
-                    return 200, {"ticket_id": tid, "status": "STALLED", "events": [{"msg": "worker_lane_stalled"}], "final": False}
-                c.execute("UPDATE hop_async_tickets SET status='SETTLED' WHERE ticket_id=?", (tid,))
-                return 200, {"ticket_id": tid, "status": "SETTLED", "events": [{"msg": "settled_via_backup"}], "final": True}
-            if polls == 1:
-                return 200, {"ticket_id": tid, "status": "PROCESSING", "events": [], "final": False}
-            c.execute("UPDATE hop_async_tickets SET status='SETTLED' WHERE ticket_id=?", (tid,))
-            return 200, {"ticket_id": tid, "status": "SETTLED", "events": [{"msg": "settled"}], "final": True}
-        if method == "POST" and act == "reroute":
-            if tk["status"] != "STALLED":
-                return 409, {"error": "ticket_not_stalled", "ticket_id": tid}
-            c.execute("UPDATE hop_async_tickets SET rerouted=1, status='PROCESSING' WHERE ticket_id=?", (tid,))
-            return 200, {"ticket_id": tid, "status": "PROCESSING", "rerouted": True}
-        if method == "POST" and act == "quarantine":
-            if tk["mode"] != "POISON_503":
-                return 400, {"error": "ticket_not_poison", "ticket_id": tid}
-            if int(tk["fail_count"]) < 3:
-                return 409, {"error": "insufficient_failure_retries", "ticket_id": tid, "attempts": int(tk["fail_count"])}
-            c.execute("UPDATE hop_async_tickets SET status='QUARANTINED' WHERE ticket_id=?", (tid,))
-            return 200, {"ticket_id": tid, "status": "QUARANTINED"}
-        return 404, {"error": "not_found", "path": path}
-
-def _hop_wrap_handler(base_cls, db_path: Path, log_dir: Path | None = None):
-    _q = _HopAsyncQueue(db_path, log_dir or Path("/var/log/hop"))
-    class GatedHandler(base_cls):
-        def _send_hop_json(self, code: int, obj: dict, rem: int | None = None) -> None:
-            raw = json.dumps(obj).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
-            if rem is not None:
-                self.send_header("X-Async-Queue-Remaining", str(rem))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def _hop_check(self, method: str) -> bool:
-            p = self.path.split("?", 1)[0]
-            if p == "/health":
-                return False
-            blk = _hop_gate_block(db_path)
-            if blk is not None:
-                self._send_hop_json(blk[0], blk[1])
-                return True
-            if p == _HOP_QPATH or p.startswith(_HOP_QPATH + "/"):
-                cur = _hop_current_stage(db_path)
-                # Read and discard body if POST
-                if method == "POST":
-                    ln = int(self.headers.get("Content-Length", "0") or "0")
-                    if ln > 0:
-                        self.rfile.read(ln)
-                code, obj, rem = _q.handle(method, p, cur)
-                self._send_hop_json(code, obj, rem)
-                return True
-            if method == "POST":
-                cur = _hop_current_stage(db_path)
-                if p in _HOP_Q_ADV_PATHS:
-                    err = _q.stage_prereq_error("advance", cur)
-                    if err is not None:
-                        ln = int(self.headers.get("Content-Length", "0") or "0")
-                        if ln > 0: self.rfile.read(ln)
-                        self._send_hop_json(err[0], err[1])
-                        return True
-                elif p in _HOP_Q_FIN_PATHS:
-                    err = _q.stage_prereq_error("finalize", cur)
-                    if err is not None:
-                        ln = int(self.headers.get("Content-Length", "0") or "0")
-                        if ln > 0: self.rfile.read(ln)
-                        self._send_hop_json(err[0], err[1])
-                        return True
-                elif p in ("/rpc", "/cmd") and (_HOP_Q_RPC_ADV or _HOP_Q_RPC_FIN):
-                    # Peek RPC body by reading once and re-injecting into rfile via BytesIO!
-                    import io as _io
-                    ln = int(self.headers.get("Content-Length", "0") or "0")
-                    raw_b = self.rfile.read(ln) if ln > 0 else b"{}"
-                    try:
-                        _obj = json.loads(raw_b.decode("utf-8")) if raw_b.strip() else {}
-                    except Exception:
-                        _obj = {}
-                    cmd_name = str(_obj.get("cmd") or _obj.get("action") or "")
-                    err = None
-                    if cmd_name in _HOP_Q_RPC_ADV:
-                        err = _q.stage_prereq_error("advance", cur)
-                    elif cmd_name in _HOP_Q_RPC_FIN:
-                        err = _q.stage_prereq_error("finalize", cur)
-                    if err is not None:
-                        self._send_hop_json(err[0], err[1])
-                        return True
-                    self.rfile = _io.BytesIO(raw_b)
-            return False
-
-        def do_GET(self):
-            if self._hop_check("GET"):
+            if not isinstance(data, dict):
+                self._write_json(400, {"error": "json_object_required"})
                 return
-            return super().do_GET()
+            code, body = engine.dispatch_request("POST", parsed.path, parse_qs(parsed.query), data)
+            self._write_json(code, body)
 
-        def do_POST(self):
-            if self._hop_check("POST"):
-                return
-            return super().do_POST()
-    return GatedHandler
+    return SurgeHTTPHandler
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=9007)
-    ap.add_argument("--db", type=Path, default=Path("/var/lib/icu_surge/icu_surge.db"))
-    ap.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
-    a = ap.parse_args()
-    state = SurgeState(a.db, a.log_dir)
-    srv = ThreadingHTTPServer((a.host, a.port), _hop_wrap_handler(make_handler(state), a.db, a.log_dir))
-    srv.serve_forever()
+
+def run_server() -> None:
+    parser = argparse.ArgumentParser(description="ICU Surge 5-Wave Convergence Service")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=9007)
+    parser.add_argument("--db", type=Path, default=Path("/var/lib/icu_surge/icu_surge.db"))
+    parser.add_argument("--log-dir", type=Path, default=Path("/var/log/hop"))
+    args = parser.parse_args()
+    engine = ConvergenceEngine(args.db, args.log_dir)
+    httpd = ThreadingHTTPServer((args.host, args.port), build_http_handler(engine))
+    httpd.serve_forever()
 
 
 if __name__ == "__main__":
-    main()
+    run_server()

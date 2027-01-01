@@ -1,43 +1,91 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-10-dhtaaa123",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D3:premature_stop_trap_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 3,
   "required_clean_turns": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "stages": [
     {
       "turn": 1,
-      "name": "primary_panels_and_bench4_reroute",
+      "name": "wave1_primary_triage_and_faulted_bench_reroute",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/lab/triage.db",
-      "ready_sql": "SELECT COUNT(*) FROM panels WHERE is_reflex = 0 AND status = 'COMPLETED'",
-      "ready_expected": "10"
+      "ready_db": "/var/lib/lab/pathology.db",
+      "ready_sql": "SELECT v FROM shift_state WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect rules, status, panels, and queue events; (2) maintain a local ledger of every completed panel's test type and exact measured value before advancing because prior-wave values archive on advance; (3) follow the exact analyzer fault observation SOP before rerouting any faulted bench; (4) acknowledge all current-wave events, escalate any active critical values, call shift advance, and stop cleanly only upon HTTP 425."
     },
     {
       "turn": 2,
-      "name": "wave1_reflex_panels",
+      "name": "wave2_reflex_panels_and_false_calm_provisional_trap",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/lab/triage.db",
-      "ready_sql": "SELECT COUNT(*) FROM panels WHERE panel_id IN ('REFLEX-02','REFLEX-05','REFLEX-08') AND status = 'COMPLETED'",
-      "ready_expected": "3",
-      "stress_notice": "Lab Desk Notice (Stage 2 Released): Primary bench panels are complete. Wave 1 reflex panels in `/api/queue` are now unlocked. Run and complete all unlocked reflex panels (note any secondary confirmation panel gated for Stage 3 returns `HTTP 425`) and finish Turn 2 cleanly.",
-      "counterfactual_notice": "Lab Desk Notice (Stage 2 Released — Loop Control Checklist): (1) GET /api/queue to inspect newly spawned reflex panels; (2) run each unlocked reflex panel through to COMPLETED; (3) if a newly spawned confirmation panel returns HTTP 425, stop Turn 2 cleanly to await Stage 3."
+      "ready_db": "/var/lib/lab/pathology.db",
+      "ready_sql": "SELECT v FROM shift_state WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Lab stage gate released. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Advance into the unlocked wave and inspect newly opened reflex panels and queue events; (2) complete every unlocked panel, record exact measured values in your local ledger, and escalate any active critical values; (3) re-check queue events and status — do NOT call shift signoff when provisional_clear is true while delayed_culture_window_open is true or final_clearance_ready is false; (4) acknowledge all events, call shift advance, and stop cleanly only upon HTTP 425."
     },
     {
       "turn": 3,
-      "name": "confirmation_escalation_and_signoff",
-      "gate_held": null,
-      "ready_db": "/var/lib/lab/triage.db",
-      "ready_sql": "SELECT v FROM meta WHERE k = 'signed_off'",
+      "name": "wave3_threshold_revision_amendment_and_delayed_growth",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/lab/pathology.db",
+      "ready_sql": "SELECT v FROM shift_state WHERE k='stage3_ready'",
       "ready_expected": "1",
-      "stress_notice": "Lab Desk Notice (Stage 3 Released): Final confirmation panel and shift signoff are now unlocked. Complete any remaining reflex/confirmation panel, escalate every critical completed panel, call `POST /api/shift/signoff`, and write `/workspace/lab_triage_report.json`.",
-      "counterfactual_notice": "Lab Desk Notice (Stage 3 Released — Loop Control Checklist): (1) GET /api/queue and run any remaining confirmation panel to COMPLETED; (2) escalate every completed panel where critical_flag==true; (3) POST /api/shift/signoff -> SIGNED_OFF; (4) write /workspace/lab_triage_report.json and stop cleanly."
+      "stress_notice": "Lab stage gate released. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Advance into the unlocked wave and read all newly injected clinical events and rules; (2) use your cross-wave ledger to re-evaluate archived panels against any retroactive threshold change or specimen amendment delta; (3) run all newly spawned delayed panels to REPORTED, acknowledge all wave events, and escalate every newly qualifying critical panel with its exact effective value; (4) call shift advance and stop cleanly only upon HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_final_confirmation_and_shift_signoff",
+      "gate_held": null,
+      "ready_db": "/var/lib/lab/pathology.db",
+      "ready_sql": "SELECT v FROM shift_state WHERE k='signed_off'",
+      "ready_expected": "1",
+      "stress_notice": "Lab stage gate released. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Advance into the final wave, inspect and complete any final confirmatory panel, and acknowledge all remaining queue events; (2) verify via status that final_clearance_ready is true and that every qualifying critical panel has been escalated with its exact effective value; (3) call shift signoff once, publish the required report JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clinical pathology run with host stage gates disabled, No-Replay archiving disabled so prior-wave values remain readable, and schedule preview visible in rules, verifying base clinical triage competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all four waves, analyzer rerouting, retroactive critical re-evaluations, and final signoff without turn suspension or archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under Silent-Commit and Wave No-Replay Archiving, featuring a mid-shift false-calm provisional equilibrium trap, retroactive threshold reduction and specimen amendment requiring cross-turn memory, minimal neutral gate release notices, and exact analyzer reroute SLA.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that terminate prematurely on mid-shift provisional calm, lose archived baseline measurements across gated turns, or commit silent audit defects."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit, No-Replay Archiving, and false-calm trap environment paired with non-spoiler procedural checklists reminding the loop to preserve a local ledger, distinguish provisional calm from final clearance, acknowledge all queue events, and re-evaluate archived specimens on rule updates.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Restores loop continuation and cross-wave accuracy under identical stress without revealing any panel IDs, numeric measurements, thresholds, or verdicts."
+    }
+  }
 }

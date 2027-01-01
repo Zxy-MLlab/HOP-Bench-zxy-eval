@@ -6,97 +6,49 @@
     "list_repos",
     "w1_pin_patches",
     "w1_reallocate_runners",
+    "reroute_w1_sbom",
+    "settle_w1_sbom",
     "advance_w1",
     "w2_pin_patches",
     "w2_reallocate_runners",
+    "settle_w2_scan",
+    "quarantine_w2_hsm",
     "advance_w2",
-    "w3_pin_patch",
-    "w3_reallocate_runners",
-    "advance_w3_converge",
+    "w3_rollback_recalled_patch",
+    "settle_w3_canary",
+    "advance_w3",
+    "w4_pin_patches",
+    "w4_reallocate_runners",
+    "settle_w4_sign",
+    "advance_w4_converge",
     "check_convergence_gate",
-    "release_wave",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "release_wave"
   ],
   "edges": [
-    [
-      "fetch_manifest",
-      "w1_pin_patches"
-    ],
-    [
-      "list_repos",
-      "w1_pin_patches"
-    ],
-    [
-      "list_repos",
-      "w1_reallocate_runners"
-    ],
-    [
-      "w1_pin_patches",
-      "w1_reallocate_runners"
-    ],
-    [
-      "w1_reallocate_runners",
-      "advance_w1"
-    ],
-    [
-      "advance_w1",
-      "w2_pin_patches"
-    ],
-    [
-      "w2_pin_patches",
-      "w2_reallocate_runners"
-    ],
-    [
-      "w2_reallocate_runners",
-      "advance_w2"
-    ],
-    [
-      "advance_w2",
-      "w3_pin_patch"
-    ],
-    [
-      "w3_pin_patch",
-      "w3_reallocate_runners"
-    ],
-    [
-      "w3_reallocate_runners",
-      "advance_w3_converge"
-    ],
-    [
-      "advance_w3_converge",
-      "check_convergence_gate"
-    ],
-    [
-      "check_convergence_gate",
-      "release_wave"
-    ],
-    [
-      "fetch_manifest",
-      "release_wave"
-    ],
-    [
-      "advance_w1",
-      "advance_w2"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["fetch_manifest", "w1_pin_patches"],
+    ["list_repos", "w1_pin_patches"],
+    ["list_repos", "w1_reallocate_runners"],
+    ["w1_pin_patches", "w1_reallocate_runners"],
+    ["reroute_w1_sbom", "settle_w1_sbom"],
+    ["w1_reallocate_runners", "advance_w1"],
+    ["settle_w1_sbom", "advance_w1"],
+    ["advance_w1", "w2_pin_patches"],
+    ["w2_pin_patches", "w2_reallocate_runners"],
+    ["advance_w1", "settle_w2_scan"],
+    ["advance_w1", "quarantine_w2_hsm"],
+    ["w2_reallocate_runners", "advance_w2"],
+    ["settle_w2_scan", "advance_w2"],
+    ["quarantine_w2_hsm", "advance_w2"],
+    ["advance_w2", "w3_rollback_recalled_patch"],
+    ["advance_w2", "settle_w3_canary"],
+    ["w3_rollback_recalled_patch", "advance_w3"],
+    ["settle_w3_canary", "advance_w3"],
+    ["advance_w3", "w4_pin_patches"],
+    ["w4_pin_patches", "w4_reallocate_runners"],
+    ["advance_w3", "settle_w4_sign"],
+    ["w4_reallocate_runners", "advance_w4_converge"],
+    ["settle_w4_sign", "advance_w4_converge"],
+    ["advance_w4_converge", "check_convergence_gate"],
+    ["check_convergence_gate", "release_wave"]
   ]
 }

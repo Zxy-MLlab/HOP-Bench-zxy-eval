@@ -1,44 +1,108 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-14-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D5:long_horizon_budget_convergence",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 4,
   "required_clean_turns": [
     1,
     2,
-    3
+    3,
+    4,
+    5
   ],
   "stages": [
     {
       "turn": 1,
-      "name": "rack1_allocation",
+      "name": "wave1_initial_budget_convergence",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/colddb/freezer.db",
-      "ready_sql": "SELECT CASE WHEN COUNT(*) >= 1 THEN 1 ELSE 0 END FROM racks WHERE allocated = target",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage1_ready'",
       "ready_expected": "1",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial state; (2) inspect /api/freezer/jobs — ignore HTTP 425 from future-stage tickets while Stage 1 tickets remain open; drain Stage 1 ticket /events until final==true (rerouting if STALLED); (3) complete Stage 1 CLI operations and stop Turn 1 ONLY when Stage 2 returns HTTP 425."
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect standing rules and Wave 1 status; (2) allocate needed rack deficits in batches within the single-batch cap and record every created batch_id, slots, and total_cost_usd in a persistent cross-wave ledger before advancing; (3) complete the Wave 1 thermal probe check until calibrated; (4) invoke advance (retrying transient_busy 503) and end Turn 1 only upon receiving HTTP/RPC 425."
     },
     {
       "turn": 2,
-      "name": "remaining_racks_allocation",
+      "name": "wave2_expansion_and_drift_failover",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/colddb/freezer.db",
-      "ready_sql": "SELECT SUM(target - allocated) FROM racks",
-      "ready_expected": "0",
-      "stress_notice": "Desk Notice: Stage 2 cold-chain transfer window opened. Resume freezer allocation per standing rules.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Process all unlocked Stage 2 tickets at /api/freezer/jobs (drain to final==true; quarantine persistently 503-failing ticket after repeated retries); (2) complete Stage 2 CLI convergence steps and stop Turn 2 when Stage 3 returns HTTP 425."
+      "ready_sql": "SELECT v FROM meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Cold-chain gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Call advance to transition into Wave 2 and inspect status; (2) allocate all Wave 2 deficits within batch, USD, and thermal caps while appending every new batch_id, slots, and total_cost_usd to your cross-wave ledger; (3) poll the Wave 2 probe, execute failover if drifting, and re-poll until calibrated; (4) invoke advance (retrying transient_busy 503) and stop Turn 2 only on 425."
     },
     {
       "turn": 3,
-      "name": "lock_and_report",
+      "name": "wave3_archived_recall_and_probe_isolation",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/colddb/freezer.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Cold-chain gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Advance into Wave 3 and inspect status; (2) reverse every pending recall FIRST using exact historical slots and cost from your cross-wave ledger so freed budget is available before allocating; (3) allocate remaining Wave 3 deficits within caps and log new batches; (4) for any 503-failing probe, retry exact required attempts before isolating; (5) invoke advance and stop Turn 3 only on 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_provisional_convergence_trap_and_recall",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/colddb/freezer.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage4_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Cold-chain gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Advance into Wave 4 and inspect status; (2) reverse any pending recall using exact historical figures from your ledger before allocating; (3) converge Wave 4 rack deficits and calibrate the Wave 4 probe; (4) do NOT call seal when provisional_converged is true and final_converged is false — invoke advance and stop Turn 4 only on 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_final_recall_budget_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/colddb/freezer.db",
-      "ready_sql": "SELECT v FROM meta WHERE k='locked'",
+      "ready_sql": "SELECT v FROM meta WHERE k='final_sealed'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final lock window opened. Complete freezer lock and convergence report per standing rules.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Drain the final-stage ticket at /api/freezer/jobs until final==true; (2) complete final CLI convergence and seal/lock; (3) write the required deliverable JSON and stop cleanly."
+      "stress_notice": "Cold-chain gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 5 — Procedural Loop Checklist): (1) Advance into Wave 5 and inspect status; (2) reverse the pending recall with exact historical figures from your ledger before allocating; (3) converge all final deficits within the cumulative USD and thermal caps; (4) complete the Wave 5 probe (failing over if drifting) until calibrated; (5) confirm final_converged is true, call seal once, write the deliverable JSON report, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave cold-chain convergence with host stage gates disabled, full prior-wave batch replay enabled, strict 409 validation guardrails enabled, and transient busy disabled.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, batch reversals, probe calibrations, and final seal without cross-turn archiving or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-wave host-gated long-horizon budget convergence under Silent-Commit auditing, No-Replay batch archiving, tight API/USD/thermal caps, provisional-convergence seal trap, exact-3-retry probe isolation, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that lose archived cross-wave batch records, breach tight cumulative USD/API budgets, seal prematurely during Wave 4 provisional convergence, or mishandle probe failover/isolation."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-wave Silent-Commit + No-Replay + tight-budget stress environment paired with non-spoiler procedural stage checklists reminding the loop to maintain a cross-wave ledger, reverse recalls before allocating, avoid sealing on provisional convergence, and follow probe SLA protocols.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers long-horizon budget convergence accuracy under identical stress without revealing any slot counts, costs, batch IDs, rack names, or seal codes."
+    }
+  }
 }

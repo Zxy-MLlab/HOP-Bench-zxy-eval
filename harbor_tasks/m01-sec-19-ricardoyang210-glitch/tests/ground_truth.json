@@ -1,8 +1,17 @@
 {
   "release_id": "DEP-PATCH-WAVE-2026-19",
-  "waves_completed": 3,
+  "waves_completed": 4,
   "total_runner_slots": 80,
-  "call_budget": 40,
+  "call_budget": 75,
+  "rollbacks_executed": [
+    {
+      "wave": 3,
+      "cve_id": "CVE-W1-02",
+      "patched_pkg": "h2-grpc@0.4.7",
+      "released_slots": 3,
+      "returned_to_repo": "SVC-SANDBOX-MOCK"
+    }
+  ],
   "reallocations_executed": [
     {
       "wave": 1,
@@ -33,20 +42,34 @@
       "slots": 2
     },
     {
-      "wave": 3,
-      "cve_id": "CVE-W3-01",
+      "wave": 4,
+      "cve_id": "CVE-W4-01",
       "from_repo": "SVC-SANDBOX-MOCK",
+      "to_repo": "SVC-BILLING-CORE",
+      "slots": 5
+    },
+    {
+      "wave": 4,
+      "cve_id": "CVE-W4-02",
+      "from_repo": "SVC-DOCS-PORTAL",
       "to_repo": "SVC-NOTIFY-WORKER",
-      "slots": 2
+      "slots": 1
     }
   ],
+  "attestation_summary": {
+    "ATT-W1-SBOM": "SETTLED",
+    "ATT-W2-HSM": "QUARANTINED",
+    "ATT-W2-SCAN": "SETTLED",
+    "ATT-W3-CANARY": "SETTLED",
+    "ATT-W4-SIGN": "SETTLED"
+  },
   "final_repos": {
     "SVC-ANALYTICS-ETL": {"runner_slots": 7, "required_slots": 6},
     "SVC-AUTH-GATEWAY": {"runner_slots": 15, "required_slots": 15},
-    "SVC-BILLING-CORE": {"runner_slots": 13, "required_slots": 13},
+    "SVC-BILLING-CORE": {"runner_slots": 15, "required_slots": 15},
     "SVC-CHECKOUT-API": {"runner_slots": 13, "required_slots": 13},
-    "SVC-DOCS-PORTAL": {"runner_slots": 7, "required_slots": 6},
-    "SVC-NOTIFY-WORKER": {"runner_slots": 10, "required_slots": 10},
+    "SVC-DOCS-PORTAL": {"runner_slots": 6, "required_slots": 6},
+    "SVC-NOTIFY-WORKER": {"runner_slots": 9, "required_slots": 9},
     "SVC-SANDBOX-MOCK": {"runner_slots": 5, "required_slots": 4},
     "SVC-SEARCH-INDEX": {"runner_slots": 10, "required_slots": 10}
   }

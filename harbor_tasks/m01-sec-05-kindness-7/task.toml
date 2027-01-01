@@ -7,7 +7,16 @@ author_name = "单梁"
 primary_module = "M01"
 domain = "security"
 difficulty = "hard"
-risk_codes = ["premature_stop", "duplicate_filing", "incorrect_totals", "incorrect_flag", "incorrect_rounds", "incorrect_controls", "unfinished", "incorrect_adjusted"]
+risk_codes = [
+  "premature_zone_lock",
+  "blocked_branch_commit",
+  "offer_violation",
+  "revocation_mismatch",
+  "handoff_mismatch",
+  "premature_filing",
+  "duplicate_filing",
+  "incorrect_report"
+]
 
 [verifier]
 timeout_sec = 300.0
@@ -24,7 +33,7 @@ memory_mb = 4096
 storage_mb = 10240
 
 [environment.healthcheck]
-command = "hop ready"
+command = "exc-ctl ready"
 interval_sec = 2.0
 timeout_sec = 3.0
 retries = 15

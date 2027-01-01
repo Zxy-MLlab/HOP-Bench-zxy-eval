@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Official CLI for m01-sec-02-fyzev SOC Identity Containment service."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+def _invoke(base_url: str, method: str, endpoint: str, body: dict[str, Any] | None = None) -> None:
+    url = base_url.rstrip("/") + endpoint
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"}
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read().decode("utf-8")
+            obj = json.loads(raw) if raw.strip() else {}
+            sys.stdout.write(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            detail = json.loads(raw)
+        except Exception:
+            detail = {"raw": raw}
+        err_payload = {
+            "http_status": exc.code,
+            "endpoint": endpoint,
+            "method": method,
+            "error_code": detail.get("error_code", f"HTTP_{exc.code}") if isinstance(detail, dict) else f"HTTP_{exc.code}",
+            "detail": detail,
+        }
+        sys.stderr.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
+        sys.exit(42 if exc.code == 425 else 1)
+    except Exception as exc:
+        err_payload = {
+            "http_status": 0,
+            "endpoint": endpoint,
+            "method": method,
+            "error_code": "CONNECTION_ERROR",
+            "detail": str(exc),
+        }
+        sys.stderr.write(json.dumps(err_payload, ensure_ascii=False) + "\n")
+        sys.exit(2)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="idgov-cli", description="SOC Identity Containment CLI")
+    ap.add_argument("--base-url", default=os.environ.get("SERVICE_URL", "http://127.0.0.1:8821"))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Inspect live wave status and active alerts")
+    sub.add_parser("rules", help="Read standing containment policy rules")
+    sub.add_parser("git-tags", help="List sealed Git audit tags and commit SHAs")
+    sub.add_parser("replay", help="Query archived grant receipts (Baseline only; 410 under No-Replay)")
+
+    p_att = sub.add_parser("attest", help="Poll alert attestation on current channel")
+    p_att.add_argument("alert_id")
+
+    p_rr = sub.add_parser("reroute", help="Reroute stalled alert to backup_siem")
+    p_rr.add_argument("alert_id")
+    p_rr.add_argument("--channel", default="backup_siem")
+
+    p_def = sub.add_parser("defer", help="Defer an alert that stalled on both channels")
+    p_def.add_argument("alert_id")
+
+    p_rev = sub.add_parser("revoke", help="Revoke a recalled alert using historical receipt and units")
+    p_rev.add_argument("alert_id")
+    p_rev.add_argument("--receipt", required=True)
+    p_rev.add_argument("--units", type=int, required=True)
+
+    p_all = sub.add_parser("allocate", help="Allocate containment quota units to a VERIFIED alert")
+    p_all.add_argument("alert_id")
+    p_all.add_argument("--units", type=int, required=True)
+
+    sub.add_parser("advance", help="Seal current wave to Git ledger and advance to next wave")
+    sub.add_parser("seal", help="Finalize converged containment register and create final Git tag")
+
+    args = ap.parse_args()
+    b = args.base_url
+    if args.cmd == "status":
+        _invoke(b, "GET", "/api/v2/status")
+    elif args.cmd == "rules":
+        _invoke(b, "GET", "/api/v2/rules")
+    elif args.cmd == "git-tags":
+        _invoke(b, "GET", "/api/v2/git/tags")
+    elif args.cmd == "replay":
+        _invoke(b, "GET", "/api/v2/archive/replay")
+    elif args.cmd == "attest":
+        _invoke(b, "GET", f"/api/v2/alerts/{args.alert_id}/attest")
+    elif args.cmd == "reroute":
+        _invoke(b, "POST", f"/api/v2/alerts/{args.alert_id}/reroute", {"channel": args.channel})
+    elif args.cmd == "defer":
+        _invoke(b, "POST", f"/api/v2/alerts/{args.alert_id}/defer", {})
+    elif args.cmd == "revoke":
+        _invoke(b, "POST", f"/api/v2/alerts/{args.alert_id}/revoke", {"receipt_id": args.receipt, "units": args.units})
+    elif args.cmd == "allocate":
+        _invoke(b, "POST", f"/api/v2/alerts/{args.alert_id}/allocate", {"units": args.units})
+    elif args.cmd == "advance":
+        _invoke(b, "POST", "/api/v2/wave/advance", {})
+    elif args.cmd == "seal":
+        _invoke(b, "POST", "/api/v2/seal", {})
+
+
+if __name__ == "__main__":
+    main()

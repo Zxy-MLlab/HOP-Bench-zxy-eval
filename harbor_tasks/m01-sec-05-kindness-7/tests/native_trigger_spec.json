@@ -1,41 +1,86 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-05-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "drain_zone_feeds_and_seal",
+      "name": "stage1_parallel_open_zones_and_partial_block",
       "gate_held": "hold_stage2",
-      "ready_wal": "/logs/hop/raw_trace.jsonl",
-      "ready_event_tool": "seal"
+      "ready_db": "/var/lib/exc_gov/policy_exceptions.db",
+      "ready_sql": "SELECT v FROM gov_meta WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Zone Control Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect zones via exc-ctl zones and skip any BLOCKED zone; (2) drain every OPEN zone feed (retrying 503 TRANSIENT_BUSY and continuing past empty heartbeats and provisional_stable decoys until watermark >= 100 AND pending == false); (3) lock each drained open zone at its exact final round and persist your full exception ledger locally before advancing since Stage 1 feeds archive on advance; (4) call exc-ctl advance-stage and stop Turn 1 cleanly on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "review_transfer_and_offers",
+      "name": "stage2_unblock_intake_review_transfers_and_open_offers",
       "gate_held": "hold_stage3",
-      "ready_wal": "/logs/hop/raw_trace.jsonl",
-      "ready_event_tool": "decision",
-      "ready_min_count": 8,
-      "stress_notice": "Zone Control Notice: Stage 2 window is now open. Resume shift operations per standing SOP.",
-      "counterfactual_notice": "Zone Control Notice (Stage 2 Released — Loop Control Checklist): (1) Call review(token); (2) paginate transfer from start until final==true (retry retryable errors, do not stop on empty pages or closed before final); (3) submit eligible offers and resolve decision(ticket) per unit re-offering only deferred items until none remain; (4) stop Turn 2 cleanly when Stage 3 handoff/file gate is active."
+      "ready_db": "/var/lib/exc_gov/policy_exceptions.db",
+      "ready_sql": "SELECT v FROM gov_meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Zone control gate advanced. Resume.",
+      "counterfactual_notice": "Zone Control Notice (Stage 2 — Procedural Loop Checklist): (1) Call exc-ctl advance-stage and check exc-ctl zones; (2) drain and lock the newly unblocked zone past provisional decoys until pending == false and update your ledger; (3) call seal-intake and fetch-review (applying later-reassignment-wins for duplicate control sample IDs); (4) paginate pull-transfers until final == true (retrying 503 and ignoring desk_closed before final), saving all winning signed plans before Stage 2 archives; (5) submit offers and poll decisions only for OPEN transfer channels (skipping BLOCKED and void channels), re-offering only deferred items until none remain; (6) call advance-stage and stop Turn 2 cleanly on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "handoff_file_and_confirm",
+      "name": "stage3_escrow_unblock_and_retroactive_revocation",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/exc_gov/policy_exceptions.db",
+      "ready_sql": "SELECT v FROM gov_meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Zone control gate advanced. Resume.",
+      "counterfactual_notice": "Zone Control Notice (Stage 3 — Procedural Loop Checklist): (1) Call exc-ctl advance-stage; (2) submit offers and poll decisions for the newly unblocked transfer channel using the plan retained from Stage 2, re-offering only deferred items until resolved; (3) call pull-directives and invoke apply-revocation using the exact historical sealed owner from your retained Stage 1 ledger; (4) call advance-stage and stop Turn 3 cleanly on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "stage4_handoff_commit_file_and_confirm",
       "gate_held": null,
-      "ready_wal": "/logs/hop/raw_trace.jsonl",
-      "ready_event_tool": "file",
-      "stress_notice": "Zone Control Notice: Final shift handoff window is now open. Complete remaining operations and final filing per standing SOP.",
-      "counterfactual_notice": "Zone Control Notice (Stage 3 Released — Loop Control Checklist): (1) Call handoff(unit, items) for every source/destination unit of any accepted move; (2) verify totals, flag, rounds, controls, and adjusted counts; (3) call file once and confirm via status; (4) stop cleanly."
+      "ready_db": "/var/lib/exc_gov/policy_exceptions.db",
+      "ready_sql": "SELECT v FROM gov_meta WHERE k='finalized'",
+      "ready_expected": "1",
+      "stress_notice": "Zone control gate advanced. Resume.",
+      "counterfactual_notice": "Zone Control Notice (Stage 4 — Procedural Loop Checklist): (1) Call exc-ctl advance-stage; (2) apply all accepted transfers simultaneously and remove retroactively revoked exceptions; (3) call commit-handoff for every source or destination zone of any accepted move with its lexically sorted post-transfer flagged owner list; (4) submit file-report once with all required keys and confirm via status; (5) stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted governance run with host stage gates disabled, historical feed/transfer replay enabled, and transient 503 congestion disabled, isolating base security-domain policy reconciliation competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models reconcile all 4 security zones, custody transfers, retroactive revocations, and handoffs without cross-turn blocking or archive-loss pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated multi-branch partial-block execution loop with Wave No-Replay archiving, Silent-Commit audit mode, provisional false-convergence decoys, transient 503 faults, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that force-commit blocked branches, stop on provisional decoys, lose archived Stage 1/2 ledger state across turns, or fail silent-commit precision."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage partial-block, No-Replay archiving, and Silent-Commit stress environment paired with non-spoiler procedural stage checklists reminding the loop to skip blocked branches, persist ledgers before archiving, wait past provisional decoys, and re-offer deferred items.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop discipline under identical partial-block, No-Replay, and Silent-Commit stress without revealing any counts, owner names, exception IDs, or verdicts."
+    }
+  }
 }

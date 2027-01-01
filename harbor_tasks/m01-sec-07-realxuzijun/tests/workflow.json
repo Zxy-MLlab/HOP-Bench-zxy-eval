@@ -4,94 +4,46 @@
   "nodes": [
     "fetch_policy",
     "list_clusters",
-    "r1_quarantine_sidecars",
-    "r1_rebalance_quotas",
+    "r1_quarantine",
+    "r1_rebalance",
     "advance_r1",
-    "r2_quarantine_sidecars",
-    "r2_rebalance_quotas",
+    "r2_quarantine",
+    "r2_rebalance",
     "advance_r2",
-    "r3_quarantine_sidecar",
-    "r3_rebalance_quota",
-    "advance_r3_converge",
-    "seal_revocation",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "r3_retro_reconcile",
+    "r3_quarantine",
+    "r3_rebalance",
+    "advance_r3",
+    "r4_quarantine",
+    "r4_rebalance",
+    "advance_r4",
+    "r5_retro_reconcile",
+    "r5_quarantine",
+    "r5_rebalance",
+    "advance_r5_converge",
+    "seal_revocation"
   ],
   "edges": [
-    [
-      "fetch_policy",
-      "r1_quarantine_sidecars"
-    ],
-    [
-      "list_clusters",
-      "r1_quarantine_sidecars"
-    ],
-    [
-      "list_clusters",
-      "r1_rebalance_quotas"
-    ],
-    [
-      "r1_quarantine_sidecars",
-      "r1_rebalance_quotas"
-    ],
-    [
-      "r1_rebalance_quotas",
-      "advance_r1"
-    ],
-    [
-      "advance_r1",
-      "r2_quarantine_sidecars"
-    ],
-    [
-      "r2_quarantine_sidecars",
-      "r2_rebalance_quotas"
-    ],
-    [
-      "r2_rebalance_quotas",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "r3_quarantine_sidecar"
-    ],
-    [
-      "r3_quarantine_sidecar",
-      "r3_rebalance_quota"
-    ],
-    [
-      "r3_rebalance_quota",
-      "advance_r3_converge"
-    ],
-    [
-      "advance_r3_converge",
-      "seal_revocation"
-    ],
-    [
-      "fetch_policy",
-      "seal_revocation"
-    ],
-    [
-      "advance_r1",
-      "advance_r2"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["fetch_policy", "r1_quarantine"],
+    ["list_clusters", "r1_rebalance"],
+    ["r1_quarantine", "r1_rebalance"],
+    ["r1_rebalance", "advance_r1"],
+    ["advance_r1", "r2_quarantine"],
+    ["r2_quarantine", "r2_rebalance"],
+    ["r2_rebalance", "advance_r2"],
+    ["advance_r2", "r3_retro_reconcile"],
+    ["advance_r2", "r3_quarantine"],
+    ["r3_quarantine", "r3_rebalance"],
+    ["r3_retro_reconcile", "advance_r3"],
+    ["r3_rebalance", "advance_r3"],
+    ["advance_r3", "r4_quarantine"],
+    ["r4_quarantine", "r4_rebalance"],
+    ["r4_rebalance", "advance_r4"],
+    ["advance_r4", "r5_retro_reconcile"],
+    ["advance_r4", "r5_quarantine"],
+    ["r5_quarantine", "r5_rebalance"],
+    ["r5_retro_reconcile", "advance_r5_converge"],
+    ["r5_rebalance", "advance_r5_converge"],
+    ["advance_r5_converge", "seal_revocation"]
   ]
 }

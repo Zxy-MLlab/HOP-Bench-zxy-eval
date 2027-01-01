@@ -2,47 +2,28 @@
   "task_id": "m01-sec-02-fyzev",
   "primary_module": "M01",
   "nodes": [
-    "read_register",
-    "verify_transient_ok",
-    "alloc_round1",
-    "advance_to_r2",
-    "defer_stalled",
-    "advance_to_r3",
-    "advance_to_r4",
-    "finalize_register"
+    "inspect_status",
+    "poll_transient_w1",
+    "advance_wave2",
+    "revoke_w1_alert",
+    "reroute_stalled_w2",
+    "defer_terminal_w2",
+    "advance_wave3",
+    "revoke_cross_wave",
+    "advance_wave4",
+    "seal_containment"
   ],
   "edges": [
-    [
-      "read_register",
-      "verify_transient_ok"
-    ],
-    [
-      "verify_transient_ok",
-      "alloc_round1"
-    ],
-    [
-      "alloc_round1",
-      "advance_to_r2"
-    ],
-    [
-      "advance_to_r2",
-      "advance_to_r3"
-    ],
-    [
-      "advance_to_r3",
-      "defer_stalled"
-    ],
-    [
-      "defer_stalled",
-      "advance_to_r4"
-    ],
-    [
-      "advance_to_r4",
-      "finalize_register"
-    ],
-    [
-      "read_register",
-      "finalize_register"
-    ]
+    ["inspect_status", "poll_transient_w1"],
+    ["poll_transient_w1", "advance_wave2"],
+    ["advance_wave2", "revoke_w1_alert"],
+    ["advance_wave2", "reroute_stalled_w2"],
+    ["advance_wave2", "defer_terminal_w2"],
+    ["revoke_w1_alert", "advance_wave3"],
+    ["reroute_stalled_w2", "advance_wave3"],
+    ["defer_terminal_w2", "advance_wave3"],
+    ["advance_wave3", "revoke_cross_wave"],
+    ["revoke_cross_wave", "advance_wave4"],
+    ["advance_wave4", "seal_containment"]
   ]
 }

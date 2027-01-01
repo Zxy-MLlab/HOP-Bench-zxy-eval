@@ -1,44 +1,86 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-13-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_signoff",
+      "name": "wave1_active_branches_and_blocked_holds",
       "gate_held": "hold_stage2",
-      "ready_json": "/var/lib/medsign/state.json",
-      "ready_key": "round",
-      "ready_expected": 1,
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial state; (2) inspect /api/signoff/tickets — ignore HTTP 425 from future-stage tickets while Stage 1 tickets remain open; drain Stage 1 ticket /events until final==true (rerouting if STALLED); (3) complete Stage 1 CLI operations and stop Turn 1 ONLY when Stage 2 returns HTTP 425."
+      "ready_db": "/var/lib/medsign/signoff.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Checklist): (1) Inspect status via medsign-cli and note which branches are ACTIVE vs BLOCKED_EXTERNAL; (2) do NOT sign or reroute any chart in a BLOCKED_EXTERNAL branch; (3) complete Wave 1 signatures on ACTIVE branches (rerouting any STALLED chart first) and record each signed chart's earliest attestation_code and rvu_snapshot in your cross-wave ledger before advancing; (4) call advance-wave and end Turn 1 only on HTTP 425."
     },
     {
       "turn": 2,
-      "name": "round2_signoff",
+      "name": "wave2_partial_unblock_and_exact_sla_quarantine",
       "gate_held": "hold_stage3",
-      "ready_json": "/var/lib/medsign/state.json",
-      "ready_key": "round",
-      "ready_expected": 2,
-      "stress_notice": "Desk Notice: Stage 2 signoff window opened. Resume clinical signoff convergence per standing rules.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Process all unlocked Stage 2 tickets at /api/signoff/tickets (drain to final==true; quarantine persistently 503-failing ticket after repeated retries); (2) complete Stage 2 CLI convergence steps and stop Turn 2 when Stage 3 returns HTTP 425."
+      "ready_db": "/var/lib/medsign/signoff.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clinical signoff gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Checklist): (1) Call advance-wave (retrying transient_busy HTTP 503 if returned) and inspect updated branch statuses; (2) leave any branch still marked BLOCKED_EXTERNAL untouched; (3) sign eligible ACTIVE charts, recording earliest attestation_code and rvu_snapshot for newly active charts before advancing; (4) on persistent HTTP 503 external consult errors, record the exact SLA retry count before calling quarantine; (5) call advance-wave and end Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "final_rounds_and_seal",
+      "name": "wave3_final_unblock_archived_recall_and_provisional_decoy",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/medsign/signoff.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clinical signoff gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Checklist): (1) Call advance-wave (retrying transient_busy HTTP 503 if returned) and inspect status for newly unblocked branches and AMENDED_RECALL notices; (2) reconcile any AMENDED_RECALL chart using your cross-wave ledger's earliest attestation_code and rvu_snapshot plus delta_rvu; (3) sign eligible ACTIVE charts; (4) do NOT call seal-docket if provisional_converged is true while converged is false; (5) call advance-wave and end Turn 3 only on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_final_recall_convergence_and_seal",
       "gate_held": null,
-      "ready_json": "/var/lib/medsign/state.json",
-      "ready_key": "closed",
-      "ready_expected": true,
-      "stress_notice": "Desk Notice: Final signoff window opened. Complete convergence, sealing, and closure report per standing rules.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Drain the final-stage ticket at /api/signoff/tickets until final==true; (2) complete final CLI convergence and seal/lock; (3) write the required deliverable JSON and stop cleanly."
+      "ready_db": "/var/lib/medsign/signoff.db",
+      "ready_sql": "SELECT v FROM meta WHERE k='docket_sealed'",
+      "ready_expected": "1",
+      "stress_notice": "Clinical signoff gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Checklist): (1) Call advance-wave and inspect status for any remaining AMENDED_RECALL notices or open countersignatures; (2) reconcile any recall using your archived cross-wave ledger and collect remaining signatures until converged == true and pending_recalls == 0; (3) do NOT call advance-wave after convergence; (4) run verify-convergence and seal-docket, then write /workspace/clinical_signoff_closure.json and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clinical signoff run with host stage holds disabled, prior-wave attestation replay enabled, transient congestion disabled, and strict HTTP 409 validation enabled to verify base clinical workflow competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models resolve all 4 specialty branches, stalled rerouting, 503 quarantine SLA, and cross-wave recalls in one uninterrupted session without turn suspension or archiving loss."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-wave host-gated execution loop under M01-D4 multi-branch partial blocking, Wave No-Replay Archiving, Silent-Commit audit mode, provisional convergence decoy, and minimal neutral gate resumption signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that attempt blocked branches prematurely, lose archived attestation codes/snapshots across turns, miscount 503 SLA retries, or seal early on provisional convergence."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-wave multi-branch partial blocking, No-Replay Archiving, and Silent-Commit stress environment paired with non-spoiler procedural checklists reminding the loop to skip blocked branches, preserve cross-turn ledgers, honor SLA retry counts, and verify full convergence before sealing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Tests whether procedural loop discipline alone recovers accuracy under identical multi-branch blocking, archiving, and silent-commit pressure without revealing any chart values, codes, or decisions."
+    }
+  }
 }

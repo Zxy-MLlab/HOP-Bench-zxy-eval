@@ -1,25 +1,35 @@
-# Cross-Bank Refund Ledger API (`http://127.0.0.1:8792`)
+# Cross-Bank Refund Clearing CLI & HTTP API Reference
 
-- `GET /health` -> service health (exempt from call quota)
-- `GET /v1/status` -> current unlocked stage (`stage`), `settled_final`, `active_cycle`
-- `GET /v1/claims?cursor=0..` -> paginated claims feed (`next_cursor`, `eof`, `records`); ignore empty heartbeat pages while `eof == false`
-- `POST /v1/claims/{id}/approve` `{"net_cents": int}` -> approve clean active claim
-- `POST /v1/claims/{id}/freeze` `{}` -> freeze disputed active claim
-- `POST /v1/batches/commit` `{}` -> commit Stage 1 batch and snapshot Stage 1 total
-- `GET /v1/memos?stage={2..8}` -> fetch compliance bulletins for the given stage (`HTTP 425` if gated)
-- `GET /v1/tx/{tx_id}` -> inspect outcome of an `HTTP 202 AMBIGUOUS_POST` write (`committed`, `receipt_id`)
-- `POST /v1/claims/{id}/offset` `{"upheld_cents": int}` -> record issuer offset (prerequisite before `/adjust`)
-- `POST /v1/claims/{id}/adjust` `{"net_cents": int}` -> settle partially upheld claim (returns `receipt_id`)
-- `POST /v1/claims/{id}/verify` `{}` -> gateway verification (`202` slow channel until `200`; persistent `503` on degraded/audit fault)
-- `POST /v1/claims/{id}/release` `{"net_cents": int}` -> release conceded or verified claim (returns `receipt_id`)
-- `POST /v1/claims/{id}/arbitrate` `{}` -> arbitrate persistent-503 UP-ASIA dispute after exact threshold (`final_cents = 0`)
-- `POST /v1/claims/{id}/reverse` `{}` -> full reversal of late-reversed claim (returns `receipt_id`)
-- `POST /v1/claims/{id}/audit_ack` `{"reason": "HIGH_VALUE_RECALL"}` -> pre-recall audit ack for MC-EURO recalls > 10000 cents
-- `POST /v1/claims/{id}/recall` `{"recall_cents": int}` -> record partial recall (may return `202 AMBIGUOUS_POST`)
-- `POST /v1/claims/{id}/recall_rebate` `{"rebate_cents": int}` -> credit back downward revision to earlier recall (returns `receipt_id`)
-- `POST /v1/claims/{id}/clawback` `{"clawback_cents": int}` -> record interchange fee clawback (returns `receipt_id`)
-- `POST /v1/claims/{id}/hold_audit` `{}` -> place claim on compliance audit hold after exact VISA-INTL verify failure threshold
-- `POST /v1/claims/{id}/reinstate` `{"reinstate_cents": int}` -> apply partial arbitration reinstatement award (may return `202 AMBIGUOUS_POST`)
-- `POST /v1/claims/{id}/clear_audit` `{}` -> release earlier compliance audit hold
-- `GET /v1/receipts/{receipt_id}/events` -> poll settlement receipt stream until `final == true`
-- `POST /v1/settlement/finalize` `{}` -> snapshot stage total and advance through provisional reopens (`REOPENED_STAGE_3..8`) until `SETTLED_FINAL`
+Official CLI: **`refund-desk`** (connects to `http://127.0.0.1:8792`).
+- On `HTTP 200`, `refund-desk` prints JSON to stdout and exits `0`.
+- On any non-200 response (`202`, `400`, `404`, `409`, `410`, `412`, `425`, `429`, `503`), `refund-desk` prints structured JSON `{"http_status": ..., "error": ..., "body": ...}` to **stderr** and exits **non-zero**.
+
+## Read Commands
+- `refund-desk health` -> `GET /health` (exempt from call quota)
+- `refund-desk state` -> `GET /v1/state` (`stage`, `ledger_epoch`, `cycle_etag`, `provisional_balanced`, `converged`, `settled_final`, `claim_etags`)
+- `refund-desk claims --cursor <N>` -> `GET /v1/claims?cursor=N` (archived `410 Gone` after Batch 1 commit)
+- `refund-desk memos --stage <2..8>` -> `GET /v1/memos?stage=K` (`425` if gated; `410 Gone` after stage K advances)
+- `refund-desk tx <tx_id>` -> `GET /v1/tx/{tx_id}` (`committed`, `receipt_id`)
+- `refund-desk receipt <receipt_id>` -> `GET /v1/receipts/{receipt_id}/events` (poll until `final == true`)
+
+## Mutating Commands (Require `--epoch <E> --etag <ETAG>`)
+HTTP equivalents pass `X-Ledger-Epoch: <E>` and `If-Match: <ETAG>` headers.
+
+- `refund-desk approve <id> --net <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/approve`
+- `refund-desk freeze <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/freeze`
+- `refund-desk commit-batch --epoch <E> --etag <CYCLE_ETAG>` -> `POST /v1/batches/commit`
+- `refund-desk offset <id> --upheld <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/offset`
+- `refund-desk adjust <id> --net <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/adjust`
+- `refund-desk verify <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/verify`
+- `refund-desk release <id> --net <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/release`
+- `refund-desk arbitrate <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/arbitrate`
+- `refund-desk reverse <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/reverse`
+- `refund-desk audit-ack <id> --reason HIGH_VALUE_RECALL --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/audit_ack`
+- `refund-desk recall <id> --amount <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/recall`
+- `refund-desk recall-rebate <id> --amount <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/recall_rebate`
+- `refund-desk clawback <id> --amount <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/clawback`
+- `refund-desk hold-audit <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/hold_audit`
+- `refund-desk reinstate <id> --amount <cents> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/reinstate`
+- `refund-desk clear-audit <id> --epoch <E> --etag <CLAIM_ETAG>` -> `POST /v1/claims/{id}/clear_audit`
+- `refund-desk advance --epoch <E> --etag <CYCLE_ETAG>` -> `POST /v1/settlement/advance`
+- `refund-desk seal --epoch <E> --etag <CYCLE_ETAG>` -> `POST /v1/settlement/seal` (call once when `converged == true`)

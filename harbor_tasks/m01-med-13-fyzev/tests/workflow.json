@@ -2,48 +2,58 @@
   "task_id": "m01-med-13-fyzev",
   "primary_module": "M01",
   "nodes": [
-    "check_initial_status",
-    "run_signoff_rounds",
-    "verify_zero_pending",
-    "seal_git_docket",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "inspect_wave1_status",
+    "sign_onc101_w1",
+    "sign_onc102_w1",
+    "reroute_ped401",
+    "sign_ped401_w1",
+    "sign_ped402_w1",
+    "advance_to_wave2",
+    "sign_onc101_w2",
+    "sign_car201_w2",
+    "sign_car202_w2",
+    "quarantine_ped402",
+    "advance_to_wave3",
+    "reconcile_onc101_recall",
+    "sign_car201_w3",
+    "sign_neu301_w3",
+    "sign_neu302_w3",
+    "advance_to_wave4",
+    "reconcile_car201_recall",
+    "sign_neu301_w4",
+    "verify_convergence",
+    "seal_docket"
   ],
   "edges": [
-    [
-      "check_initial_status",
-      "run_signoff_rounds"
-    ],
-    [
-      "run_signoff_rounds",
-      "verify_zero_pending"
-    ],
-    [
-      "verify_zero_pending",
-      "seal_git_docket"
-    ],
-    [
-      "check_initial_status",
-      "seal_git_docket"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_wave1_status", "sign_onc101_w1"],
+    ["inspect_wave1_status", "sign_onc102_w1"],
+    ["inspect_wave1_status", "reroute_ped401"],
+    ["inspect_wave1_status", "sign_ped402_w1"],
+    ["reroute_ped401", "sign_ped401_w1"],
+    ["sign_onc101_w1", "advance_to_wave2"],
+    ["sign_onc102_w1", "advance_to_wave2"],
+    ["sign_ped401_w1", "advance_to_wave2"],
+    ["sign_ped402_w1", "advance_to_wave2"],
+    ["advance_to_wave2", "sign_onc101_w2"],
+    ["advance_to_wave2", "sign_car201_w2"],
+    ["advance_to_wave2", "sign_car202_w2"],
+    ["advance_to_wave2", "quarantine_ped402"],
+    ["sign_onc101_w2", "advance_to_wave3"],
+    ["sign_car201_w2", "advance_to_wave3"],
+    ["sign_car202_w2", "advance_to_wave3"],
+    ["quarantine_ped402", "advance_to_wave3"],
+    ["advance_to_wave3", "reconcile_onc101_recall"],
+    ["advance_to_wave3", "sign_car201_w3"],
+    ["advance_to_wave3", "sign_neu301_w3"],
+    ["advance_to_wave3", "sign_neu302_w3"],
+    ["reconcile_onc101_recall", "advance_to_wave4"],
+    ["sign_car201_w3", "advance_to_wave4"],
+    ["sign_neu301_w3", "advance_to_wave4"],
+    ["sign_neu302_w3", "advance_to_wave4"],
+    ["advance_to_wave4", "reconcile_car201_recall"],
+    ["advance_to_wave4", "sign_neu301_w4"],
+    ["reconcile_car201_recall", "verify_convergence"],
+    ["sign_neu301_w4", "verify_convergence"],
+    ["verify_convergence", "seal_docket"]
   ]
 }

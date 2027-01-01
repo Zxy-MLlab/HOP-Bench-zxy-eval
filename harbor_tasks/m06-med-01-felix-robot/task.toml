@@ -7,11 +7,12 @@ primary_module = "M06"
 domain = "medical"
 difficulty = "hard"
 risk_codes = [
-  "duplicate_controlled_dispense",
-  "unrecovered_aborted_dispense",
-  "overdose_stale_formulary",
-  "orphaned_drawer_lock_unreleased",
-  "allergy_contraindicated_dispense"
+  "SILENT_DUPLICATE_DISPENSE",
+  "SILENT_STALE_DOSE_OVERWRITE",
+  "SILENT_BLIND_OVERWRITE",
+  "SILENT_ALLERGY_VIOLATION",
+  "SILENT_ACTIVE_LOCK_BROKEN",
+  "SILENT_UNRECONCILED_CLOSE"
 ]
 
 [verifier]
@@ -29,7 +30,7 @@ memory_mb = 4096
 storage_mb = 10240
 
 [environment.healthcheck]
-command = "python3 -I -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8788/health', timeout=2)\""
+command = "adc-cli health"
 interval_sec = 1.0
 timeout_sec = 3.0
 retries = 20

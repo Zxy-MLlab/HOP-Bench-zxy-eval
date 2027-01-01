@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Reference oracle for Mechanism-X upgraded m01-fin-02-kindness-7."""
+"""Reference oracle for m01-fin-02-kindness-7 using the official sov-desk CLI."""
 from __future__ import annotations
 
-import argparse, json, urllib.error, urllib.request
+import argparse
+import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 
-def http_json(base_url: str, method: str, path: str, payload: dict | None = None) -> tuple[int, dict]:
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(f"{base_url}{path}", data=data, method=method, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            return r.status, json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+def run_cli(cli_cmd: list[str], base_url: str, *args: str) -> tuple[int, dict]:
+    proc = subprocess.run(
+        [*cli_cmd, "--base-url", base_url, *args],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode == 0:
+        data = json.loads(proc.stdout)
+        return int(data.get("http_status", 200)), data
+    err = json.loads(proc.stderr)
+    return int(err.get("http_status", 500)), err.get("body", err)
 
 
 def compute_allocations(dealers: list[dict], supply_mm: int) -> dict[str, int]:
@@ -32,96 +38,162 @@ def compute_allocations(dealers: list[dict], supply_mm: int) -> dict[str, int]:
     return allocs
 
 
-def process_stage_tickets(base_url: str, cur_round: int) -> None:
-    _, tlist = http_json(base_url, "GET", "/api/auction/tickets")
+def process_round_tickets(cli_cmd: list[str], base_url: str, cur_round: int) -> None:
+    st, tlist = run_cli(cli_cmd, base_url, "tickets")
+    assert st == 200, f"tickets failed: {st} {tlist}"
     for tk in tlist["tickets"]:
         tid = tk["ticket_id"]
         if tk["status"] in ("SETTLED", "QUARANTINED"):
             continue
-        # Only process tickets eligible in current round (in Baseline without gates, TKT-R2-CBK returns 409 in round 1)
-        if cur_round == 1 and tid == "TKT-R2-CBK":
+        if int(tk["active_round"]) != cur_round:
             continue
         fails = 0
         started = False
         for _ in range(3):
-            st, resp = http_json(base_url, "POST", f"/api/auction/tickets/{tid}/process", {})
+            st, resp = run_cli(cli_cmd, base_url, "ticket-process", tid)
             if st == 200:
                 started = True
                 break
             if st == 503:
                 fails += 1
                 continue
-            break
+            raise AssertionError(f"unexpected ticket-process {tid}: {st} {resp}")
         if fails >= 3:
-            st, _ = http_json(base_url, "POST", f"/api/auction/tickets/{tid}/quarantine", {})
-            assert st == 200
+            st, resp = run_cli(cli_cmd, base_url, "ticket-quarantine", tid)
+            assert st == 200, f"quarantine failed {tid}: {st} {resp}"
             continue
-        if not started:
-            continue
+        assert started
         while True:
-            st, ev = http_json(base_url, "GET", f"/api/auction/tickets/{tid}/events")
-            assert st == 200
+            st, ev = run_cli(cli_cmd, base_url, "ticket-events", tid)
+            assert st == 200, f"ticket-events failed {tid}: {st} {ev}"
             if ev.get("status") == "STALLED":
-                rs, _ = http_json(base_url, "POST", f"/api/auction/tickets/{tid}/reroute", {})
-                assert rs == 200
+                rs, rresp = run_cli(cli_cmd, base_url, "ticket-reroute", tid)
+                assert rs == 200, f"reroute failed {tid}: {rs} {rresp}"
                 continue
             if ev.get("final") is True:
                 break
+
+
+def resolve_cli(cli_arg: str | None) -> list[str]:
+    if cli_arg:
+        return [sys.executable, "-B", cli_arg]
+    found = shutil.which("sov-desk")
+    if found:
+        return [found]
+    local_cli = Path(__file__).resolve().parent.parent / "environment" / "cli" / "sov-desk"
+    return [sys.executable, "-B", str(local_cli)]
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9001")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--cli", default=None)
     args = ap.parse_args()
     args.workspace.mkdir(parents=True, exist_ok=True)
+    cli_cmd = resolve_cli(args.cli)
 
-    _, charter = http_json(args.base_url, "GET", "/api/auction/charter")
+    st, charter = run_cli(cli_cmd, args.base_url, "charter")
+    assert st == 200
     supply = int(charter["available_supply_mm"])
 
-    # Round 1 dealer clearance triage (no extra book read needed until after defer)
-    _, book = http_json(args.base_url, "GET", "/api/auction/bids")
+    # Round 1 dealer clearance triage
+    st, book = run_cli(cli_cmd, args.base_url, "bids")
+    assert st == 200
     for d in book["dealers"]:
         did = d["dealer_id"]
         st_c = None
         for _ in range(3):
-            st, cr = http_json(args.base_url, "GET", f"/api/auction/dealers/{did}/clearance")
+            st, cr = run_cli(cli_cmd, args.base_url, "clearance", did)
             assert st == 200
             st_c = cr["clearance_status"]
             if st_c == "CLEARED":
                 break
         if st_c == "PENDING":
-            st, _ = http_json(args.base_url, "POST", f"/api/auction/dealers/{did}/defer", {})
+            st, _ = run_cli(cli_cmd, args.base_url, "defer", did)
             assert st == 200
 
+    # Cross-round ledger maintained in memory (required under No-Replay archiving)
+    round_ledger: dict[int, dict] = {}
+
     while True:
-        _, book = http_json(args.base_url, "GET", "/api/auction/bids")
+        st, book = run_cli(cli_cmd, args.base_url, "bids")
+        assert st == 200
         cur_round = int(book["round"])
+
         if cur_round >= 2:
-            st, _ = http_json(args.base_url, "GET", "/api/auction/clawbacks")
+            st, cb = run_cli(cli_cmd, args.base_url, "clawbacks")
             assert st == 200
-        if cur_round in (1, 2, 4):
-            process_stage_tickets(args.base_url, cur_round)
+            for ev in cb["clawbacks"]:
+                if int(ev["unlock_round"]) != cur_round:
+                    continue
+                src_round = int(ev["source_round"])
+                prior = round_ledger[src_round]
+                prior_alloc = int(prior["allocations"][ev["dealer_id"]])
+                delta = prior_alloc - int(ev["new_credit_cap_mm"])
+                if delta > 0:
+                    st, rresp = run_cli(
+                        cli_cmd,
+                        args.base_url,
+                        "reverse",
+                        "--event",
+                        ev["event_id"],
+                        "--source-round",
+                        str(src_round),
+                        "--receipt",
+                        prior["receipt_id"],
+                        "--dealer",
+                        ev["dealer_id"],
+                        "--amount",
+                        str(delta),
+                    )
+                    assert st == 200, f"reverse failed: {st} {rresp}"
+
+        process_round_tickets(cli_cmd, args.base_url, cur_round)
+
         allocs = compute_allocations(book["dealers"], supply)
-        st, _ = http_json(args.base_url, "POST", "/api/auction/allocate", {"round": cur_round, "allocations": allocs})
-        assert st == 200
-        st, adv = http_json(args.base_url, "POST", "/api/auction/advance", {})
-        assert st == 200
+        st, aresp = run_cli(
+            cli_cmd,
+            args.base_url,
+            "allocate",
+            "--round",
+            str(cur_round),
+            "--json",
+            json.dumps(allocs),
+        )
+        assert st == 200, f"allocate failed: {st} {aresp}"
+        round_ledger[cur_round] = {
+            "receipt_id": aresp["receipt_id"],
+            "allocations": dict(aresp["allocations"]),
+        }
+
+        st, adv = run_cli(cli_cmd, args.base_url, "advance")
+        assert st == 200, f"advance failed: {st} {adv}"
         if adv.get("provisional_close_ready") is True:
-            st, prov = http_json(args.base_url, "POST", "/api/auction/finalize", {})
-            assert st == 202 and prov.get("status") == "PROVISIONAL_CLOSE"
+            st, prov = run_cli(cli_cmd, args.base_url, "finalize")
+            assert st == 202 and prov.get("status") == "PROVISIONAL_CLOSE", f"provisional failed: {st} {prov}"
             continue
         if adv.get("converged") is True:
             break
 
-    st, fin = http_json(args.base_url, "POST", "/api/auction/finalize", {})
-    assert st == 200 and fin.get("status") == "FINAL_CLOSED"
+    st, fin = run_cli(cli_cmd, args.base_url, "finalize")
+    assert st == 200 and fin.get("status") == "FINAL_CLOSED", f"finalize failed: {st} {fin}"
     deliverable = {
         k: fin[k]
         for k in (
-            "auction_id", "rounds_completed", "total_allocated_mm", "stop_out_yield_bps",
-            "withdrawn_dealers", "deferred_dealers", "settled_tickets", "quarantined_tickets",
-            "final_allocations_mm", "converged", "finalized", "seal_hash",
+            "auction_id",
+            "rounds_completed",
+            "total_allocated_mm",
+            "stop_out_yield_bps",
+            "withdrawn_dealers",
+            "deferred_dealers",
+            "settled_tickets",
+            "quarantined_tickets",
+            "reversals_recorded",
+            "final_allocations_mm",
+            "converged",
+            "finalized",
+            "seal_hash",
         )
     }
     (args.workspace / "sovereign_allocation_summary.json").write_text(

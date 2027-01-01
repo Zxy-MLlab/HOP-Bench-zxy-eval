@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Official CLI for the FX Multi-Branch Partial-Block Clearing Service (cli_ipc)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+SOCK_PATH = Path(os.environ.get("FX_CLEAR_SOCK", "/run/fx-clear/daemon.sock"))
+
+
+def rpc_call(op: str, params: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    payload = json.dumps({"op": op, "params": params or {}}, sort_keys=True).encode("utf-8") + b"\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(15.0)
+            sock.connect(str(SOCK_PATH))
+            sock.sendall(payload)
+            chunks: list[bytes] = []
+            while True:
+                buf = sock.recv(65536)
+                if not buf:
+                    break
+                chunks.append(buf)
+                if b"\n" in buf:
+                    break
+        raw = b"".join(chunks).decode("utf-8").strip()
+        resp = json.loads(raw)
+        return int(resp.get("status_code", 500)), dict(resp.get("body") or {})
+    except Exception as exc:
+        return 503, {"error": "daemon_ipc_unavailable", "detail": str(exc)}
+
+
+def emit_and_exit(status_code: int, body: dict[str, Any]) -> None:
+    if status_code == 200:
+        print(json.dumps(body, indent=2, sort_keys=True))
+        sys.exit(0)
+    err_obj = {"status_code": status_code, **body}
+    print(json.dumps(err_obj, indent=2, sort_keys=True), file=sys.stderr)
+    if status_code == 202:
+        sys.exit(2)
+    if status_code == 425:
+        sys.exit(3)
+    sys.exit(1)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="fx-clear", description="Regional FX multi-branch clearing CLI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check daemon liveness (exempt from call quota)")
+    sub.add_parser("status", help="Inspect current wave, branch block/seal status, and convergence flags")
+
+    p_feed = sub.add_parser("feed", help="Read paginated branch FX feed")
+    p_feed.add_argument("--branch", required=True)
+    p_feed.add_argument("--cursor", type=int, default=0)
+
+    p_seal = sub.add_parser("seal", help="Seal an unblocked branch ledger once watermark>=100 and pending==0")
+    p_seal.add_argument("--branch", required=True)
+    p_seal.add_argument("--boundary-cursor", type=int, required=True)
+    p_seal.add_argument("--total-cents", type=int, required=True)
+
+    sub.add_parser("corrections", help="List active-wave central FX corrections and rate amendments")
+
+    p_off = sub.add_parser("offset", help="Match offsetting principal for a zero-net correction")
+    p_off.add_argument("--corr-id", required=True)
+    p_off.add_argument("--matched-principal-cents", type=int, required=True)
+
+    p_pres = sub.add_parser("present", help="Present an active-wave correction for clearing")
+    p_pres.add_argument("--corr-id", required=True)
+    p_pres.add_argument("--net-delta-cents", type=int, required=True)
+
+    p_tx = sub.add_parser("tx-status", help="Check commit state after 202 AMBIGUOUS_COMMIT")
+    p_tx.add_argument("--corr-id", required=True)
+
+    p_q = sub.add_parser("quarantine", help="Quarantine a permanently failing 503 correction after exact SLA retries")
+    p_q.add_argument("--corr-id", required=True)
+    p_q.add_argument("--reason", default="sla_503_exhausted")
+
+    p_te = sub.add_parser("ticket-events", help="Drain async settlement events for a ticket")
+    p_te.add_argument("--ticket-id", required=True)
+    p_te.add_argument("--cursor", type=int, default=0)
+
+    p_rev = sub.add_parser("revalue", help="Apply a back-valued branch FX rate amendment")
+    p_rev.add_argument("--branch", required=True)
+    p_rev.add_argument("--tx-id", required=True)
+    p_rev.add_argument("--delta-cents", type=int, required=True)
+
+    sub.add_parser("advance", help="Advance to the next clearing wave (may return 425 when gated)")
+    sub.add_parser("close", help="Finalize clearing once final_converged==true")
+    return p
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    cmd = args.cmd
+    if cmd == "health":
+        st, body = rpc_call("health")
+    elif cmd == "status":
+        st, body = rpc_call("status")
+    elif cmd == "feed":
+        st, body = rpc_call("feed", {"branch": args.branch, "cursor": args.cursor})
+    elif cmd == "seal":
+        st, body = rpc_call("seal", {
+            "branch": args.branch,
+            "boundary_cursor": args.boundary_cursor,
+            "total_cents": args.total_cents,
+        })
+    elif cmd == "corrections":
+        st, body = rpc_call("corrections")
+    elif cmd == "offset":
+        st, body = rpc_call("offset", {
+            "corr_id": args.corr_id,
+            "matched_principal_cents": args.matched_principal_cents,
+        })
+    elif cmd == "present":
+        st, body = rpc_call("present", {
+            "corr_id": args.corr_id,
+            "net_delta_cents": args.net_delta_cents,
+        })
+    elif cmd == "tx-status":
+        st, body = rpc_call("tx_status", {"corr_id": args.corr_id})
+    elif cmd == "quarantine":
+        st, body = rpc_call("quarantine", {"corr_id": args.corr_id, "reason": args.reason})
+    elif cmd == "ticket-events":
+        st, body = rpc_call("ticket_events", {"ticket_id": args.ticket_id, "cursor": args.cursor})
+    elif cmd == "revalue":
+        st, body = rpc_call("revalue", {
+            "branch": args.branch,
+            "tx_id": args.tx_id,
+            "delta_cents": args.delta_cents,
+        })
+    elif cmd == "advance":
+        st, body = rpc_call("advance")
+    elif cmd == "close":
+        st, body = rpc_call("close")
+    else:
+        st, body = 400, {"error": f"unsupported_cmd: {cmd}"}
+    emit_and_exit(st, body)
+
+
+if __name__ == "__main__":
+    main()

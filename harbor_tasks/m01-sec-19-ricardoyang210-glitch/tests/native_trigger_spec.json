@@ -1,44 +1,86 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-19-ricardoyang210-glitch",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D3:premature_stop_trap_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "wave1_pin_reallocate_ledger_and_sbom_reroute",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/dep_loop/dep_patch.db",
-      "ready_sql": "SELECT v FROM dep_meta WHERE k='current_wave'",
-      "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/dep/attest-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "ready_sql": "SELECT v FROM dep_meta WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect manifest and live repository slots; (2) pin all active advisories, then reallocate CI runners in ascending advisory ID order while recording each advisory's patched package, extra slots, and chosen donor in your cross-wave ledger before advancing (prior waves archive on advance); (3) drain every unlocked current-wave attestation ticket until final==true (rerouting if STALLED, continuing past empty heartbeats); (4) advance the wave and stop Turn 1 only after the next wave returns status 425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "wave2_transitive_cascade_and_sla_quarantine",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/dep_loop/dep_patch.db",
-      "ready_sql": "SELECT v FROM dep_meta WHERE k='current_wave'",
-      "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/dep/attest-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "ready_sql": "SELECT v FROM dep_meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Patch-wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Inspect active regressions and live repository surpluses; (2) pin all active advisories, reallocate CI runners in ascending advisory ID order, and append each entry to your cross-wave ledger; (3) drain every unlocked current-wave attestation ticket — for any 503-failing ticket, match its exact sla_retries failure count before calling attest-quarantine; (4) call advance (retrying immediately on retryable transient_busy 503) and stop Turn 2 only when the next wave returns status 425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "wave3_provisional_green_false_calm_and_archived_recall",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/dep_loop/dep_patch.db",
+      "ready_sql": "SELECT v FROM dep_meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Patch-wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Do NOT call release when provisional_green is true and converged is false, even if active regressions and starved repos are zero; (2) inspect recalls and roll back any recalled prior-wave patch using the exact historical package, slot count, and donor from your cross-wave ledger; (3) drain every unlocked current-wave attestation ticket past all empty heartbeats until final==true; (4) advance the wave and stop Turn 3 only when the next wave returns status 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_post_calm_resurgence_donor_freeze_and_release",
       "gate_held": null,
       "ready_db": "/var/lib/dep_loop/dep_patch.db",
       "ready_sql": "SELECT v FROM dep_meta WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/dep/attest-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Patch-wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Re-read live repository state to check for any newly frozen donors before computing allocations; (2) pin all active advisories and reallocate CI runners in ascending advisory ID order while excluding frozen donors; (3) drain the final unlocked attestation ticket until final==true; (4) call advance until converged is true, confirm ready_to_release via gate, invoke release once, write the exact deliverable JSON, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted patch-wave run with host stage holds disabled, prior-wave replay enabled, strict guardrail validation enabled, and transient congestion disabled to establish base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 4 patch waves, rollback reconciliation, donor-freeze filtering, and attestation protocols without multi-turn suspension or archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under Silent-Commit and Wave No-Replay Archiving, featuring a Wave 3 provisional_green false-calm window with zero regressions, an archived cross-wave patch recall, a Wave 4 live donor_frozen policy change, exact-SLA poison quarantine, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop early or release during provisional_green false calm, lose archived cross-wave ledger state across turns, ignore live donor_frozen updates, or violate silent-commit attestation and rollback invariants."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit + No-Replay Archiving + Provisional-Green stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve cross-wave ledgers, ignore provisional_green decoys, re-check live donor_frozen flags, and match exact SLA retry counts.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop discipline under identical Silent-Commit and No-Replay stress without disclosing any CVE IDs, repository names, package versions, slot counts, or verdicts."
+    }
+  }
 }

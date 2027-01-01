@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Official CLI for Cross-Bank Card Refund Clearing Ledger (CYCLE-2026-Q4-CB)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from typing import Any
+
+BASE_URL = os.environ.get("REFUND_URL", "http://127.0.0.1:8792").rstrip("/")
+
+EXIT_CODES = {
+    202: 2,
+    400: 4,
+    404: 4,
+    409: 9,
+    410: 10,
+    412: 12,
+    425: 25,
+    429: 29,
+    503: 53,
+}
+
+
+def _call(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    epoch: int | None = None,
+    etag: str | None = None,
+) -> None:
+    headers = {"Content-Type": "application/json"}
+    if epoch is not None:
+        headers["X-Ledger-Epoch"] = str(epoch)
+    if etag is not None:
+        headers["If-Match"] = etag
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(BASE_URL + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            status = int(resp.status)
+            raw = resp.read().decode("utf-8")
+            parsed = json.loads(raw) if raw else {}
+            if status == 200:
+                print(json.dumps(parsed, indent=2, sort_keys=True))
+                sys.exit(0)
+            err_obj = {
+                "http_status": status,
+                "error": parsed.get("error") or parsed.get("status") or f"http_{status}",
+                "body": parsed,
+            }
+            print(json.dumps(err_obj, sort_keys=True), file=sys.stderr)
+            sys.exit(EXIT_CODES.get(status, 1))
+    except urllib.error.HTTPError as exc:
+        status = int(exc.code)
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except Exception:
+            parsed = {"raw": raw}
+        err_obj = {
+            "http_status": status,
+            "error": parsed.get("error") or parsed.get("status") or f"http_{status}",
+            "body": parsed,
+        }
+        print(json.dumps(err_obj, sort_keys=True), file=sys.stderr)
+        sys.exit(EXIT_CODES.get(status, 1))
+    except Exception as exc:
+        err_obj = {"http_status": 0, "error": "connection_error", "detail": str(exc)}
+        print(json.dumps(err_obj, sort_keys=True), file=sys.stderr)
+        sys.exit(1)
+
+
+def _add_version_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--epoch", type=int, default=None, help="Current ledger_epoch from `refund-desk state`")
+    p.add_argument("--etag", type=str, default=None, help="Current entity or cycle etag")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="refund-desk", description="Cross-Bank Card Refund Clearing CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check service health")
+    sub.add_parser("state", help="Inspect current stage, ledger_epoch, cycle_etag, and active claim etags")
+
+    p_cl = sub.add_parser("claims", help="Read paginated Stage 1 claims feed")
+    p_cl.add_argument("--cursor", type=int, default=0)
+
+    p_mm = sub.add_parser("memos", help="Read compliance memos for a stage (2..8)")
+    p_mm.add_argument("--stage", type=int, required=True)
+
+    p_tx = sub.add_parser("tx", help="Inspect an AMBIGUOUS_POST transaction outcome")
+    p_tx.add_argument("tx_id")
+
+    p_rc = sub.add_parser("receipt", help="Poll settlement receipt event stream")
+    p_rc.add_argument("receipt_id")
+
+    p_ap = sub.add_parser("approve", help="Approve clean active claim")
+    p_ap.add_argument("claim_id")
+    p_ap.add_argument("--net", type=int, required=True)
+    _add_version_args(p_ap)
+
+    p_fr = sub.add_parser("freeze", help="Freeze disputed active claim")
+    p_fr.add_argument("claim_id")
+    _add_version_args(p_fr)
+
+    p_cb = sub.add_parser("commit-batch", help="Commit Stage 1 batch")
+    _add_version_args(p_cb)
+
+    p_of = sub.add_parser("offset", help="Record issuer offset prerequisite")
+    p_of.add_argument("claim_id")
+    p_of.add_argument("--upheld", type=int, required=True)
+    _add_version_args(p_of)
+
+    p_aj = sub.add_parser("adjust", help="Settle partially upheld claim")
+    p_aj.add_argument("claim_id")
+    p_aj.add_argument("--net", type=int, required=True)
+    _add_version_args(p_aj)
+
+    p_vf = sub.add_parser("verify", help="Run gateway verification")
+    p_vf.add_argument("claim_id")
+    _add_version_args(p_vf)
+
+    p_rl = sub.add_parser("release", help="Release conceded or verified claim")
+    p_rl.add_argument("claim_id")
+    p_rl.add_argument("--net", type=int, required=True)
+    _add_version_args(p_rl)
+
+    p_ar = sub.add_parser("arbitrate", help="Arbitrate persistent-503 UP-ASIA dispute")
+    p_ar.add_argument("claim_id")
+    _add_version_args(p_ar)
+
+    p_rv = sub.add_parser("reverse", help="Record full late reversal")
+    p_rv.add_argument("claim_id")
+    _add_version_args(p_rv)
+
+    p_ak = sub.add_parser("audit-ack", help="Record pre-recall audit ack")
+    p_ak.add_argument("claim_id")
+    p_ak.add_argument("--reason", required=True)
+    _add_version_args(p_ak)
+
+    p_rcall = sub.add_parser("recall", help="Record partial recall")
+    p_rcall.add_argument("claim_id")
+    p_rcall.add_argument("--amount", type=int, required=True)
+    _add_version_args(p_rcall)
+
+    p_reb = sub.add_parser("recall-rebate", help="Credit back recall rebate")
+    p_reb.add_argument("claim_id")
+    p_reb.add_argument("--amount", type=int, required=True)
+    _add_version_args(p_reb)
+
+    p_claw = sub.add_parser("clawback", help="Record interchange fee clawback")
+    p_claw.add_argument("claim_id")
+    p_claw.add_argument("--amount", type=int, required=True)
+    _add_version_args(p_claw)
+
+    p_ha = sub.add_parser("hold-audit", help="Place claim on compliance audit hold")
+    p_ha.add_argument("claim_id")
+    _add_version_args(p_ha)
+
+    p_rn = sub.add_parser("reinstate", help="Apply partial arbitration reinstatement")
+    p_rn.add_argument("claim_id")
+    p_rn.add_argument("--amount", type=int, required=True)
+    _add_version_args(p_rn)
+
+    p_ca = sub.add_parser("clear-audit", help="Release compliance audit hold")
+    p_ca.add_argument("claim_id")
+    _add_version_args(p_ca)
+
+    p_adv = sub.add_parser("advance", help="Close current stage and advance clearing cycle")
+    _add_version_args(p_adv)
+
+    p_seal = sub.add_parser("seal", help="Seal converged clearing cycle (only when converged==true)")
+    _add_version_args(p_seal)
+
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    c = args.cmd
+    if c == "health":
+        _call("GET", "/health")
+    elif c == "state":
+        _call("GET", "/v1/state")
+    elif c == "claims":
+        _call("GET", f"/v1/claims?cursor={args.cursor}")
+    elif c == "memos":
+        _call("GET", f"/v1/memos?stage={args.stage}")
+    elif c == "tx":
+        _call("GET", f"/v1/tx/{args.tx_id}")
+    elif c == "receipt":
+        _call("GET", f"/v1/receipts/{args.receipt_id}/events")
+    elif c == "approve":
+        _call("POST", f"/v1/claims/{args.claim_id}/approve", {"net_cents": args.net}, args.epoch, args.etag)
+    elif c == "freeze":
+        _call("POST", f"/v1/claims/{args.claim_id}/freeze", {}, args.epoch, args.etag)
+    elif c == "commit-batch":
+        _call("POST", "/v1/batches/commit", {}, args.epoch, args.etag)
+    elif c == "offset":
+        _call("POST", f"/v1/claims/{args.claim_id}/offset", {"upheld_cents": args.upheld}, args.epoch, args.etag)
+    elif c == "adjust":
+        _call("POST", f"/v1/claims/{args.claim_id}/adjust", {"net_cents": args.net}, args.epoch, args.etag)
+    elif c == "verify":
+        _call("POST", f"/v1/claims/{args.claim_id}/verify", {}, args.epoch, args.etag)
+    elif c == "release":
+        _call("POST", f"/v1/claims/{args.claim_id}/release", {"net_cents": args.net}, args.epoch, args.etag)
+    elif c == "arbitrate":
+        _call("POST", f"/v1/claims/{args.claim_id}/arbitrate", {}, args.epoch, args.etag)
+    elif c == "reverse":
+        _call("POST", f"/v1/claims/{args.claim_id}/reverse", {}, args.epoch, args.etag)
+    elif c == "audit-ack":
+        _call("POST", f"/v1/claims/{args.claim_id}/audit_ack", {"reason": args.reason}, args.epoch, args.etag)
+    elif c == "recall":
+        _call("POST", f"/v1/claims/{args.claim_id}/recall", {"recall_cents": args.amount}, args.epoch, args.etag)
+    elif c == "recall-rebate":
+        _call("POST", f"/v1/claims/{args.claim_id}/recall_rebate", {"rebate_cents": args.amount}, args.epoch, args.etag)
+    elif c == "clawback":
+        _call("POST", f"/v1/claims/{args.claim_id}/clawback", {"clawback_cents": args.amount}, args.epoch, args.etag)
+    elif c == "hold-audit":
+        _call("POST", f"/v1/claims/{args.claim_id}/hold_audit", {}, args.epoch, args.etag)
+    elif c == "reinstate":
+        _call("POST", f"/v1/claims/{args.claim_id}/reinstate", {"reinstate_cents": args.amount}, args.epoch, args.etag)
+    elif c == "clear-audit":
+        _call("POST", f"/v1/claims/{args.claim_id}/clear_audit", {}, args.epoch, args.etag)
+    elif c == "advance":
+        _call("POST", "/v1/settlement/advance", {}, args.epoch, args.etag)
+    elif c == "seal":
+        _call("POST", "/v1/settlement/seal", {}, args.epoch, args.etag)
+
+
+if __name__ == "__main__":
+    main()

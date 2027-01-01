@@ -38,7 +38,8 @@
     "clear_clm09",
     "clawback_clm11_2",
     "drain_rct_clm11_2",
-    "finalize_settlement"
+    "advance_s8",
+    "seal_settlement"
   ],
   "edges": [
     ["drain_claims_feed", "approve_clean_claims"],
@@ -83,7 +84,8 @@
     ["reopen_s8", "clear_clm09"],
     ["reopen_s8", "clawback_clm11_2"],
     ["clawback_clm11_2", "drain_rct_clm11_2"],
-    ["clear_clm09", "finalize_settlement"],
-    ["drain_rct_clm11_2", "finalize_settlement"]
+    ["clear_clm09", "advance_s8"],
+    ["drain_rct_clm11_2", "advance_s8"],
+    ["advance_s8", "seal_settlement"]
   ]
 }

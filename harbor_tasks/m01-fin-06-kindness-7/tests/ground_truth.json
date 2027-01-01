@@ -1,19 +1,24 @@
 {
   "adjusted_totals_cents": {
-    "BR-APAC": 30600,
-    "BR-EU": 24440,
-    "BR-LATAM": 24220,
-    "BR-NA": 32760
+    "BR-APAC": 30900,
+    "BR-EU": 27490,
+    "BR-LATAM": 22570,
+    "BR-NA": 31210
+  },
+  "branch_release_wave": {
+    "BR-APAC": 2,
+    "BR-EU": 1,
+    "BR-LATAM": 3,
+    "BR-NA": 1
   },
   "offset_corrections": [
-    "CORR-02",
-    "CORR-06",
-    "CORR-12"
+    "CORR-W1-NA",
+    "CORR-W3-LATAM"
   ],
   "quarantined_corrections": [
-    "CORR-03",
-    "CORR-09",
-    "CORR-13"
+    "CORR-W2-NA",
+    "CORR-W3-APAC",
+    "CORR-W4-LATAM"
   ],
   "sealed_totals_cents": {
     "BR-APAC": 29800,
@@ -22,28 +27,23 @@
     "BR-NA": 32520
   },
   "settled_tickets": [
-    "TKT-CORR-01",
-    "TKT-CORR-02",
-    "TKT-CORR-04",
-    "TKT-CORR-05",
-    "TKT-CORR-06",
-    "TKT-CORR-07",
-    "TKT-CORR-08",
-    "TKT-CORR-10",
-    "TKT-CORR-11",
-    "TKT-CORR-12",
-    "TKT-CORR-14",
-    "TKT-CORR-15"
+    "TKT-W1-EU",
+    "TKT-W1-NA",
+    "TKT-W2-APAC",
+    "TKT-W2-EU",
+    "TKT-W3-EU",
+    "TKT-W3-LATAM",
+    "TKT-W4-APAC",
+    "TKT-W4-NA"
   ],
   "superseded_tickets": {
-    "TKT-CORR-01": "TKT-CORR-11",
-    "TKT-CORR-10": "TKT-CORR-15"
+    "TKT-W1-EU": "TKT-W3-EU",
+    "TKT-W2-APAC": "TKT-W4-APAC"
   },
   "wave_net_deltas_cents": {
-    "2": 3200,
-    "3": 1200,
-    "4": 300,
-    "5": -750,
-    "6": -2410
+    "1": 1450,
+    "2": 2950,
+    "3": -750,
+    "4": -1960
   }
 }

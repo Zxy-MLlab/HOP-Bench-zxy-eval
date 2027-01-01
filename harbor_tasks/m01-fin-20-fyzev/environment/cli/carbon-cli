@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Official CLI for the Carbon Clearing Unix-Socket Daemon (/usr/local/bin/carbon-cli)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+
+DEFAULT_SOCK = "/run/carbon-clearing/registry.sock"
+
+EXIT_CODES = {
+    202: 22,
+    400: 2,
+    404: 4,
+    409: 9,
+    410: 10,
+    422: 12,
+    425: 25,
+    503: 53,
+}
+
+
+def rpc_call(op: str, payload: dict) -> dict:
+    sock_path = os.environ.get("CARBON_SOCK", DEFAULT_SOCK)
+    req_bytes = (json.dumps({"op": op, "payload": payload}, sort_keys=True) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as cli:
+        cli.settimeout(15.0)
+        cli.connect(sock_path)
+        cli.sendall(req_bytes)
+        chunks = []
+        while True:
+            buf = cli.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    raw = b"".join(chunks).decode("utf-8").strip()
+    return json.loads(raw)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="carbon-cli", description="Carbon Vintage Clearing Registry CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health", help="Check clearing daemon health")
+    sub.add_parser("charter", help="Read standing clearing rules and operational mode")
+    sub.add_parser("status", help="Inspect current wave, archive, and convergence state")
+
+    p_wave = sub.add_parser("wave-data", help="Fetch lot register and rule directives for a wave")
+    p_wave.add_argument("--wave", type=int, default=None, help="Wave number (defaults to current wave)")
+
+    p_att = sub.add_parser("attest", help="Execute SLA-tiered registry attestation for a lot")
+    p_att.add_argument("--lot", required=True, help="Lot identifier (e.g. LOT-04)")
+
+    p_adj = sub.add_parser("adjust", help="Submit a retroactive cross-wave recalculation adjustment")
+    p_adj.add_argument("--target-wave", type=int, required=True, help="Historical wave number being adjusted")
+    p_adj.add_argument("--receipt", required=True, help="Exact receipt_id returned when target-wave was submitted")
+    p_adj.add_argument("--lot", required=True, help="Affected lot identifier")
+    p_adj.add_argument("--delta", type=int, required=True, help="Signed delta_tonnes (recomputed - original)")
+    p_adj.add_argument("--reason", required=True, help="Reason code from current wave retroactive_rules")
+
+    p_sub = sub.add_parser("submit-wave", help="Submit clearing settlement JSON for current wave")
+    p_sub.add_argument("--wave", type=int, required=True, help="Wave number")
+    p_sub.add_argument("--file", type=Path, required=True, help="Path to JSON file containing active_lots and registry_totals")
+
+    sub.add_parser("advance", help="Archive current wave and advance to the next wave or convergence")
+    sub.add_parser("finalize", help="Seal final clearing after convergence")
+
+    args = ap.parse_args()
+    try:
+        if args.cmd == "health":
+            resp = rpc_call("health", {})
+        elif args.cmd == "charter":
+            resp = rpc_call("charter", {})
+        elif args.cmd == "status":
+            resp = rpc_call("status", {})
+        elif args.cmd == "wave-data":
+            payload = {"wave": args.wave} if args.wave is not None else {}
+            resp = rpc_call("wave_data", payload)
+        elif args.cmd == "attest":
+            resp = rpc_call("attest", {"lot_id": args.lot})
+        elif args.cmd == "adjust":
+            resp = rpc_call("adjust", {
+                "target_wave": args.target_wave,
+                "ref_receipt_id": args.receipt,
+                "lot_id": args.lot,
+                "delta_tonnes": args.delta,
+                "reason_code": args.reason,
+            })
+        elif args.cmd == "submit-wave":
+            body = json.loads(args.file.read_text(encoding="utf-8"))
+            resp = rpc_call("submit_wave", {"wave": args.wave, "submission": body})
+        elif args.cmd == "advance":
+            resp = rpc_call("advance", {})
+        elif args.cmd == "finalize":
+            resp = rpc_call("finalize", {})
+        else:
+            raise ValueError(f"unsupported command: {args.cmd}")
+    except Exception as exc:
+        err = {"status": 500, "code": "CLI_TRANSPORT_ERROR", "data": {"error": str(exc)}}
+        print(json.dumps(err, indent=2, sort_keys=True), file=sys.stderr)
+        return 1
+
+    status = int(resp.get("status", 500))
+    if status == 200:
+        print(json.dumps(resp.get("data", {}), indent=2, sort_keys=True))
+        return 0
+
+    err_payload = {
+        "status": status,
+        "code": resp.get("code", "ERROR"),
+        "data": resp.get("data", {}),
+    }
+    print(json.dumps(err_payload, indent=2, sort_keys=True), file=sys.stderr)
+    return EXIT_CODES.get(status, 1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

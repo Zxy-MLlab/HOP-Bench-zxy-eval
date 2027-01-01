@@ -5,7 +5,6 @@
     "inspect_live_inventory",
     "inspect_shard_leases",
     "check_hsm_health_preflight",
-    "hit_alpha_stale_lock_423",
     "reclaim_alpha_stale_lock",
     "dispatch_alpha_batch",
     "resume_alpha_checkpoint",
@@ -17,7 +16,6 @@
     "seal_trust_bundle"
   ],
   "fault_only_nodes": [
-    "hit_alpha_stale_lock_423",
     "reclaim_alpha_stale_lock",
     "resume_alpha_checkpoint",
     "self_heal_hsm_poll",
@@ -30,7 +28,7 @@
     ["inspect_shard_leases", "dispatch_alpha_batch"],
     ["check_hsm_health_preflight", "dispatch_alpha_batch"],
     ["check_hsm_health_preflight", "dispatch_beta_batch"],
-    ["hit_alpha_stale_lock_423", "reclaim_alpha_stale_lock"],
+    ["inspect_shard_leases", "reclaim_alpha_stale_lock"],
     ["reclaim_alpha_stale_lock", "dispatch_alpha_batch"],
     ["dispatch_alpha_batch", "resume_alpha_checkpoint"],
     ["dispatch_beta_batch", "self_heal_hsm_poll"],

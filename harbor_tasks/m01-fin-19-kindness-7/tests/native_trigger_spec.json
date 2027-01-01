@@ -1,69 +1,109 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-19-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "fixed_point_cascading_unwind_execution_loop",
+  "sub_mechanism": "M01-D1:async_gate_polling_stalled_reroute_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 5,
   "required_clean_turns": [1, 2, 3, 4, 5, 6],
   "stages": [
     {
       "turn": 1,
       "name": "wave1_initial_waterfall",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='cutoff1'",
-      "ready_expected": "1"
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "stage1_ready",
+      "ready_expected": true,
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Inspect live FX rates, merchant limits, and eligible claims via waterfall-cli; (2) converge all merchants in strict priority order while preserving atomic offset pairs; (3) verify check-invariants returns structural_ok==true, record Wave 1 total in your cross-wave ledger, close Cutoff 1, and end Turn 1 cleanly if awaiting_next_turn or HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "wave2_fx_tier_shock_and_standard_audit",
+      "name": "wave2_fx_tier_shock_standard_audit_and_rail_poll",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='cutoff2'",
-      "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 2 clearing cycle is now open.",
-      "counterfactual_notice": "Desk Notice (Wave 2 Released — Loop Control Checklist): (1) Fetch Wave 2 events; (2) resolve any required collateral audit obeying exact tier-specific 503 retry counts before quarantining; (3) reprice funded claims in revised FX currencies; (4) unwind over-limit claims and broken atomic offset pairs, then re-fund newly unblocked claims in priority order; (5) check invariants, record the Wave 2 total, close Cutoff 2, and stop Turn 2 cleanly."
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "stage2_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Fetch Wave 2 events via waterfall-cli; (2) complete any required collateral audit obeying its exact tier-specific 503 retry count before quarantining; (3) reprice funded claims in revised currencies and re-converge merchants (unwinding over-limit claims and broken atomic pairs first); (4) confirm check-invariants and poll rail-poll until ready==true; (5) record Wave 2 total in your ledger, close Cutoff 2, and end Turn 2 cleanly on awaiting_next_turn or HTTP 425."
     },
     {
       "turn": 3,
       "name": "wave3_cancellation_gbp_shock_and_ambiguous_fund",
       "gate_held": "hold_stage4",
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='cutoff3'",
-      "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 3 clearing cycle is now open.",
-      "counterfactual_notice": "Desk Notice (Wave 3 Released — Loop Control Checklist): (1) Fetch Wave 3 events; (2) unwind and cancel any cancelled claim BEFORE repricing revised FX currencies (including quarantined merchants); (3) fund newly feasible offset pairs and solo claims — if HTTP 202 AMBIGUOUS_ACTION occurs, check /api/tx/{tx_id} and never resend a committed write; (4) check invariants, record the Wave 3 total, close Cutoff 3, and stop Turn 3 cleanly."
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "stage3_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Fetch Wave 3 events via waterfall-cli; (2) unwind and cancel any cancelled claim BEFORE repricing revised FX currencies; (3) re-converge all merchants — if HTTP 202 AMBIGUOUS_ACTION occurs, query waterfall-cli tx and never resend a committed write; (4) confirm check-invariants, record Wave 3 total in your ledger, close Cutoff 3, and end Turn 3 cleanly on awaiting_next_turn or HTTP 425."
     },
     {
       "turn": 4,
-      "name": "wave4_priority_preemption_restoration",
+      "name": "wave4_priority_preemption_and_stalled_rail_reroute",
       "gate_held": "hold_stage5",
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='cutoff4'",
-      "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 4 clearing cycle is now open.",
-      "counterfactual_notice": "Desk Notice (Wave 4 Released — Loop Control Checklist): (1) Fetch Wave 4 events; (2) check whether any previously deferred higher-priority atomic offset pair now fits on both merchants by preempting (unwinding & deferring) a lower-priority claim, and re-converge all merchants; (3) check invariants, record the Wave 4 total, close Cutoff 4, and stop Turn 4 cleanly."
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "stage4_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 — Procedural Loop Checklist): (1) Fetch Wave 4 events via waterfall-cli; (2) check whether any previously deferred higher-priority atomic offset pair now fits on both merchants by preempting a lower-priority claim, and re-converge all merchants; (3) confirm check-invariants and poll rail-poll — if the rail reports STALLED, invoke rail-reroute to the declared fallback rail, record it in rerouted_rails, and resume rail-poll until ready==true; (4) record Wave 4 total in your ledger, close Cutoff 4, and end Turn 4 cleanly on awaiting_next_turn or HTTP 425."
     },
     {
       "turn": 5,
       "name": "wave5_eur_reversal_collateral_cut_and_expedited_audit",
       "gate_held": "hold_stage6",
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='cutoff5'",
-      "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 5 clearing cycle is now open.",
-      "counterfactual_notice": "Desk Notice (Wave 5 Released — Loop Control Checklist): (1) Fetch Wave 5 events; (2) complete any EXPEDITED collateral audit using its exact 503 retry count before quarantining (remembering quarantined merchants still unwind over-limit claims and reprice FX); (3) re-converge all merchants after EUR repricing and collateral changes; (4) check invariants, record the Wave 5 total, close Cutoff 5, and stop Turn 5 cleanly."
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "stage5_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 5 — Procedural Loop Checklist): (1) Fetch Wave 5 events via waterfall-cli; (2) complete any EXPEDITED collateral audit using its exact 503 retry count before quarantining (remembering quarantined merchants still unwind over-limit claims and reprice FX); (3) re-converge all merchants after FX repricing and collateral changes; (4) confirm check-invariants, record Wave 5 total in your ledger, close Cutoff 5, and end Turn 5 cleanly on awaiting_next_turn or HTTP 425."
     },
     {
       "turn": 6,
-      "name": "wave6_simultaneous_cancel_gbp_spike_cascade_and_finality",
+      "name": "wave6_simultaneous_cancel_provisional_trap_and_finality",
       "gate_held": null,
-      "ready_db": "/var/lib/dispute-desk/pool.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='finalized'",
-      "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 6 clearing cycle is now open.",
-      "counterfactual_notice": "Desk Notice (Wave 6 Released — Loop Control Checklist): (1) Fetch Wave 6 events; (2) unwind and cancel any cancelled claim FIRST before any GBP repricing; (3) unwind over-limit claims and any broken atomic offset partner — if HTTP 202 AMBIGUOUS_ACTION occurs, inspect /api/tx/{tx_id} and retry only if committed==false; (4) reprice all remaining funded claims in revised FX currencies; (5) poll verify_finality until ready==true, finalize the pool, write /workspace/refund_pool_report.json with all 6 wave_end_usd_totals, and stop cleanly."
+      "ready_json": "/var/lib/dispute-desk/gate_state.json",
+      "ready_key": "finalized",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 6 — Procedural Loop Checklist): (1) Fetch Wave 6 events via waterfall-cli; (2) unwind and cancel any cancelled claim FIRST before any revised-currency repricing; (3) unwind over-limit claims and any broken atomic partner — if HTTP 202 AMBIGUOUS_ACTION occurs, query waterfall-cli tx and retry only if committed==false; (4) reprice all remaining funded claims and confirm check-invariants; (5) poll rail-poll past PROVISIONAL_CONVERGENCE until FINALITY_READY (finality_ready==true and ready==true) before calling finalize; (6) write /workspace/refund_pool_report.json with sorted lists, rerouted_rails, and all 6 wave_end_usd_totals, then stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 6-wave clearing execution with host stage gates disabled, historical wave replay enabled, and explicit HTTP 409 validation errors (Silent-Commit disabled), verifying base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 6 waves, async rail polling, STALLED rerouting, and final settlement without turn suspension, No-Replay archiving, or Silent-Commit audit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 6-stage host-gated execution loop under No-Replay wave archiving and Silent-Commit audit mode, featuring multi-wave async rail polling, Wave 4 STALLED rail rerouting, Wave 6 PROVISIONAL_CONVERGENCE decoy, SLA-tiered 503 audits, ambiguous writes, and minimal neutral gate notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that fail to poll async gates, miss STALLED rail rerouting, finalize prematurely during PROVISIONAL_CONVERGENCE, lose archived cross-wave totals, or trigger Silent-Commit audit defects."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 6-stage host-gated stress environment (No-Replay archiving + Silent-Commit audit + async rail polling + STALLED rerouting + provisional convergence decoy) paired with zero-spoiler procedural loop checklists per turn.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers multi-turn loop discipline, async rail polling/rerouting, and cross-wave state retention under identical pressure without disclosing any claim IDs, amounts, rail names, or individual verdicts."
+    }
+  }
 }

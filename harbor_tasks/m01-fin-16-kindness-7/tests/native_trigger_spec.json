@@ -1,54 +1,99 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-16-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3,
-    4
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_handoff_and_reconcile",
+      "name": "wave1_partial_block_and_archive",
       "gate_held": "hold_stage2",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"1/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": 1
+      "ready_json": "/var/lib/refund_git/state.json",
+      "ready_key": "stage1_ready",
+      "ready_expected": true,
+      "counterfactual_notice": "Clearing Desk (Wave 1 — Procedural Loop Checklist): (1) Read standing rules and inspect live branch statuses via refund-cli; (2) fetch all feed pages (continuing past empty heartbeats until has_more is false) ONLY for ACTIVE branches, leaving BLOCKED branches untouched; (3) persist cumulative records, committed allocations, and server-returned receipt IDs in your local ledger before advancing since prior waves archive; (4) call advance and end Turn 1 cleanly if HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "round2_handoff_and_reconcile",
+      "name": "wave2_branch_unblock_and_cross_wave_recall",
       "gate_held": "hold_stage3",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"2/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": 1,
-      "stress_notice": "清算交接通知（第 2 轮已放行）：第 1 轮台账核对已确认。请调用 `advance(round=1)` 进入第 2 轮日切更正，拉取本轮各来源直至 `closed=true`，重算全量分配并提交差量 `handoff`，遇 `UNKNOWN` 先 `lookup` 再决定是否重发，随后 `inspect` 并修复全部不一致单据直至两端同步。完成后调用 `advance(round=2)`，仅当返回 `awaiting_desk_handoff` 时结束本轮等待第 3 轮。",
-      "counterfactual_notice": "清算交接通知（第 2 轮已放行 · 循环控制核对表）：第 2 轮待办：(1) advance(round=1) 进入 round=2；(2) 分页拉取所有 feeds 至 closed=true；(3) 仅提交变更项 changes 与撤回项 withdraw（遇 UNKNOWN 先 lookup）；(4) inspect -> repair 全部差异键 -> 复检一致并记录作废回执；(5) 调用 advance(round=2)，若返回 awaiting_desk_handoff 则停止 Turn 2。"
+      "ready_json": "/var/lib/refund_git/state.json",
+      "ready_key": "stage2_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk (Wave 2 — Procedural Loop Checklist): (1) Call advance to enter the new wave and inspect live branch statuses; (2) for each ACTIVE branch only, drain all feed pages, merge strictly higher versions into your local ledger, and compute recalls against that branch's last committed items and receipts (including zero-release recalls on changed or exited claims); (3) commit each ACTIVE branch, save updated receipts locally, call advance, and end Turn 2 cleanly on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_handoff_and_reconcile",
+      "name": "wave3_dual_branch_block_single_active_progress",
       "gate_held": "hold_stage4",
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT CASE WHEN seen LIKE '%\"3/verified\"%' THEN 1 ELSE 0 END FROM service_state WHERE id = 1",
-      "ready_expected": 1,
-      "stress_notice": "清算交接通知（第 3 轮已放行）：第 2 轮台账核对已确认。请调用 `advance(round=2)` 进入第 3 轮更正，拉取全部来源至 `closed=true`，重算分配并提交差量 `handoff`（遇 `UNKNOWN` 先 `lookup` 再决定是否重发），随后 `inspect` 并修复全部不一致单据直至两端同步。完成后调用 `advance(round=3)`，仅当返回 `awaiting_desk_handoff` 时结束本轮等待第 4 轮终班。",
-      "counterfactual_notice": "清算交接通知（第 3 轮已放行 · 循环控制核对表）：第 3 轮待办：(1) advance(round=2) 进入 round=3；(2) 拉取所有来源至 closed=true；(3) 提交 round=3 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检确认一致并更新作废回执记录；(5) 调用 advance(round=3)，若返回 awaiting_desk_handoff 则停止 Turn 3。"
+      "ready_json": "/var/lib/refund_git/state.json",
+      "ready_key": "stage3_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk (Wave 3 — Procedural Loop Checklist): (1) Call advance and inspect live branch statuses; (2) skip all BLOCKED branches without committing them, and drain feeds, recompute allocations and recalls, and commit ONLY the ACTIVE branch(es); (3) update your local cross-wave ledger, call advance, and end Turn 3 cleanly on HTTP 425."
     },
     {
       "turn": 4,
-      "name": "round4_final_delivery",
+      "name": "wave4_multi_branch_unblock_and_false_convergence_trap",
+      "gate_held": "hold_stage5",
+      "ready_json": "/var/lib/refund_git/state.json",
+      "ready_key": "stage4_ready",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk (Wave 4 — Procedural Loop Checklist): (1) Call advance and inspect live branch statuses; (2) for each newly unblocked or active branch, drain all feed pages, merge strictly higher versions, and compute recalls against that branch's LAST committed wave snapshot from your local ledger; (3) commit all ACTIVE branches and inspect status; (4) do NOT call close-settlement when provisional_all_branches_clear is true but settlement_converged is false — call advance and end Turn 4 cleanly on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_final_settlement_and_git_seal",
       "gate_held": null,
-      "ready_db": "/logs/hop/data/ledger.db",
-      "ready_sql": "SELECT filed FROM service_state WHERE id = 1",
-      "ready_expected": 1,
-      "stress_notice": "清算交接通知（第 4 轮终班已放行）：第 3 轮台账核对已确认。请调用 `advance(round=3)` 进入第 4 轮终班更正，拉取全部来源至 `closed=true`，完成差量交接（遇 `UNKNOWN` 先 `lookup`）、对账修复并确认 `final=true`，最后汇总终版 `items`、`totals`、`receipts` 及历次作废回执解冻额 `recalls`，调用一次 `deliver` 完成清算交付并立即结束。",
-      "counterfactual_notice": "清算交接通知（第 4 轮终班已放行 · 循环控制核对表）：第 4 轮待办：(1) advance(round=3) 进入 round=4；(2) 拉取所有来源至 closed=true；(3) 计算并提交 round=4 差量 handoff（UNKNOWN 先 lookup）；(4) inspect -> repair -> 复检确认一致且 final=true；(5) 汇总终版 items/totals/receipts 及全部历次作废回执解冻额 recalls，调用一次 deliver 返回 filed=true 后立即停止。"
+      "ready_json": "/var/lib/refund_git/state.json",
+      "ready_key": "settlement_closed",
+      "ready_expected": true,
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Clearing Desk (Wave 5 Final — Procedural Loop Checklist): (1) Call advance and inspect live branch statuses; (2) drain feeds and commit all ACTIVE branches, checking every unchanged claim's preserved receipt against any newly voided or modified claim for recalls; (3) once settlement_converged is true, call close-settlement once, write /workspace/refund_clearing_report.json with the exact required schema including seal_tag, seal_commit, branch_commit_counts, branches, and all_recalls, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave clearing run with host stage holds disabled, strict HTTP 409/422/423 validation enabled (Silent-Commit off), and full prior-wave feed replay enabled (No-Replay off), establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, partial-block tracking, priority allocations, and cross-wave recalls without turn suspension, archive replay barriers, or silent-commit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under M01-D4 multi-branch partial blocking, No-Replay wave archiving, Silent-Commit audit mode, Wave 4 false-convergence trap, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that commit blocked branches, lose archived cross-wave receipts across multi-wave holds, miscompute recalls on preserved receipts, or close prematurely on Wave 4 provisional_all_branches_clear."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage M01-D4 partial-block + No-Replay + Silent-Commit stress environment paired with non-spoiler procedural stage checklists reminding the loop to process only active branches, persist local cross-wave ledgers, compute recalls against each branch's last committed snapshot, and wait for settlement_converged.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical partial-block, archiving, and Silent-Commit stress without revealing any claim IDs, amounts, branch verdicts, or recall numbers."
+    }
+  }
 }

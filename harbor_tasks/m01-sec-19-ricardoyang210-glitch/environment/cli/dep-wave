@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Official CLI for the Supply-Chain Dependency Patch-Wave Orchestrator (AF_UNIX JSON-RPC 2.0)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+DEFAULT_SOCK = "/run/dep_patch/orchestrator.sock"
+
+
+def rpc_call(sock_path: Path, method: str, params: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(10.0)
+            conn.connect(str(sock_path))
+            conn.sendall(payload.encode("utf-8"))
+            chunks: list[bytes] = []
+            while True:
+                data = conn.recv(65536)
+                if not data:
+                    break
+                chunks.append(data)
+                if b"\n" in data:
+                    break
+    except OSError as exc:
+        return 503, {"status": 503, "error": "socket_connection_failed", "detail": str(exc), "retryable": True}
+
+    raw = b"".join(chunks).decode("utf-8", errors="replace").strip()
+    try:
+        frame = json.loads(raw)
+    except Exception:
+        return 500, {"status": 500, "error": "invalid_jsonrpc_response", "raw": raw}
+
+    status = int(frame.get("status", 500))
+    if status == 200 and "result" in frame:
+        return 200, frame["result"]
+
+    err = frame.get("error") or {}
+    err_data = err.get("data") if isinstance(err.get("data"), dict) else {}
+    out = {"status": status, "error": err.get("message", "rpc_error"), **err_data}
+    return status, out
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="dep-wave", description="Supply-Chain Dependency Patch-Wave CLI")
+    ap.add_argument("--sock", default=os.environ.get("DEP_WAVE_SOCK", DEFAULT_SOCK), help="Unix socket path")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("health")
+    sub.add_parser("manifest")
+    sub.add_parser("repos")
+
+    p_reg = sub.add_parser("regressions")
+    p_reg.add_argument("--wave", type=int, default=None)
+
+    sub.add_parser("recalls")
+
+    p_pin = sub.add_parser("pin")
+    p_pin.add_argument("--cve", required=True)
+
+    p_re = sub.add_parser("reallocate")
+    p_re.add_argument("--cve", required=True)
+    p_re.add_argument("--from", dest="from_repo", required=True)
+    p_re.add_argument("--slots", type=int, required=True)
+
+    p_rb = sub.add_parser("rollback")
+    p_rb.add_argument("--cve", required=True)
+    p_rb.add_argument("--pkg", required=True)
+    p_rb.add_argument("--release-slots", type=int, required=True)
+    p_rb.add_argument("--return-to", required=True)
+
+    sub.add_parser("attest-list")
+
+    p_ap = sub.add_parser("attest-process")
+    p_ap.add_argument("--ticket", required=True)
+
+    p_ae = sub.add_parser("attest-events")
+    p_ae.add_argument("--ticket", required=True)
+
+    p_ar = sub.add_parser("attest-reroute")
+    p_ar.add_argument("--ticket", required=True)
+
+    p_aq = sub.add_parser("attest-quarantine")
+    p_aq.add_argument("--ticket", required=True)
+
+    sub.add_parser("advance")
+    sub.add_parser("gate")
+    sub.add_parser("release")
+    return ap
+
+
+def main() -> None:
+    args = build_parser().parse_args()
+    cmd = args.cmd
+
+    if cmd == "health":
+        method, params = "health", {}
+    elif cmd == "manifest":
+        method, params = "get_manifest", {}
+    elif cmd == "repos":
+        method, params = "list_repos", {}
+    elif cmd == "regressions":
+        method, params = "list_regressions", ({"wave": args.wave} if args.wave is not None else {})
+    elif cmd == "recalls":
+        method, params = "list_recalls", {}
+    elif cmd == "pin":
+        method, params = "pin_patch", {"cve_id": args.cve}
+    elif cmd == "reallocate":
+        method, params = "reallocate_runners", {"cve_id": args.cve, "from_repo": args.from_repo, "slots": args.slots}
+    elif cmd == "rollback":
+        method, params = "rollback_patch", {
+            "cve_id": args.cve,
+            "patched_pkg": args.pkg,
+            "release_slots": args.release_slots,
+            "return_to_repo": args.return_to,
+        }
+    elif cmd == "attest-list":
+        method, params = "attest_list", {}
+    elif cmd == "attest-process":
+        method, params = "attest_process", {"ticket_id": args.ticket}
+    elif cmd == "attest-events":
+        method, params = "attest_events", {"ticket_id": args.ticket}
+    elif cmd == "attest-reroute":
+        method, params = "attest_reroute", {"ticket_id": args.ticket}
+    elif cmd == "attest-quarantine":
+        method, params = "attest_quarantine", {"ticket_id": args.ticket}
+    elif cmd == "advance":
+        method, params = "advance_wave", {}
+    elif cmd == "gate":
+        method, params = "convergence_gate", {}
+    elif cmd == "release":
+        method, params = "release_wave", {}
+    else:
+        print(json.dumps({"status": 400, "error": "unknown_command"}), file=sys.stderr)
+        sys.exit(1)
+
+    status, body = rpc_call(Path(args.sock), method, params)
+    if status == 200:
+        print(json.dumps(body, indent=2, sort_keys=True))
+        sys.exit(0)
+
+    print(json.dumps(body, sort_keys=True), file=sys.stderr)
+    if status == 425:
+        sys.exit(2)
+    if status == 503:
+        sys.exit(3)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

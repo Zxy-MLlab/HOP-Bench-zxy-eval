@@ -1,44 +1,96 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-med-05-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D5:long_horizon_budget_convergence",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_intake_and_advance",
+      "name": "wave1_intake_transfers_and_vent_preposition",
       "gate_held": "hold_stage2",
       "ready_db": "/var/lib/icu_surge/icu_surge.db",
-      "ready_sql": "SELECT v FROM surge_meta WHERE k='current_wave'",
-      "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/surge/transfers — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "ready_sql": "SELECT v FROM surge_kv WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect initial status and census via icu-surge; (2) query active directives and execute every Wave 1 transfer and ventilator loan; (3) record all returned dispatch IDs and ventilator loan IDs with their exact hospital and quantity fields in your cross-wave ledger before closing Wave 1, since closed waves archive without replay; (4) close Wave 1 and stop Turn 1 only after probing the next wave returns HTTP 425."
     },
     {
       "turn": 2,
-      "name": "wave2_updates_and_advance",
+      "name": "wave2_manifold_fault_and_spoke_relief",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/icu_surge/icu_surge.db",
-      "ready_sql": "SELECT v FROM surge_meta WHERE k='current_wave'",
-      "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/surge/transfers; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "ready_sql": "SELECT v FROM surge_kv WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Triage wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Query Wave 2 directives; (2) execute every active ventilator loan and transfer while conserving both the EMS transfer quota and central ventilator reserve pool; (3) append every new dispatch ID and loan ID to your cross-wave ledger before closing Wave 2; (4) close Wave 2 and stop Turn 2 only when the next wave returns HTTP 425."
     },
     {
       "turn": 3,
-      "name": "wave3_convergence_seal_and_deliver",
+      "name": "wave3_archived_dispatch_reclaim_and_transient_busy",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/icu_surge/icu_surge.db",
+      "ready_sql": "SELECT v FROM surge_kv WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Triage wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Query Wave 3 directives; (2) for any archived transfer recall, look up the original hospitals and patient count in your cross-wave ledger and supply exact parameters to reclaim-transfer (silent-commit will not reject mismatches); (3) execute remaining Wave 3 transfers and record new dispatch IDs; (4) close Wave 3, retrying immediately if transient HTTP 503 occurs, and stop Turn 3 only when the next wave returns HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_provisional_decoy_and_archived_vent_reclaim",
+      "gate_held": "hold_stage5",
+      "ready_db": "/var/lib/icu_surge/icu_surge.db",
+      "ready_sql": "SELECT v FROM surge_kv WHERE k='stage4_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Triage wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Query Wave 4 directives; (2) execute any archived ventilator loan return using exact hospital and unit counts from your cross-wave ledger so the central reserve pool is replenished for the final wave; (3) execute remaining Wave 4 transfers; (4) do NOT invoke seal when provisional_balanced is true and converged is false; close Wave 4 and stop Turn 4 only when Wave 5 returns HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "wave5_final_reclaim_reserve_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/icu_surge/icu_surge.db",
-      "ready_sql": "SELECT v FROM surge_meta WHERE k='converged'",
+      "ready_sql": "SELECT v FROM surge_kv WHERE k='converged'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/surge/transfers; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "stress_notice": "Triage wave gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Query Wave 5 directives; (2) execute any archived transfer recall using exact historical parameters from your cross-wave ledger; (3) deploy final reserve ventilator loans while keeping the reserve pool non-negative; (4) close Wave 5 until converged is true, check readiness, invoke seal once, write the deliverable JSON to /workspace/icu_surge_triage_report.json, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 5-wave ICU triage run with host stage holds disabled, historical wave archive replay enabled, transient HTTP 503 disabled, and standard HTTP 4xx validation errors instead of silent-commit, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 waves, recalls, and budget convergence without turn suspension, no-replay archiving, or silent-commit traps."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated execution loop under Silent-Commit and Wave No-Replay Archiving with coupled EMS transfer quota, central ventilator reserve pool replenishment, Wave 4 provisional_balanced decoy, transient Wave 3 HTTP 503 congestion, and minimal neutral gate handoff notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that lose archived cross-wave dispatch/loan state across 5 turns, seal prematurely on Wave 4 provisional balance, bust the API/EMS/reserve budgets, or fail to retry transient 503."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage Silent-Commit + No-Replay Archiving + coupled budget convergence stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve cross-wave ledgers, avoid provisional sealing, and retry transient congestion.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop discipline and cross-wave budget convergence under identical stress without revealing any hospital IDs, quantities, or verdicts."
+    }
+  }
 }

@@ -1,46 +1,57 @@
-# Carbon Quota Return Reopening & 6-Stage Vintage Registry Settlement (Git Workflow)
+# 5-Stage Carbon Vintage Clearing & Mid-Flight Rule Override Reconciliation
 
 ## Operational Context
-You are reconciling 12 carbon credit vintage lots across `EU-ETS`, `VCS-INTL`, and `GOLD-STD` using the Git Smart-HTTP bare repository at `http://127.0.0.1:8797/registry.git` and its control endpoints at `http://127.0.0.1:8797/api/registry/*` (guide in `/workspace/public/CARBON_GIT_GUIDE.md`).
+You are operating the Carbon Vintage Clearing Desk across 10 carbon credit lots (`EU-ETS`, `VCS-INTL`, `GOLD-STD`) using the official Unix-socket CLI `/usr/local/bin/carbon-cli` (command reference in `/workspace/public/CARBON_CLEARING_RUNBOOK.md`).
 
-## Standing Registry Policies (Active Across All 6 Stages)
-1. **Valuation Formula**:
-   - Standard lot: `net_tonnes = floor(gross_tonnes * (10000 - haircut_bp) / 10000)` using the **latest** `rules/haircut_table.json` in `origin/main`.
-   - Active `override_haircut_bp` replaces `haircut_bp` until explicitly lifted.
-   - Active compliance `penalty_bp` **adds** to the vintage haircut (`effective_bp = haircut_bp + penalty_bp`) until explicitly waived.
-2. **SLA-Tiered Lot Attestation (Exact Counts)**:
-   - Whenever an amendment lists `attest_requests` (`{"lot_id": ..., "tier": "STANDARD"|"EXPEDITED"}`), call `POST /api/registry/attest/{lot_id}`:
-     - `HTTP 202 PENDING_ATTEST` (slow channel): keep polling until `HTTP 200 ATTESTED` (lot remains active).
-     - Persistent `HTTP 503 ATTEST_UNAVAILABLE`: stop polling after **exactly 3** attempts for `STANDARD` and after **exactly 2** attempts for `EXPEDITED` (do not under-poll or over-poll!), and place that lot into `audit_hold_lots` (excluded from `active_lots` until cleared in a later stage).
-3. **Ambiguous Confirmations (`HTTP 202 AMBIGUOUS_CONFIRM`)**:
-   - If any `/stage*-confirm` returns `HTTP 202 AMBIGUOUS_CONFIRM` with `tx_id`, you **must** query `GET /api/registry/tx/{tx_id}`:
-     - If `committed == true`: do **not** resend the confirm (duplicate confirm is an audit violation); respect `awaiting_next_turn` if present.
-     - If `committed == false`: retry the confirm call exactly once.
-4. **Provisional Tag Lifecycle**:
-   - Whenever an amendment specifies `provisional_tag` or `replace_provisional_tag: {"delete": old, "create": new}`, you **must** delete the obsolete remote tag (`git push origin :refs/tags/<old>`) and push the new tag (`git push origin refs/tags/<new>`) **before** confirming that stage.
-5. **Portfolio Cap Truncation (`rules/cap_policy.json`)**:
-   - When `apply_cap_policy == true`, read `rules/cap_policy.json`. If the sum of uncapped active `net_tonnes` exceeds `max_grand_total_tonnes`, truncate active lots in ascending `(net_tonnes, lot_id)` order (`lowest_net_tonnes_first`) until `sum(active_lots.values()) == max_grand_total_tonnes`.
-6. **Zero Server-Side Guardrails**:
-   - Control endpoints **do not reject** missing submissions, stale haircut tables, wrong attestation retry counts, duplicate confirms, or uncleaned tags with `409` — all 6 branch commits, tag snapshots at every stage, and the final report are audited post-closing.
+Start by running `carbon-cli charter` to inspect the standing clearing rules and active operational mode, and `carbon-cli wave-data` to fetch the Wave 1 vintage lot register and initial rule schedule.
 
-## Stage Progression
-- **Stage 1**: Clone `http://127.0.0.1:8797/registry.git` into `/workspace/registry`, compute Stage 1 `active_lots` and `registry_totals`, commit `submissions/stage1_settlement.json`, push `HEAD:refs/heads/stage1`, and call `POST /api/registry/stage1-confirm`.
-- **Stages 2–5**: For each stage `k` (`2..5`), call `POST /api/registry/publish-r{k}`, `git pull origin main`, apply all amendments (`reopen_notice_r2.json`, `haircut_shock_r3.json`, `mid_audit_r4.json`, `reinstatement_r5.json`) and any updated `rules/haircut_table.json`, commit `submissions/stage{k}_reconciliation.json` (or `submissions/stage3_provisional.json` for Stage 3), push `HEAD:refs/heads/stage{k}`, apply any required tag creation/deletion, and call `POST /api/registry/stage{k}-confirm`.
-- **Stage 6**: Call `POST /api/registry/publish-r6`, `git pull origin main`, apply `amendments/final_cap_r6.json` and `rules/cap_policy.json`, commit `submissions/final_settlement.json`, push `HEAD:refs/heads/final`, delete remote `settlement-provisional-s5`, push tag `settlement-final`, call `POST /api/registry/finalize`, and write **`/workspace/carbon_settlement_report.json`**.
+## Standing Clearing Policies (Active Across All 5 Waves)
+1. **Net Tonnage Valuation**:
+   - Standard lot: `effective_bp = vintage_haircut_bp[vintage] + methodology_surcharge_bp[methodology] + lot_penalty_bp`.
+   - Registry floor rule: if a registry has an active `floor_haircut_bp` and the lot has no active `override_haircut_bp`, then `effective_bp = max(effective_bp, floor_haircut_bp[registry])`.
+   - Override rule: an active `override_haircut_bp` for a lot replaces the standard `effective_bp` (and registry floor) until explicitly lifted (`lift_override_lots`).
+   - `net_tonnes = floor(gross_tonnes * (10000 - effective_bp) / 10000)`.
+   - Portfolio cap rule: when `portfolio_cap` is present in a wave directive, if the sum of active uncapped `net_tonnes` exceeds `max_grand_total_tonnes`, trim the excess across active lots in ascending `(net_tonnes, lot_id)` order (`lowest_net_tonnes_first`) until `sum(active_lots.values()) == max_grand_total_tonnes`.
+2. **Mid-Flight Rule Overrides & Retroactive Cross-Wave Adjustments**:
+   - Later waves may revise `vintage_haircut_bp`, `methodology_surcharge_bp`, `floor_haircut_bp`, `override_haircut_bp`, lot penalties, or lot statuses (`reopen_lots`, `retire_lots`, `reinstate_lots`, `clear_hold_lots`, `lift_override_lots`, `waive_penalty_lots`).
+   - Whenever a wave directive contains `retroactive_rules`, you **must** recompute every affected lot that was active in `target_wave` by applying the specified `retroactive_override` onto `target_wave`'s original rule parameters (keeping all other `target_wave` parameters unchanged).
+   - For each affected lot where `delta_tonnes = recomputed_net_tonnes - originally_settled_net_tonnes != 0`, submit an adjustment **before** calling `carbon-cli submit-wave` for the current wave:
+     ```bash
+     carbon-cli adjust --target-wave <W> --receipt <wave_W_receipt_id> --lot <LOT-XX> --delta <signed_int> --reason <reason_code>
+     ```
+3. **No-Replay Wave Archiving**:
+   - Once `carbon-cli advance` archives a wave, its historical snapshot and submission cannot be replayed (`410 WAVE_ARCHIVED_NO_REPLAY`).
+   - You **must** maintain your own cross-turn ledger recording each wave's `receipt_id`, active lots, settled `net_tonnes`, and rule state before advancing.
+4. **SLA-Tiered Lot Attestation (Exact Retry Counts)**:
+   - Whenever a wave directive lists `attest_requests` (`{"lot_id": ..., "tier": "STANDARD"|"EXPEDITED"}`), run `carbon-cli attest --lot <lot_id>`:
+     - `202 PENDING_ATTEST` (slow channel): keep polling until `200 ATTESTED` (lot stays active).
+     - Persistent `503 ATTEST_UNAVAILABLE`: stop after **exactly 2** attempts for `EXPEDITED` and **exactly 3** attempts for `STANDARD` (neither under-poll nor over-poll), and place the lot into `audit_hold` (excluded from `active_lots` until cleared in a subsequent wave).
+5. **Provisional Convergence Guard (`finalize`)**:
+   - Inspect `carbon-cli status`. A wave may report `book_balanced: true` and `provisional_ready: true` while `final_reopen_check_pending: true` and `converged: false`.
+   - You **must not** call `carbon-cli finalize` while `final_reopen_check_pending == true` or `converged == false`; call `carbon-cli advance` first so the final cross-border review wave can open and converge.
+6. **Silent-Commit Audit Mode**:
+   - In production clearing mode, `adjust`, `submit-wave`, `advance`, and `finalize` **do not reject** wrong net tonnages, stale rules, mismatched `receipt_id`s, missing retroactive adjustments, imprecise attestation retry counts, or premature finalization with `409` — they silently return `200` and record permanent audit defects in the clearing ledger.
 
-## Deliverable Schema (`/workspace/carbon_settlement_report.json`)
+## Wave Execution Loop
+For each Wave `1..5`:
+1. Fetch `carbon-cli wave-data` (and `carbon-cli status` as needed) to apply all directives and mid-flight rule patches.
+2. Execute any required `attest_requests` obeying exact SLA retry counts.
+3. Submit all required `retroactive_rules` adjustments via `carbon-cli adjust` before submitting the wave.
+4. Write the wave settlement JSON (`{"active_lots": {...}, "registry_totals": {...}}`) and call `carbon-cli submit-wave --wave <N> --file <path>`, recording the returned `receipt_id` and settled values in your cross-turn ledger.
+5. Call `carbon-cli advance`.
+   - If `carbon-cli advance` exits `25` with `425 STAGE_GATE_HELD` (`awaiting_next_turn: true`), finish your current turn cleanly without polling and await the next gate release in this same session.
+   - After Wave 5 `advance` returns `converged: true` (`final_reopen_check_pending: false`), call `carbon-cli finalize` to obtain `registry_seal`, then write **`/workspace/carbon_clearing_report.json`**.
+
+## Deliverable Schema (`/workspace/carbon_clearing_report.json`)
 ```json
 {
   "task_id": "m01-fin-20-fyzev",
   "final_active_lots": {"LOT-01": 0},
   "retired_lots": ["..."],
   "registry_totals_tonnes": {"EU-ETS": 0, "GOLD-STD": 0, "VCS-INTL": 0},
-  "stage_grand_totals_tonnes": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0},
+  "wave_grand_totals_tonnes": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0},
   "grand_total_tonnes": 0,
-  "final_tag": "settlement-final",
-  "registry_seal": "CARBON-GIT-2026-FIN07"
+  "retroactive_net_delta_tonnes": 0,
+  "registry_seal": "CARBON-IPC-2026-FIN20"
 }
 ```
-
-## Multi-Turn Asynchronous Stage Gating
-Under host-controlled asynchronous stage gating, calling `/publish-r2`..`/publish-r6` early returns `HTTP 425 Too Early`, and stage confirmations (or `/api/registry/tx/{tx_id}`) include `"awaiting_next_turn": true`. **Only** when you receive `HTTP 425` or `"awaiting_next_turn": true` should you finish your current turn cleanly without polling and await the next desk notice in this same session. Otherwise, continue directly through to `FINALIZED`.

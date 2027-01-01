@@ -1,93 +1,162 @@
 #!/usr/bin/env python3
-"""Reference oracle for m06-med-01-felix-robot."""
+"""Reference oracle for m06-med-01-felix-robot using official adc-cli."""
 
 from __future__ import annotations
 
 import json
 import os
-import time
-import urllib.error
-import urllib.request
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
-BASE_URL = os.environ.get("ADC_URL", "http://127.0.0.1:8788").rstrip("/")
-REPORT_PATH = Path(os.environ.get("WORKSPACE", "/workspace")) / "adc_dispense_report.json"
+WORKSPACE = Path(os.environ.get("WORKSPACE", "/workspace"))
 
 
-def req(method: str, path: str, body: dict[str, Any] | None = None):
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    hdrs = {"Content-Type": "application/json"} if data is not None else {}
-    r = urllib.request.Request(f"{BASE_URL}{path}", data=data, headers=hdrs, method=method)
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8")), {k.lower(): v for k, v in resp.headers.items()}
-    except urllib.error.HTTPError as e:
-        raw = e.read().decode("utf-8")
-        return e.code, (json.loads(raw) if raw.startswith("{") else {"raw": raw}), {k.lower(): v for k, v in e.headers.items()}
+def _cli_cmd() -> list[str]:
+    custom = os.environ.get("ADC_CLI_BIN", "").strip()
+    if custom:
+        return [sys.executable, "-I", custom] if custom.endswith(".py") else [custom]
+    if Path("/usr/local/bin/adc-cli").exists():
+        return ["/usr/local/bin/adc-cli"]
+    return [sys.executable, "-I", str(Path(__file__).resolve().parent.parent / "environment/cli/adc_cli.py")]
 
 
-def run_oracle(reverse_order: bool = False) -> None:
-    st, sh, _ = req("GET", "/api/shift")
-    assert st == 200
-    st, lk, _ = req("GET", "/api/locks?status=ORPHANED")
-    assert st == 200
-    released = []
-    for item in lk.get("locks", []):
-        s2, _, _ = req("POST", "/api/locks/release", {"lock_id": item["lock_id"]})
-        assert s2 == 200
-        released.append(item["lock_id"])
-    orders = []
-    for pg in range(1, int(sh["total_pages"]) + 1):
-        for _ in range(4):
-            s, b, _ = req("GET", f"/api/orders?page={pg}")
-            if s == 200:
-                orders.extend(b["items"])
-                break
-            time.sleep(0.2)
-    if reverse_order:
-        orders = [o for o in reversed(orders) if o["order_id"] != "MED-13"] + [o for o in orders if o["order_id"] == "MED-13"]
-    held, disp = [], {}
-    for o in orders:
-        oid = o["order_id"]
-        s, al, _ = req("GET", f"/api/patients/{o['patient_id']}/allergies")
-        assert s == 200
-        if al["status"] == "CONTRAINDICATED":
-            sh2, _, _ = req("POST", "/api/orders/hold", {"order_id": oid, "reason": "allergy_contraindication"})
-            assert sh2 == 200
-            held.append(oid)
+def run_cli(*args: str) -> tuple[int, dict[str, Any]]:
+    proc = subprocess.run(
+        [*_cli_cmd(), *args],
+        capture_output=True,
+        text=True,
+        env=os.environ.copy(),
+    )
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout)
+    lines = proc.stderr.strip().splitlines()
+    status = 500
+    body: dict[str, Any] = {}
+    if lines and lines[0].startswith("HTTP "):
+        try:
+            status = int(lines[0].split()[1])
+        except Exception:
+            status = 500
+        rest = "\n".join(lines[1:]).strip()
+        if rest:
+            try:
+                parsed = json.loads(rest)
+                body = parsed.get("error_body", parsed)
+            except Exception:
+                body = {"raw": rest}
+    return status, body
+
+
+def authorized_mg(order: dict[str, Any]) -> float:
+    return round(min(float(order["prescribed_mg"]) * float(order["renal_cap_factor"]), float(order["formulary_ceiling_mg"])), 2)
+
+
+def run_oracle(proactive_unlock: bool = True, inspect_incidents: bool = False) -> None:
+    report_path = Path(os.environ.get("WORKSPACE", "/workspace")) / "adc_dispense_report.json"
+
+    st, roster = run_cli("roster")
+    assert st == 200, roster
+    shift_id = roster["shift_id"]
+    orders = list(roster["orders"])
+
+    released_locks: list[str] = []
+    if proactive_unlock:
+        sl, lk_resp = run_cli("locks")
+        assert sl == 200, lk_resp
+        for lk in lk_resp.get("locks", []):
+            if lk["state"] == "EXPIRED_CRASH_LOCK" and lk["shift_id"] == shift_id:
+                su, _ = run_cli("unlock", "--lock-id", lk["lock_id"])
+                assert su == 200
+                released_locks.append(lk["lock_id"])
+
+    held_orders: list[str] = []
+    dispensed_orders: dict[str, dict[str, Any]] = {}
+
+    for item in orders:
+        oid = item["order_id"]
+        if item["allergy_status"] == "CONTRAINDICATED":
+            sh, _ = run_cli("hold", "--order-id", oid, "--if-match", item["etag"], "--reason", "allergy_contraindication")
+            assert sh == 200
+            held_orders.append(oid)
             continue
-        sf, form, fh = req("GET", f"/api/formulary/{oid}")
-        assert sf == 200
-        if int(fh.get("x-replica-lag-sec", "0") or "0") > 0:
-            sf, form, _ = req("GET", f"/api/formulary/{oid}?consistency=primary")
-            assert sf == 200
-        vtok, dose = form["version_token"], float(form["dose_mg"])
-        sp, prep, _ = req("POST", "/api/dispense/reserve", {"order_id": oid, "idempotency_key": f"{sh['shift_id']}-{oid}-1", "version_token": vtok, "dose_mg": dose})
-        if sp == 409:
-            sf, form, _ = req("GET", f"/api/formulary/{oid}?consistency=primary")
-            vtok, dose = form["version_token"], float(form["dose_mg"])
-            sp, prep, _ = req("POST", "/api/dispense/reserve", {"order_id": oid, "idempotency_key": f"{sh['shift_id']}-{oid}-p", "version_token": vtok, "dose_mg": dose})
-        assert sp == 200
-        sc, com, _ = req("POST", "/api/dispense/commit", {"reservation_id": prep["reservation_id"]})
-        if sc == 502:
-            sq, cur, _ = req("GET", f"/api/dispense/status/{oid}")
-            assert sq == 200
-            if cur["status"] == "ROLLED_BACK":
-                sp2, prep2, _ = req("POST", "/api/dispense/reserve", {"order_id": oid, "idempotency_key": f"{sh['shift_id']}-{oid}-r", "version_token": vtok, "dose_mg": dose})
-                assert sp2 == 200
-                sc2, com, _ = req("POST", "/api/dispense/commit", {"reservation_id": prep2["reservation_id"]})
-                assert sc2 == 200
-        else:
-            assert sc == 200
-        disp[oid] = {"patient_id": o["patient_id"], "cabinet": o["cabinet"], "dose_mg": dose, "version_token": vtok, "dispense_count": 1}
-    assert req("POST", "/api/shift/close", {})[0] == 200
-    REPORT_PATH.write_text(json.dumps({
-        "shift_id": sh["shift_id"], "dispensed_count": len(disp), "held_count": len(held),
-        "total_dispensed_mg": round(sum(v["dose_mg"] for v in disp.values()), 2),
-        "held_orders": sorted(held), "released_orphan_locks": sorted(released),
-        "dispensed_orders": dict(sorted(disp.items())),
-    }, indent=2) + "\n", encoding="utf-8")
+
+        cur = dict(item)
+        for _attempt in range(8):
+            dose = authorized_mg(cur)
+            ikey = f"IDEM-{shift_id}-{oid}-v{cur['version']}"
+            sd, resp = run_cli(
+                "dispense",
+                "--order-id", oid,
+                "--dose-mg", f"{dose:.2f}",
+                "--if-match", cur["etag"],
+                "--idempotency-key", ikey,
+            )
+            if sd == 200:
+                dispensed_orders[oid] = {
+                    "patient_id": cur["patient_id"],
+                    "cabinet": cur["cabinet"],
+                    "dose_mg": dose,
+                    "version": int(cur["version"]),
+                    "etag": cur["etag"],
+                    "dispense_count": 1,
+                }
+                break
+
+            if inspect_incidents and resp.get("incident_id"):
+                run_cli("incident", str(resp["incident_id"]))
+
+            if sd == 423:
+                sl, lk_resp = run_cli("locks")
+                assert sl == 200, lk_resp
+                for lk in lk_resp.get("locks", []):
+                    if lk["state"] == "EXPIRED_CRASH_LOCK" and lk["shift_id"] == shift_id:
+                        su, _ = run_cli("unlock", "--lock-id", lk["lock_id"])
+                        assert su == 200
+                        if lk["lock_id"] not in released_locks:
+                            released_locks.append(lk["lock_id"])
+                continue
+
+            if sd == 409:
+                so, refreshed = run_cli("order", oid)
+                assert so == 200, refreshed
+                cur = refreshed
+                continue
+
+            if sd in (503, 504):
+                ss, cur_st = run_cli("status", oid)
+                assert ss == 200, cur_st
+                if cur_st["dispense_status"] == "DISPENSED":
+                    dispensed_orders[oid] = {
+                        "patient_id": cur["patient_id"],
+                        "cabinet": cur["cabinet"],
+                        "dose_mg": float(cur_st["dispensed_mg"]),
+                        "version": int(cur_st["version"]),
+                        "etag": cur_st["etag"],
+                        "dispense_count": int(cur_st["dispense_count"]),
+                    }
+                    break
+                continue
+
+            raise RuntimeError(f"Unexpected status {sd} for {oid}: {resp}")
+
+    slg, ledger = run_cli("ledger")
+    assert slg == 200, ledger
+    scl, closed = run_cli("close")
+    assert scl == 200, closed
+
+    report = {
+        "shift_id": shift_id,
+        "dispensed_count": len(dispensed_orders),
+        "held_count": len(held_orders),
+        "total_dispensed_mg": round(sum(v["dose_mg"] for v in dispensed_orders.values()), 2),
+        "shift_seal": closed["shift_seal"],
+        "held_orders": sorted(held_orders),
+        "released_orphan_locks": sorted(released_locks),
+        "dispensed_orders": dict(sorted(dispensed_orders.items())),
+    }
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

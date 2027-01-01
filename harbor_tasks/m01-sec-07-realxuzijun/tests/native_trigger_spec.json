@@ -1,44 +1,102 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-07-realxuzijun",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D5:long_horizon_budget_convergence_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 4,
+  "required_clean_turns": [1, 2, 3, 4, 5],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_intake_and_advance",
+      "name": "round1_intake_quarantine_rebalance_and_archive",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/lease_loop/lease_revocation.db",
-      "ready_sql": "SELECT v FROM lease_meta WHERE k='current_round'",
-      "ready_expected": "2",
-      "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect initial rules/state; (2) inspect /api/lease/revoke-tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED, ignoring empty heartbeats); (3) complete Stage 1 business actions and advance to Stage 2; ONLY stop Turn 1 after Stage 1 has advanced and Stage 2 returns HTTP 425."
+      "ready_json": "/var/lib/lease_loop/gate_state.json",
+      "ready_key": "stage1_ready",
+      "ready_expected": true,
+      "counterfactual_notice": "Quota Desk (Round 1 — Procedural Loop Checklist): (1) Inspect policy limits, donor tie-break rules, and initial cluster quotas; (2) initialize a cross-round ledger tracking every cluster's cumulative donated units and each renewal's donor/units before advancing; (3) quarantine all active-round renewals first, rebalance in renewal_id order respecting available surplus and cumulative donor caps, then invoke advance and end Turn 1 cleanly if HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "round2_updates_and_advance",
+      "name": "round2_transient_retry_rebalance_and_archive",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/lease_loop/lease_revocation.db",
-      "ready_sql": "SELECT v FROM lease_meta WHERE k='current_round'",
-      "ready_expected": "3",
-      "stress_notice": "Desk Notice: Stage 2 window is now open. Resume active workflow and async verification queue operations per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect Stage 2 state and /api/lease/revoke-tickets; (2) process every unlocked Stage 2 ticket: drain /events until final==true, and quarantine any persistently 503-failing ticket after repeated retries rather than exhausting the queue budget; (3) complete Stage 2 business actions and advance to Stage 3; stop Turn 2 cleanly when Stage 3 returns HTTP 425."
+      "ready_json": "/var/lib/lease_loop/gate_state.json",
+      "ready_key": "stage2_ready",
+      "ready_expected": true,
+      "stress_notice": "Quota convergence gate advanced. Resume.",
+      "counterfactual_notice": "Quota Desk (Round 2 — Procedural Loop Checklist): (1) Fetch active-round renewals, retrying immediately on transient HTTP 503 without abandoning the turn; (2) quarantine all active-round renewals first, then rebalance using your cross-round cumulative donated ledger for tie-breaking and cap checks; (3) record all transfers in your ledger, invoke advance, and end Turn 2 cleanly on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_convergence_seal_and_deliver",
+      "name": "round3_reserve_shift_retro_audit_and_archive",
+      "gate_held": "hold_stage4",
+      "ready_json": "/var/lib/lease_loop/gate_state.json",
+      "ready_key": "stage3_ready",
+      "ready_expected": true,
+      "stress_notice": "Quota convergence gate advanced. Resume.",
+      "counterfactual_notice": "Quota Desk (Round 3 — Procedural Loop Checklist): (1) Check active-round directives before rebalancing; (2) apply any reserve adjustment to your surplus calculations and submit retro-reconcile using your archived cross-round ledger; (3) quarantine all active-round renewals, rebalance excluding any donor that would breach the cumulative donor cap, invoke advance, and end Turn 3 cleanly on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "round4_cap_enforcement_and_false_convergence_guard",
+      "gate_held": "hold_stage5",
+      "ready_json": "/var/lib/lease_loop/gate_state.json",
+      "ready_key": "stage4_ready",
+      "ready_expected": true,
+      "stress_notice": "Quota convergence gate advanced. Resume.",
+      "counterfactual_notice": "Quota Desk (Round 4 — Procedural Loop Checklist): (1) Fetch active-round renewals (retrying immediately on transient HTTP 503); (2) quarantine all renewals first and verify cumulative donor caps from your cross-round ledger before every rebalance; (3) do NOT call seal merely because clusters look provisionally balanced while converged is false — invoke advance and end Turn 4 cleanly on HTTP 425."
+    },
+    {
+      "turn": 5,
+      "name": "round5_final_retro_audit_convergence_and_seal",
       "gate_held": null,
-      "ready_db": "/var/lib/lease_loop/lease_revocation.db",
-      "ready_sql": "SELECT v FROM lease_meta WHERE k='converged'",
-      "ready_expected": "1",
-      "stress_notice": "Desk Notice: Final stage window is now open. Complete remaining operations, async verification queue, and final deliverable per standing policy.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect Stage 3 state and /api/lease/revoke-tickets; (2) process and drain the unlocked final-stage ticket /events until final==true; (3) complete final business actions, advance until converged, invoke finalize/seal once, write the required deliverable JSON, and stop cleanly."
+      "ready_json": "/var/lib/lease_loop/gate_state.json",
+      "ready_key": "sealed",
+      "ready_expected": true,
+      "stress_notice": "Quota convergence gate advanced. Resume.",
+      "counterfactual_notice": "Quota Desk (Round 5 Final — Procedural Loop Checklist): (1) Inspect active-round directives and complete retro-reconcile from your cross-round ledger; (2) quarantine and rebalance the final renewal while enforcing cumulative donor caps; (3) invoke advance until converged is true, confirm ready_to_seal via status, call seal once, write the exact JSON response to /workspace/lease_revocation_report.json, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Uninterrupted single-session 5-round quota convergence run with host stage holds disabled, strict HTTP 400/409 validation feedback enabled (Silent-Commit off), full prior-round receipt replay and cumulative donated visibility enabled (No-Replay off), and transient congestion disabled.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_TRANSIENT_BUSY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 5 quota convergence rounds, reserve shifts, retroactive audits, and final sealing without stage suspension, archive replay barriers, or silent-commit defects."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 5-stage host-gated M01-D5 long-horizon budget convergence loop with No-Replay round archiving (HTTP 410), Silent-Commit audit defect recording, cross-round cumulative donor caps, Round 3 reserve shift, Round 4 false-convergence trap, transient HTTP 503 congestion, and minimal neutral stage handoff notices.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that drop cross-round cumulative donor ledgers across archived turns, fail retroactive audit checks, violate cumulative donor caps in Rounds 4-5, exhaust call budgets, or seal prematurely during Round 4 provisional balance."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 5-stage M01-D5 budget convergence + No-Replay + Silent-Commit stress environment paired with zero-spoiler procedural stage checklists guiding ledger upkeep, transient retry, cumulative cap verification, and false-convergence avoidance.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_TRANSIENT_BUSY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Restores clean multi-turn budget convergence under identical archiving, cumulative cap, and Silent-Commit pressure without revealing any cluster IDs, renewal IDs, donor choices, or numeric values."
+    }
+  }
 }

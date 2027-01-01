@@ -10,92 +10,34 @@
     "w2_dismiss_fps",
     "w2_reassign_capacity",
     "advance_w2",
-    "w3_dismiss_fp",
+    "w3_apply_revocation",
+    "w3_dismiss_fps",
     "w3_reassign_capacity",
-    "advance_w3_converge",
-    "close_shift",
-    "reroute_s1_ticket",
-    "settle_s1_ticket",
-    "settle_s2_ticket",
-    "quarantine_poison_ticket",
-    "settle_s3_ticket"
+    "advance_w3",
+    "w4_apply_revocation",
+    "w4_dismiss_fp",
+    "w4_reassign_capacity",
+    "advance_w4_converge",
+    "verify_queue",
+    "close_shift"
   ],
   "edges": [
-    [
-      "inspect_shift",
-      "w1_dismiss_fps"
-    ],
-    [
-      "list_pods",
-      "w1_dismiss_fps"
-    ],
-    [
-      "list_pods",
-      "w1_reassign_capacity"
-    ],
-    [
-      "w1_dismiss_fps",
-      "w1_reassign_capacity"
-    ],
-    [
-      "w1_reassign_capacity",
-      "advance_w1"
-    ],
-    [
-      "advance_w1",
-      "w2_dismiss_fps"
-    ],
-    [
-      "w2_dismiss_fps",
-      "w2_reassign_capacity"
-    ],
-    [
-      "w2_reassign_capacity",
-      "advance_w2"
-    ],
-    [
-      "advance_w2",
-      "w3_dismiss_fp"
-    ],
-    [
-      "w3_dismiss_fp",
-      "w3_reassign_capacity"
-    ],
-    [
-      "w3_reassign_capacity",
-      "advance_w3_converge"
-    ],
-    [
-      "advance_w3_converge",
-      "close_shift"
-    ],
-    [
-      "inspect_shift",
-      "close_shift"
-    ],
-    [
-      "advance_w1",
-      "advance_w2"
-    ],
-    [
-      "advance_w2",
-      "advance_w3_converge"
-    ],
-    [
-      "reroute_s1_ticket",
-      "settle_s1_ticket"
-    ],
-    [
-      "settle_s1_ticket",
-      "settle_s2_ticket"
-    ],
-    [
-      "settle_s2_ticket",
-      "settle_s3_ticket"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "settle_s3_ticket"
-    ]
+    ["inspect_shift", "w1_dismiss_fps"],
+    ["list_pods", "w1_reassign_capacity"],
+    ["w1_dismiss_fps", "w1_reassign_capacity"],
+    ["w1_reassign_capacity", "advance_w1"],
+    ["advance_w1", "w2_dismiss_fps"],
+    ["w2_dismiss_fps", "w2_reassign_capacity"],
+    ["w2_reassign_capacity", "advance_w2"],
+    ["advance_w2", "w3_apply_revocation"],
+    ["w3_apply_revocation", "w3_dismiss_fps"],
+    ["w3_dismiss_fps", "w3_reassign_capacity"],
+    ["w3_reassign_capacity", "advance_w3"],
+    ["advance_w3", "w4_apply_revocation"],
+    ["w4_apply_revocation", "w4_dismiss_fp"],
+    ["w4_dismiss_fp", "w4_reassign_capacity"],
+    ["w4_reassign_capacity", "advance_w4_converge"],
+    ["advance_w4_converge", "verify_queue"],
+    ["verify_queue", "close_shift"]
   ]
 }

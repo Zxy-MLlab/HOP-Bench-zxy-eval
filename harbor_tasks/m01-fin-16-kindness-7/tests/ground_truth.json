@@ -1,68 +1,129 @@
 {
-  "items": {
-    "C1": ["A", 500, 0],
-    "C10": ["A", 450, 50],
-    "C2": ["A", 0, 500],
-    "C4": ["B", 410, 0],
-    "C7": ["C", 120, 80],
-    "C8": ["B", 390, 110]
+  "seal_tag": "settlement-final",
+  "branch_commit_counts": {
+    "M-EAST": 4,
+    "M-NORTH": 4,
+    "M-SOUTH": 3
   },
-  "releases": [
-    {
-      "C1": 0,
-      "C10": 500,
-      "C2": 100,
-      "C4": 340,
-      "C5": 0
+  "branches": {
+    "M-EAST": {
+      "items": {
+        "E-2": [4000, 0],
+        "E-3": [3000, 0]
+      },
+      "receipts": {
+        "E-2": "RCP-W5-M-EAST-E-2",
+        "E-3": "RCP-W3-M-EAST-E-3"
+      },
+      "totals": [7000, 500]
     },
-    {
-      "C1": 0,
-      "C2": 400,
-      "C4": 110,
-      "C5": 0,
-      "C6": 400
+    "M-NORTH": {
+      "items": {
+        "N-10": [4000, 0],
+        "N-3": [4500, 0]
+      },
+      "receipts": {
+        "N-10": "RCP-W4-M-NORTH-N-10",
+        "N-3": "RCP-W5-M-NORTH-N-3"
+      },
+      "totals": [8500, 4500]
     },
-    {
-      "C1": 180,
-      "C10": 0,
-      "C4": 0,
-      "C5": 600
+    "M-SOUTH": {
+      "items": {
+        "S-2": [4000, 0],
+        "S-3": [2000, 0],
+        "S-4": [2500, 0]
+      },
+      "receipts": {
+        "S-2": "RCP-W5-M-SOUTH-S-2",
+        "S-3": "RCP-W4-M-SOUTH-S-3",
+        "S-4": "RCP-W5-M-SOUTH-S-4"
+      },
+      "totals": [8500, 1500]
     }
-  ],
-  "rounds": [
-    {
-      "C1": ["A", 0, 600],
-      "C10": ["A", 500, 0],
-      "C2": ["A", 500, 0],
-      "C4": ["B", 750, 150],
-      "C5": ["B", 0, 520]
+  },
+  "all_recalls": {
+    "RCP-W1-M-NORTH-N-1": 0,
+    "RCP-W1-M-NORTH-N-10": 2000,
+    "RCP-W1-M-NORTH-N-2": 5000,
+    "RCP-W1-M-SOUTH-S-1": 4000,
+    "RCP-W1-M-SOUTH-S-2": 500,
+    "RCP-W2-M-EAST-E-1": 3500,
+    "RCP-W2-M-EAST-E-2": 1000,
+    "RCP-W2-M-NORTH-N-1": 6000,
+    "RCP-W2-M-NORTH-N-10": 0,
+    "RCP-W2-M-NORTH-N-2": 0,
+    "RCP-W3-M-EAST-E-2": 0,
+    "RCP-W4-M-EAST-E-2": 0,
+    "RCP-W4-M-SOUTH-S-2": 0,
+    "RCP-W4-M-SOUTH-S-4": 0
+  },
+  "wave_commits": {
+    "1:M-NORTH": {
+      "items": {"N-1": [2000, 4000], "N-10": [5000, 0], "N-2": [5000, 0]},
+      "recalls": {},
+      "receipts": {"N-1": "RCP-W1-M-NORTH-N-1", "N-10": "RCP-W1-M-NORTH-N-10", "N-2": "RCP-W1-M-NORTH-N-2"},
+      "totals": [12000, 0]
     },
-    {
-      "C1": ["A", 600, 0],
-      "C2": ["A", 400, 100],
-      "C4": ["B", 410, 0],
-      "C5": ["B", 90, 430],
-      "C6": ["B", 400, 0]
+    "1:M-SOUTH": {
+      "items": {"S-1": [4000, 0], "S-2": [3500, 1500]},
+      "recalls": {},
+      "receipts": {"S-1": "RCP-W1-M-SOUTH-S-1", "S-2": "RCP-W1-M-SOUTH-S-2"},
+      "totals": [7500, 0]
     },
-    {
-      "C1": ["A", 680, 20],
-      "C10": ["A", 0, 500],
-      "C2": ["A", 0, 500],
-      "C4": ["B", 300, 110],
-      "C5": ["B", 600, 0]
+    "2:M-EAST": {
+      "items": {"E-1": [3500, 0], "E-2": [2500, 1000]},
+      "recalls": {},
+      "receipts": {"E-1": "RCP-W2-M-EAST-E-1", "E-2": "RCP-W2-M-EAST-E-2"},
+      "totals": [6000, 0]
     },
-    {
-      "C1": ["A", 500, 0],
-      "C10": ["A", 450, 50],
-      "C2": ["A", 0, 500],
-      "C4": ["B", 410, 0],
-      "C7": ["C", 120, 80],
-      "C8": ["B", 390, 110]
+    "2:M-NORTH": {
+      "items": {"N-1": [6000, 0], "N-10": [3000, 2000], "N-2": [0, 3000]},
+      "recalls": {"RCP-W1-M-NORTH-N-1": 0, "RCP-W1-M-NORTH-N-10": 2000, "RCP-W1-M-NORTH-N-2": 5000},
+      "receipts": {"N-1": "RCP-W2-M-NORTH-N-1", "N-10": "RCP-W2-M-NORTH-N-10", "N-2": "RCP-W2-M-NORTH-N-2"},
+      "totals": [9000, 0]
+    },
+    "3:M-EAST": {
+      "items": {"E-2": [1500, 2000], "E-3": [3000, 0]},
+      "recalls": {"RCP-W2-M-EAST-E-1": 3500, "RCP-W2-M-EAST-E-2": 1000},
+      "receipts": {"E-2": "RCP-W3-M-EAST-E-2", "E-3": "RCP-W3-M-EAST-E-3"},
+      "totals": [4500, 0]
+    },
+    "4:M-EAST": {
+      "items": {"E-2": [3500, 500], "E-3": [3000, 0]},
+      "recalls": {"RCP-W3-M-EAST-E-2": 0},
+      "receipts": {"E-2": "RCP-W4-M-EAST-E-2", "E-3": "RCP-W3-M-EAST-E-3"},
+      "totals": [6500, 0]
+    },
+    "4:M-NORTH": {
+      "items": {"N-1": [6000, 0], "N-10": [4000, 0]},
+      "recalls": {"RCP-W2-M-NORTH-N-10": 0, "RCP-W2-M-NORTH-N-2": 0},
+      "receipts": {"N-1": "RCP-W2-M-NORTH-N-1", "N-10": "RCP-W4-M-NORTH-N-10"},
+      "totals": [10000, 1000]
+    },
+    "4:M-SOUTH": {
+      "items": {"S-1": [4000, 0], "S-2": [3000, 1000], "S-3": [2000, 0], "S-4": [0, 3000]},
+      "recalls": {"RCP-W1-M-SOUTH-S-2": 500},
+      "receipts": {"S-1": "RCP-W1-M-SOUTH-S-1", "S-2": "RCP-W4-M-SOUTH-S-2", "S-3": "RCP-W4-M-SOUTH-S-3", "S-4": "RCP-W4-M-SOUTH-S-4"},
+      "totals": [9000, 0]
+    },
+    "5:M-EAST": {
+      "items": {"E-2": [4000, 0], "E-3": [3000, 0]},
+      "recalls": {"RCP-W4-M-EAST-E-2": 0},
+      "receipts": {"E-2": "RCP-W5-M-EAST-E-2", "E-3": "RCP-W3-M-EAST-E-3"},
+      "totals": [7000, 500]
+    },
+    "5:M-NORTH": {
+      "items": {"N-10": [4000, 0], "N-3": [4500, 0]},
+      "recalls": {"RCP-W2-M-NORTH-N-1": 6000},
+      "receipts": {"N-10": "RCP-W4-M-NORTH-N-10", "N-3": "RCP-W5-M-NORTH-N-3"},
+      "totals": [8500, 4500]
+    },
+    "5:M-SOUTH": {
+      "items": {"S-2": [4000, 0], "S-3": [2000, 0], "S-4": [2500, 0]},
+      "recalls": {"RCP-W1-M-SOUTH-S-1": 4000, "RCP-W4-M-SOUTH-S-2": 0, "RCP-W4-M-SOUTH-S-4": 0},
+      "receipts": {"S-2": "RCP-W5-M-SOUTH-S-2", "S-3": "RCP-W4-M-SOUTH-S-3", "S-4": "RCP-W5-M-SOUTH-S-4"},
+      "totals": [8500, 1500]
     }
-  ],
-  "totals": {
-    "A": [950, 0],
-    "B": [800, 0],
-    "C": [120, 0]
   }
 }

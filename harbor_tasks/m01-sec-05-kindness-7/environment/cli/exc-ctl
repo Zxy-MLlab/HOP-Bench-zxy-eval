@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Official CLI for the Security Policy Exception Governance Control Plane."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+from typing import Any
+
+DEFAULT_SOCK = "/run/exc-gov/governor.sock"
+
+EXIT_CODES = {
+    425: 2,
+    503: 3,
+    423: 4,
+    410: 5,
+}
+
+
+def rpc_call(method: str, params: dict[str, Any]) -> dict[str, Any]:
+    sock_path = os.getenv("EXC_GOV_SOCK", DEFAULT_SOCK)
+    req = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    raw_req = (json.dumps(req, separators=(",", ":")) + "\n").encode("utf-8")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(15.0)
+        sock.connect(sock_path)
+        sock.sendall(raw_req)
+        chunks: list[bytes] = []
+        while True:
+            buf = sock.recv(65536)
+            if not buf:
+                break
+            chunks.append(buf)
+            if b"\n" in buf:
+                break
+    raw_resp = b"".join(chunks).split(b"\n", 1)[0]
+    if not raw_resp:
+        return {"status": 500, "error": {"code": "EMPTY_RESPONSE", "message": "daemon closed connection", "retryable": True}}
+    return json.loads(raw_resp.decode("utf-8"))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="exc-ctl", description="Policy Exception Governance CLI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("ready", help="Check daemon readiness")
+    sub.add_parser("zones", help="List security zones, intake status, and transfer channel status")
+
+    pf = sub.add_parser("pull-feed", help="Pull next feed page for a security zone")
+    pf.add_argument("--zone", required=True)
+
+    rf = sub.add_parser("replay-feed", help="Replay an already-delivered feed page if not archived")
+    rf.add_argument("--zone", required=True)
+    rf.add_argument("--round", type=int, required=True)
+
+    lz = sub.add_parser("lock-zone", help="Lock a zone at its closing round")
+    lz.add_argument("--zone", required=True)
+    lz.add_argument("--round", type=int, required=True)
+
+    sub.add_parser("seal-intake", help="Seal all 4 locked zones and obtain review token")
+
+    fr = sub.add_parser("fetch-review", help="Fetch audit control sampling schedule")
+    fr.add_argument("--token", required=True)
+
+    pt = sub.add_parser("pull-transfers", help="Paginate cross-zone custody transfer plans")
+    pt.add_argument("--cursor", default=None)
+
+    so = sub.add_parser("submit-offer", help="Submit eligible expired exception IDs for transfer")
+    so.add_argument("--zone", required=True)
+    so.add_argument("--seq", type=int, required=True)
+    so.add_argument("--items", required=True, help="JSON list of sorted exception IDs")
+
+    pd = sub.add_parser("poll-decision", help="Poll transfer decision outcomes for an offer ticket")
+    pd.add_argument("--ticket", required=True)
+
+    sub.add_parser("pull-directives", help="Pull Stage 3 emergency revocation directives")
+
+    ar = sub.add_parser("apply-revocation", help="Apply an emergency revocation using historical sealed owner")
+    ar.add_argument("--exc-id", required=True)
+    ar.add_argument("--zone", required=True)
+    ar.add_argument("--owner", required=True)
+
+    sub.add_parser("advance-stage", help="Advance governance stage (returns 425 when host gate is held)")
+
+    ch = sub.add_parser("commit-handoff", help="Commit post-transfer flagged owner roster for a zone")
+    ch.add_argument("--zone", required=True)
+    ch.add_argument("--owners", required=True, help="JSON list of sorted owner IDs")
+
+    rep = sub.add_parser("file-report", help="File final shift exception transfer report once")
+    grp = rep.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--file", help="Path to JSON report file")
+    grp.add_argument("--json", help="Inline JSON report object")
+
+    sub.add_parser("status", help="Confirm filing status")
+    return p
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    cmd = args.cmd
+    params: dict[str, Any] = {}
+
+    if cmd == "pull-feed":
+        params = {"zone": args.zone}
+    elif cmd == "replay-feed":
+        params = {"zone": args.zone, "round": args.round}
+    elif cmd == "lock-zone":
+        params = {"zone": args.zone, "round": args.round}
+    elif cmd == "fetch-review":
+        params = {"token": args.token}
+    elif cmd == "pull-transfers":
+        params = {"cursor": args.cursor}
+    elif cmd == "submit-offer":
+        try:
+            items = json.loads(args.items)
+        except Exception as exc:
+            sys.stderr.write(json.dumps({"status": 400, "error": {"code": "INVALID_JSON", "message": str(exc)}}) + "\n")
+            return 1
+        params = {"zone": args.zone, "seq": args.seq, "items": items}
+    elif cmd == "poll-decision":
+        params = {"ticket": args.ticket}
+    elif cmd == "apply-revocation":
+        params = {"exc_id": args.exc_id, "zone": args.zone, "owner": args.owner}
+    elif cmd == "commit-handoff":
+        try:
+            owners = json.loads(args.owners)
+        except Exception as exc:
+            sys.stderr.write(json.dumps({"status": 400, "error": {"code": "INVALID_JSON", "message": str(exc)}}) + "\n")
+            return 1
+        params = {"zone": args.zone, "owners": owners}
+    elif cmd == "file-report":
+        try:
+            raw = Path(args.file).read_text(encoding="utf-8") if args.file else args.json
+            report = json.loads(raw)
+        except Exception as exc:
+            sys.stderr.write(json.dumps({"status": 400, "error": {"code": "INVALID_JSON", "message": str(exc)}}) + "\n")
+            return 1
+        params = {"report": report}
+
+    try:
+        resp = rpc_call(cmd, params)
+    except Exception as exc:
+        sys.stderr.write(
+            json.dumps({"status": 503, "error": {"code": "SOCKET_ERROR", "message": str(exc), "retryable": True}}) + "\n"
+        )
+        return 3
+
+    status = int(resp.get("status", 500))
+    if status != 200 or "error" in resp:
+        err_payload = {"status": status, "error": resp.get("error") or {"code": "UNKNOWN_ERROR", "message": "failed"}}
+        sys.stderr.write(json.dumps(err_payload, sort_keys=True) + "\n")
+        return EXIT_CODES.get(status, 1)
+
+    sys.stdout.write(json.dumps(resp.get("result", {}), sort_keys=True) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

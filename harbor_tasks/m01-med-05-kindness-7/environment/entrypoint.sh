@@ -2,7 +2,7 @@
 set -euo pipefail
 mkdir -p /run/hop-gates && chmod 0755 /run/hop-gates
 
-python3 /opt/icu_surge/surge_service.py \
+python3 -B /opt/icu_surge/surge_service.py \
   --host 127.0.0.1 \
   --port 9007 \
   --db /var/lib/icu_surge/icu_surge.db \

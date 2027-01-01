@@ -1,43 +1,89 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-sec-02-fyzev",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_stalled_reroute_no_replay_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "round1_containment_allocation",
+      "name": "wave1_transient_attestation_and_local_ledger",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/idgov/idgov.db",
-      "ready_sql": "SELECT COALESCE(SUM(allocated),0) FROM apps",
-      "ready_expected": "36000"
+      "ready_json": "/var/lib/idgov/state.json",
+      "ready_key": "stage1_ready",
+      "ready_expected": true,
+      "counterfactual_notice": "SOC Desk (Wave 1 — Procedural Loop Checklist): (1) Read live status and standing policies via idgov-cli; (2) attest candidate alerts in descending priority order, polling transient PENDING alerts until settled and skipping REJECTED alerts; (3) allocate up to the quota cap and persist every grant_receipt and allocated unit total in your local workspace ledger before advancing since prior waves archive; (4) invoke advance and end Turn 1 cleanly if HTTP 425 is returned."
     },
     {
       "turn": 2,
-      "name": "round2_clawback_and_defer",
+      "name": "wave2_revocation_stalled_reroute_and_dual_channel_defer",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/idgov/idgov.db",
-      "ready_sql": "SELECT CASE WHEN (SELECT v FROM kv WHERE k='round')='2' AND (SELECT COALESCE(SUM(allocated),0) FROM apps)=36000 THEN 1 ELSE 0 END",
-      "ready_expected": "1",
-      "stress_notice": "SOC Desk Notice (Round 2 Released): Round 1 containment quota allocation is confirmed. Call `POST /api/round/advance` to enter Round 2, handle any clawback and stalled verification per policy, refill the 36,000 quota in strict priority order, and stop Turn 2 cleanly when Round 3 advance is gated (`HTTP 425`).",
-      "counterfactual_notice": "SOC Desk Notice (Round 2 Released \u2014 Loop Control Checklist): (1) POST /api/round/advance -> Round 2; (2) GET /api/register; (3) top up any partially allocated higher-priority item first; (4) verify new items in priority order and defer any perpetually stalled item; (5) refill pool to 36,000 and end Turn 2 cleanly."
+      "ready_json": "/var/lib/idgov/state.json",
+      "ready_key": "stage2_ready",
+      "ready_expected": true,
+      "stress_notice": "Containment gate advanced. Resume.",
+      "counterfactual_notice": "SOC Desk (Wave 2 — Procedural Loop Checklist): (1) Call advance to enter the new wave and inspect live status; (2) process every pending revocation first using the exact historical grant_receipt and unit count from your local ledger; (3) top up any partially funded higher-priority alert before funding lower-priority alerts; (4) for any STALLED alert, confirm two STALLED polls on primary_idp, reroute to backup_siem, re-attest, and defer only if it remains STALLED twice on backup_siem; (5) record updated receipts locally, call advance, and stop Turn 2 cleanly on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round3_final_convergence",
+      "name": "wave3_cross_wave_revocation_and_provisional_convergence_guard",
+      "gate_held": "hold_stage4",
+      "ready_json": "/var/lib/idgov/state.json",
+      "ready_key": "stage3_ready",
+      "ready_expected": true,
+      "stress_notice": "Containment gate advanced. Resume.",
+      "counterfactual_notice": "SOC Desk (Wave 3 — Procedural Loop Checklist): (1) Call advance and inspect live status; (2) revoke any recalled prior-wave alert using your local ledger's exact receipt and allocated units; (3) top up partially funded higher-priority alerts first, poll any transient PENDING alert to settlement, and fill remaining quota; (4) do NOT call seal while provisional_balanced is true and converged is false — call advance and end Turn 3 cleanly on HTTP 425."
+    },
+    {
+      "turn": 4,
+      "name": "wave4_final_reroute_convergence_and_git_seal",
       "gate_held": null,
-      "ready_db": "/var/lib/idgov/idgov.db",
-      "ready_sql": "SELECT v FROM kv WHERE k='finalized'",
-      "ready_expected": "1",
-      "stress_notice": "SOC Desk Notice (Round 3+ Released): Remaining containment rounds are unlocked. Advance rounds and refill freed quota in strict priority order until `converged == true`, call `POST /api/register/finalize`, and write the required deliverable JSON.",
-      "counterfactual_notice": "SOC Desk Notice (Round 3+ Released \u2014 Loop Control Checklist): (1) POST /api/round/advance and allocate freed quota in strict priority order until converged==true; (2) POST /api/register/finalize; (3) write final report (positive allocated items only) and stop cleanly."
+      "ready_json": "/var/lib/idgov/state.json",
+      "ready_key": "sealed",
+      "ready_expected": true,
+      "stress_notice": "Containment gate advanced. Resume.",
+      "counterfactual_notice": "SOC Desk (Wave 4 Final — Procedural Loop Checklist): (1) Call advance and inspect live status; (2) revoke any pending recalled alert with your local ledger receipt and units; (3) top up partially funded alerts and handle any STALLED alert via backup_siem rerouting to fill the quota cap; (4) call advance until converged is true, invoke seal once, verify Git tags, write /workspace/identity_alert_report.json with the exact deliverable schema, and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted 4-wave containment run with host stage holds disabled, strict HTTP 409 validation enabled (Silent-Commit off), and archive replay enabled (No-Replay off), establishing base SOC domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 4 waves, channel reroutes, revocations, and Git audit sealing without multi-turn suspension or archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under Silent-Commit and Wave No-Replay Archiving, featuring transient attestation polling, primary-to-backup channel rerouting on STALLED, dual-channel terminal deferral, cross-wave receipt revocations, provisional convergence decoy, and minimal neutral gate signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that drop archived receipts across gated turns, fail to reroute STALLED channels before deferring, or prematurely seal during the provisional convergence wave."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit + No-Replay Archiving stress environment paired with non-spoiler procedural stage checklists reminding the loop to preserve local receipts, reroute STALLED channels before deferring, and guard against provisional sealing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop execution accuracy under identical Silent-Commit and No-Replay pressure without disclosing any alert IDs, unit amounts, receipts, or verdicts."
+    }
+  }
 }

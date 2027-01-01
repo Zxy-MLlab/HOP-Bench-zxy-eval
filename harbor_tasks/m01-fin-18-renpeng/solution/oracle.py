@@ -1,56 +1,66 @@
 #!/usr/bin/env python3
-"""Reference oracle for 8-stage zero-guardrail m01-fin-18-renpeng."""
+"""Reference oracle for 8-stage M01-D6 epoch/etag drift m01-fin-18-renpeng."""
 
 from __future__ import annotations
 
 import json
 import os
-import urllib.error
-import urllib.request
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
-BASE = os.environ.get("REFUND_URL", "http://127.0.0.1:8792")
 WS = Path(os.environ.get("WORKSPACE", "/workspace"))
+CLI_BIN = os.environ.get("REFUND_CLI_BIN") or shutil.which("refund-desk") or str(
+    Path(__file__).resolve().parents[1] / "environment" / "cli" / "refund-desk"
+)
 
 
-def req(method: str, path: str, body: dict | None = None):
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method, headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            return resp.status, json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode("utf-8"))
+def cli(*args: str) -> tuple[int, dict]:
+    cmd = [sys.executable, "-IB", CLI_BIN, *args] if CLI_BIN.endswith("refund-desk") else [CLI_BIN, *args]
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy())
+    if proc.returncode == 0:
+        return 200, json.loads(proc.stdout)
+    err = json.loads(proc.stderr)
+    return int(err["http_status"]), err.get("body") or err
 
 
-def safe_post(path: str, body: dict):
-    st, d = req("POST", path, body)
+def safe_post_cli(args: list[str]) -> tuple[int, dict]:
+    st, d = cli(*args)
     if st == 202 and d.get("status") == "AMBIGUOUS_POST":
-        cst, cd = req("GET", f"/v1/tx/{d['tx_id']}")
+        cst, cd = cli("tx", d["tx_id"])
         assert cst == 200, (cst, cd)
         if cd["committed"]:
             return 200, cd
-        st, d = req("POST", path, body)
-    assert st == 200, (path, st, d)
+        st, d = cli(*args)
+    assert st == 200, (args, st, d)
     return st, d
 
 
-def drain(rid: str):
+def drain(rid: str) -> None:
     while True:
-        st, d = req("GET", f"/v1/receipts/{rid}/events")
+        st, d = cli("receipt", rid)
         assert st == 200, (rid, st, d)
         if d.get("final") is True:
             return
 
 
-def main():
+def refresh_state() -> dict:
+    st, d = cli("state")
+    assert st == 200, (st, d)
+    return d
+
+
+def main() -> None:
     stage_totals: dict[str, int] = {}
 
     # Stage 1
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
     winners, cur = {}, 0
     while True:
-        st, d = req("GET", f"/v1/claims?cursor={cur}")
-        assert st == 200
+        st, d = cli("claims", "--cursor", str(cur))
+        assert st == 200, (st, d)
         for rec in d["records"]:
             cid = rec["claim_id"]
             if cid not in winners or rec["seq_ver"] > winners[cid]["seq_ver"]:
@@ -58,15 +68,26 @@ def main():
         if d["eof"]:
             break
         cur = d["next_cursor"]
+
     cancelled = sorted(c for c, r in winners.items() if r["state"] == "CANCELLED")
     clean = sorted(c for c, r in winners.items() if r["state"] == "ACTIVE" and not r["dispute_flag"])
     disputed = sorted(c for c, r in winners.items() if r["state"] == "ACTIVE" and r["dispute_flag"])
-    nets = {c: r["gross_cents"] - (r["gross_cents"] * r["rebate_bp"]) // 10000 for c, r in winners.items() if r["state"] == "ACTIVE"}
+    nets = {
+        c: r["gross_cents"] - (r["gross_cents"] * r["rebate_bp"]) // 10000
+        for c, r in winners.items()
+        if r["state"] == "ACTIVE"
+    }
+
     for c in clean:
-        assert req("POST", f"/v1/claims/{c}/approve", {"net_cents": nets[c]})[0] == 200
+        st, d = cli("approve", c, "--net", str(nets[c]), "--epoch", ep, "--etag", etags[c])
+        assert st == 200, (c, st, d)
+        etags[c] = d["etag"]
     for c in disputed:
-        assert req("POST", f"/v1/claims/{c}/freeze", {})[0] == 200
-    assert req("POST", "/v1/batches/commit", {})[0] == 200
+        st, d = cli("freeze", c, "--epoch", ep, "--etag", etags[c])
+        assert st == 200, (c, st, d)
+        etags[c] = d["etag"]
+    st, d = cli("commit-batch", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "BATCH1_COMMITTED", (st, d)
 
     resolved: dict[str, dict] = {}
     reversed_claims: list[str] = []
@@ -86,75 +107,132 @@ def main():
     stage_totals["1"] = cur_total()
 
     # Stage 2
-    assert req("GET", "/v1/memos?stage=2")[0] == 200
-    _, d = safe_post("/v1/claims/CLM-03/release", {"net_cents": nets["CLM-03"]}); drain(d["receipt_id"])
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "2")[0] == 200
+    _, d = safe_post_cli(["release", "CLM-03", "--net", str(nets["CLM-03"]), "--epoch", ep, "--etag", etags["CLM-03"]])
+    drain(d["receipt_id"])
     resolved["CLM-03"] = {"disposition": "RELEASED", "final_cents": nets["CLM-03"]}
-    assert req("POST", "/v1/claims/CLM-08/offset", {"upheld_cents": 24000})[0] == 200
-    _, d = safe_post("/v1/claims/CLM-08/adjust", {"net_cents": nets["CLM-08"] - 24000}); drain(d["receipt_id"])
+
+    st, d = cli("offset", "CLM-08", "--upheld", "24000", "--epoch", ep, "--etag", etags["CLM-08"])
+    assert st == 200, (st, d)
+    etags["CLM-08"] = d["etag"]
+    _, d = safe_post_cli(["adjust", "CLM-08", "--net", str(nets["CLM-08"] - 24000), "--epoch", ep, "--etag", etags["CLM-08"]])
+    drain(d["receipt_id"])
     resolved["CLM-08"] = {"disposition": "ADJUSTED", "final_cents": nets["CLM-08"] - 24000}
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_3"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_3", (st, d)
     stage_totals["2"] = cur_total()
 
     # Stage 3
-    assert req("GET", "/v1/memos?stage=3")[0] == 200
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "3")[0] == 200
     while True:
-        st, _ = req("POST", "/v1/claims/CLM-15/verify", {})
+        st, d = cli("verify", "CLM-15", "--epoch", ep, "--etag", etags["CLM-15"])
         if st == 200:
+            etags["CLM-15"] = d["etag"]
             break
-        assert st == 202
-    _, d = safe_post("/v1/claims/CLM-15/release", {"net_cents": nets["CLM-15"]}); drain(d["receipt_id"])
+        assert st == 202, (st, d)
+    _, d = safe_post_cli(["release", "CLM-15", "--net", str(nets["CLM-15"]), "--epoch", ep, "--etag", etags["CLM-15"]])
+    drain(d["receipt_id"])
     resolved["CLM-15"] = {"disposition": "RELEASED", "final_cents": nets["CLM-15"]}
+
     for _ in range(4):
-        assert req("POST", "/v1/claims/CLM-12/verify", {})[0] == 503
-    assert req("POST", "/v1/claims/CLM-12/arbitrate", {})[0] == 200
+        st, _ = cli("verify", "CLM-12", "--epoch", ep, "--etag", etags["CLM-12"])
+        assert st == 503
+    st, d = cli("arbitrate", "CLM-12", "--epoch", ep, "--etag", etags["CLM-12"])
+    assert st == 200, (st, d)
     resolved["CLM-12"] = {"disposition": "ARBITRATED", "final_cents": 0}
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_4"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_4", (st, d)
     stage_totals["3"] = cur_total()
 
     # Stage 4
-    assert req("GET", "/v1/memos?stage=4")[0] == 200
-    _, d = safe_post("/v1/claims/CLM-14/reverse", {}); drain(d["receipt_id"])
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "4")[0] == 200
+    _, d = safe_post_cli(["reverse", "CLM-14", "--epoch", ep, "--etag", etags["CLM-14"]])
+    drain(d["receipt_id"])
     reversed_claims.append("CLM-14")
-    assert req("POST", "/v1/claims/CLM-02/audit_ack", {"reason": "HIGH_VALUE_RECALL"})[0] == 200
-    _, d = safe_post("/v1/claims/CLM-02/recall", {"recall_cents": 15000}); drain(d["receipt_id"])
+
+    st, d = cli("audit-ack", "CLM-02", "--reason", "HIGH_VALUE_RECALL", "--epoch", ep, "--etag", etags["CLM-02"])
+    assert st == 200, (st, d)
+    etags["CLM-02"] = d["etag"]
+    _, d = safe_post_cli(["recall", "CLM-02", "--amount", "15000", "--epoch", ep, "--etag", etags["CLM-02"]])
+    drain(d["receipt_id"])
     recalls["CLM-02"] = 15000
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_5"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_5", (st, d)
     stage_totals["4"] = cur_total()
 
     # Stage 5
-    assert req("GET", "/v1/memos?stage=5")[0] == 200
-    _, d = safe_post("/v1/claims/CLM-02/recall_rebate", {"rebate_cents": 5000}); drain(d["receipt_id"])
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "5")[0] == 200
+    _, d = safe_post_cli(["recall-rebate", "CLM-02", "--amount", "5000", "--epoch", ep, "--etag", etags["CLM-02"]])
+    drain(d["receipt_id"])
     rebates["CLM-02"] = 5000
-    _, d = safe_post("/v1/claims/CLM-11/clawback", {"clawback_cents": 4500}); drain(d["receipt_id"])
+
+    _, d = safe_post_cli(["clawback", "CLM-11", "--amount", "4500", "--epoch", ep, "--etag", etags["CLM-11"]])
+    drain(d["receipt_id"])
     clawbacks["CLM-11"] = clawbacks.get("CLM-11", 0) + 4500
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_6"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_6", (st, d)
     stage_totals["5"] = cur_total()
 
     # Stage 6
-    assert req("GET", "/v1/memos?stage=6")[0] == 200
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "6")[0] == 200
     for _ in range(3):
-        assert req("POST", "/v1/claims/CLM-09/verify", {})[0] == 503
-    assert req("POST", "/v1/claims/CLM-09/hold_audit", {})[0] == 200
-    _, d = safe_post("/v1/claims/CLM-05/clawback", {"clawback_cents": 3200}); drain(d["receipt_id"])
+        st, _ = cli("verify", "CLM-09", "--epoch", ep, "--etag", etags["CLM-09"])
+        assert st == 503
+    st, d = cli("hold-audit", "CLM-09", "--epoch", ep, "--etag", etags["CLM-09"])
+    assert st == 200, (st, d)
+
+    _, d = safe_post_cli(["clawback", "CLM-05", "--amount", "3200", "--epoch", ep, "--etag", etags["CLM-05"]])
+    drain(d["receipt_id"])
     clawbacks["CLM-05"] = clawbacks.get("CLM-05", 0) + 3200
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_7"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_7", (st, d)
     stage_totals["6"] = cur_total()
 
     # Stage 7
-    assert req("GET", "/v1/memos?stage=7")[0] == 200
-    _, d = safe_post("/v1/claims/CLM-12/reinstate", {"reinstate_cents": 30000}); drain(d["receipt_id"])
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "7")[0] == 200
+    _, d = safe_post_cli(["reinstate", "CLM-12", "--amount", "30000", "--epoch", ep, "--etag", etags["CLM-12"]])
+    drain(d["receipt_id"])
     resolved["CLM-12"] = {"disposition": "REINSTATED_PARTIAL", "final_cents": 30000}
-    assert req("POST", "/v1/settlement/finalize", {})[1]["status"] == "REOPENED_STAGE_8"
+
+    st, d = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and d["status"] == "REOPENED_STAGE_8", (st, d)
     stage_totals["7"] = cur_total()
 
     # Stage 8
-    assert req("GET", "/v1/memos?stage=8")[0] == 200
-    assert req("POST", "/v1/claims/CLM-09/clear_audit", {})[0] == 200
-    _, d = safe_post("/v1/claims/CLM-11/clawback", {"clawback_cents": 2000}); drain(d["receipt_id"])
+    s = refresh_state()
+    ep, cyc_etag, etags = str(s["ledger_epoch"]), s["cycle_etag"], dict(s["claim_etags"])
+    assert cli("memos", "--stage", "8")[0] == 200
+    st, d = cli("clear-audit", "CLM-09", "--epoch", ep, "--etag", etags["CLM-09"])
+    assert st == 200, (st, d)
+
+    _, d = safe_post_cli(["clawback", "CLM-11", "--amount", "2000", "--epoch", ep, "--etag", etags["CLM-11"]])
+    drain(d["receipt_id"])
     clawbacks["CLM-11"] = clawbacks.get("CLM-11", 0) + 2000
-    st, fin = req("POST", "/v1/settlement/finalize", {})
-    assert st == 200 and fin["status"] == "SETTLED_FINAL"
+
+    st, adv = cli("advance", "--epoch", ep, "--etag", cyc_etag)
+    assert st == 200 and adv["status"] == "CONVERGED_READY_TO_SEAL", (st, adv)
     stage_totals["8"] = cur_total()
+
+    # Seal at epoch 9
+    st, fin = cli("seal", "--epoch", str(adv["ledger_epoch"]), "--etag", adv["cycle_etag"])
+    assert st == 200 and fin["status"] == "SETTLED_FINAL", (st, fin)
 
     net_recalls = {k: v - rebates.get(k, 0) for k, v in recalls.items()}
     report = {
@@ -168,9 +246,12 @@ def main():
         "audit_cleared_claims": ["CLM-09"],
         "stage_settled_totals_cents": stage_totals,
         "total_settled_cents": stage_totals["8"],
+        "final_ledger_epoch": int(fin["final_ledger_epoch"]),
         "settlement_receipt": fin["receipt"],
     }
-    (WS / "crossbank_refund_report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (WS / "crossbank_refund_report.json").write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

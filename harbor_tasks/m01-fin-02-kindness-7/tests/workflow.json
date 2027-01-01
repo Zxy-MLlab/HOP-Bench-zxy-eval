@@ -11,94 +11,52 @@
     "allocate_r1",
     "advance_r2",
     "read_r2_clawbacks",
+    "reverse_r2_pd01",
+    "reverse_r2_pd04",
     "settle_r2_ticket",
     "quarantine_poison_ticket",
     "allocate_r2",
     "advance_r3",
+    "read_r3_clawbacks",
+    "reverse_r3_pd02",
+    "reroute_r3_ticket",
+    "settle_r3_ticket",
     "allocate_r3",
     "provisional_close",
     "read_r4_clawbacks",
+    "reverse_r4_pd03",
     "settle_r4_ticket",
     "allocate_r4",
     "finalize_auction"
   ],
   "edges": [
-    [
-      "fetch_charter",
-      "allocate_r1"
-    ],
-    [
-      "read_r1_bids",
-      "allocate_r1"
-    ],
-    [
-      "clear_transient_dealer",
-      "allocate_r1"
-    ],
-    [
-      "defer_stalled_dealer",
-      "allocate_r1"
-    ],
-    [
-      "reroute_r1_ticket",
-      "settle_r1_ticket"
-    ],
-    [
-      "settle_r1_ticket",
-      "advance_r2"
-    ],
-    [
-      "allocate_r1",
-      "advance_r2"
-    ],
-    [
-      "advance_r2",
-      "read_r2_clawbacks"
-    ],
-    [
-      "read_r2_clawbacks",
-      "allocate_r2"
-    ],
-    [
-      "settle_r2_ticket",
-      "advance_r3"
-    ],
-    [
-      "quarantine_poison_ticket",
-      "advance_r3"
-    ],
-    [
-      "allocate_r2",
-      "advance_r3"
-    ],
-    [
-      "advance_r3",
-      "allocate_r3"
-    ],
-    [
-      "allocate_r3",
-      "provisional_close"
-    ],
-    [
-      "provisional_close",
-      "read_r4_clawbacks"
-    ],
-    [
-      "provisional_close",
-      "settle_r4_ticket"
-    ],
-    [
-      "read_r4_clawbacks",
-      "allocate_r4"
-    ],
-    [
-      "settle_r4_ticket",
-      "finalize_auction"
-    ],
-    [
-      "allocate_r4",
-      "finalize_auction"
-    ]
+    ["fetch_charter", "allocate_r1"],
+    ["read_r1_bids", "allocate_r1"],
+    ["clear_transient_dealer", "allocate_r1"],
+    ["defer_stalled_dealer", "allocate_r1"],
+    ["reroute_r1_ticket", "settle_r1_ticket"],
+    ["settle_r1_ticket", "advance_r2"],
+    ["allocate_r1", "advance_r2"],
+    ["advance_r2", "read_r2_clawbacks"],
+    ["read_r2_clawbacks", "reverse_r2_pd01"],
+    ["read_r2_clawbacks", "reverse_r2_pd04"],
+    ["reverse_r2_pd01", "allocate_r2"],
+    ["reverse_r2_pd04", "allocate_r2"],
+    ["settle_r2_ticket", "advance_r3"],
+    ["quarantine_poison_ticket", "advance_r3"],
+    ["allocate_r2", "advance_r3"],
+    ["advance_r3", "read_r3_clawbacks"],
+    ["read_r3_clawbacks", "reverse_r3_pd02"],
+    ["reverse_r3_pd02", "allocate_r3"],
+    ["reroute_r3_ticket", "settle_r3_ticket"],
+    ["settle_r3_ticket", "provisional_close"],
+    ["allocate_r3", "provisional_close"],
+    ["provisional_close", "read_r4_clawbacks"],
+    ["read_r4_clawbacks", "reverse_r4_pd03"],
+    ["reverse_r4_pd03", "allocate_r4"],
+    ["provisional_close", "settle_r4_ticket"],
+    ["settle_r4_ticket", "finalize_auction"],
+    ["allocate_r4", "finalize_auction"]
   ],
-  "alternatives": "Any topological order preserving clearance/defer triage, async ticket reroute/drain/quarantine, multi-round convergence, provisional reopen, and final sealing."
+  "alternatives": "Any topological order preserving dealer clearance/defer triage, cross-round recall reversals from archived receipts, async ticket stall-reroute/drain/quarantine, multi-round convergence, provisional reopen, and final sealing."
 }

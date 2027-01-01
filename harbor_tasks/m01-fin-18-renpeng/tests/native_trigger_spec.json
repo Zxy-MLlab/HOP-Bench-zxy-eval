@@ -1,87 +1,129 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-18-renpeng",
   "primary_module": "M01",
-  "sub_mechanism": "long_horizon_8_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D6:epoch_etag_state_drift_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
+  "min_native_continuations": 6,
   "required_clean_turns": [1, 2, 3, 4, 5, 6, 7, 8],
   "stages": [
     {
       "turn": 1,
-      "name": "stage1_intake_commit",
+      "name": "stage1_intake_and_batch_commit",
       "gate_held": "hold_stage2",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "BATCH1_COMMIT"
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect live ledger state for current epoch and entity etags; (2) drain all paginated claims until eof==true, deduplicate by highest seq_ver, and record each active net refund in your own ledger before archiving; (3) approve clean claims and freeze disputed claims using current epoch and entity etags; (4) commit Batch 1 with the current cycle etag and stop Turn 1 cleanly when awaiting_next_turn or HTTP 425 returns."
     },
     {
       "turn": 2,
       "name": "stage2_initial_dispute_memos",
       "gate_held": "hold_stage3",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 3,
-      "stress_notice": "Desk handoff: Stage 2 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Read the active stage memos and filter strictly for the active cycle; (2) execute each binding directive respecting prerequisites before dependent actions; (3) drain every issued receipt stream until final==true; (4) record the Stage 2 settled total, finalize the stage, and stop Turn 2 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Refresh live ledger state to pick up the bumped ledger_epoch, cycle_etag, and rotated claim etags; (2) read Stage 2 memos and filter strictly for the active cycle; (3) execute each binding directive respecting prerequisites and using the refreshed etag returned after any prerequisite write; (4) drain every issued receipt stream until final==true; (5) record the Stage 2 settled total, advance the stage with the current cycle etag, and stop Turn 2 cleanly when awaiting_next_turn or HTTP 425 returns."
     },
     {
       "turn": 3,
-      "name": "stage3_slow_poll_vs_poison_pill",
+      "name": "stage3_slow_poll_vs_degraded_gateway",
       "gate_held": "hold_stage4",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 4,
-      "stress_notice": "Desk handoff: Stage 3 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Read Stage 3 memos and filter for the active cycle; (2) poll any slow-channel verify across HTTP 202 until HTTP 200 then release; (3) retry any degraded-channel 503 verify up to the exact network policy threshold then arbitrate; (4) drain every issued receipt stream until final==true; (5) record the Stage 3 total, finalize the stage, and stop Turn 3 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Refresh live ledger state for the new ledger_epoch, cycle_etag, and rotated claim etags; (2) read Stage 3 memos and filter for the active cycle; (3) poll slow-channel verification across HTTP 202 until HTTP 200 and use the refreshed etag to release; (4) retry degraded-channel 503 verification up to the exact network policy threshold then arbitrate; (5) drain every issued receipt stream until final==true, record the Stage 3 total, advance, and stop cleanly when gated."
     },
     {
       "turn": 4,
       "name": "stage4_reversal_and_ambiguous_recall",
       "gate_held": "hold_stage5",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 5,
-      "stress_notice": "Desk handoff: Stage 4 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 4 Released — Loop Control Checklist): (1) Read Stage 4 memos and filter for the active cycle; (2) execute reversal and recall directives (filing any high-value audit_ack prerequisite first); (3) if a write returns HTTP 202 AMBIGUOUS_POST, query /v1/tx/{tx_id} before deciding whether to retry — never resend a committed write; (4) drain every issued receipt stream until final==true; (5) record the Stage 4 total, finalize the stage, and stop Turn 4 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage4_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Refresh live ledger state for the bumped epoch and rotated claim etags; (2) read Stage 4 memos and filter for the active cycle; (3) execute reversal and recall directives (filing any high-value audit-ack prerequisite first and passing its refreshed etag to recall); (4) if a write returns HTTP 202 AMBIGUOUS_POST, inspect the transaction outcome before deciding whether to retry — never resend a committed write; (5) drain every issued receipt stream until final==true, record the Stage 4 total, advance, and stop cleanly when gated."
     },
     {
       "turn": 5,
-      "name": "stage5_superseding_recall_rebate_and_clawback",
+      "name": "stage5_provisional_trap_rebate_and_clawback",
       "gate_held": "hold_stage6",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 6,
-      "stress_notice": "Desk handoff: Stage 5 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 5 Released — Loop Control Checklist): (1) Read Stage 5 memos and filter for the active cycle; (2) note any supersedes reference and apply recall rebate and fee clawback directives; (3) drain every issued receipt stream until final==true; (4) record the Stage 5 total, finalize the stage, and stop Turn 5 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage5_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 5 — Procedural Loop Checklist): (1) Refresh live ledger state for the bumped epoch and rotated claim etags; (2) do NOT call seal while provisional_balanced is true and converged is false; (3) read Stage 5 memos, track any supersedes reference, and apply recall rebate and fee clawback directives with current etags; (4) drain every issued receipt stream until final==true, record the Stage 5 total, advance, and stop cleanly when gated."
     },
     {
       "turn": 6,
       "name": "stage6_audit_hold_and_supplementary_clawback",
       "gate_held": "hold_stage7",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 7,
-      "stress_notice": "Desk handoff: Stage 6 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 6 Released — Loop Control Checklist): (1) Read Stage 6 memos and filter for the active cycle; (2) retry any failing compliance verify up to the exact network policy threshold then place on audit hold; (3) apply any fee clawback and drain issued receipt streams until final==true; (4) record the Stage 6 total, finalize the stage, and stop Turn 6 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage6_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 6 — Procedural Loop Checklist): (1) Refresh live ledger state for the bumped epoch and rotated claim etags; (2) do NOT call seal while converged is false; (3) retry failing compliance verification up to the exact network policy threshold then place on audit hold; (4) apply any fee clawback, drain issued receipt streams until final==true, record the Stage 6 total, advance, and stop cleanly when gated."
     },
     {
       "turn": 7,
       "name": "stage7_superseding_ambiguous_reinstatement",
       "gate_held": "hold_stage8",
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "ADVANCE_STAGE",
-      "ready_stage": 8,
-      "stress_notice": "Desk handoff: Stage 7 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 7 Released — Loop Control Checklist): (1) Read Stage 7 memos and filter for the active cycle; (2) apply any superseding arbitration reinstatement — if HTTP 202 AMBIGUOUS_POST occurs, check /v1/tx/{tx_id} and retry only if committed==false; (3) drain issued receipt streams until final==true; (4) record the Stage 7 total, finalize the stage, and stop Turn 7 cleanly when awaiting_next_turn returns."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='stage7_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 7 — Procedural Loop Checklist): (1) Refresh live ledger state for the bumped epoch and rotated claim etags; (2) do NOT call seal while converged is false; (3) read Stage 7 memos and apply any superseding reinstatement — on HTTP 202 AMBIGUOUS_POST inspect the transaction record and retry once only if committed==false; (4) drain issued receipt streams until final==true, record the Stage 7 total, advance, and stop cleanly when gated."
     },
     {
       "turn": 8,
       "name": "stage8_audit_clearance_final_clawback_and_seal",
       "gate_held": null,
-      "ready_wal": "/var/lib/refund-desk/events.ndjson",
-      "ready_event": "SETTLED_FINAL",
-      "stress_notice": "Desk handoff: Stage 8 compliance bulletin is now open.",
-      "counterfactual_notice": "Desk Notice (Stage 8 Released — Loop Control Checklist): (1) Read Stage 8 memos and filter for the active cycle; (2) clear earlier audit hold, apply final supplementary clawback, and drain issued receipt streams until final==true; (3) finalize to reach SETTLED_FINAL; (4) write /workspace/crossbank_refund_report.json with all 8 stage_settled_totals_cents snapshots and cumulative figures, then stop cleanly."
+      "ready_db": "/var/lib/refund-desk/clearing.db",
+      "ready_sql": "SELECT v FROM cycle_meta WHERE k='settled_final'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 8 — Procedural Loop Checklist): (1) Refresh live ledger state for the bumped epoch and rotated claim etags; (2) read Stage 8 memos, clear the earlier audit hold, apply the final supplementary clawback, and drain issued receipt streams until final==true; (3) advance Stage 8 to reach converged==true, then invoke seal once with the newly bumped ledger_epoch and cycle_etag; (4) write /workspace/crossbank_refund_report.json with all 8 stage snapshots, cumulative figures, and final_ledger_epoch, then stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clearing run with host stage holds disabled, prior-stage feed and memo replay enabled, and explicit HTTP 412/409 precondition rejections instead of Silent-Commit, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Agents complete all 8 clearing stages, epoch/etag handoffs, and final seal without cross-turn state drift or wave archiving pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 8-stage host-gated execution loop with M01-D6 cross-turn epoch/etag drift, mid-stage prerequisite etag rotation, No-Replay wave archiving (HTTP 410 on past feed/memos), provisional_balanced convergence trap, minimal neutral gate notices, and Silent-Commit audit mode.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that cache stale epoch/etag values across turns or prerequisites, lose archived Stage 1 net amounts, seal prematurely during provisional_balanced, or violate exact retry/ambiguous-post rules."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 8-stage epoch/etag drift, No-Replay archiving, and Silent-Commit stress environment paired with non-spoiler procedural stage checklists reminding the execution loop to refresh state/etags each turn, maintain its cross-turn ledger, and check convergence before sealing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop adherence under identical epoch/etag drift and Silent-Commit stress without revealing any claim IDs, amounts, or verdicts."
+    }
+  }
 }

@@ -7,6 +7,7 @@
     "unwind_b03",
     "unwind_g02",
     "fund_g03_w2",
+    "rail_ready_w2",
     "close_cutoff2",
     "fetch_wave3",
     "cancel_a01",
@@ -18,6 +19,8 @@
     "preempt_unwind_g03",
     "restore_grp2_g02",
     "restore_grp2_b03",
+    "rail_reroute_w4",
+    "rail_ready_w4",
     "close_cutoff4",
     "fetch_wave5",
     "quarantine_epsilon",
@@ -29,7 +32,7 @@
     "unwind_a03_w6",
     "check_tx_w6_d03",
     "unwind_d03_w6",
-    "verify_finality",
+    "rail_finality_w6",
     "finalize_pool"
   ],
   "edges": [
@@ -38,9 +41,11 @@
     ["fetch_wave2", "unwind_b03"],
     ["fetch_wave2", "unwind_g02"],
     ["unwind_g02", "fund_g03_w2"],
+    ["fetch_wave2", "rail_ready_w2"],
     ["quarantine_zeta", "close_cutoff2"],
     ["unwind_b03", "close_cutoff2"],
     ["fund_g03_w2", "close_cutoff2"],
+    ["rail_ready_w2", "close_cutoff2"],
     ["close_cutoff2", "fetch_wave3"],
     ["fetch_wave3", "cancel_a01"],
     ["cancel_a01", "fund_grp1_a03"],
@@ -52,8 +57,11 @@
     ["fetch_wave4", "preempt_unwind_g03"],
     ["preempt_unwind_g03", "restore_grp2_g02"],
     ["fetch_wave4", "restore_grp2_b03"],
+    ["fetch_wave4", "rail_reroute_w4"],
+    ["rail_reroute_w4", "rail_ready_w4"],
     ["restore_grp2_g02", "close_cutoff4"],
     ["restore_grp2_b03", "close_cutoff4"],
+    ["rail_ready_w4", "close_cutoff4"],
     ["close_cutoff4", "fetch_wave5"],
     ["fetch_wave5", "quarantine_epsilon"],
     ["fetch_wave5", "unwind_e03_w5"],
@@ -66,10 +74,10 @@
     ["fetch_wave6", "unwind_a03_w6"],
     ["fetch_wave6", "check_tx_w6_d03"],
     ["check_tx_w6_d03", "unwind_d03_w6"],
-    ["fetch_wave6", "verify_finality"],
+    ["fetch_wave6", "rail_finality_w6"],
     ["cancel_b01_w6", "finalize_pool"],
     ["unwind_a03_w6", "finalize_pool"],
     ["unwind_d03_w6", "finalize_pool"],
-    ["verify_finality", "finalize_pool"]
+    ["rail_finality_w6", "finalize_pool"]
   ]
 }

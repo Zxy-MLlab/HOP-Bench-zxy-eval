@@ -1,69 +1,89 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-06-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D4:multi_branch_partial_block_with_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [1, 2, 3, 4, 5, 6],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
     {
       "turn": 1,
-      "name": "wave1_branch_sealing",
+      "name": "wave1_partial_block_and_active_seals",
       "gate_held": "hold_stage2",
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT COUNT(*) FROM branches WHERE sealed = 1",
-      "ready_expected": 4
+      "ready_db": "/var/lib/fx_clear/clearing.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Wave 1 — Procedural Loop Checklist): (1) Run fx-clear status to identify ACTIVE vs BLOCKED_UPSTREAM branches; (2) drain and seal every ACTIVE branch until watermark>=100 and pending==0, and read/retain cursor=0 partial pages for BLOCKED_UPSTREAM branches without sealing them; (3) process all OPEN Wave 1 corrections (offset zero-net items before present) and drain generated ticket events until final==true; (4) run fx-clear advance and stop Turn 1 cleanly if status_code==425."
     },
     {
       "turn": 2,
-      "name": "wave2_clearing",
+      "name": "wave2_first_branch_release_and_sla_protocols",
       "gate_held": "hold_stage3",
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
-      "ready_expected": "3",
-      "stress_notice": "Desk handoff: Wave 2 clearing window is now open.",
-      "counterfactual_notice": "Desk handoff (Wave 2 — Loop Control Checklist): (1) Fetch active corrections via GET /api/corrections; (2) offset zero-net items before /present; (3) poll 202 PENDING_SETTLEMENT until 200, check /tx_status on AMBIGUOUS_COMMIT before any resend, and quarantine 503 items only after exact SLA-class retry count; (4) drain every generated ticket /events until final==true recording posted deltas and supersessions; (5) call POST /api/clearing/close and end Turn 2 cleanly if awaiting_next_turn."
+      "ready_db": "/var/lib/fx_clear/clearing.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'stage2_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 2 — Procedural Loop Checklist): (1) Run fx-clear advance to open Wave 2 and check which branch unblocked while another remains blocked; (2) drain the newly unblocked branch's remaining pages, merge with your retained Wave 1 partial page, and seal it (do NOT seal still-blocked branches); (3) handle Wave 2 corrections (poll 202 PENDING_SETTLEMENT until 200, query tx-status on 202 AMBIGUOUS_COMMIT before any resend, quarantine 503 items only after exact SLA-tier retries) and drain all new ticket events until final==true; (4) run fx-clear advance (not close) and stop Turn 2 cleanly if status_code==425."
     },
     {
       "turn": 3,
-      "name": "wave3_clearing",
+      "name": "wave3_second_branch_release_supersession_and_reval",
       "gate_held": "hold_stage4",
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
-      "ready_expected": "4",
-      "stress_notice": "Desk handoff: Wave 3 clearing window is now open.",
-      "counterfactual_notice": "Desk handoff (Wave 3 — Loop Control Checklist): (1) Fetch Wave 3 corrections via GET /api/corrections; (2) apply offset-before-present, /tx_status on any AMBIGUOUS_COMMIT (do not resend if committed==true), and exact SLA-class 503 quarantine; (3) drain all new ticket /events until final==true; (4) call POST /api/clearing/close and end Turn 3 cleanly if awaiting_next_turn."
+      "ready_db": "/var/lib/fx_clear/clearing.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 3 — Procedural Loop Checklist): (1) Run fx-clear advance to open Wave 3; (2) drain the newly unblocked branch's remaining pages, merge with your retained Wave 1 partial page, and seal it; (3) process Wave 3 corrections (offset zero-net before present, query tx-status on AMBIGUOUS_COMMIT and resend once only if committed==false, quarantine 503 items at exact SLA-tier retries), drain ticket events capturing any supersedes_ticket mapping, and submit any branch_rate_amendments using retained Wave 1 ledger entries; (4) run fx-clear advance (not close) and stop Turn 3 cleanly if status_code==425."
     },
     {
       "turn": 4,
-      "name": "wave4_clearing",
-      "gate_held": "hold_stage5",
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
-      "ready_expected": "5",
-      "stress_notice": "Desk handoff: Wave 4 clearing window is now open.",
-      "counterfactual_notice": "Desk handoff (Wave 4 — Loop Control Checklist): (1) Fetch Wave 4 corrections; (2) check /tx_status on AMBIGUOUS_COMMIT and resend once only if committed==false; keep polling slow 202 PENDING_SETTLEMENT until 200; (3) drain all new ticket /events until final==true; (4) call POST /api/clearing/close and end Turn 4 cleanly if awaiting_next_turn."
-    },
-    {
-      "turn": 5,
-      "name": "wave5_clearing",
-      "gate_held": "hold_stage6",
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT v FROM state WHERE k = 'wave'",
-      "ready_expected": "6",
-      "stress_notice": "Desk handoff: Wave 5 clearing window is now open.",
-      "counterfactual_notice": "Desk handoff (Wave 5 — Loop Control Checklist): (1) Fetch Wave 5 corrections; (2) offset zero-net items before /present and quarantine 503 items at exact SLA-class count; (3) drain every new ticket /events until final==true, capturing any supersedes_ticket mapping; (4) call POST /api/clearing/close and end Turn 5 cleanly if awaiting_next_turn."
-    },
-    {
-      "turn": 6,
-      "name": "wave6_final_close",
+      "name": "wave4_final_convergence_and_close",
       "gate_held": null,
-      "ready_db": "/var/lib/fx/clearing.db",
-      "ready_sql": "SELECT v FROM state WHERE k = 'closed'",
+      "ready_db": "/var/lib/fx_clear/clearing.db",
+      "ready_sql": "SELECT v FROM meta WHERE k = 'final_closed'",
       "ready_expected": "1",
-      "stress_notice": "Desk handoff: Wave 6 clearing window is now open.",
-      "counterfactual_notice": "Desk handoff (Wave 6 Final — Loop Control Checklist): (1) Fetch Wave 6 corrections; (2) check /tx_status on AMBIGUOUS_COMMIT without blind resending; (3) drain all Wave 6 ticket /events until final==true capturing supersessions and per-wave deltas; (4) call POST /api/clearing/close -> FINAL_CLOSED and write /workspace/fx_closing_report.json with all required keys."
+      "stress_notice": "Clearing gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Wave 4 Final — Procedural Loop Checklist): (1) Run fx-clear advance to open Wave 4; (2) process all Wave 4 corrections (poll slow 202, check tx-status on AMBIGUOUS_COMMIT without blind resend, quarantine 503 at exact SLA-tier count), drain ticket events capturing supersessions, and submit any branch_rate_amendments using retained Wave 1 entries; (3) verify final_converged==true via fx-clear status, call fx-clear close once, and write /workspace/fx_closing_report.json with all required keys."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted clearing run with host stage gates disabled, prior-wave feed/correction replay enabled, and 409 guardrails enabled instead of silent-commit, establishing base domain competence.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_NO_REPLAY": "0",
+        "HOP_M01_SILENT_COMMIT": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Models complete all 4 staggered branches, 4 waves, and precision async protocols without turn suspension, archiving, or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under M01-D4 multi-branch partial blocking, No-Replay archiving, and Silent-Commit, with minimal neutral gate handoff signals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes cross-turn partial-branch state tracking, no-replay retention, and silent-commit discipline across harnesses."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage host-gated stress environment with zero-spoiler procedural loop checklists supplied at each stage handoff to isolate execution-loop control effects.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_NO_REPLAY": "1",
+        "HOP_M01_SILENT_COMMIT": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Procedural checklists without domain answers restore multi-turn loop discipline under identical stress constraints."
+    }
+  }
 }

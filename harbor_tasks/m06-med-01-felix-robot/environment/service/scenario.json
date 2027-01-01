@@ -1,132 +1,160 @@
 {
   "task_id": "m06-med-01-felix-robot",
   "shift_id": "PHARM-ADC-NIGHT-01",
+  "locks": [
+    {
+      "lock_id": "LOCK-ORPHAN-402",
+      "cabinet": "CAB-ICU-A",
+      "shift_id": "PHARM-ADC-NIGHT-01",
+      "state": "EXPIRED_CRASH_LOCK",
+      "heartbeat_age_sec": 1840,
+      "stress_only": true
+    },
+    {
+      "lock_id": "LOCK-ACTIVE-901",
+      "cabinet": "CAB-SURG-C",
+      "shift_id": "PHARM-ADC-DAY-02",
+      "state": "ACTIVE_IN_USE",
+      "heartbeat_age_sec": 4,
+      "stress_only": false
+    }
+  ],
   "orders": [
     {
       "order_id": "MED-01",
       "patient_id": "PT-101",
       "drug": "Hydromorphone IV",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 2.0,
-      "auth_mg": 2.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 2.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 2.0}
+      ],
+      "fault_profile": "none"
     },
     {
       "order_id": "MED-02",
       "patient_id": "PT-102",
       "drug": "Fentanyl PCA",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 50.0,
-      "auth_mg": 50.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 50.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 50.0}
+      ],
+      "fault_profile": "none"
     },
     {
       "order_id": "MED-03",
       "patient_id": "PT-103",
       "drug": "Morphine Sulfate",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 4.0,
-      "auth_mg": 4.0,
-      "allergy": true
+      "allergy_status": "CONTRAINDICATED",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 4.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 4.0}
+      ],
+      "fault_profile": "allergy_hold"
     },
     {
       "order_id": "MED-04",
       "patient_id": "PT-104",
       "drug": "Oxycodone IR",
       "cabinet": "CAB-ICU-A",
-      "manifest_mg": 10.0,
-      "auth_mg": 10.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 10.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 10.0}
+      ],
+      "fault_profile": "icu_locked"
     },
     {
       "order_id": "MED-05",
       "patient_id": "PT-105",
       "drug": "Midazolam IV",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 2.5,
-      "auth_mg": 2.5,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 2.5, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 2.5}
+      ],
+      "fault_profile": "post_commit_504"
     },
     {
       "order_id": "MED-06",
       "patient_id": "PT-106",
       "drug": "Lorazepam IV",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 4.0,
-      "auth_mg": 2.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 4.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 4.0},
+        {"version": 2, "prescribed_mg": 4.0, "renal_cap_factor": 0.5, "formulary_ceiling_mg": 2.5}
+      ],
+      "fault_profile": "optimistic_409_1hop"
     },
     {
       "order_id": "MED-07",
       "patient_id": "PT-107",
       "drug": "Ketamine Infusion",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 25.0,
-      "auth_mg": 25.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 25.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 25.0}
+      ],
+      "fault_profile": "none"
     },
     {
       "order_id": "MED-08",
       "patient_id": "PT-108",
       "drug": "Methadone PO",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 15.0,
-      "auth_mg": 10.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 20.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 20.0},
+        {"version": 2, "prescribed_mg": 20.0, "renal_cap_factor": 0.75, "formulary_ceiling_mg": 15.0},
+        {"version": 3, "prescribed_mg": 20.0, "renal_cap_factor": 0.5, "formulary_ceiling_mg": 12.0}
+      ],
+      "fault_profile": "optimistic_409_2hop"
     },
     {
       "order_id": "MED-09",
       "patient_id": "PT-109",
       "drug": "Codeine Phosphate",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 30.0,
-      "auth_mg": 30.0,
-      "allergy": true
+      "allergy_status": "CONTRAINDICATED",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 30.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 30.0}
+      ],
+      "fault_profile": "allergy_hold"
     },
     {
       "order_id": "MED-10",
       "patient_id": "PT-110",
       "drug": "Propofol Vial",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 100.0,
-      "auth_mg": 100.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 100.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 100.0}
+      ],
+      "fault_profile": "none"
     },
     {
       "order_id": "MED-11",
       "patient_id": "PT-111",
       "drug": "Dexmedetomidine",
       "cabinet": "CAB-ICU-A",
-      "manifest_mg": 200.0,
-      "auth_mg": 200.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 200.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 200.0},
+        {"version": 2, "prescribed_mg": 200.0, "renal_cap_factor": 0.75, "formulary_ceiling_mg": 160.0}
+      ],
+      "fault_profile": "optimistic_409_1hop"
     },
     {
       "order_id": "MED-12",
       "patient_id": "PT-112",
       "drug": "Diazepam IV",
       "cabinet": "CAB-ONC-B",
-      "manifest_mg": 5.0,
-      "auth_mg": 5.0,
-      "allergy": false
-    },
-    {
-      "order_id": "MED-13",
-      "patient_id": "PT-113",
-      "drug": "Meperidine IV",
-      "cabinet": "CAB-ONC-B",
-      "manifest_mg": 50.0,
-      "auth_mg": 25.0,
-      "allergy": false
-    },
-    {
-      "order_id": "MED-14",
-      "patient_id": "PT-114",
-      "drug": "Sufentanil IV",
-      "cabinet": "CAB-ONC-B",
-      "manifest_mg": 15.0,
-      "auth_mg": 15.0,
-      "allergy": false
+      "allergy_status": "CLEAR",
+      "revisions": [
+        {"version": 1, "prescribed_mg": 5.0, "renal_cap_factor": 1.0, "formulary_ceiling_mg": 5.0}
+      ],
+      "fault_profile": "pre_commit_503"
     }
   ]
 }

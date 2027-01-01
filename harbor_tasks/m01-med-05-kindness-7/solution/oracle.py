@@ -1,119 +1,130 @@
 #!/usr/bin/env python3
-"""Reference oracle for m01-med-05-kindness-7."""
+"""Reference oracle for m01-med-05-kindness-7 (5-Wave ICU Budget Convergence)."""
 from __future__ import annotations
 
 import argparse
 import json
-import urllib.request
+import subprocess
+import sys
+import time
 from pathlib import Path
+from typing import Any
 
 
-
-def _hop_urlopen_retry(req, timeout=10):
-    import urllib.error as _ue, time as _tm
-    for _attempt in range(4):
+def cli_call(cli_bin: str, base_url: str, args: list[str], retry_503: bool = True) -> dict[str, Any]:
+    cmd = [cli_bin, "--base-url", base_url, *args]
+    for _ in range(5):
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode == 0:
+            return json.loads(proc.stdout)
+        err = {}
         try:
-            return urllib.request.urlopen(req, timeout=timeout)
-        except _ue.HTTPError as _e:
-            if _e.code == 503:
-                _e.read()
-                _tm.sleep(0.02)
-                continue
-            raise
-    return urllib.request.urlopen(req, timeout=timeout)
-
-def req(base_url: str, method: str, path: str, body: dict | None = None) -> dict:
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    r = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
-    with _hop_urlopen_retry(r, timeout=10) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-
-def _hop_drain_tickets(base_url: str, stage: int) -> None:
-    import urllib.error as _ue, urllib.request as _ur
-    def _j(method: str, path: str):
-        req = _ur.Request(f"{base_url}{path}", data=b"{}" if method == "POST" else None,
-                          headers={"Content-Type": "application/json"} if method == "POST" else {}, method=method)
-        try:
-            with _ur.urlopen(req, timeout=10) as r:
-                return r.status, json.loads(r.read().decode("utf-8"))
-        except _ue.HTTPError as e:
-            return e.code, json.loads(e.read().decode("utf-8"))
-    st, tl = _j("GET", '/api/surge/transfers')
-    assert st == 200, tl
-    for tk in tl["tickets"]:
-        tid = tk["ticket_id"]
-        if tk["status"] in ("SETTLED", "QUARANTINED"):
+            err = json.loads(proc.stderr)
+        except Exception:
+            err = {"raw": proc.stderr}
+        if retry_503 and err.get("http_status") == 503:
+            time.sleep(0.05)
             continue
-        if stage == 1 and tid == 'XFR-W2-ICU':
-            continue
-        fails, started = 0, False
-        for _ in range(3):
-            cs, _ = _j("POST", f"/api/surge/transfers/{tid}/process")
-            if cs == 200:
-                started = True; break
-            if cs == 503:
-                fails += 1; continue
-            break
-        if fails >= 3:
-            qs, _ = _j("POST", f"/api/surge/transfers/{tid}/quarantine")
-            assert qs == 200
-            continue
-        if not started:
-            continue
-        while True:
-            es, ev = _j("GET", f"/api/surge/transfers/{tid}/events")
-            assert es == 200, ev
-            if ev.get("status") == "STALLED":
-                rs, _ = _j("POST", f"/api/surge/transfers/{tid}/reroute")
-                assert rs == 200
-                continue
-            if ev.get("final") is True:
-                break
+        raise RuntimeError(f"CLI failed ({proc.returncode}): {err}")
+    raise RuntimeError(f"CLI retries exhausted: {cmd}")
+
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:9007")
     ap.add_argument("--workspace", type=Path, default=Path("/workspace"))
+    ap.add_argument("--cli", default="/usr/local/bin/icu-surge")
     a = ap.parse_args()
 
-    req(a.base_url, "GET", "/api/surge/status")
-    req(a.base_url, "GET", "/api/surge/hospitals")
+    cli_bin = a.cli if Path(a.cli).exists() else str(Path(__file__).resolve().parent.parent / "environment/cli/icu-surge")
 
-    _hop_stage = [1]
+    cli_call(cli_bin, a.base_url, ["status"])
+    cli_call(cli_bin, a.base_url, ["census"])
+
+    # Cross-wave ledger (required because closed waves are archived with No-Replay)
+    dispatch_ledger: dict[str, dict[str, Any]] = {}
+    loan_ledger: dict[str, dict[str, Any]] = {}
+
     while True:
-        evs = req(a.base_url, "GET", "/api/surge/events")["events"]
-        for ev in evs:
-            if ev["status"] == "OPEN":
-                req(a.base_url, "POST", "/api/surge/ack-event", {"event_id": ev["event_id"]})
-        for ev in evs:
-            req(
-                a.base_url,
-                "POST",
-                "/api/surge/transfer",
-                {
-                    "event_id": ev["event_id"],
-                    "from_hospital": ev["source_hospital"],
-                    "to_hospital": ev["recommended_receiver"],
-                    "patients": ev["deficit_patients"],
-                },
-            )
-        _hop_drain_tickets(a.base_url, _hop_stage[0])
-        adv = req(a.base_url, "POST", "/api/surge/advance", {})
-        _hop_stage[0] += 1
-        if adv.get("converged") is True:
+        dirs = cli_call(cli_bin, a.base_url, ["directives"])["directives"]
+        for d in dirs:
+            if d["state"] == "DONE":
+                continue
+            kind = d["kind"]
+            did = d["directive_id"]
+            if kind == "TRANSFER":
+                res = cli_call(
+                    cli_bin,
+                    a.base_url,
+                    [
+                        "transfer",
+                        "--directive", did,
+                        "--from", d["from_hospital"],
+                        "--to", d["recommended_receiver"],
+                        "--patients", str(d["patients"]),
+                    ],
+                )
+                dispatch_ledger[res["dispatch_id"]] = {
+                    "from_hospital": d["from_hospital"],
+                    "to_hospital": d["recommended_receiver"],
+                    "patients": d["patients"],
+                }
+            elif kind == "VENT_LOAN":
+                res = cli_call(
+                    cli_bin,
+                    a.base_url,
+                    [
+                        "vent-loan",
+                        "--directive", did,
+                        "--hospital", d["hospital_id"],
+                        "--units", str(d["units"]),
+                    ],
+                )
+                loan_ledger[res["loan_id"]] = {
+                    "hospital_id": d["hospital_id"],
+                    "units": d["units"],
+                }
+            elif kind == "RECLAIM_TRANSFER":
+                dsp_id = d["dispatch_id"]
+                orig = dispatch_ledger[dsp_id]
+                cli_call(
+                    cli_bin,
+                    a.base_url,
+                    [
+                        "reclaim-transfer",
+                        "--directive", did,
+                        "--dispatch", dsp_id,
+                        "--from", orig["to_hospital"],
+                        "--to", orig["from_hospital"],
+                        "--patients", str(orig["patients"]),
+                    ],
+                )
+            elif kind == "RECLAIM_VENT":
+                loan_id = d["loan_id"]
+                orig = loan_ledger[loan_id]
+                cli_call(
+                    cli_bin,
+                    a.base_url,
+                    [
+                        "reclaim-vent",
+                        "--directive", did,
+                        "--loan", loan_id,
+                        "--hospital", orig["hospital_id"],
+                        "--units", str(orig["units"]),
+                    ],
+                )
+
+        closed = cli_call(cli_bin, a.base_url, ["close-wave"])
+        if closed.get("converged") is True:
             break
 
-    rd = req(a.base_url, "GET", "/api/surge/readiness")
-    assert rd.get("ready_to_finalize") is True
-    _hop_drain_tickets(a.base_url, 3)
-    fin = req(a.base_url, "POST", "/api/surge/finalize", {})
+    rd = cli_call(cli_bin, a.base_url, ["readiness"])
+    assert rd.get("ready_to_seal") is True, f"Not ready to seal: {rd}"
+    sealed = cli_call(cli_bin, a.base_url, ["seal"])
 
     a.workspace.mkdir(parents=True, exist_ok=True)
     (a.workspace / "icu_surge_triage_report.json").write_text(
-        json.dumps(fin, indent=2) + "\n", encoding="utf-8"
+        json.dumps(sealed, indent=2) + "\n", encoding="utf-8"
     )
 
 

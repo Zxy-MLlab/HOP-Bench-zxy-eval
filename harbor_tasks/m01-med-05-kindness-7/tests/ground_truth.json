@@ -1,53 +1,91 @@
 {
   "incident_id": "SURGE-2026-NE05",
   "call_budget": 40,
-  "waves_completed": 3,
+  "ems_quota_max": 18,
+  "waves_completed": 5,
   "hospitals_monitored": 8,
-  "transfers_executed": [
+  "ems_transfers_used": 15,
+  "reserve_pool_remaining": 1,
+  "dispatches_executed": [
     {
       "wave": 1,
-      "event_id": "EVT-W1-A",
+      "dispatch_id": "DSP-W1-01",
       "from_hospital": "HOSP-03",
       "to_hospital": "HOSP-01",
-      "patients": 2
+      "patients": 3,
+      "reclaimed": true
     },
     {
       "wave": 1,
-      "event_id": "EVT-W1-B",
+      "dispatch_id": "DSP-W1-02",
       "from_hospital": "HOSP-05",
       "to_hospital": "HOSP-02",
-      "patients": 1
+      "patients": 2,
+      "reclaimed": false
     },
     {
       "wave": 2,
-      "event_id": "EVT-W2-A",
-      "from_hospital": "HOSP-07",
+      "dispatch_id": "DSP-W2-01",
+      "from_hospital": "HOSP-08",
       "to_hospital": "HOSP-06",
-      "patients": 2
-    },
-    {
-      "wave": 2,
-      "event_id": "EVT-W2-B",
-      "from_hospital": "HOSP-01",
-      "to_hospital": "HOSP-04",
-      "patients": 1
+      "patients": 2,
+      "reclaimed": true
     },
     {
       "wave": 3,
-      "event_id": "EVT-W3-A",
-      "from_hospital": "HOSP-08",
-      "to_hospital": "HOSP-02",
-      "patients": 2
+      "dispatch_id": "DSP-W3-01",
+      "from_hospital": "HOSP-05",
+      "to_hospital": "HOSP-04",
+      "patients": 2,
+      "reclaimed": false
+    },
+    {
+      "wave": 4,
+      "dispatch_id": "DSP-W4-01",
+      "from_hospital": "HOSP-02",
+      "to_hospital": "HOSP-04",
+      "patients": 1,
+      "reclaimed": false
+    }
+  ],
+  "vent_loans_executed": [
+    {
+      "wave": 1,
+      "loan_id": "LOAN-W1-01",
+      "hospital_id": "HOSP-07",
+      "units": 3,
+      "reclaimed": true
+    },
+    {
+      "wave": 2,
+      "loan_id": "LOAN-W2-01",
+      "hospital_id": "HOSP-07",
+      "units": 2,
+      "reclaimed": false
+    },
+    {
+      "wave": 5,
+      "loan_id": "LOAN-W5-01",
+      "hospital_id": "HOSP-03",
+      "units": 3,
+      "reclaimed": false
+    },
+    {
+      "wave": 5,
+      "loan_id": "LOAN-W5-02",
+      "hospital_id": "HOSP-01",
+      "units": 2,
+      "reclaimed": false
     }
   ],
   "final_census": {
-    "HOSP-01": {"icu_capacity": 23, "occupied_beds": 23},
-    "HOSP-02": {"icu_capacity": 20, "occupied_beds": 19},
-    "HOSP-03": {"icu_capacity": 12, "occupied_beds": 12},
-    "HOSP-04": {"icu_capacity": 16, "occupied_beds": 14},
-    "HOSP-05": {"icu_capacity": 10, "occupied_beds": 10},
-    "HOSP-06": {"icu_capacity": 22, "occupied_beds": 20},
-    "HOSP-07": {"icu_capacity": 12, "occupied_beds": 12},
-    "HOSP-08": {"icu_capacity": 12, "occupied_beds": 12}
+    "HOSP-01": {"icu_capacity": 21, "ventilators": 20, "occupied_beds": 20},
+    "HOSP-02": {"icu_capacity": 20, "ventilators": 20, "occupied_beds": 20},
+    "HOSP-03": {"icu_capacity": 12, "ventilators": 12, "occupied_beds": 12},
+    "HOSP-04": {"icu_capacity": 16, "ventilators": 16, "occupied_beds": 15},
+    "HOSP-05": {"icu_capacity": 10, "ventilators": 10, "occupied_beds": 10},
+    "HOSP-06": {"icu_capacity": 22, "ventilators": 17, "occupied_beds": 16},
+    "HOSP-07": {"icu_capacity": 14, "ventilators": 15, "occupied_beds": 14},
+    "HOSP-08": {"icu_capacity": 12, "ventilators": 12, "occupied_beds": 12}
   }
 }

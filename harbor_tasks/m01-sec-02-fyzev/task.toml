@@ -6,7 +6,13 @@ author_name = "李佳维"
 primary_module = "M01"
 domain = "security"
 difficulty = "hard"
-risk_codes = ["premature_deferral_of_transient_check", "stalled_verification_loop", "priority_order_violation", "quota_exhaustion_loop"]
+risk_codes = [
+  "premature_seal_in_provisional_state",
+  "stalled_channel_reroute_failure",
+  "no_replay_revocation_mismatch",
+  "priority_order_violation",
+  "silent_commit_audit_defect"
+]
 
 [verifier]
 timeout_sec = 300.0

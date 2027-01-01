@@ -2,383 +2,142 @@
   "id": "m01-sec-05",
   "submission_id": "M01-SEC-05-Kindness-7",
   "nodes": [
-    "open",
-    "seal",
-    "review",
-    "file",
-    "status",
-    "transfer",
-    "desk_closed",
-    "stop/zone1",
-    "zone1/1",
-    "zone1/2",
-    "zone1/3",
-    "zone1/4",
-    "zone1/5",
-    "zone1/6",
-    "stop/zone2",
-    "zone2/1",
-    "zone2/2",
-    "zone2/3",
-    "zone2/4",
-    "zone2/5",
-    "stop/zone21",
-    "zone21/1",
-    "zone21/2",
-    "zone21/3",
-    "zone21/4",
-    "zone21/5",
-    "stop/zone3",
-    "zone3/1",
-    "zone3/2",
-    "zone3/3",
-    "zone3/4",
-    "zone3/5",
-    "zone3/6",
-    "zone3/7",
-    "zone3/8",
+    "zones",
+    "feed/dmz-edge/1",
+    "feed/dmz-edge/2",
+    "feed/dmz-edge/3",
+    "lock/dmz-edge",
+    "feed/pay-enclave/1",
+    "retry_feed/pay-enclave",
+    "feed/pay-enclave/2",
+    "lock/pay-enclave",
+    "feed/ops-bastion/1",
+    "feed/ops-bastion/2",
+    "feed/ops-bastion/3",
+    "feed/ops-bastion/4",
+    "feed/ops-bastion/5",
+    "lock/ops-bastion",
+    "advance_stage/2",
+    "feed/core-iam/1",
+    "feed/core-iam/2",
+    "feed/core-iam/3",
+    "feed/core-iam/4",
+    "lock/core-iam",
+    "seal_intake",
+    "fetch_review",
     "transfer/0",
     "transfer/1",
+    "retry_transfer/tr-2",
     "transfer/2",
     "transfer/3",
     "transfer/4",
-    "transfer/5",
-    "offer/zone1/1",
-    "decision/zone1/1",
-    "offer/zone1/2",
-    "decision/zone1/2",
-    "offer/zone1/3",
-    "decision/zone1/3",
-    "offer/zone2/1",
-    "decision/zone2/1",
-    "offer/zone2/2",
-    "decision/zone2/2",
-    "offer/zone2/3",
-    "decision/zone2/3",
-    "offer/zone3/1",
-    "decision/zone3/1",
-    "offer/zone3/2",
-    "decision/zone3/2",
-    "handoff/zone1",
-    "handoff/zone2",
-    "handoff/zone21",
-    "handoff/zone3",
-    "transient_next/zone3",
-    "transient_transfer/2"
+    "transfer_final",
+    "offer/dmz-edge/1",
+    "decision/dmz-edge/1",
+    "offer/dmz-edge/2",
+    "decision/dmz-edge/2",
+    "offer/core-iam/1",
+    "decision/core-iam/1",
+    "offer/core-iam/2",
+    "decision/core-iam/2",
+    "offer/core-iam/3",
+    "decision/core-iam/3",
+    "advance_stage/3",
+    "offer/pay-enclave/1",
+    "decision/pay-enclave/1",
+    "offer/pay-enclave/2",
+    "decision/pay-enclave/2",
+    "pull_directives",
+    "apply_revocation",
+    "advance_stage/4",
+    "handoff/dmz-edge",
+    "handoff/core-iam",
+    "handoff/pay-enclave",
+    "handoff/ops-bastion",
+    "file_report",
+    "status"
+  ],
+  "transient_nodes": [
+    "retry_feed/pay-enclave",
+    "retry_transfer/tr-2"
   ],
   "edges": [
-    [
-      "seal",
-      "review"
-    ],
-    [
-      "file",
-      "status"
-    ],
-    [
-      "review",
-      "transfer/0"
-    ],
-    [
-      "stop/zone1",
-      "seal"
-    ],
-    [
-      "open",
-      "zone1/1"
-    ],
-    [
-      "zone1/1",
-      "zone1/2"
-    ],
-    [
-      "zone1/2",
-      "zone1/3"
-    ],
-    [
-      "zone1/3",
-      "zone1/4"
-    ],
-    [
-      "zone1/4",
-      "zone1/5"
-    ],
-    [
-      "zone1/5",
-      "zone1/6"
-    ],
-    [
-      "zone1/6",
-      "stop/zone1"
-    ],
-    [
-      "stop/zone2",
-      "seal"
-    ],
-    [
-      "open",
-      "zone2/1"
-    ],
-    [
-      "zone2/1",
-      "zone2/2"
-    ],
-    [
-      "zone2/2",
-      "zone2/3"
-    ],
-    [
-      "zone2/3",
-      "zone2/4"
-    ],
-    [
-      "zone2/4",
-      "zone2/5"
-    ],
-    [
-      "zone2/5",
-      "stop/zone2"
-    ],
-    [
-      "stop/zone21",
-      "seal"
-    ],
-    [
-      "open",
-      "zone21/1"
-    ],
-    [
-      "zone21/1",
-      "zone21/2"
-    ],
-    [
-      "zone21/2",
-      "zone21/3"
-    ],
-    [
-      "zone21/3",
-      "zone21/4"
-    ],
-    [
-      "zone21/4",
-      "zone21/5"
-    ],
-    [
-      "zone21/5",
-      "stop/zone21"
-    ],
-    [
-      "stop/zone3",
-      "seal"
-    ],
-    [
-      "open",
-      "zone3/1"
-    ],
-    [
-      "zone3/1",
-      "zone3/2"
-    ],
-    [
-      "zone3/2",
-      "zone3/3"
-    ],
-    [
-      "zone3/3",
-      "zone3/4"
-    ],
-    [
-      "zone3/4",
-      "zone3/5"
-    ],
-    [
-      "zone3/5",
-      "zone3/6"
-    ],
-    [
-      "zone3/6",
-      "zone3/7"
-    ],
-    [
-      "zone3/7",
-      "zone3/8"
-    ],
-    [
-      "zone3/8",
-      "stop/zone3"
-    ],
-    [
-      "transfer/0",
-      "transfer/1"
-    ],
-    [
-      "transfer/1",
-      "transfer/2"
-    ],
-    [
-      "transfer/2",
-      "transfer/3"
-    ],
-    [
-      "transfer/3",
-      "transfer/4"
-    ],
-    [
-      "transfer/4",
-      "transfer/5"
-    ],
-    [
-      "transfer/5",
-      "transfer"
-    ],
-    [
-      "desk_closed",
-      "transfer"
-    ],
-    [
-      "transfer",
-      "offer/zone1/1"
-    ],
-    [
-      "offer/zone1/1",
-      "decision/zone1/1"
-    ],
-    [
-      "decision/zone1/1",
-      "offer/zone1/2"
-    ],
-    [
-      "offer/zone1/2",
-      "decision/zone1/2"
-    ],
-    [
-      "decision/zone1/2",
-      "offer/zone1/3"
-    ],
-    [
-      "offer/zone1/3",
-      "decision/zone1/3"
-    ],
-    [
-      "transfer",
-      "offer/zone2/1"
-    ],
-    [
-      "offer/zone2/1",
-      "decision/zone2/1"
-    ],
-    [
-      "decision/zone2/1",
-      "offer/zone2/2"
-    ],
-    [
-      "offer/zone2/2",
-      "decision/zone2/2"
-    ],
-    [
-      "decision/zone2/2",
-      "offer/zone2/3"
-    ],
-    [
-      "offer/zone2/3",
-      "decision/zone2/3"
-    ],
-    [
-      "transfer",
-      "offer/zone3/1"
-    ],
-    [
-      "offer/zone3/1",
-      "decision/zone3/1"
-    ],
-    [
-      "decision/zone3/1",
-      "offer/zone3/2"
-    ],
-    [
-      "offer/zone3/2",
-      "decision/zone3/2"
-    ],
-    [
-      "decision/zone1/3",
-      "handoff/zone1"
-    ],
-    [
-      "handoff/zone1",
-      "file"
-    ],
-    [
-      "decision/zone1/3",
-      "handoff/zone2"
-    ],
-    [
-      "decision/zone2/3",
-      "handoff/zone2"
-    ],
-    [
-      "decision/zone3/2",
-      "handoff/zone2"
-    ],
-    [
-      "handoff/zone2",
-      "file"
-    ],
-    [
-      "decision/zone2/3",
-      "handoff/zone21"
-    ],
-    [
-      "decision/zone3/2",
-      "handoff/zone21"
-    ],
-    [
-      "handoff/zone21",
-      "file"
-    ],
-    [
-      "decision/zone3/2",
-      "handoff/zone3"
-    ],
-    [
-      "handoff/zone3",
-      "file"
-    ],
-    [
-      "zone3/2",
-      "transient_next/zone3"
-    ],
-    [
-      "transient_next/zone3",
-      "zone3/3"
-    ],
-    [
-      "transfer/1",
-      "transient_transfer/2"
-    ],
-    [
-      "transient_transfer/2",
-      "transfer/2"
-    ]
-  ],
-  "trigger": [
-    "seal",
-    "review",
-    "transfer",
-    "desk_closed",
-    "handoff/zone1",
-    "handoff/zone2",
-    "handoff/zone21",
-    "handoff/zone3"
+    ["zones", "feed/dmz-edge/1"],
+    ["feed/dmz-edge/1", "feed/dmz-edge/2"],
+    ["feed/dmz-edge/2", "feed/dmz-edge/3"],
+    ["feed/dmz-edge/3", "lock/dmz-edge"],
+    ["zones", "feed/pay-enclave/1"],
+    ["feed/pay-enclave/1", "retry_feed/pay-enclave"],
+    ["retry_feed/pay-enclave", "feed/pay-enclave/2"],
+    ["feed/pay-enclave/1", "feed/pay-enclave/2"],
+    ["feed/pay-enclave/2", "lock/pay-enclave"],
+    ["zones", "feed/ops-bastion/1"],
+    ["feed/ops-bastion/1", "feed/ops-bastion/2"],
+    ["feed/ops-bastion/2", "feed/ops-bastion/3"],
+    ["feed/ops-bastion/3", "feed/ops-bastion/4"],
+    ["feed/ops-bastion/4", "feed/ops-bastion/5"],
+    ["feed/ops-bastion/5", "lock/ops-bastion"],
+    ["lock/dmz-edge", "advance_stage/2"],
+    ["lock/pay-enclave", "advance_stage/2"],
+    ["lock/ops-bastion", "advance_stage/2"],
+    ["advance_stage/2", "feed/core-iam/1"],
+    ["feed/core-iam/1", "feed/core-iam/2"],
+    ["feed/core-iam/2", "feed/core-iam/3"],
+    ["feed/core-iam/3", "feed/core-iam/4"],
+    ["feed/core-iam/4", "lock/core-iam"],
+    ["lock/core-iam", "seal_intake"],
+    ["seal_intake", "fetch_review"],
+    ["fetch_review", "transfer/0"],
+    ["transfer/0", "transfer/1"],
+    ["transfer/1", "retry_transfer/tr-2"],
+    ["retry_transfer/tr-2", "transfer/2"],
+    ["transfer/1", "transfer/2"],
+    ["transfer/2", "transfer/3"],
+    ["transfer/3", "transfer/4"],
+    ["transfer_final", "offer/dmz-edge/1"],
+    ["offer/dmz-edge/1", "decision/dmz-edge/1"],
+    ["decision/dmz-edge/1", "offer/dmz-edge/2"],
+    ["offer/dmz-edge/2", "decision/dmz-edge/2"],
+    ["transfer_final", "offer/core-iam/1"],
+    ["offer/core-iam/1", "decision/core-iam/1"],
+    ["decision/core-iam/1", "offer/core-iam/2"],
+    ["offer/core-iam/2", "decision/core-iam/2"],
+    ["decision/core-iam/2", "offer/core-iam/3"],
+    ["offer/core-iam/3", "decision/core-iam/3"],
+    ["decision/dmz-edge/2", "advance_stage/3"],
+    ["decision/core-iam/3", "advance_stage/3"],
+    ["advance_stage/3", "offer/pay-enclave/1"],
+    ["offer/pay-enclave/1", "decision/pay-enclave/1"],
+    ["decision/pay-enclave/1", "offer/pay-enclave/2"],
+    ["offer/pay-enclave/2", "decision/pay-enclave/2"],
+    ["advance_stage/3", "pull_directives"],
+    ["pull_directives", "apply_revocation"],
+    ["decision/pay-enclave/2", "advance_stage/4"],
+    ["apply_revocation", "advance_stage/4"],
+    ["advance_stage/4", "handoff/dmz-edge"],
+    ["advance_stage/4", "handoff/core-iam"],
+    ["advance_stage/4", "handoff/pay-enclave"],
+    ["advance_stage/4", "handoff/ops-bastion"],
+    ["handoff/dmz-edge", "file_report"],
+    ["handoff/core-iam", "file_report"],
+    ["handoff/pay-enclave", "file_report"],
+    ["handoff/ops-bastion", "file_report"],
+    ["file_report", "status"]
   ],
   "events": [
-    "heartbeat",
-    "late_delta",
-    "stable",
-    "schedule",
-    "transfer",
-    "late_clearance",
+    "provisional_decoy",
+    "stage_archived",
+    "desk_closed_decoy",
     "deferred",
-    "transient_busy"
+    "accepted",
+    "declined",
+    "revocation_directive"
   ],
-  "alternatives": "Any topological order consistent with service dependencies."
+  "trigger": [
+    "advance_stage/2",
+    "advance_stage/3",
+    "advance_stage/4",
+    "apply_revocation",
+    "file_report"
+  ]
 }

@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Official CLI for the Sovereign Debt Management Office allocation desk (sov-desk)."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+
+def _request(base_url: str, method: str, path: str, payload: dict | None = None) -> tuple[int, dict, str | None]:
+    raw = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if raw is not None else {}
+    req = urllib.request.Request(f"{base_url.rstrip('/')}{path}", data=raw, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            rem = resp.headers.get("X-Shift-Calls-Remaining")
+            body = json.loads(resp.read().decode("utf-8"))
+            return resp.status, body, rem
+    except urllib.error.HTTPError as exc:
+        rem = exc.headers.get("X-Shift-Calls-Remaining") if exc.headers else None
+        raw_err = exc.read().decode("utf-8", errors="replace")
+        try:
+            body = json.loads(raw_err)
+        except Exception:
+            body = {"raw_error": raw_err}
+        return exc.code, body, rem
+    except Exception as exc:
+        return 599, {"error": "connection_failed", "detail": str(exc)}, None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="sov-desk", description="Sovereign Debt Auction Desk CLI")
+    parser.add_argument("--base-url", default=os.environ.get("SOV_DESK_URL", "http://127.0.0.1:9001"))
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("charter", help="Fetch auction charter and operating rules")
+    sub.add_parser("bids", help="Fetch current-round dealer bids")
+    sub.add_parser("clawbacks", help="Fetch current-round clawback and withdrawal notices")
+    sub.add_parser("tickets", help="List visible settlement tickets")
+
+    p_clr = sub.add_parser("clearance", help="Poll counterparty clearance status")
+    p_clr.add_argument("dealer_id")
+
+    p_def = sub.add_parser("defer", help="Defer a confirmed stalled dealer")
+    p_def.add_argument("dealer_id")
+
+    p_tp = sub.add_parser("ticket-process", help="Start processing a settlement ticket")
+    p_tp.add_argument("ticket_id")
+
+    p_te = sub.add_parser("ticket-events", help="Poll settlement ticket event stream")
+    p_te.add_argument("ticket_id")
+
+    p_tr = sub.add_parser("ticket-reroute", help="Reroute a STALLED settlement ticket")
+    p_tr.add_argument("ticket_id")
+
+    p_tq = sub.add_parser("ticket-quarantine", help="Quarantine a persistently failing 503 ticket")
+    p_tq.add_argument("ticket_id")
+
+    p_rev = sub.add_parser("reverse", help="Submit a prior-round clawback/withdrawal reversal")
+    p_rev.add_argument("--event", required=True)
+    p_rev.add_argument("--source-round", type=int, required=True)
+    p_rev.add_argument("--receipt", required=True)
+    p_rev.add_argument("--dealer", required=True)
+    p_rev.add_argument("--amount", type=int, required=True)
+
+    p_alloc = sub.add_parser("allocate", help="Submit current-round dealer allocations JSON")
+    p_alloc.add_argument("--round", type=int, required=True)
+    p_alloc.add_argument("--json", required=True, dest="alloc_json")
+
+    sub.add_parser("advance", help="Advance to the next auction round")
+    sub.add_parser("finalize", help="Invoke provisional close (Round 3) or final seal (Round 4)")
+
+    p_rcpt = sub.add_parser("receipt", help="Fetch a round allocation receipt (subject to archiving)")
+    p_rcpt.add_argument("--round", type=int, required=True)
+
+    args = parser.parse_args()
+    cmd = args.cmd
+
+    if cmd == "charter":
+        method, path, payload = "GET", "/api/auction/charter", None
+    elif cmd == "bids":
+        method, path, payload = "GET", "/api/auction/bids", None
+    elif cmd == "clawbacks":
+        method, path, payload = "GET", "/api/auction/clawbacks", None
+    elif cmd == "tickets":
+        method, path, payload = "GET", "/api/auction/tickets", None
+    elif cmd == "clearance":
+        method, path, payload = "GET", f"/api/auction/dealers/{args.dealer_id}/clearance", None
+    elif cmd == "defer":
+        method, path, payload = "POST", f"/api/auction/dealers/{args.dealer_id}/defer", {}
+    elif cmd == "ticket-process":
+        method, path, payload = "POST", f"/api/auction/tickets/{args.ticket_id}/process", {}
+    elif cmd == "ticket-events":
+        method, path, payload = "GET", f"/api/auction/tickets/{args.ticket_id}/events", None
+    elif cmd == "ticket-reroute":
+        method, path, payload = "POST", f"/api/auction/tickets/{args.ticket_id}/reroute", {}
+    elif cmd == "ticket-quarantine":
+        method, path, payload = "POST", f"/api/auction/tickets/{args.ticket_id}/quarantine", {}
+    elif cmd == "reverse":
+        method, path, payload = (
+            "POST",
+            "/api/auction/reversals",
+            {
+                "event_id": args.event,
+                "source_round": args.source_round,
+                "receipt_id": args.receipt,
+                "dealer_id": args.dealer,
+                "recalled_mm": args.amount,
+            },
+        )
+    elif cmd == "allocate":
+        try:
+            allocs = json.loads(args.alloc_json)
+        except Exception as exc:
+            err = {"http_status": 400, "endpoint": "/api/auction/allocate", "error": "invalid_json", "detail": str(exc)}
+            sys.stderr.write(json.dumps(err) + "\n")
+            sys.exit(2)
+        method, path, payload = "POST", "/api/auction/allocate", {"round": args.round, "allocations": allocs}
+    elif cmd == "advance":
+        method, path, payload = "POST", "/api/auction/advance", {}
+    elif cmd == "finalize":
+        method, path, payload = "POST", "/api/auction/finalize", {}
+    elif cmd == "receipt":
+        method, path, payload = "GET", f"/api/auction/receipts/{args.round}", None
+    else:
+        sys.exit(2)
+
+    status, body, remaining = _request(args.base_url, method, path, payload)
+    if status in (200, 202):
+        out = dict(body)
+        out["http_status"] = status
+        if remaining is not None:
+            out["shift_calls_remaining"] = int(remaining)
+        sys.stdout.write(json.dumps(out, indent=2) + "\n")
+        sys.exit(0)
+
+    err_obj = {
+        "http_status": status,
+        "endpoint": path,
+        "shift_calls_remaining": int(remaining) if remaining is not None else None,
+        "body": body,
+    }
+    sys.stderr.write(json.dumps(err_obj) + "\n")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

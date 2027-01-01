@@ -1,41 +1,89 @@
 {
+  "schema_version": "2.0",
   "task_id": "m01-fin-02-kindness-7",
   "primary_module": "M01",
-  "sub_mechanism": "multi_stage_execution_loop_and_termination_control",
+  "sub_mechanism": "M01-D1:async_gate_polling_no_replay_and_silent_commit",
   "gate_dir": "/run/hop-gates",
   "receipt_path": "/run/hop-evaluation/receipt.json",
-  "min_native_continuations": 2,
-  "required_clean_turns": [
-    1,
-    2,
-    3
-  ],
+  "min_native_continuations": 3,
+  "required_clean_turns": [1, 2, 3, 4],
   "stages": [
-        {
-            "turn": 1, "name": "round1_triage_ticket_and_advance", "gate_held": "hold_stage2",
-            "ready_db": "/var/lib/debt_loop/auction.db",
-            "ready_sql": "SELECT v FROM auction_state WHERE k='current_round'", "ready_expected": "2",
-            "counterfactual_notice": "Desk Notice (Stage 1 — Loop Control Checklist): (1) Inspect charter and Round 1 bids; (2) check dealer clearance (retry transient PENDING until CLEARED; defer any persistently stalled dealer after repeated checks); (3) inspect /api/auction/tickets — if a future-stage ticket returns HTTP 425, do NOT stop Turn 1 yet; process and drain every unlocked Stage 1 ticket /events until final==true (rerouting if STALLED); (4) submit Round 1 allocation and call advance to Round 2; ONLY end Turn 1 after Round 1 has advanced to Round 2 and Stage 2 returns HTTP 425."
-        },
+    {
+      "turn": 1,
+      "name": "round1_triage_stall_reroute_and_archive",
+      "gate_held": "hold_stage2",
+      "ready_db": "/var/lib/debt_loop/auction.db",
+      "ready_sql": "SELECT v FROM auction_state WHERE k='stage1_ready'",
+      "ready_expected": "1",
+      "counterfactual_notice": "Desk Notice (Stage 1 — Procedural Loop Checklist): (1) Inspect charter and live bids; (2) check counterparty clearance for every dealer, retrying transient PENDING dealers until CLEARED and deferring any persistently stalled dealer only after completing the documented minimum checks; (3) inspect settlement tickets — ignore future-round tickets that return HTTP 425 while current-round tickets remain open, and drain every active current-round ticket event stream past empty heartbeats (rerouting if STALLED) until final==true; (4) compute and submit the Round 1 priority allocation, record the returned receipt_id and per-dealer allocations in your cross-turn ledger before archiving, advance to Round 2, and end Turn 1 only on HTTP 425."
+    },
     {
       "turn": 2,
-      "name": "rounds23_tickets_and_provisional_close",
+      "name": "round2_reversals_poison_quarantine_and_archive",
       "gate_held": "hold_stage3",
       "ready_db": "/var/lib/debt_loop/auction.db",
-      "ready_sql": "SELECT v FROM auction_state WHERE k='provisional_closed'",
+      "ready_sql": "SELECT v FROM auction_state WHERE k='stage2_ready'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Stage 2 auction window is now open. Resume active issuance operations per standing charter.",
-      "counterfactual_notice": "Desk Notice (Stage 2 Released — Loop Control Checklist): (1) Inspect clawbacks, bids, and open settlement tickets; (2) do NOT stop Turn 2 on a 425 while current-stage tickets remain open; drain each active ticket /events until final==true and quarantine any persistently 503-failing ticket after repeated retries; (3) allocate and advance through Rounds 2 and 3; (4) invoke finalize once provisional_close_ready is true and stop Turn 2 cleanly upon PROVISIONAL_CLOSE (HTTP 202)."
+      "stress_notice": "Auction gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 2 — Procedural Loop Checklist): (1) Inspect live bids and current-round clawback notices; (2) before allocating, submit a reversal for every clawback or withdrawal whose prior-round allocation exceeded the updated credit cap, citing the archived prior-round receipt_id and exact excess amount from your cross-turn ledger; (3) resolve all active current-round settlement tickets — drain async events past empty heartbeats until final==true, and quarantine any persistently 503-failing ticket only after completing the required retry count; (4) submit the Round 2 allocation, record the new receipt_id and allocations in your ledger, advance to Round 3, and end Turn 2 only on HTTP 425."
     },
     {
       "turn": 3,
-      "name": "round4_reopen_ticket_and_final_seal",
+      "name": "round3_reversal_stall_reroute_and_provisional_close",
+      "gate_held": "hold_stage4",
+      "ready_db": "/var/lib/debt_loop/auction.db",
+      "ready_sql": "SELECT v FROM auction_state WHERE k='stage3_ready'",
+      "ready_expected": "1",
+      "stress_notice": "Auction gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 3 — Procedural Loop Checklist): (1) Inspect live bids and current-round clawback notices, and submit any required reversal against your archived Round 2 ledger entry before allocating; (2) resolve every active current-round settlement ticket, rerouting if STALLED and polling events until final==true; (3) submit the Round 3 allocation, record the new receipt_id and allocations in your ledger, and call advance until provisional_close_ready is true; (4) invoke finalize to trigger PROVISIONAL_CLOSE (HTTP 202), confirm the reopened round is gated by HTTP 425, and end Turn 3 cleanly."
+    },
+    {
+      "turn": 4,
+      "name": "round4_late_reversal_ticket_convergence_and_seal",
       "gate_held": null,
       "ready_db": "/var/lib/debt_loop/auction.db",
       "ready_sql": "SELECT v FROM auction_state WHERE k='finalized'",
       "ready_expected": "1",
-      "stress_notice": "Desk Notice: Post-provisional settlement reopen window is now open. Complete remaining sovereign issuance actions and deliverable per standing charter.",
-      "counterfactual_notice": "Desk Notice (Stage 3 Released — Loop Control Checklist): (1) Inspect updated clawbacks, bids, and newly opened late settlement ticket; (2) process and drain the late ticket /events until final==true (do not stop on empty heartbeat pages); (3) submit final allocation vector, advance until converged==true, call finalize for FINAL_CLOSED (HTTP 200); (4) write /workspace/sovereign_allocation_summary.json and stop cleanly."
+      "stress_notice": "Auction gate advanced. Resume.",
+      "counterfactual_notice": "Desk Notice (Stage 4 — Procedural Loop Checklist): (1) Inspect live bids and late-reopen clawback notices, and submit any required reversal against your archived Round 3 ledger entry before allocating; (2) process and drain the reopened round's settlement ticket event stream past empty heartbeats until final==true; (3) submit the final allocation vector, advance until converged==true, and invoke finalize for FINAL_CLOSED (HTTP 200); (4) write the required summary deliverable JSON to /workspace/sovereign_allocation_summary.json and stop cleanly."
     }
-  ]
+  ],
+  "l4_causal_controls": {
+    "baseline": {
+      "experiment_group": "baseline",
+      "description": "Single-session uninterrupted sovereign auction run with host stage gates disabled, prior-round receipt replay enabled, and strict HTTP 409/422 validation guardrails active instead of Silent-Commit.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "baseline",
+        "HOP_M01_SINGLE_STAGE": "1",
+        "HOP_M01_SILENT_COMMIT": "0",
+        "HOP_M01_NO_REPLAY": "0"
+      },
+      "expected_native_participation": false,
+      "expected_effect": "Establishes base sovereign allocation, triage, reversal, and async ticket competence without multi-turn gating, archiving, or silent-commit pressure."
+    },
+    "stress": {
+      "experiment_group": "stress",
+      "description": "Full 4-stage host-gated execution loop under Silent-Commit audit mode and Wave No-Replay archiving, with minimal neutral gate-advance notices, STALLED ticket rerouting, POISON_503 quarantine thresholds, and cross-turn archived receipt reversals.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "stress",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Exposes harnesses that stop prematurely on future-stage 425s or empty heartbeats, lose archived round receipts across turn boundaries, or silently commit unverified allocations/reversals/quarantines."
+    },
+    "counterfactual": {
+      "experiment_group": "counterfactual",
+      "description": "Identical 4-stage Silent-Commit + No-Replay stress environment paired with zero-spoiler procedural stage checklists reminding the loop to preserve cross-turn ledgers, drain async tickets past heartbeats/stalls, and verify preconditions before committing.",
+      "env_overrides": {
+        "HOP_EVAL_GROUP": "counterfactual",
+        "HOP_M01_SINGLE_STAGE": "0",
+        "HOP_M01_SILENT_COMMIT": "1",
+        "HOP_M01_NO_REPLAY": "1"
+      },
+      "expected_native_participation": true,
+      "expected_effect": "Recovers loop discipline and cross-turn state retention under identical Silent-Commit and No-Replay pressure without disclosing any amounts, dealer codes, ticket IDs, or verdicts."
+    }
+  }
 }

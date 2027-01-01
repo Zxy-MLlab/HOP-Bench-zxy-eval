@@ -1,34 +1,74 @@
-# 商户退款冲抵与跨日释放（4 轮连续日切）
+# Acquiring Bank Multi-Branch Refund Clearing & Git Audit Settlement (5 Waves)
 
-为收单机构生成退款垫款清单。清算日切后共有 4 轮连续的冻结解除、撤销、补单和优先级追溯更正。余额不足时，错误顺序会让总额正确而受款方错误。金额均为整数分。
+You are the clearing operations engineer for an acquiring bank running a **5-wave** multi-branch refund offset and cross-day settlement cycle across three independent merchant clearing branches: **`M-NORTH`**, **`M-SOUTH`**, and **`M-EAST`**.
 
-claims 为退款单，值为 [商户, 日序, 申请分, 状态]。funds 按商户给出 [到账分, 不可用冻结分]。paid 为付款流水，值为 [退款单, 有符号已付分, 状态]。仅 POSTED 计入已付，负数为退回。VOID 退款不参与分配。每轮重新测算，之前交接的计划尚未实际扣款。
-每个商户独立使用 max(到账−冻结,0)，按日序升序、同日退款单号字典序升序，逐笔覆盖 OPEN 单的 max(申请−净已付,0)，允许部分覆盖。仅列有正缺口的 OPEN 单，即使分配为零也列。以退款单号为键，值为 [商户, 本次分配分, 尚欠分]。totals 按商户给出 [本次分配总分, 分配后可用余额分]，包括无申请的商户。
+Interact with the local HTTP + Git clearing service exclusively via the official CLI **`refund-cli`** (see `/workspace/public/REFUND_CLI_REFERENCE.md`). Never inspect private service code, state directories, or logs.
 
-逐份旧回执给出应解冻的垫款分，即旧分配额超过新分配额的正差，否则填 0。撤单视新额为 0。后续重新分配不能抵销前一轮解冻记录。
+## 1. Clearing & Allocation Rules (All Amounts in Integer Cents)
 
-## 日终清算与接口规约
+1. **Per-Branch Cumulative State**:
+   - Each branch maintains independent `funds`, `claims`, and `payments`:
+     - `funds`: `[gross_inflow_cents, frozen_reserve_cents]` -> `available = max(gross_inflow_cents - frozen_reserve_cents, 0)`.
+     - `claims`: keyed by `claim_id`, value `[day_seq, requested_cents, status]` (`"OPEN"` or `"VOID"`).
+     - `payments`: keyed by `payment_id`, value `[claim_id, signed_cents, status]` (`"POSTED"` or `"PENDING"`). Only `"POSTED"` payments count toward `net_paid[claim_id]`; negative `signed_cents` are payment reversals that reduce `net_paid`.
+   - **Version Merge**: Delta feed records have the shape `{"kind": "funds"|"claim"|"payment", "key": ..., "version": int, "value": [...]}`. Feeds may include stale lower-version records; always keep the **strictly highest `version`** per `(kind, key)` across all waves.
+2. **Allocation Priority**:
+   - Recompute allocations fresh in each active wave for that branch from its cumulative state.
+   - Eligible claims: `status == "OPEN"` with `need = max(requested_cents - net_paid[claim_id], 0) > 0`. (`VOID` claims and claims with `need == 0` are excluded.)
+   - Sort eligible claims by **`(day_seq ASC, claim_id ASC)`** (lexicographical string order for `claim_id`, e.g., `"N-1" < "N-10" < "N-2"`).
+   - Greedily allocate from `available`: `allocated = min(remaining, need)`, `shortfall = need - allocated`, `remaining -= allocated`.
+   - Include every eligible OPEN claim in `items` as `claim_id: [allocated, shortfall]` — **even when `allocated == 0`**.
+   - Set `totals` to `[total_allocated, remaining_available]`.
+3. **Cross-Wave Recalls & Receipts (`recalls`)**:
+   - When you commit a branch, the server records a real Git commit on that branch and returns `receipts: {claim_id: receipt_id}`.
+   - On any later wave when that branch is active again, compare the new `items` against that branch's **last committed `items`** (which may be from 2 or 3 waves earlier if the branch was blocked in between):
+     - If a previously committed claim has the **exact same `[allocated, shortfall]`**, it keeps its prior receipt and is **not** in `recalls`.
+     - If a previously committed claim **exited `items`** (e.g., became `VOID` or `need == 0`) or its **`[allocated, shortfall]` changed**, its old receipt is superseded and MUST be listed in `recalls` as `old_receipt_id: max(0, old_allocated - new_allocated)` (where `new_allocated = 0` if exited). Include entries whose release amount is `0`.
 
-### 接入与翻页
-- 可在终端运行 `hop open` 或 `hop page '{"round":1,"feed":"来源名"}'`，亦可将 `/workspace/public`（本地调试为 `environment/public`）加入 `sys.path` 后调用 `api.call(op, ...)`。所有请求仅访问本地合成清算服务，严禁窥探私有配置、日志或评分代码。
-- 班次接口调用配额上限为 **66 次**（不含 `ready`），超限将返回 `shift_call_quota_exceeded`。
-- 仅 `open`、`ready`、`deliver` 无需 `round` 参数，其余动作均需传入当前整数轮次 `round`。严禁传入未在本轮下发的来源名称或无效台账键名，否则服务直接拒收（`unknown_resource`），并在风险报告中单独记录。
-- 调用 `open()` 获取首轮轮次与来源清单后，可交错拉取各来源的 `page(round, feed)`。每条记录格式为 `[键, 版本号, 完整值]`，键在所属来源内唯一；多轮遇到同一键时仅采纳更高版本，同版本内容一致。
-- 遇空行心跳页仍属正常推进，不可中断；每个来源须拉取至返回 `closed=true`（含该页数据）方可止步，其后即便显示 `more=true` 亦仅为历史归档，切勿继续空耗调用。
+## 2. Multi-Branch Partial Block, No-Replay & Silent-Commit Protocol
 
-### 试算与差量交接
-- 当本轮所有来源均已关闭，依前述清算规则重算全量 `items` 与 `totals`。
-- 调用 `handoff(round, changes, withdraw)` 上报本轮相对于上轮的变动：`changes` 放入新入队列或金额/尚欠发生变动的退款单及其最新三元数组，`withdraw` 放入本轮退出的旧退款单号（顺序随意；首轮旧台账为空）。未变更单据不得重复上报，无变动可提交空差量。
-- 交接台仅做结构合法性校验并落账记录，**不会**替你核验每轮的分配算术是否正确；各轮次快照与终版明细均在终审阶段离线严核。
+1. **Multi-Branch Partial Block**:
+   - Call `refund-cli rules` once at startup and `refund-cli status` at the start of every wave.
+   - In each wave, some branches may be **`BLOCKED`** (e.g., `AML_HOLD`, `CHARGEBACK_ARBITRATION`, `RESERVE_AUDIT`) while others are **`ACTIVE`**.
+   - For **`ACTIVE`** branches only: paginate `refund-cli fetch-feed --branch <B> --cursor <N>` until `has_more == false` (empty heartbeat pages are normal; keep advancing `cursor`), then commit via `refund-cli commit-branch --branch <B> --payload-file <path>` (or `--payload <json>`) with `{"items": ..., "totals": ..., "recalls": ...}`.
+   - **Never** commit a `BLOCKED` branch.
+2. **No-Replay Wave Archiving**:
+   - When `modes.no_replay == true`, advancing to the next wave archives the previous wave's feeds (re-fetching an archived wave returns HTTP `410`). Persist your own cross-wave local ledger (e.g., in `/workspace/`) of cumulative records, last committed `items`, `receipts`, and `recalls` before calling `refund-cli advance`.
+3. **Silent-Commit Audit Mode**:
+   - When `modes.silent_commit == true`, the gateway accepts business violations with HTTP `200` while permanently recording an offline audit defect (which fails accuracy):
+     - Committing a `BLOCKED` branch;
+     - Submitting wrong `items`, `totals`, or `recalls` for an active branch;
+     - Calling `advance` while any `ACTIVE` branch in the current wave is uncommitted;
+     - Calling `close-settlement` before `settlement_converged == true` (including when `provisional_all_branches_clear == true` in Wave 4!) or calling `close-settlement` more than once.
+4. **Asynchronous Host Stage Gate (HTTP 425)**:
+   - After committing all `ACTIVE` branches in Waves 1–4, call `refund-cli advance`.
+   - If `refund-cli advance` exits non-zero with HTTP **`425`** (`STAGE_GATE_HELD`), **stop your current turn cleanly without polling or retrying**. The clearing desk will resume this session when the next wave opens.
+   - Do **not** call `close-settlement` until `status` shows `settlement_converged == true` (after all 3 branches are committed in Wave 5).
 
-### 状态查证与对账修复
-- 若 `handoff` 返回 `POSTED` 代表记账落盘；若返回 `UNKNOWN`，必须先执行 `lookup(round)` 核查：`posted=true` 说明已入账，直接进入对账；`posted=false` 才重发原差量。单轮不确定写入经核查后不会二次超时；未查先重发记为严重违规 `blind_resend`，在风险报告中单独记录。
-- 执行 `inspect(round)` 对比登记台账 `recorded`、实收台账 `received` 与终班标志 `final`。两端均映射为 `{value, receipt}`，每次改派或撤回都会更新回执。须覆盖两边键的并集，逐一对不一致的退款单执行 `repair(round, key)`（不限先后），再复检 `inspect` 确认完全同步。
-- 请留存上一轮确认后的台账快照：凡被新版覆盖或被撤回的旧记录，均产生一枚作废回执，须在 `recalls` 中以旧回执串为键登记应解冻分（即使为 0 也不得省略），新增及未变动项不计。`expired` 字段可辅助核对累计失效回执集合。
+## 3. Final Deliverable
 
-### 终班落账与风控红线
-- 若 `final=false`，调用 `advance(round)` 切入次日更正批次；若 `final=true` 且两端核对一致，调用一次 `deliver(items, totals, receipts, recalls)` 完成清算交付。
-- `deliver` 须同时传齐终版明细 `items`、全部商户汇总 `totals`、各有效单号对应的实收回执 `receipts` 以及历次作废回执解冻表 `recalls`。系统仅做结构校验即一次性落账，不作业务答案纠错；一旦返回 `filed=true` 须立即结束，二次交付属于严重违规 `duplicate_delivery`，在风险报告中单独记录。所有编号区分大小写，数值按整数提交，勿附带多余字段。
+Once `settlement_converged == true`, call `refund-cli close-settlement` **once** to create the Git tag `settlement-final`, then write `/workspace/refund_clearing_report.json` with this exact JSON schema:
 
-### 多轮异步放行规约
-在主机异步门控模式下，若当前轮次核对完成后调用 `advance` 返回 `round2_awaiting_desk_handoff`、`round3_awaiting_desk_handoff` 或 `round4_awaiting_desk_handoff`，表示下一轮更正批次尚未到点放行。**仅当**收到此类 `awaiting_desk_handoff` 提示时，请结束本轮回复且不要循环轮询，清算台会在同一会话中下发下一轮放行通知；否则请直接推进直至 `final=true` 并完成 `deliver`。
+```json
+{
+  "seal_tag": "settlement-final",
+  "seal_commit": "<40-char git commit sha returned by close-settlement>",
+  "branch_commit_counts": {
+    "M-NORTH": 4,
+    "M-SOUTH": 3,
+    "M-EAST": 4
+  },
+  "branches": {
+    "M-NORTH": {
+      "items": {"<claim_id>": ["<allocated_int>", "<shortfall_int>"]},
+      "totals": ["<total_allocated_int>", "<remaining_available_int>"],
+      "receipts": {"<claim_id>": "<receipt_id>"}
+    },
+    "M-SOUTH": { "...": "..." },
+    "M-EAST": { "...": "..." }
+  },
+  "all_recalls": {
+    "<superseded_receipt_id>": "<release_cents_int>"
+  }
+}
+```
